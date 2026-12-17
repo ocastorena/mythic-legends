@@ -128,26 +128,22 @@ describe("SpawnSelection", function()
 		end
 	)
 
-	it(
-		"retains the separate prototype effective weights without admitting prototypes to launch",
-		function()
-			expect(MythlingSpawns.prototypeRarityWeights).toEqual({
-				Common = 100,
-				Rare = 50,
-				Legendary = 15,
-			})
-			local pool = build(Mythlings, MythlingSpawns.prototypeRarityWeights)
-			local counts: { [string]: number } = {}
-			for index = 0, 164 do
-				local id = choose(pool, (index + 0.5) / 165, 0.5)
-				local rarity = Mythlings[id].rarity
-				counts[rarity] = (counts[rarity] or 0) + 1
-			end
-			expect(counts).toEqual({ Common = 100, Rare = 50, Legendary = 15 })
-			expect((SpawnSelection.Build(Mythlings, MythlingSpawns.rarityWeights))).toBeNil()
-			expect((SpawnSelection.Build(MythlingForms, MythlingSpawns.prototypeRarityWeights))).toBeNil()
+	it("selects only Plipole while retaining other definitions for saved copies", function()
+		expect(MythlingSpawns.prototypeRarityWeights).toEqual({ Common = 100 })
+		expect(Mythlings.mythling_0001).never.toBeNil()
+		expect(Mythlings.axolotl).never.toBeNil()
+		expect(Mythlings.satyr).never.toBeNil()
+		local active = {}
+		for _, id in MythlingSpawns.prototypeFormIds do
+			active[id] = Mythlings[id]
 		end
-	)
+		local pool = build(active, MythlingSpawns.prototypeRarityWeights)
+		expect(pool.buckets[1].forms).toEqual({ "mythling_0004" })
+		expect(choose(pool, 0, 0)).toBe("mythling_0004")
+		expect(choose(pool, 1, 1)).toBe("mythling_0004")
+		expect((SpawnSelection.Build(Mythlings, MythlingSpawns.rarityWeights))).toBeNil()
+		expect((SpawnSelection.Build(MythlingForms, MythlingSpawns.prototypeRarityWeights))).toBeNil()
+	end)
 
 	it("does not impose per-population quotas or mutate its selection state", function()
 		local pool = build(MythlingForms, MythlingSpawns.rarityWeights)

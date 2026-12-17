@@ -50,6 +50,7 @@ export type MythlingSpawnConfiguration = {
 	maxPlacementTries: number,
 	fallbackStepStuds: number,
 	rarityWeights: { [string]: number },
+	prototypeFormIds: { string },
 	prototypeRarityWeights: { [string]: number },
 	expireSeconds: { [string]: number },
 	formExpireSeconds: { [string]: number },
@@ -88,6 +89,8 @@ export type MythlingVariant = {
 		roughnessMap: string,
 		idleAnimation: string?,
 		walkingAnimation: string?,
+		happyAnimation: string?,
+		model: string?,
 	}?,
 }
 

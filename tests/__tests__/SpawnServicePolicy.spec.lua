@@ -48,7 +48,8 @@ local function fixture()
 	models.Parent = root
 	local assets = Instance.new("Folder")
 	assets.Parent = root
-	for _, definition in Mythlings do
+	for _, formId in MythlingSpawns.prototypeFormIds do
+		local definition = Mythlings[formId]
 		local model = Instance.new("Model")
 		model.Name = definition.variants.regular.model
 		local part = Instance.new("Part")
@@ -171,11 +172,14 @@ describe("MythlingSpawnService policy integration", function()
 			expect(#f.state.builds).toBe(2)
 			expect(f.state.builds[1].forms).toEqual(MythlingForms)
 			expect(f.state.builds[1].weights).toBe(f.tuning.rarityWeights)
-			expect(f.state.builds[2].forms).toBe(Mythlings)
+			local active = {
+				mythling_0004 = Mythlings.mythling_0004,
+			}
+			expect(f.state.builds[2].forms).toEqual(active)
 			expect(f.state.builds[2].weights).toBe(f.tuning.prototypeRarityWeights)
 			expect(f.state.validations).toEqual({
 				{ forms = MythlingForms, rateField = "captureProgressPerSecond" },
-				{ forms = Mythlings, rateField = "fillRate" },
+				{ forms = active, rateField = "fillRate" },
 			})
 			expect(#f.models:GetChildren()).toBe(0)
 			expect(f.service.IsCaptureReady()).toBe(false)
@@ -186,9 +190,9 @@ describe("MythlingSpawnService policy integration", function()
 				expect(pool).toBe(f.state.builds[2].pool)
 			end
 			for _, entry in f.service.GetActiveMythlings() do
-				expect(entry.typeId).toBe("mythling_0001")
-				expect(entry.rarity).toBe(Mythlings.mythling_0001.rarity)
-				expect(entry.fillRate).toBe(Mythlings.mythling_0001.fillRate)
+				expect(entry.typeId).toBe("mythling_0004")
+				expect(entry.rarity).toBe(Mythlings.mythling_0004.rarity)
+				expect(entry.fillRate).toBe(Mythlings.mythling_0004.fillRate)
 				expect(entry.lifetimeSeconds).toBe(240)
 			end
 			f.service.Start()
@@ -261,19 +265,25 @@ describe("MythlingSpawnService policy integration", function()
 					tuning.rarityWeights.Epic = nil
 				end,
 				function(tuning)
-					tuning.prototypeRarityWeights.Legendary = nil
+					tuning.prototypeRarityWeights.Common = nil
 				end,
 				function(tuning)
 					tuning.expireSeconds.Epic = nil
 				end,
 				function(tuning)
-					tuning.expireSeconds.Legendary = nil
+					tuning.prototypeFormIds = { "unknown" }
+				end,
+				function(tuning)
+					tuning.prototypeFormIds = { "mythling_0004", "mythling_0004" }
+				end,
+				function(tuning)
+					tuning.prototypeFormIds = {}
 				end,
 				function(tuning)
 					tuning.formExpireSeconds.mythling_0003 = 60
 				end,
 				function(tuning)
-					tuning.formExpireSeconds.mythling_0001 = 20
+					tuning.formExpireSeconds.mythling_0004 = 20
 				end,
 			}
 			for _, change in cases do

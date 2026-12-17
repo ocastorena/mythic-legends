@@ -1,5 +1,5 @@
 {
-  "stylua.targetReleaseVersion": "2.5.2",
+  "stylua.targetReleaseVersion": "latest",
   "luau-lsp.platform.type": "roblox",
   "luau-lsp.sourcemap.rojoProjectFile": "default.project.json"
 }

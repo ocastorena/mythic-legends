@@ -11,6 +11,7 @@ local ServerTypes = require(ServerScriptService.Shared.Types)
 local LogUtil = require(ServerScriptService.Infrastructure.LogUtil)
 local log = LogUtil.For("MythlingSpawnService.ClaimEscort")
 local ClaimEscort = {}
+local ESCORT_SPEED = 4
 local MIN_WAYPOINT_DISTANCE = 1e-4
 
 -- Tries to create or find an Animator on the model (Humanoid or AnimationController).
@@ -50,7 +51,7 @@ local function getAnimator(model: Model): Animator?
 end
 
 -- Optional clips are authored on the template; their playback belongs to the cloned model.
-local function playLoopingAnimation(
+local function playAnimation(
 	model: Model,
 	animationName: string,
 	priority: Enum.AnimationPriority
@@ -95,11 +96,14 @@ local function playLoopingAnimation(
 	destroyingConn = model.Destroying:Connect(cleanup)
 
 	local started, startProblem = pcall(function()
-		track.Looped = true
+		track.Looped = animationName ~= "Happy"
 		track.Priority = priority
 		track:Play()
 		if animationName == "Walking" then
-			track:AdjustSpeed(1.75)
+			local speed = animation:GetAttribute("StudsPerSecond")
+			track:AdjustSpeed(
+				if type(speed) == "number" and speed > 0 then ESCORT_SPEED / speed else 1.75
+			)
 		end
 	end)
 	if not started then
@@ -111,7 +115,7 @@ local function playLoopingAnimation(
 end
 
 function ClaimEscort.StartIdle(model: Model): (() -> ())?
-	return playLoopingAnimation(model, "Idle", Enum.AnimationPriority.Idle)
+	return playAnimation(model, "Idle", Enum.AnimationPriority.Idle)
 end
 
 function ClaimEscort.Start(
@@ -131,6 +135,24 @@ function ClaimEscort.Start(
 			onComplete()
 			return
 		end
+		-- The claim has already freed the ring. Only the winning model pauses to celebrate.
+		local clips = entry.model:FindFirstChild("Animations")
+		local happy = clips and clips:FindFirstChild("Happy")
+		local duration = happy and happy:GetAttribute("DurationSeconds")
+		if type(duration) == "number" and duration > 0 and duration < math.huge then
+			local stopHappy = playAnimation(entry.model, "Happy", Enum.AnimationPriority.Action)
+			if stopHappy then
+				local function cleanupHappy()
+					stopHappy()
+				end
+				owner:Add(cleanupHappy)
+				task.wait(duration)
+				if not isActive or not entry.model.Parent then
+					return
+				end
+				owner:Remove(cleanupHappy)
+			end
+		end
 		local path = owner:Add(PathfindingService:CreatePath({
 			AgentRadius = 4,
 			AgentHeight = 6,
@@ -148,7 +170,7 @@ function ClaimEscort.Start(
 		end
 		if success then
 			local stopWalking =
-				playLoopingAnimation(entry.model, "Walking", Enum.AnimationPriority.Movement)
+				playAnimation(entry.model, "Walking", Enum.AnimationPriority.Movement)
 			if stopWalking then
 				owner:Add(function()
 					stopWalking()
@@ -167,7 +189,7 @@ function ClaimEscort.Start(
 				end
 				local facing = CFrame.lookAt(root.Position, target)
 				local destination = CFrame.new(target) * (facing - facing.Position)
-				local durationSeconds = math.max(distance / 4, 0.05)
+				local durationSeconds = math.max(distance / ESCORT_SPEED, 0.05)
 				local tween = TweenService:Create(
 					root,
 					TweenInfo.new(durationSeconds, Enum.EasingStyle.Linear),

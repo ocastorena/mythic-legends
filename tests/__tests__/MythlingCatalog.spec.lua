@@ -130,11 +130,12 @@ describe("Launch Mythling form catalogue", function()
 		end
 	)
 
-	it("retains prototype outputs with one deliberate Salennu identity overlap", function()
+	it("retains prototype outputs with Salennu and Plipole sharing launch IDs", function()
 		expect(MythlingForms).never.toBe(Mythlings)
 		local legacy: { [string]: { name: string, materialId: string, model: string } } = {
 			axolotl = { name = "Stream Axolotl", materialId = "essence", model = "Axolotl" },
 			mythling_0001 = { name = "Salennu", materialId = "crystal", model = "Salennu" },
+			mythling_0004 = { name = "Plipole", materialId = "water_material", model = "Plipole" },
 			satyr = { name = "Shadow Satyr", materialId = "shadow_dust", model = "Satyr" },
 		}
 		local count = 0
@@ -149,14 +150,23 @@ describe("Launch Mythling form catalogue", function()
 			expect(definition.variants.regular.model).toBe(expected.model)
 			if prototypeId == "mythling_0001" then
 				expect(MythlingForms[prototypeId].element).toBe("Fire")
+			elseif prototypeId == "mythling_0004" then
+				local form = MythlingForms[prototypeId]
+				expect(form.element).toBe("Water")
+				expect(definition.rarity).toBe(form.rarity)
+				expect(definition.fillRate).toBe(form.captureProgressPerSecond)
+				expect(definition.drainRate).toBe(form.captureDecayPerSecond)
+				expect(production.materialsPerMinute * 60).toBe(form.baseYieldPerHour)
 			else
 				expect(MythlingForms[prototypeId]).toBeNil()
 			end
 		end
-		expect(count).toBe(3)
+		expect(count).toBe(4)
 		for formId in MythlingForms do
 			if formId == "mythling_0001" then
 				expect(Mythlings[formId]).toBe(Mythlings.mythling_0001)
+			elseif formId == "mythling_0004" then
+				expect(Mythlings[formId]).toBe(Mythlings.mythling_0004)
 			else
 				expect(Mythlings[formId]).toBeNil()
 			end

@@ -512,11 +512,18 @@ function MythlingSpawnService.Init(context: ServerTypes.Context)
 		validLaunchLifetimes,
 		`[MythlingSpawnService] Invalid launch lifetimes: {launchLifetimeProblem}`
 	)
+	local activeForms: { [string]: Types.MythlingDef } = {}
+	for _, formId in cfg.prototypeFormIds do
+		local definition = context.Configurations.Mythlings[formId]
+		assert(definition, `[MythlingSpawnService] Unknown prototype form: {formId}`)
+		assert(not activeForms[formId], `[MythlingSpawnService] Duplicate prototype form: {formId}`)
+		activeForms[formId] = definition
+	end
 	local prototypePool, prototypeProblem =
-		SpawnSelection.Build(context.Configurations.Mythlings, cfg.prototypeRarityWeights)
+		SpawnSelection.Build(activeForms, cfg.prototypeRarityWeights)
 	assert(prototypePool, `[MythlingSpawnService] Invalid prototype selection: {prototypeProblem}`)
 	local validPrototypeLifetimes, prototypeLifetimeProblem =
-		SpawnLifetimeUtil.Validate(context.Configurations.Mythlings, cfg, "fillRate")
+		SpawnLifetimeUtil.Validate(activeForms, cfg, "fillRate")
 	assert(
 		validPrototypeLifetimes,
 		`[MythlingSpawnService] Invalid prototype lifetimes: {prototypeLifetimeProblem}`

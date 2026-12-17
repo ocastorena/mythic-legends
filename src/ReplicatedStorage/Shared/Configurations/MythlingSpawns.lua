@@ -20,12 +20,9 @@ local MythlingSpawns: Types.MythlingSpawnConfiguration = {
 		Rare = 20,
 		Epic = 5,
 	},
-	-- Explicit compatibility pool until approved model bindings replace the three live prototypes.
-	prototypeRarityWeights = {
-		Common = 100,
-		Rare = 50,
-		Legendary = 15,
-	},
+	-- Only Plipole has a Studio template. Other definitions remain readable for existing saves.
+	prototypeFormIds = { "mythling_0004" },
+	prototypeRarityWeights = { Common = 100 },
 	expireSeconds = {
 		Common = 240,
 		Rare = 240,
