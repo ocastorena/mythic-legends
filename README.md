@@ -11,6 +11,8 @@ shared Arena, assign them to elemental Shrines, and grow their roster and Base.
 | [Technical Design](docs/TECHNICAL_DESIGN.md) | Runtime architecture, networking, combat implementation, data schemas, persistence, UI code ownership, and implementation alignment. |
 | [Coding Conventions](docs/CONVENTIONS.md) | Project layout, Rojo hierarchy, naming, module organization, typing, cleanup, formatting, and logging. |
 | [UI Guidelines](docs/UI_GUIDELINES.md) | Menu behavior, visual conventions, accessibility, empty states, and player feedback. |
+| [Mythling production pipeline](docs/MYTHLING_PIPELINE.md) | Blender workflow, animation setup, Roblox export and Studio validation. |
+| [Mythling asset registry](docs/MYTHLING_ASSETS.md) | Launch roster, verified asset IDs, template dimensions, animation markers and outstanding work. |
 | This README | Project setup and development/verification commands. |
 
 Write each rule in its owning document and link to it from the others. The GDD describes approved
@@ -42,6 +44,19 @@ that development place:
 ```bash
 rojo serve
 ```
+
+### Plipole Studio template
+
+Keep `ServerStorage.ServerAssets.Mythlings.Plipole` in the authored place. A fresh insertion
+of model `82412616144668` requires the local setup below. Rojo preserves the authored template.
+
+- Use the anchored, noncolliding `Plipole_Skin` as PrimaryPart. Set its PivotOffset to a
+  translation by the Root bone position, scale the model to `1 / 0.28` and face local −Z.
+- Move the SurfaceAppearance into `Variants.regular`. The Arena and stand each clone it onto the mesh.
+- Under `Animations`, bind Idle, Walking (Travel) and Happy using the IDs in
+  `Configurations.Mythlings.mythling_0004.variants.regular.assetIds`. Set the Walking attribute
+  `StudsPerSecond` to `0.8125 / 0.28` and Happy attribute `DurationSeconds` to `1.5`.
+- Check that an Arena capture frees the ring before Happy and Walking, then check Idle on a stand.
 
 ## Verification
 
@@ -144,15 +159,14 @@ build alone does not establish that Studio-authored content or live gameplay sur
 
 `Shared.Configurations.MythlingForms` contains the 18 permanent, neutrally identified launch forms
 and their approved business values; the [catalogue contract](docs/TECHNICAL_DESIGN.md#launch-mythling-form-catalogue)
-lists the exact six evolution chains and scalable ID rules. Salennu's approved presentation is
-bound to Fire Common `mythling_0001`; other creature presentation remains open. IDs are not
+lists the exact six evolution chains and scalable ID rules. Salennu uses Fire Common `mythling_0001`
+and Plipole uses Water Common `mythling_0004`. IDs are not
 player-facing names or owned-instance IDs.
 
 `MythlingCatalogUtil.ValidateLaunch` validates this separate catalogue before server services start.
 Run the static suite and runtime tests above for catalogue and invalid-fixture checks. After syncing,
-a fresh Studio session should still use the three-form prototype capture/spawn and stand paths.
-Salennu now uses `mythling_0001`; its retained prototype entries carry `legacyPrototype = true` while
-canonical entries of that ID remain separate. The definitions are not exposed through the service context: metadata validation alone does
+a fresh Studio session should spawn only Plipole. Archived forms retain Inventory definitions
+but have no Studio models for stand display. Existing prototype Salennu and Plipole captures carry `legacyPrototype = true` while canonical entries remain separate. The definitions are not exposed through the service context: metadata validation alone does
 not activate them in the Arena or menus. Canonical capture grants, Shrine commands, evolution, and
 Mythling sales consume the relevant metadata directly. Explicit profile preparation adapts saved
 Salennu `dragon` identities without changing earned state, production rules, namespace, or schema
@@ -163,8 +177,8 @@ version. See [identity compatibility](docs/TECHNICAL_DESIGN.md#salennu-identity-
 `MythlingSpawns.rarityWeights` configures the canonical Common/Rare/Epic 75/20/5 selection.
 Private `MythlingSpawnService/SpawnSelection` validates and compiles each catalogue's rarity groups,
 then selects one group and one equally likely form using independent rolls. The same implementation
-now drives live selection, but the live service explicitly uses `prototypeRarityWeights` and the
-three existing model-bound definitions. This does not activate the 18-form roster or add fallback
+drives live selection using `prototypeFormIds` and `prototypeRarityWeights`. Each initial or
+replacement roll selects Plipole. This does not activate the 18-form roster or add fallback
 models. Both policies are validated before the service starts; missing groups cannot silently
 redistribute their probability. Sorted IDs establish deterministic intervals, not encoded rarity
 or player-facing ordering.
@@ -193,7 +207,7 @@ and inactive legacy records remain unchanged.
 
 The private closed selection is `{ typeId, variantId, legacyPrototype? }`; the optional boolean
 provenance is trusted server input. Canonical grants omit it and accept only the retained `"regular"`
-sentinel. The active prototype wrapper sets it for the shared Salennu ID, preserving stand behavior
+sentinel. The active prototype wrapper sets it for both shared IDs, preserving stand behavior
 without changing direct canonical grants. The grant validates supported
 form/variant IDs, current-schema owned state, owned-instance identity, server time, and available
 Mythling capacity. Ownership creation and the repeated capacity check share one `DataService.Update`
@@ -203,9 +217,8 @@ An asynchronous save request does not establish durable delivery. See the
 [grant contract](docs/TECHNICAL_DESIGN.md#canonical-capture-grant-boundary).
 
 Run the static suite and runtime tests above. Tests cover canonical grant defaults and rejection
-boundaries while retaining unrelated saved data. After syncing, the authored Arena still captures
-its three known prototype forms: their compatibility path remains enabled, but unknown IDs are
-rejected. Activating the 18-form spawn pool still requires approved asset bindings and spawn
+boundaries while retaining unrelated saved data. After syncing, verify that only Plipole
+can appear in new contests and that saved records keep their original identity. Activating the 18-form spawn pool still requires approved asset bindings and spawn
 integration. Salennu's explicit identity compatibility does not activate that canonical pool or
 convert old earnings; no new client acquisition endpoint is added. Verify actual
 connected-player capture, reset/rejoin retention, and durable saves separately from injected and

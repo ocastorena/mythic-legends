@@ -751,17 +751,15 @@ The client receives character-bound `ClaimUpdate` projections for the current ri
 decaying meter; these projections do not replace the independent server meters. Timers render
 the server's `State` and fixed `ExpireAt`, including an explicit overtime label.
 
-The live lifecycle preserves the three existing prototype form IDs and their effective spawn
-weights through explicit `prototypeRarityWeights`. The shared selection implementation and startup
-validation also consume the separate [18-form business catalogue](#launch-mythling-form-catalogue)
-and canonical 75%/20%/5% `rarityWeights`, without activating its absent model bindings. Salennu
-and Shadow Satyr now use their configured 20/35-second captures; Stream Axolotl retains its prototype
-10-second capture. All three decay one second of earned progress per second absent and use a
-240-second lifetime. Author the launch assets and integrate the new catalogue into spawning before
+The Arena draws only Plipole from `MythlingSpawns.prototypeFormIds`. Capture takes 20 seconds,
+progress decays one second per second absent, and lifetime is 240 seconds. Salennu,
+Stream Axolotl and Shadow Satyr retain Inventory metadata. Their archived templates must be
+restored before they can display on stands.
+Startup independently validates the [18-form launch catalogue](#launch-mythling-form-catalogue)
+and its 75/20/5 rarity weights. Author the launch assets and integrate the new catalogue into spawning before
 release; do not infer live roster readiness from the 12-contest target or validated business metadata.
 
-The `dragon` prototype retains its saved identity and tuning while its display name and Studio-owned
-model template are `Salennu`. The model is two studs tall. Published mesh, texture, and optional
+Saved `dragon` records migrate to Salennu as described below. Published mesh, texture, and optional
 Idle/Walking animation IDs
 are recorded in its optional `variants.regular.assetIds` metadata; `thumbnail` references the
 published Salennu inventory image. Templates may provide published `Animations.Idle` and
@@ -772,6 +770,14 @@ the facing rotation. Encounter teardown and stand-model destruction stop and des
 tracks. Missing optional clips leave the model static without changing capture or production.
 Editor clips and source models remain authoring data; temporary Studio preview IDs must not be
 retained as production animation references.
+
+Plipole uses the Water Common ID `mythling_0004`. The live stand path produces Water Material
+at the form's base hourly rate converted to minutes, with the same 300 capacity as Salennu.
+The Studio template owns the ground pivot, rig, regular surface and three animation references.
+On capture, an available escort plays Happy once for its authored `DurationSeconds` before
+pathfinding. The encounter has already released its ring. Walking uses the Travel asset at
+escort speed divided by the clip's authored `StudsPerSecond`. Other templates retain their
+existing playback speed when that attribute is absent.
 
 Capture grants now enforce the configured Mythling limits of 24/36/48, derived from optional saved
 `inventoryUpgrades.mythlings` (absent means zero purchases). Existing owned entries, including those
@@ -883,7 +889,7 @@ server input, never a client-selected acquisition mode. Without `legacyPrototype
 forms take precedence and accept only `variantId = "regular"`, the existing save schema's ordinary
 sentinel; it creates no cosmetic option or prototype model mapping. Explicit prototype provenance
 requires an actual configured prototype form and variant. The live Inventory capture wrapper adds
-that flag when the active prototype pool shares a canonical ID, currently Salennu's `mythling_0001`.
+that flag when the active prototype pool shares a canonical ID, currently Plipole.
 Other known, non-overlapping prototype IDs retain their compatibility path. Private
 `CaptureGrant.new(dataSource, clock?, createId?).Grant(player, params)` returns the normal transaction
 result with `values.instanceId` on success; the public wrapper retains its `string?` result.
@@ -911,8 +917,7 @@ the contest after success. `DataService.Update` provides atomicity but does not 
 independent calls with fresh server request IDs idempotent. Do not expose this internal boundary as
 a client retry endpoint or claim that its asynchronous save request acknowledges durable storage.
 
-The three configured prototype forms retain their compatibility path while the live spawner still
-uses them. Saved `dragon` records adopt Salennu's permanent `mythling_0001` identity during profile
+All four prototype definitions remain readable for existing saves. Saved `dragon` records adopt Salennu's permanent `mythling_0001` identity during profile
 preparation and receive `legacyPrototype = true`; they retain prototype stand behavior rather than
 becoming canonical Shrine workers. Direct canonical grants of the same ID omit the flag. Supporting canonical
 grant records does not choose creative names/assets, map model templates, change the live spawn
@@ -2758,7 +2763,7 @@ per rarity, so uniform forms provide equal element probabilities. No rarity is r
 owned instance, no fixed Arena quota is imposed, and repeated forms remain possible.
 
 `Configurations.MythlingSpawns.rarityWeights` holds the initial Common/Rare/Epic 75/20/5 weights;
-the separate, explicitly temporary `prototypeRarityWeights` retains Common/Rare/Legendary 100/50/15.
+the separate `prototypeRarityWeights` contains only Common. Unknown or duplicate live IDs fail startup.
 The service validates both catalogues with the same compiler during Init and delegates its actual
 picker to `Choose` using the prototype pool until approved assets are bound. No canonical names,
 models, radius, or prototype substitutions are invented. `SpawnPopulation.QueueDeficits` invokes
@@ -2794,9 +2799,9 @@ checks remain release requirements. No GUI or authored asset is changed by this 
 ### Launch Mythling form catalogue
 
 `Shared.Configurations.MythlingForms` is the read-only business catalogue for the 18 launch forms,
-separate from the live prototype `Configurations.Mythlings`. Salennu now deliberately shares the
-Fire Common ID `mythling_0001` across both catalogues: the prototype definition owns its approved
-presentation and retained stand output, while the canonical definition owns launch business values.
+separate from the live prototype `Configurations.Mythlings`. Salennu and Plipole share IDs across both
+catalogues. The prototype definitions supply presentation and stand output. Canonical definitions
+own launch business values.
 Per-entry `legacyPrototype` provenance keeps those paths distinct. Other form presentation decisions
 remain open. Each key identifies one form:
 
@@ -2839,7 +2844,7 @@ evolution, or sale reducers into a universal three-stage/rarity rule.
 
 The catalogue is not passed into the prototype definition map in the live service context. Spawn
 policy validation requires it directly; actual selection still uses the explicit prototype pool.
-The live pool retains its three configured prototype definitions and effective weights. Salennu's
+Only the configured subset of the prototype definitions can spawn. Salennu's
 identity and approved presentation are updated while its prototype stand output remains unchanged.
 The canonical
 [capture-grant boundary](#canonical-capture-grant-boundary), Shrine commands, evolution, and sales
@@ -3008,9 +3013,9 @@ Repeated preparation is idempotent, and rejected preparation installs no identit
 canonical `mythling_0001` entries without the flag remain canonical. No namespace or schema-version
 change, conversion to Shrine production, new earnings, or destructive saved-data cleanup is implied.
 
-New captures from the active Salennu prototype definition receive the same provenance from the
+New captures from the active Plipole prototype definition receive the same provenance from the
 trusted server wrapper. Canonical grants omit it. Prototype stand placement and presentation accept
-flagged Salennu entries; canonical entries use Shrine operations. Shared Shrine accounting leaves
+flagged Salennu and Plipole entries; canonical entries use Shrine operations. Shared Shrine accounting leaves
 flagged entries opaque and unchanged, failing closed if one has a Shrine assignment or unresolved
 Shrine XP. The flag is mutable provenance for an owned entry, not copied static form metadata.
 
@@ -3390,7 +3395,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Material catalogue | [Materials](../src/ReplicatedStorage/Shared/Configurations/Materials.lua) contains six launch-enabled element-based IDs, configured 10/2-Gold buy/sell prices, and the shared 1,000-unit stack limit. [Shrines](../src/ReplicatedStorage/Shared/Configurations/Shrines.lua) maps each output to its matching Material. [MaterialCatalogUtil](../src/ServerScriptService/Shared/MaterialCatalogUtil.lua) validates the catalogue before server services start. Prototype Material metadata remains with `launchEnabled = false`; prototype runtime paths are unchanged. | Final display names/icons remain open. Canonical production, collection, paid upgrades, Material-sale/discard, and crafting commands use these references; integrate Shop separately. Metadata alone adds none of those actions. |
 | Material sales and discard | `InventoryService.SellMaterial`/`DiscardMaterial` and their matching admitted Inventory endpoints delegate to private [MaterialDisposalCommand](../src/ServerScriptService/Services/InventoryService/MaterialDisposalCommand.lua). One revision-bound `DataService.Transact` validates the exact owned quantity and configured sale quote, removes only the selected owned amount, and grants sale Gold or zero for discard. Receipts prevent repeated removal/payment, and [GoldCreditUtil](../src/ServerScriptService/Shared/GoldCreditUtil.lua) protects recorded cancellation headroom. | Add player-facing confirmation and verify connected-player dispatch and durable retention separately. Only enabled normal Materials are eligible; valid over-capacity inventories can recover space. The command never consumes reservations or uncollected output; shared preparation may resolve due jobs atomically before it. |
 | Inventory capacity | Server-shared [InventoryCapacity](../src/ServerScriptService/Shared/InventoryCapacity.lua) derives category limits, per-type 1,000-unit stacks, and active job reservations. `InventoryService.UpgradeCapacity` and its admitted Inventory endpoint delegate to [CapacityUpgradePurchase](../src/ServerScriptService/Services/InventoryService/CapacityUpgradePurchase.lua), atomically purchasing the selected category's next +12 slots with Gold and the fixed six-Material mix. [UpgradePaymentUtil](../src/ServerScriptService/Shared/UpgradePaymentUtil.lua) shares Base/Inventory payment validation, including ingredient capacity before the grant and preserved refunds. | Add player-facing integration and validate connected-player dispatch/durable retention. Crafting consumes the same reservation accounting; capacity purchases themselves do not grant output or spend a reservation. No GUI, schema migration, Shop allowance use, or refresh reset is added. |
-| Mythling form catalogue | [MythlingForms](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua) defines 18 permanent neutral IDs, six complete launch chains, and explicit Yield, sale, capture, rarity, and evolution metadata. [MythlingCatalogUtil](../src/ServerScriptService/Shared/MythlingCatalogUtil.lua) validates the business catalogue; spawn initialization also compiles its configured 75/20/5 selection pool and validates every form's capture/lifetime policy. Canonical grants, Shrine commands, evolution, and sales consume these IDs. See [spawn selection and lifetime policy](#arena-spawn-selection-and-lifetime-policy). | Finalize creative names/concepts/assets and bind the live canonical pool separately. Validated asset-independent selection and lifetimes do not activate launch models or replace the three live prototype forms. No model/radius substitution or menu is supplied; ownership changes remain transactional. |
+| Mythling form catalogue | [MythlingForms](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua) defines 18 permanent neutral IDs, six complete launch chains, and explicit Yield, sale, capture, rarity, and evolution metadata. [MythlingCatalogUtil](../src/ServerScriptService/Shared/MythlingCatalogUtil.lua) validates the business catalogue; spawn initialization also compiles its configured 75/20/5 selection pool and validates every form's capture/lifetime policy. Canonical grants, Shrine commands, evolution, and sales consume these IDs. See [spawn selection and lifetime policy](#arena-spawn-selection-and-lifetime-policy). | Finalize creative names/concepts/assets and bind the live canonical pool separately. Validated asset-independent selection and lifetimes do not activate launch models or replace the active Plipole template. No model/radius substitution or menu is supplied; ownership changes remain transactional. |
 | Capture grants | Server-only `InventoryService.SaveWonMythling` retains its loaded Inventory-session gate and delegates to private [CaptureGrant](../src/ServerScriptService/Services/InventoryService/CaptureGrant.lua). It validates supported selection, generated identity/time, and capacity before granting the exact canonical form at level 1, XP 0, and pending XP 0 through `DataService.Update`. No Luck/Trait roll or static metadata is copied into the new record; configured prototype captures remain supported temporarily. | ClaimService supplies contest-level award uniqueness; the grant is not a retryable client endpoint. Canonical model bindings and live spawn selection remain separate work; Salennu identity compatibility is documented above. Validate connected-player capture and durable saves; injected/serialized tests and asynchronous save requests do not establish them. No GUI, remote, or schema migration is added. |
 | Mythling production | Existing [ProductionService/Accrual](../src/ServerScriptService/Services/ProductionService/Accrual.lua) retains prototype [ProductionLedger](../src/ServerScriptService/Shared/ProductionLedger.lua) behavior. Canonical [ProfileProduction](../src/ServerScriptService/Services/ProductionService/ProfileProduction.lua) settles Ready/Checkpoint/Release through shared [ShrineAccounting](../src/ServerScriptService/Shared/ShrineAccounting.lua), with [ProfileCheckpoints](../src/ServerScriptService/Services/ProductionService/ProfileCheckpoints.lua) initially scheduling loaded-profile checkpoints every 30 seconds. Server-only `SettleShrines` and atomic assignment/collection/upgrade/dismantling/evolution/sale commands use the same accounting engine in their own transactions. | Integrate remaining features and player-facing views separately. Keep settlement and input changes in one draft; legacy stand paths and inactive Luck/Traits remain unchanged. The private clock and pending XP stay out of projection. Mock/serialized tests and asynchronous save requests do not establish live durable persistence; validate join/leave/shutdown and reconnect behavior in play. |
 | Shrine management view | `BaseService.GetShrine` and its admitted Base endpoint use [ShrineView](../src/ServerScriptService/Services/BaseService/ShrineView.lua) and the shared read-only accounting snapshot to return detached worker slots/candidates, committed storage/progress and nominal production estimates, collection room, upgrade quotes, and dismantle eligibility. World access follows revision/request validation and precedes projection; the read never settles or saves. | Supply permanent slot anchors and prompt/GUI integration separately; verify connected-player interaction and durable retention. Previews are not guaranteed mutation results: real actions settle and revalidate. No raw clock/work/XP ledger, inactive Luck/Traits, prototype conversion, authored placement, or menus are added. |

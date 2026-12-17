@@ -43,6 +43,15 @@
 - Initial configurable Shop tuning is an hourly shared refresh for Materials and Featured, 10 of each Material at every Base size for one matching sword-and-Shield recipe pair, and one Featured sword plus one Featured Shield of the same element with one copy each per player. Rotate the matching pair Fire → Water → Earth → Air → Light → Dark → repeat, one element per hour and six hours per full cycle. All servers share the same hourly period and Featured element; joining/reset/server changes never restart the cycle or personal allowances, and missed or unused stock does not accumulate. Do not scale Material stock with unlocked Base slots. Follow the GDD's initial economy values for all six elements: 100 starting Gold, a 100-Gold basic Shrine, and a 50-Gold/five-Material recipe producing one sword or Shield. Normal Materials buy/sell for 10/2 Gold; Featured Equipment costs 150 and the same named Equipment sells for 25 whether crafted or bought. These meet the 50% Featured premium and 20% Material resale targets. Preserve starter sale protection and existing balances; tune timings before claiming the initial prices meet progression goals. Waiting after using an allowance is intentional return-visit pacing; retain the independent first-craft route from every starting Shrine.
 - Combat Consumables, the six-slot Hotbar, and expanded crafting queues/station upgrades are planned future updates, not MVP requirements. Launch crafting allows one active Equipment job per Base. Preserve existing player data when deferring prototype features.
 
+## Mythling asset production
+
+- Before creating, editing, rigging, animating, exporting or integrating a Mythling, read [the production pipeline](docs/MYTHLING_PIPELINE.md) and [the asset registry](docs/MYTHLING_ASSETS.md). Start from the form's current status and update the registry after verified changes.
+- Start new Mythlings from the user's existing Tripo model by default. Follow the [Tripo import and cleanup steps](docs/MYTHLING_PIPELINE.md#bring-the-tripo-model-into-blender) before rigging. Preserve the original and optimize a working copy for Roblox.
+- Use MCP for Blender, Tripo and Roblox Studio. Follow Plipole for the complete animation workflow and archived Salennu for a historical integration example. Preserve each form's approved design, permanent ID and saved ownership.
+- Optimize for Roblox and mobile. Provide Idle, stationary-root Travel and one-shot Happy. Bind Travel to the existing Walking slot. Verify imported assets, playback and markers in Studio before activating new forms.
+- Keep unfinished forms and retired placeholders out of new Arena spawns. Preserve ownership records and archive retired templates outside Studio before removal. Keep source files, references, exports and archives organized.
+- Distinguish asset uploads and unpublished Studio saves from game publication. Never publish the game without explicit authorization.
+
 ## Architecture
 
 - Read `docs/CONVENTIONS.md` before changing source code or project structure. It owns the repository layout, Rojo hierarchy, naming, typing, cleanup, formatting, and logging conventions.
