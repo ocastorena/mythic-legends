@@ -159,14 +159,16 @@ build alone does not establish that Studio-authored content or live gameplay sur
 
 `Shared.Configurations.MythlingForms` contains the 18 permanent, neutrally identified launch forms
 and their approved business values; the [catalogue contract](docs/TECHNICAL_DESIGN.md#launch-mythling-form-catalogue)
-lists the exact six evolution chains and scalable ID rules. Salennu uses Fire Common `mythling_0001`
-and Plipole uses Water Common `mythling_0004`. IDs are not
+lists the exact six evolution chains and scalable ID rules. Sparcub uses Fire Common `mythling_0001`,
+Plipole uses Water Common `mythling_0004` and Spriglet uses Earth Common `mythling_0007`. IDs are not
 player-facing names or owned-instance IDs.
 
 `MythlingCatalogUtil.ValidateLaunch` validates this separate catalogue before server services start.
 Run the static suite and runtime tests above for catalogue and invalid-fixture checks. After syncing,
-a fresh Studio session should spawn only Plipole. Archived forms retain Inventory definitions
-but have no Studio models for stand display. Existing prototype Salennu and Plipole captures carry `legacyPrototype = true` while canonical entries remain separate. The definitions are not exposed through the service context: metadata validation alone does
+a fresh Studio session should draw from Sparcub, Plipole and Spriglet. Archived Axolotl and Satyr
+retain Inventory definitions but lack stand models. Active prototype captures carry
+`legacyPrototype = true` while canonical entries remain separate. The definitions are not exposed
+through the service context. Metadata validation alone does
 not activate them in the Arena or menus. Canonical capture grants, Shrine commands, evolution, and
 Mythling sales consume the relevant metadata directly. Explicit profile preparation adapts saved
 Salennu `dragon` identities without changing earned state, production rules, namespace, or schema
@@ -178,8 +180,8 @@ version. See [identity compatibility](docs/TECHNICAL_DESIGN.md#salennu-identity-
 Private `MythlingSpawnService/SpawnSelection` validates and compiles each catalogue's rarity groups,
 then selects one group and one equally likely form using independent rolls. The same implementation
 drives live selection using `prototypeFormIds` and `prototypeRarityWeights`. Each initial or
-replacement roll selects Plipole. This does not activate the 18-form roster or add fallback
-models. Both policies are validated before the service starts; missing groups cannot silently
+replacement roll selects Sparcub, Plipole or Spriglet with equal probability. The full 18-form
+roster remains inactive. Both policies are validated before the service starts; missing groups cannot silently
 redistribute their probability. Sorted IDs establish deterministic intervals, not encoded rarity
 or player-facing ordering.
 
@@ -217,8 +219,8 @@ An asynchronous save request does not establish durable delivery. See the
 [grant contract](docs/TECHNICAL_DESIGN.md#canonical-capture-grant-boundary).
 
 Run the static suite and runtime tests above. Tests cover canonical grant defaults and rejection
-boundaries while retaining unrelated saved data. After syncing, verify that only Plipole
-can appear in new contests and that saved records keep their original identity. Activating the 18-form spawn pool still requires approved asset bindings and spawn
+boundaries while retaining unrelated saved data. After syncing, verify that only Sparcub, Plipole
+and Spriglet can appear in new contests and that saved records keep their original identity. Activating the 18-form spawn pool still requires approved asset bindings and spawn
 integration. Salennu's explicit identity compatibility does not activate that canonical pool or
 convert old earnings; no new client acquisition endpoint is added. Verify actual
 connected-player capture, reset/rejoin retention, and durable saves separately from injected and

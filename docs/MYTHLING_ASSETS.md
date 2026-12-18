@@ -1,7 +1,7 @@
 # Mythling asset registry
 
-Last checked in Mythic Legends Studio on 2026-12-14. Place ID `140508739035476`, saved
-version **3633**. Active means enabled in the development Arena. Publication is tracked separately.
+Last checked in Mythic Legends Studio on 2026-12-17. Place ID `140508739035476`, saved
+version **3650**. Active means enabled in the development Arena. Publication is tracked separately.
 
 Use the [production pipeline](MYTHLING_PIPELINE.md) for new work. The source of truth for
 IDs and progression is [MythlingForms.lua](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua).
@@ -16,13 +16,13 @@ An em dash means unconfirmed or unassigned.
 
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
-| mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Local FBXs verified, Studio import next. [Salennu](#salennu) archived. |
+| mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
 | mythling_0002 | Fire | 2 | Rare | — | Catalogue only |
 | mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
 | mythling_0006 | Water | 3 | Epic | — | Catalogue only |
-| mythling_0007 | Earth | 1 | Common | — | Catalogue only |
+| mythling_0007 | Earth | 1 | Common | [Spriglet](#spriglet) | Active, playtested |
 | mythling_0008 | Earth | 2 | Rare | — | Catalogue only |
 | mythling_0009 | Earth | 3 | Epic | — | Catalogue only |
 | mythling_0010 | Air | 1 | Common | — | Catalogue only |
@@ -35,13 +35,205 @@ An em dash means unconfirmed or unassigned.
 | mythling_0017 | Dark | 2 | Rare | — | Catalogue only |
 | mythling_0018 | Dark | 3 | Epic | — | Catalogue only |
 
-Plipole is the only Studio template. Salennu, Stream Axolotl and Shadow Satyr were archived
+Sparcub, Plipole and Spriglet are active. Sparcub replaces Salennu under the same Fire ID.
+Salennu, Stream Axolotl and Shadow Satyr were archived
 as Salennu.rbxm, Axolotl.rbxm and Satyr.rbxm under the local Blender project directory
 `archive/studio-3632/`. Their Inventory definitions and ownership records remain, but
-they cannot display on stands without their models. The Salennu bindings below are historical.
+Axolotl and Satyr lack stand models. The Salennu bindings below are historical.
 In version 3633, all 12 initial spawns and a replacement after capture were Plipole.
 
 ## Blender work in progress
+
+### Spriglet
+
+**Game integration, 2026-12-17.** Saved unpublished version 3650. Bound Earth
+Common `mythling_0007` to Spriglet in Inventory and the active Arena pool.
+Each initial or replacement spawn independently draws from all three Commons
+with equal probability. A fresh Studio server filled 12 contests with three
+Spriglets, two Sparcubs and seven Plipoles. Verified nonblocking models,
+Spriglet Idle, capture, Happy, walking escort and cleanup. The server restored
+12 contests in under 0.001 seconds in this run with no deadline misses.
+Inventory displayed Spriglet, Earth Material at 0.2/min and capacity 300.
+Verified placement on stand 1, the regular surface and Idle playback.
+The 420² model thumbnail shows the rear of the model. A front-facing render
+is available locally at `exports/Spriglet-Thumbnail-512.png`.
+
+**Studio import, 2026-12-17.** Saved the unlinked template
+`ServerStorage.ServerAssets.Mythlings.Spriglet` in unpublished version 3649.
+The source model is `86023085079510`. Retained InitialPoses and the 35 bones.
+The anchored, noncolliding PrimaryPart `Spriglet_Skin` uses mesh `74492141673691`,
+faces −Z and pivots at Root. Size is 3.336 × 3.570 × 2.318 studs at scale 1 / 0.28.
+`Variants.regular` holds color map `93759725890624` and roughness map
+`100965268084838`. Re-inserting the source model requires repeating local setup.
+
+| Animation | Asset ID | Priority | Seconds | Loop | Attribute |
+| --- | --- | --- | --- | --- | --- |
+| Idle | 114352461446696 | Idle | 6 | Yes | — |
+| Walking (Travel) | 123996658410857 | Movement | 2.4 | Yes | StudsPerSecond = 0.75 / 0.28 |
+| Happy | 94982580733283 | Action | 1.5 | No | DurationSeconds = 1.5 |
+
+Converted the three clips against the imported rest hierarchy. The Earth
+exports folder contains `Spriglet-Idle.rbxmx`, `Spriglet-Travel.rbxmx` and
+`Spriglet-Happy.rbxmx` with explicit markers. Verified the textured clone
+in Studio and played all three approved assets through Animator on the server.
+All 24 marker callbacks fired. Sampled planted-paw slip was below 0.00011 studs
+at the configured speed. Removed the temporary clones.
+
+**Current rig, 2026-12-17.** `Spriglet_Rig` drives one `Spriglet_Skin` mesh in
+`01 - Spriglet`. Of 35 bones, 34 deform the mesh. Keep the unweighted ground
+`Root` stationary. Positive X is Spriglet's left. Use the Core, Face, Legs and
+Ears, leaves and tail bone collections. Each ear and each sprout has two joints.
+The short tail uses TailBase and TailTip. The legs follow Sparcub's three-bone
+front and four-bone hind chains. Feet have no automatic ground constraint.
+
+Pose the bones directly. Full blink uses local X +47° on both upper lids and
+−36° on both lower lids. For smile amount a from 0 to 1, use local X +29° × a
+on Jaw and (18° + 13.751° × (1 − a)) × a on Tongue. Keep gaze small. Tested
+local Z at 0°, ±2° and ±4° with local X at 0° and ±3° across 21 blink positions
+without lid-to-eye or lid-to-lid collisions. The former slider controls and seven
+meshes are preserved in `archive/backups/Spriglet-before-rig.blend` and
+`archive/backups/Spriglet-before-rig-session.blend`.
+
+Reopened and verified identity object transforms, mirrored normalized weights
+with one to four influences, ten planted toes at rest, both packed maps and all
+96 non-overlapping UV islands on 9,964 triangles. Facial positions matched the
+pre-rig mesh within 0.001 mm at all 21 samples. No body self-intersections in
+96 pose tests. Two paws stayed planted in each diagonal lift.
+
+**Idle, 2026-12-17.** The action `Spriglet_Idle` runs six seconds at
+30 fps. Play frames 0–179 and retain the matching closing key at 180 for export.
+Both `Blink` action markers are at full closure, on frames 52 and 148. The eyes
+lead two head turns over three breaths. Each ear flicks in turn, the leaves
+follow the head and the short tail sways. The leg rotations keep the paws planted.
+
+Reopened and evaluated all 181 positions. Root stayed stationary, the first
+and last mesh positions matched exactly and the 120 ground-contact vertices
+moved less than 0.001 mm. No body self-intersections or lid collisions were
+detected. Verified 180 frames at 30 fps in `archive/previews/Spriglet-Idle.mp4`.
+The previous file and session are in `archive/backups/` as
+`Spriglet-before-idle.blend` and `Spriglet-before-idle-session.blend`.
+
+**Travel, 2026-12-17.** The action `Spriglet_Travel` is a stationary-root
+trot at 30 fps. Play frames 0–71 and retain frame 72 as the closing key. Four
+0.45 m strides cover 1.8 m in 2.4 seconds at 1×. The left forepaw and right
+hindpaw land first. Diagonal pairs alternate every nine frames. Action markers
+are `Land` at 2, 11, 20, 29, 38, 47, 56 and 65, `Takeoff` at 7, 16, 25, 34, 43,
+52, 61 and 70, and `Blink` at 40. Bind to `Walking` at Movement priority during
+integration. Multiply 0.75 m/s by the verified imported studs per Blender metre
+for `Walking.StudsPerSecond`. Recheck after scaling or retiming.
+
+Reopened and checked 289 quarter-frame positions. Root stayed fixed, the loop
+poses matched exactly and no body self-intersections or lid collisions were
+detected. At 0.75 m/s along local −Y, sampled planted-paw drift was below
+0.001 mm. Neutral shoulder and hip translations and hind paw rotations on Idle
+prevent Travel offsets carrying over. All 181 Idle poses matched after switching.
+The 72-frame tracking preview is `archive/previews/Spriglet-Travel.mp4`.
+The moving floor is preview-only. Backups are in `archive/backups/` as
+`Spriglet-before-travel.blend` and `Spriglet-before-travel-session.blend`.
+
+**Happy, 2026-12-17.** The active action `Spriglet_Happy` plays once over
+frames 0–45 at 30 fps. A small hop leads into a higher jump with raised
+forepaws, lifted ears, closed eyes and an open smile. Action markers are
+`Takeoff` at 6 and 19, `Land` at 14 and 30, and `Celebrate` at 24. Use Action
+priority and `Happy.DurationSeconds` of 1.5 at this timing during integration.
+
+Reopened and checked 181 quarter-frame positions. Root stayed stationary,
+grounded paw drift stayed below 0.001 mm and no body self-intersections or
+lid collisions were detected. Both endpoints matched Idle frame 0 exactly.
+Idle and Travel key values and markers were unchanged. Verified 45 frames
+at 30 fps in `archive/previews/Spriglet-Happy.mp4`. The prior file and open
+session are in `archive/backups/Spriglet-before-happy.blend` and
+`archive/backups/Spriglet-before-happy-session.blend`.
+
+**Local exports, 2026-12-17.** The Earth project's `exports/` folder contains
+`Spriglet-Rig.fbx` in the rest pose without animation, plus `Spriglet-Idle.fbx`,
+`Spriglet-Travel.fbx` and `Spriglet-Happy.fbx` with one baked 30 fps track each.
+`Spriglet-Timing.json` records loop flags, durations, 24 marker events and
+0.75 m/s Travel speed. Both embedded textures matched the separate PNGs byte
+for byte in all four files. Rest dimensions in Blender XYZ are
+0.934 × 0.649 × 1.000 m.
+
+Verified matching Sparcub axes and units, one 9,964-triangle mesh, one
+material, 35 bones, identical bind transforms and normalized weights with
+no Root influence. Reimported each FBX in isolation and transferred the clips
+to the separate rest rig using the corresponding Blender action slots.
+Across 300 frame positions including the closing keys, Root stayed fixed and
+maximum vertex deviation from the source was below 0.001 mm.
+
+#### Preparation history
+
+On 2026-12-17, saved and reopened `earth-evolution-line/earth-evolution-line.blend`.
+Collection `01 - Spriglet` contains the hidden Tripo source mesh `tripo_mesh_8fe3c802`
+and the editable negative X half of `Spriglet_Skin`. The untouched file is in
+`archive/backups/Spriglet-Tripo-original.blend` beside the project.
+Verified exact vertex symmetry with the live X Mirror, Merge and Clipping enabled.
+
+Repaired the splits, facial geometry and open internal shell on the editable half.
+After reopening, verified 10,940 evaluated triangles, 148 joined center seam edges,
+exact symmetry and four closed shells with consistent winding. No duplicate vertices,
+zero-area faces or intersections within individual shells were found. Both eyes
+still intersect the head at the sockets. The live Mirror retains Merge and Clipping.
+The prior file and session are in `archive/backups/` as
+`Spriglet-before-geometry-repair.blend` and `Spriglet-before-geometry-repair-session.blend`.
+
+Leveled the front soles and lowered and rotated the rear paws, blending the change
+into the lower legs. Reopened and verified all ten toes at Z = 0 (two per front paw,
+three per rear paw), no vertices below ground, 148 joined center seam edges and
+10,940 evaluated triangles with the X Mirror, Merge and Clipping still live.
+The previous file and session are in `archive/backups/` as
+`Spriglet-before-stance.blend` and `Spriglet-before-stance-session.blend`.
+
+Reduced the mirrored mesh from 6,152 to 5,460 faces (10,940 to 9,352 triangles)
+and transferred the previous surface normals. Orthographic silhouette overlap
+at 1,400 × 1,400 averaged 99.98% across 54 views, with a 99.94% minimum.
+Another 26 views averaged 99.96% with a 99.90% minimum. After reopening,
+verified all ten toe contacts, exact symmetry, 148 joined seam edges, live Mirror
+and four closed shells without internal self-intersections. Backups are in
+`archive/backups/` as `Spriglet-before-optimization.blend` and
+`Spriglet-before-optimization-session.blend`.
+
+On 2026-12-17, retained the eye shells and added mirrored upper and lower lids,
+a recessed mouth lining, a tongue and a jaw Hook on the editable skin. In Object
+Properties on `Spriglet_Skin`, preview `Blink` and `Smile` independently from 0 to 1.
+Both default to 0. From neutral to full blink the lids rotate +47° and −36° about
+local X. Full smile rotates the jaw +29° and the tongue +18° with a separate
+tongue curve. Transfer the drivers and Hook weights to bones during rigging.
+Materials are viewport previews. The five visible meshes total 9,964 triangles.
+
+Reopened and checked 21 positions. No lid-to-eye or lid-to-lid intersections
+or skin self-intersections were detected. The closed lids covered all 18,954
+sampled points on one eye from the front. Verified the live Mirror, 148 joined
+skin seam edges and all ten toe contacts. The earlier file and session are in
+`archive/backups/` as `Spriglet-before-face.blend` and
+`Spriglet-before-face-session.blend`.
+
+**UV preparation.** Applied the skin, mouth and tongue mirrors and separated the
+left and right lids with independent pivots. All seven meshes share one 0–1
+`UVMap` layout with distinct space for both sides. The eye shells have 1.45×
+linear texel density relative to the initial uniform layout. The 1024² guide is
+`exports/Spriglet-UV-1024.png`. The checker was temporary.
+
+After reopening, measured 96 islands with zero overlapping or flipped triangles
+and a minimum gap of 9.09 pixels at 1024². Verified 9,964 triangles, ten toe
+contacts and all six drivers. Compared 21 Blink and Smile positions against
+the mirrored version with maximum vertex displacement below 0.001 mm.
+The live mirrors remain in `archive/backups/Spriglet-before-UV.blend` and
+`archive/backups/Spriglet-before-UV-session.blend`.
+
+**Texture pass.** All seven meshes use `Spriglet • Honey Fern`. The available
+views were clay renders, so the fawn coat, cream markings, green leaves and
+tail, gold forehead diamond and amber eyes are a proposed palette. Face
+attributes prefixed `Region_` retain the eye, mouth, lash and tongue selections.
+The shared material uses `//exports/Spriglet-BaseColor-1024.png` (sRGB)
+and `//exports/Spriglet-Roughness-512.png` (Non-Color). Roughness is 0.56 for
+the coat and lids, 0.58 for toes, 0.48 for leaves, 0.33 for the nose and
+0.18–0.22 for the eyes.
+
+Checked the lit material, expressions and four 158² views in Blender. Reopened
+and verified that both packed maps matched their PNGs byte for byte. Rechecked
+the 96 UV islands, 9,964 triangles and 21 expression positions. The unpainted
+file and session are in `archive/backups/` as `Spriglet-before-texture.blend`
+and `Spriglet-before-texture-session.blend`.
 
 ### Sparcub
 
@@ -49,6 +241,32 @@ Fire Common, `mythling_0001`. On 2026-12-15, saved the working collection `01 - 
 iCloud Drive under `mythic-legends-assets/fire-evolution-line/fire-evolution-line.blend`.
 The original Tripo mesh `tripo_mesh_033849b1` remains hidden in the collection. The untouched
 file is in `archive/backups/Sparcub-Tripo-original.blend` beside the project.
+
+**Studio import, 2026-12-16.** Saved `ServerStorage.ServerAssets.Mythlings.Sparcub`
+in unpublished version 3643. Unlinked the template in unpublished version 3644.
+Model `125702061327887` identifies the original import. Retained InitialPoses. The anchored,
+noncolliding PrimaryPart faces −Z with its pivot at Root and scale 1 / 0.28.
+Both maps in `Variants.regular` and the 420 × 420 model thumbnail passed preloading.
+
+The sibling `exports/` folder includes the three uploaded Sparcub RBXMX clips.
+On a temporary Workspace copy, Studio Animator playback verified Idle (6 s, Idle)
+and Walking (2.4 s, Movement) looped and Happy (1.5 s, Action) stopped.
+Root stayed fixed and all 24 marker callbacks fired. Walking.StudsPerSecond is
+0.75 / 0.28 and Happy.DurationSeconds is 1.5. Removed the preview before saving.
+Inspected the textured Idle, Travel stance and Happy jump in Studio. At the configured
+speed, sampled planted paw bones drifted less than 0.0002 studs over each contact.
+After unlinking, verified all 29 bones and repeated playback and marker checks on
+a fresh clone.
+
+**Arena integration, 2026-12-16.** Saved unpublished version 3645. Each initial and
+replacement roll gives Sparcub and Plipole equal chances. Studio opened with five
+Sparcubs and seven Plipoles. All 12 were nonblocking with regular surfaces, correct
+Idle tracks and 240-second lifetimes. A Sparcub capture released the ring and
+refilled it in 0.0021 seconds with no deadline misses. Verified Happy, Walking,
+escort cleanup, Inventory name and thumbnail loading, and textured Idle on a stand.
+The mock profile received `mythling_0001` at level 1 with 0 XP and `legacyPrototype`
+set. The prototype retains Crystal output. This check did not exercise canonical
+Shrine assignment or durable saves.
 
 **Current working model, 2026-12-16.** One mesh, `Sparcub_Skin`, is parented to
 `Sparcub_Rig` with a single Armature modifier. It has 4,402 vertices, 8,488
@@ -138,9 +356,7 @@ When transferring clips onto the separately reimported rest rig in Blender
 5.2.2, both importers inferred a connected Body bone and blocked its vertical
 motion. Keep Body parented to Root and clear **Connected** on Body in Edit Mode
 to match the source. Both importers then reproduced all three clips within the
-same tolerance. Check the hop height, travel speed and markers in Studio
-before integration. Studio import, asset uploads, binding and publication
-remain pending.
+same tolerance.
 
 **Body preparation.** Applied the body mirror, removed the crown
 preview modifier and welded 54 crown and 12 tail flame pairs into `Sparcub_Skin`.
@@ -271,23 +487,23 @@ in Sculpt Mode while the crown was separate. The prior file is in
 
 ## Studio bindings
 
-The active template lives under `ServerStorage.ServerAssets.Mythlings`. Dimensions are PrimaryPart X × Y × Z
+Current templates live under `ServerStorage.ServerAssets.Mythlings`. Dimensions are PrimaryPart X × Y × Z
 in studs, rounded to three decimals. Model and mesh IDs serve different purposes.
 
-| Asset or property | Salennu | Plipole |
-| --- | --- | --- |
-| Model asset | — | 82412616144668 |
-| PrimaryPart | Salennu | Plipole_Skin |
-| Mesh | 71749755955847 | 101488596915007 |
-| Color map | 85925298077007 | 125375810803950 |
-| Roughness map | 93154169276908 | 71839992948014 |
-| Thumbnail | Image 111265214611913 | Model thumbnail 82412616144668, 420 × 420 |
-| Idle | 132979692396272 | 81542128163786 |
-| Travel (Walking) | 128497795139195 | 95635899115807 |
-| Happy | — | 139385000867883 |
-| Size | 3.155 × 4.000 × 6.292 | 2.193 × 3.115 × 4.057 |
-| Bones | 31 | 13 |
-| Triangles | — | 6,696 |
+| Asset or property | Salennu | Plipole | Sparcub |
+| --- | --- | --- | --- |
+| Model asset | — | 82412616144668 | 125702061327887 |
+| PrimaryPart | Salennu | Plipole_Skin | Sparcub_Skin |
+| Mesh | 71749755955847 | 101488596915007 | 95618830786657 |
+| Color map | 85925298077007 | 125375810803950 | 84823387080865 |
+| Roughness map | 93154169276908 | 71839992948014 | 125211552475926 |
+| Thumbnail | Image 111265214611913 | Model thumbnail 82412616144668, 420 × 420 | Model thumbnail 125702061327887, 420 × 420 |
+| Idle | 132979692396272 | 81542128163786 | 88414098505391 |
+| Travel (Walking) | 128497795139195 | 95635899115807 | 137003539492005 |
+| Happy | — | 139385000867883 | 79556686274187 |
+| Size | 3.155 × 4.000 × 6.292 | 2.193 × 3.115 × 4.057 | 2.011 × 3.582 × 3.357 |
+| Bones | 31 | 13 | 29 |
+| Triangles | — | 6,696 | 8,488 |
 
 ### Salennu
 

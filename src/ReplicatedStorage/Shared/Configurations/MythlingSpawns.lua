@@ -20,8 +20,8 @@ local MythlingSpawns: Types.MythlingSpawnConfiguration = {
 		Rare = 20,
 		Epic = 5,
 	},
-	-- Only Plipole has a Studio template. Other definitions remain readable for existing saves.
-	prototypeFormIds = { "mythling_0004" },
+	-- Only enable verified Studio templates. Keep archived definitions readable for saves.
+	prototypeFormIds = { "mythling_0001", "mythling_0004", "mythling_0007" },
 	prototypeRarityWeights = { Common = 100 },
 	expireSeconds = {
 		Common = 240,

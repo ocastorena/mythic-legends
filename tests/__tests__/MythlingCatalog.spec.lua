@@ -130,12 +130,13 @@ describe("Launch Mythling form catalogue", function()
 		end
 	)
 
-	it("retains prototype outputs with Salennu and Plipole sharing launch IDs", function()
+	it("retains prototype outputs for the three active launch IDs and archived forms", function()
 		expect(MythlingForms).never.toBe(Mythlings)
 		local legacy: { [string]: { name: string, materialId: string, model: string } } = {
 			axolotl = { name = "Stream Axolotl", materialId = "essence", model = "Axolotl" },
-			mythling_0001 = { name = "Salennu", materialId = "crystal", model = "Salennu" },
+			mythling_0001 = { name = "Sparcub", materialId = "crystal", model = "Sparcub" },
 			mythling_0004 = { name = "Plipole", materialId = "water_material", model = "Plipole" },
+			mythling_0007 = { name = "Spriglet", materialId = "earth_material", model = "Spriglet" },
 			satyr = { name = "Shadow Satyr", materialId = "shadow_dust", model = "Satyr" },
 		}
 		local count = 0
@@ -149,10 +150,18 @@ describe("Launch Mythling form catalogue", function()
 			expect(production.materialId).toBe(expected.materialId)
 			expect(definition.variants.regular.model).toBe(expected.model)
 			if prototypeId == "mythling_0001" then
-				expect(MythlingForms[prototypeId].element).toBe("Fire")
-			elseif prototypeId == "mythling_0004" then
 				local form = MythlingForms[prototypeId]
-				expect(form.element).toBe("Water")
+				expect(form.element).toBe("Fire")
+				expect(definition.rarity).toBe(form.rarity)
+				expect(definition.fillRate).toBe(form.captureProgressPerSecond)
+				expect(definition.drainRate).toBe(form.captureDecayPerSecond)
+				expect(production.materialsPerMinute).toBe(0.70)
+			elseif prototypeId == "mythling_0004" or prototypeId == "mythling_0007" then
+				local form = MythlingForms[prototypeId]
+				expect(form.element).toBe(
+					if prototypeId == "mythling_0004" then "Water" else "Earth"
+				)
+				expect(production.baseCapacity).toBe(300)
 				expect(definition.rarity).toBe(form.rarity)
 				expect(definition.fillRate).toBe(form.captureProgressPerSecond)
 				expect(definition.drainRate).toBe(form.captureDecayPerSecond)
@@ -161,12 +170,14 @@ describe("Launch Mythling form catalogue", function()
 				expect(MythlingForms[prototypeId]).toBeNil()
 			end
 		end
-		expect(count).toBe(4)
+		expect(count).toBe(5)
 		for formId in MythlingForms do
 			if formId == "mythling_0001" then
 				expect(Mythlings[formId]).toBe(Mythlings.mythling_0001)
 			elseif formId == "mythling_0004" then
 				expect(Mythlings[formId]).toBe(Mythlings.mythling_0004)
+			elseif formId == "mythling_0007" then
+				expect(Mythlings[formId]).toBe(Mythlings.mythling_0007)
 			else
 				expect(Mythlings[formId]).toBeNil()
 			end

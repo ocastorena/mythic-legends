@@ -96,7 +96,7 @@ local Materials: { [string]: Types.MaterialDef } = {
 		category = "material",
 		guiColor = "9B6BFF",
 		thumbnail = "rbxassetid://97907732163601",
-		description = "A luminous material produced by Salennu on a production stand.",
+		description = "A luminous material produced by Sparcub on a production stand.",
 	},
 	shadow_dust = {
 		launchEnabled = false,

@@ -173,7 +173,9 @@ describe("MythlingSpawnService policy integration", function()
 			expect(f.state.builds[1].forms).toEqual(MythlingForms)
 			expect(f.state.builds[1].weights).toBe(f.tuning.rarityWeights)
 			local active = {
+				mythling_0001 = Mythlings.mythling_0001,
 				mythling_0004 = Mythlings.mythling_0004,
+				mythling_0007 = Mythlings.mythling_0007,
 			}
 			expect(f.state.builds[2].forms).toEqual(active)
 			expect(f.state.builds[2].weights).toBe(f.tuning.prototypeRarityWeights)
@@ -190,9 +192,9 @@ describe("MythlingSpawnService policy integration", function()
 				expect(pool).toBe(f.state.builds[2].pool)
 			end
 			for _, entry in f.service.GetActiveMythlings() do
-				expect(entry.typeId).toBe("mythling_0004")
-				expect(entry.rarity).toBe(Mythlings.mythling_0004.rarity)
-				expect(entry.fillRate).toBe(Mythlings.mythling_0004.fillRate)
+				expect(entry.typeId).toBe("mythling_0001")
+				expect(entry.rarity).toBe(Mythlings.mythling_0001.rarity)
+				expect(entry.fillRate).toBe(Mythlings.mythling_0001.fillRate)
 				expect(entry.lifetimeSeconds).toBe(240)
 			end
 			f.service.Start()
