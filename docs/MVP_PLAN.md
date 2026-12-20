@@ -30,16 +30,16 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
 - [ ] Compare manual guard timing from both sides of a duel under latency and check
   clearance with different avatar outfits.
 
-### 2. Put the contest beside the Mythling timer
+### 2. Show capture progress around the Mythling timer
 
-- [x] **Combine the active countdown and capture bars.** Unpublished Studio version 3701
-  replaces player overhead meters with one display tracking the focused Mythling. Desktop
-  shows a green **You** bar and a thinner orange **Rival** bar beside the timer. The phone
-  layout stacks them below it. Other Mythlings retain their world countdowns.
+- [x] **Make every Mythling countdown circular.** Only the active contest shows
+  a green outer ring for the player and a red inner ring when a rival has progress.
+  Both rings have equal widths and fill clockwise inside the existing timer without
+  resizing it. Omit outlines, labels and percentages.
 - [x] **Keep progress readable during displacement.** A scripted launch from 18 to 21.1
   studs in a 20-stud ring showed progress draining to zero. A normal jump retained progress.
   Reset cleared the display. A simulated full Inventory showed **Inventory full**, and a
-  scripted overtime transition kept both rows visible.
+  scripted overtime transition kept both rings visible.
 - [x] **Show the strongest rival for this ring.** Three Studio clients verified late entry,
   lead changes, preserved decay in the old ring during a ring switch, re-entry and cleanup
   after capture. Predictions stop at 99%. The server alone awards the capture.

@@ -48,31 +48,28 @@ function MythlingTimerController.Start()
 		label: TextLabel,
 		lifetime: Trove.Trove,
 		originalText: string,
-		overtime: boolean,
+		view: CaptureDisplay.View,
 		originalEnabled: boolean,
 		lastText: string?,
 		lastEnabled: boolean?,
 	}
 	local tracked: { [Model]: Timer } = {}
 	local activeTimer: Timer? = nil
-	local display: CaptureDisplay.View? = nil
 
 	local function focus(entry: Timer?)
 		if activeTimer == entry then
 			return
 		end
-		if display then
-			display.Destroy()
+		if activeTimer then
+			activeTimer.view.Update(nil, serverNow())
 		end
 		activeTimer = entry
-		display = if entry then CaptureDisplay.Mount(entry.gui) else nil
 	end
 
 	local function updateTimer(model: Model, entry: Timer, now: number)
 		local state = model:GetAttribute("State")
 		local expireAt = model:GetAttribute("ExpireAt")
-		entry.overtime = state == "OVERTIME"
-		if entry.overtime then
+		if state == "OVERTIME" then
 			entry.label.Text = "Overtime"
 			entry.gui.Enabled = true
 		elseif state == "SPAWNED" and typeof(expireAt) == "number" then
@@ -82,6 +79,7 @@ function MythlingTimerController.Start()
 			-- Prefill has not started its lifetime; ended contests have no timer.
 			entry.gui.Enabled = false
 		end
+		entry.view.SetTime(entry.label.Text, state == "OVERTIME")
 		entry.lastEnabled = entry.gui.Enabled
 		entry.lastText = entry.label.Text
 		if not entry.gui.Enabled and activeTimer == entry then
@@ -112,7 +110,7 @@ function MythlingTimerController.Start()
 			label = label,
 			lifetime = lifetime:Extend(),
 			originalText = label.Text,
-			overtime = false,
+			view = CaptureDisplay.Mount(gui, label),
 			originalEnabled = gui.Enabled,
 		}
 		tracked[model] = entry
@@ -133,6 +131,7 @@ function MythlingTimerController.Start()
 			if activeTimer == entry then
 				focus(nil)
 			end
+			entry.view.Destroy()
 			lifetime:Remove(entry.lifetime)
 			if entry.gui.Parent and entry.gui.Enabled == entry.lastEnabled then
 				entry.gui.Enabled = entry.originalEnabled
@@ -171,6 +170,10 @@ function MythlingTimerController.Start()
 
 	-- Descendants and attributes may replicate after the model itself.
 	lifetime:Add(mythlingsFolder.DescendantAdded:Connect(function(desc)
+		-- Mounting the clock itself also adds descendants under the model.
+		if desc.Name ~= "MythlingExpireTimer" and desc.Name ~= "TimerLabel" then
+			return
+		end
 		local model = desc:FindFirstAncestorOfClass("Model")
 		if model and model.Parent == mythlingsFolder then
 			tryAttach(model)
@@ -216,9 +219,8 @@ function MythlingTimerController.Start()
 			focus(selected)
 		end
 		local timer = activeTimer
-		local view = display
-		if view and sample and timer then
-			view.Update(sample, now, timer.overtime)
+		if timer and sample then
+			timer.view.Update(sample, now)
 		end
 	end))
 	stopImpl = function()

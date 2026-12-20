@@ -799,10 +799,11 @@ when its owner has moved to another ring. Changes to focus, rival identity or fi
 send immediately on the next sample. Stable active meters refresh once per second. The display
 uses server timestamps and rates to interpolate up to 99%. Only the server resolves a winner.
 
-`MythlingTimerController` renders the server's `State` and fixed `ExpireAt`. For the local
-contest it replaces the ordinary world label with one HUD display tracking that Mythling.
-The display stays within the viewport after knockback, stacks on phones and keeps both meters
-through overtime. Other Mythlings retain their countdowns. Characters have no capture bars.
+`MythlingTimerController` reads the server's `State` and fixed `ExpireAt` for each Mythling.
+`CaptureDisplay` draws a circular countdown in the existing world billboard. Only the focused
+contest creates progress rings, with local progress on the outside and the strongest rival's
+positive progress on the inside. Both follow server samples through decay and overtime.
+Changing focus removes the rings from the previous clock. Characters have no capture bars.
 
 The Arena draws Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp with equal probability from
 `MythlingSpawns.prototypeFormIds`. Capture takes 20 seconds,

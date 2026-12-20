@@ -140,9 +140,13 @@ unless a feature-specific design explicitly overrides these conventions.
 - When showing XP rates, identify the shared Shrine-work rate per working Mythling. Show each
   Mythling's own confirmed XP as whole amounts; swaps do not transfer earned XP to the replacement.
   Material output and storage overflow do not multiply or reduce the final batch's earned XP.
-- Above a Mythling, emphasize the player's own capture meter and label it **You**. When contested,
-  show the leading rival's progress separately with a clear rival label; neither meter implies
-  ownership before the server confirms a capture.
+- Show a compact circular countdown above each wild Mythling. Keep its size and position
+  unchanged when progress rings appear or disappear. Only the local player's active contest
+  shows rings. The green outer ring shows their progress. The red inner ring appears when
+  the strongest rival has progress. Use equal widths with no outline or divider between rings.
+  Both fill clockwise from twelve o'clock.
+  Keep the countdown centered and omit player labels and percentages. Only the server confirms
+  a capture.
 - Normal jumps within the Capture Ring retain server-confirmed progress and occupancy. Do not pause
   or reset the meter, remove the player from the contest, or end overtime merely because they are
   airborne within the server's horizontal bounds and finite vertical allowance. Reflect normal

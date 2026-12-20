@@ -1,6 +1,6 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/ClaimController
--- Only the local player's focused contest expands a world timer.
+-- Only the local player's focused contest shows progress rings.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
