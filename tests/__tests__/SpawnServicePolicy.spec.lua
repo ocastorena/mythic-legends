@@ -176,6 +176,9 @@ describe("MythlingSpawnService policy integration", function()
 				mythling_0001 = Mythlings.mythling_0001,
 				mythling_0004 = Mythlings.mythling_0004,
 				mythling_0007 = Mythlings.mythling_0007,
+				mythling_0010 = Mythlings.mythling_0010,
+				mythling_0013 = Mythlings.mythling_0013,
+				mythling_0016 = Mythlings.mythling_0016,
 			}
 			expect(f.state.builds[2].forms).toEqual(active)
 			expect(f.state.builds[2].weights).toBe(f.tuning.prototypeRarityWeights)

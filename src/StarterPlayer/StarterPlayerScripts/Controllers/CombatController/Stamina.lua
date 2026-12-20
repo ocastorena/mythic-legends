@@ -5,6 +5,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(script.Parent.Parent.Parent.Types)
+local Theme = require(script.Parent.Parent.Parent.UI.Theme)
+local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local Trove = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("Trove"))
 type TroveInstance = Trove.Trove
 
@@ -16,6 +18,15 @@ local view: Types.StaminaView?
 local lifecycleTrove: TroveInstance?
 local characterTrove: TroveInstance?
 
+local function profile(character: Model, side: string)
+	local finish = character:GetAttribute(side .. "EquipmentFinishId")
+	local item = EquipmentCatalog.Resolve(
+		character:GetAttribute(side .. "Equipped"),
+		if finish == "" then nil else finish
+	)
+	return if item then item.profile else nil
+end
+
 local function update()
 	local currentView = view
 	if not isRunning or not currentView then
@@ -23,8 +34,10 @@ local function update()
 	end
 	local player = Players.LocalPlayer
 	local character = player.Character
-	currentView.container.Visible = character ~= nil
-		and character:GetAttribute("CombatReady") == true
+	local inArena = character ~= nil and character:GetAttribute("CombatReady") == true
+	currentView.container.Visible = inArena
+		or (character ~= nil and character:GetAttribute("HasStaminaBurn") == true)
+	currentView.fill.BackgroundColor3 = Theme.accent.green
 	local stamina = player:GetAttribute("CombatStamina")
 	local maximum = player:GetAttribute("MaxCombatStamina")
 	if type(stamina) ~= "number" or type(maximum) ~= "number" or maximum <= 0 then
@@ -32,6 +45,18 @@ local function update()
 		return
 	end
 	currentView.fill.Size = UDim2.fromScale(math.clamp(stamina / maximum, 0, 1), 1)
+	if not inArena or not character then
+		return
+	end
+	local sword, shield = profile(character, "Right"), profile(character, "Left")
+	local attackLow = sword and stamina < (sword.staminaCost or 0)
+	local guardLow = shield
+		and stamina < (shield.minimumGuardStamina or shield.impactStaminaCost or 0)
+	if attackLow or guardLow then
+		currentView.fill.BackgroundColor3 = if attackLow
+			then Theme.accent.red
+			else Theme.accent.gold
+	end
 end
 
 local function bindCharacter(character: Model)
@@ -40,7 +65,18 @@ local function bindCharacter(character: Model)
 		return
 	end
 	currentCharacterTrove:Clean()
-	currentCharacterTrove:Connect(character:GetAttributeChangedSignal("CombatReady"), update)
+	for _, name in
+		{
+			"CombatReady",
+			"HasStaminaBurn",
+			"RightEquipped",
+			"LeftEquipped",
+			"RightEquipmentFinishId",
+			"LeftEquipmentFinishId",
+		}
+	do
+		currentCharacterTrove:Connect(character:GetAttributeChangedSignal(name), update)
+	end
 	currentCharacterTrove:Add(task.defer(update))
 end
 

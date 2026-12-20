@@ -1,7 +1,7 @@
 # Mythling asset registry
 
-Last checked in Mythic Legends Studio on 2026-12-17. Place ID `140508739035476`, saved
-version **3650**. Active means enabled in the development Arena. Publication is tracked separately.
+Last checked in Mythic Legends Studio on 2026-12-20. Place ID `140508739035476`, saved
+version **3697**. Active means enabled in the development Arena. Publication is tracked separately.
 
 Use the [production pipeline](MYTHLING_PIPELINE.md) for new work. The source of truth for
 IDs and progression is [MythlingForms.lua](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua).
@@ -25,38 +25,854 @@ An em dash means unconfirmed or unassigned.
 | mythling_0007 | Earth | 1 | Common | [Spriglet](#spriglet) | Active, playtested |
 | mythling_0008 | Earth | 2 | Rare | — | Catalogue only |
 | mythling_0009 | Earth | 3 | Epic | — | Catalogue only |
-| mythling_0010 | Air | 1 | Common | — | Catalogue only |
+| mythling_0010 | Air | 1 | Common | [Fiffi](#fiffi) | Active, playtested |
 | mythling_0011 | Air | 2 | Rare | — | Catalogue only |
 | mythling_0012 | Air | 3 | Epic | — | Catalogue only |
-| mythling_0013 | Light | 1 | Common | — | Catalogue only |
+| mythling_0013 | Light | 1 | Common | [Glimpup](#glimpup) | Active, playtested |
 | mythling_0014 | Light | 2 | Rare | — | Catalogue only |
 | mythling_0015 | Light | 3 | Epic | — | Catalogue only |
-| mythling_0016 | Dark | 1 | Common | — | Catalogue only |
+| mythling_0016 | Dark | 1 | Common | [Mewisp](#mewisp) | Active, playtested |
 | mythling_0017 | Dark | 2 | Rare | — | Catalogue only |
 | mythling_0018 | Dark | 3 | Epic | — | Catalogue only |
 
-Sparcub, Plipole and Spriglet are active. Sparcub replaces Salennu under the same Fire ID.
+Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp each have a one-in-six chance per initial or replacement
+spawn in development. Sparcub replaces Salennu under the same Fire ID.
 Salennu, Stream Axolotl and Shadow Satyr were archived
 as Salennu.rbxm, Axolotl.rbxm and Satyr.rbxm under the local Blender project directory
 `archive/studio-3632/`. Their Inventory definitions and ownership records remain, but
 Axolotl and Satyr lack stand models. The Salennu bindings below are historical.
 In version 3633, all 12 initial spawns and a replacement after capture were Plipole.
 
-## Blender work in progress
+## Production records
+
+### Glimpup
+
+**Current working file, 2026-12-20.** Continue from iCloud Drive at
+`mythic-legends-assets/light-evolution-line/light-evolution-line.blend`.
+The former iCloud file matched `archive/backups/Glimpup-before-stance.blend`
+byte for byte. Preserved that version, saved the finished rig and animations
+in iCloud, reopened the file and regenerated the FBXs there. The project
+under `~/Developer/blender-projects/` is a fallback copy.
+
+**Game integration, 2026-12-20.** Saved Light Common `mythling_0013` in
+unpublished Studio version 3697. Roblox approved Inventory image `122040175497483`.
+The transparent 512 × 512 render is in the iCloud project at
+`exports/Glimpup-Thumbnail-512.png`. The portrait uses a separate smiling pose.
+The source rig and animation clips are unchanged.
+
+Three fresh Studio sessions filled 12 rings each. One included all six forms
+with textured, nonblocking models playing Idle and 240-second lifetimes.
+All six Inventory portraits loaded in client image labels. Glimpup's capture
+took 20.08 seconds. The ring disappeared before Happy, and a new Spriglet
+restored the count to 12 by the next frame. Happy played once, then Walking
+played for the escort and stopped when the model reached the Base and despawned.
+
+The captured regular copy retained prototype stand eligibility at level 1
+with 0 XP. Inventory loaded the portrait in the grid and detail view.
+On stand 1 the textured model idled with its pivot on the stand surface.
+Inventory showed stand 1, Light Material at 0.2/min and capacity 300.
+The server recorded fractional progress for `light_material`.
+
+**Studio import, 2026-12-20.** Saved the unlinked template
+`ServerStorage.ServerAssets.Mythlings.Glimpup` in unpublished version 3694.
+Roblox approved model `90928460021705` and three animation assets under user
+`3078413523`. The anchored, noncolliding PrimaryPart `Glimpup_Skin` uses mesh
+`82715772189269`, faces −Z and pivots at ground-level Root. Rest size is
+3.570 × 3.503 × 3.388 studs at scale 1 / 0.28. `Variants.regular` holds
+color map `119100171817713` and roughness map `73433192116457`. Retained
+105 editor values in `ServerStorage.Authoring.Mythlings.Glimpup.InitialPoses`.
+Reinserting the original model requires repeating the template setup.
+
+| Animation | Asset ID | Priority | Seconds | Loop | Attribute |
+| --- | --- | --- | --- | --- | --- |
+| Idle | 80394242768111 | Idle | 6 | Yes | — |
+| Walking (Travel) | 104989419938459 | Movement | 2.4 | Yes | StudsPerSecond = 0.75 / 0.28 |
+| Happy | 73852776609225 | Action | 1.5 | No | DurationSeconds = 1.5 |
+
+Matched all 33 imported rest transforms to Blender. Converted the three
+clips to `Glimpup-Idle.rbxmx`, `Glimpup-Travel.rbxmx` and `Glimpup-Happy.rbxmx`
+with explicit markers under `exports/`. The client loaded the mesh and
+both maps. Inspected textured poses from all three clips. Server playback
+fired all 24 markers in order. Happy ended once and no tracks remained.
+Root stayed fixed. Nine bone positions at Idle 52, Walking 5 and Happy 24
+matched Blender within 0.00037 studs. Both loops matched their opening
+positions within 0.00035 studs at 0.1 ms before the end. Across 3,066
+sampled planted-paw points, estimated ground-height error stayed below
+0.00015 studs. Removed the test clone before Arena integration.
+
+<details>
+<summary>Approved Glimpup upload operations</summary>
+
+| Asset | Operation ID |
+| --- | --- |
+| Rig | `0810c6f6-b5ae-4020-bc06-22df2683e691` |
+| Idle | `f5ba04d1-2c5d-47e5-8578-4d12ac8ec619` |
+| Travel | `0d538402-1431-4660-bb1a-ea8a6937a867` |
+| Happy | `dfa19082-8ae9-44fa-8136-8589c36b9731` |
+| Inventory portrait | `1bb7a7eb-b9d8-488c-9c44-134429561340` |
+
+</details>
+
+**Current rig, 2026-12-20.** In `01 - Glimpup`, `Glimpup_Rig` drives a single
+`Glimpup_Skin` through one Armature modifier. Both objects have identity
+transforms. The iCloud file was saved in Pose Mode at frame 41 of `Glimpup_Happy`, 30 fps.
+Enable Bones under Overlays to see the rig. Keep the unweighted
+ground-level `Root` stationary and animate `Body`. Positive X is Glimpup's left.
+The 33 bones are grouped into Core, Face, Legs, Ears and Tail. Each foreleg
+has three bones, each hind leg four including the hock. Place paws manually.
+Each ear uses Ear → EarMid → EarTip. The curl follows TailBase → TailMid →
+TailStem → TailTip. The eyes are part of the face and move with Head.
+
+In the Asset Shelf, use the current-file poses `Glimpup • Blink` and
+`Glimpup • Smile`. Deselect all bones to apply a whole pose. Key the bones
+directly and exclude these static poses from animation exports. Full blink
+rotates both LidUpper bones +47° and both LidLower bones −42° on local X.
+For smile amount a from 0 to 1, rotate Jaw by 28° × a and Tongue by
+a × (0.282 + 0.09 × (1 − a)) radians on local X. Both are children of Head.
+The original sliders and separate meshes remain in
+`archive/backups/Glimpup-before-rig.blend` and `Glimpup-before-rig-session.blend`.
+
+Reopened and verified 4,967 vertices, 9,910 triangles, unchanged UVs and
+seams, both packed maps and the hidden source. All 32 deform bones carry
+weights. Each vertex has one to four normalized influences, with 2,397
+mirrored pairs. All 146 ground contacts remain. The rig reproduced 69
+slider combinations within 0.001 mm. In 41 combined head and facial poses,
+the eyelids cleared each other and the eyes, and the tongue stayed clear
+of the outer skin. No body self-intersections appeared in 184 samples,
+including leg sweeps from −35° to +35° with forearm −15° or shin +17°.
+Both diagonal lifts kept the supporting paws planted.
+
+See `archive/previews/Glimpup-Rig.png` and `Glimpup-Rig-Face.png`.
+
+**Idle, 2026-12-20.** `Glimpup_Idle` loops for six seconds at 30 fps. Play
+frames 0–179 and keep the matching frame 180 for export. Glimpup takes
+three breaths. Each ear perks up before a turn toward that side, with the
+curls following a little later. A head tilt, smile and livelier wag accompany
+the first turn. Two quick sniffs follow the second. Both `Blink` action
+markers fall at full closure on frames 52 and 148.
+
+Reopened and evaluated 361 positions at half-frame intervals. Root stayed
+fixed and the opening and closing bone and mesh positions matched exactly.
+All 146 paw contacts moved less than 0.0005 mm. No body self-intersections,
+lid collisions or tongue penetration through the outer skin were detected.
+Front-view rays confirmed full eye coverage at both markers. Verified the
+rest joints, mesh, weights, UVs, packed textures and both facial pose assets
+were unchanged. The pre-animation file and session are in
+`archive/backups/Glimpup-before-idle.blend` and `Glimpup-before-idle-session.blend`.
+Verified 180 frames at 30 fps in the two-angle preview
+`archive/previews/Glimpup-Idle.mp4`.
+
+**Travel, 2026-12-20.** `Glimpup_Travel` is a stationary-root trot at 30 fps.
+Play frames 0–71 and retain the matching key at 72 for export. Four 0.45 m
+strides cover 1.8 m in 2.4 seconds at 1×. The left forepaw and right hindpaw
+land first, then diagonal pairs alternate every nine frames. The ears lift
+with each stride and the curls and tail tip follow with a delay.
+
+The `Land` action markers are at 2, 11, 20, 29, 38, 47, 56 and 65.
+`Takeoff` is at 7, 16, 25, 34, 43, 52, 61 and 70. Both eyes close at the
+`Blink` marker on frame 40. At integration bind Travel to `Walking` at
+Movement priority. For `Walking.StudsPerSecond`, multiply 0.75 m/s by the
+verified import scale in studs per Blender metre. Recheck after retiming
+or scaling.
+
+Reopened and checked 289 quarter-frame positions. Root stayed fixed, the
+first and last bone and mesh positions matched exactly and planted-paw
+drift stayed below 0.0003 mm at 0.75 m/s along local −Y. A separate test
+using only whole-frame keys with linear interpolation at 30 fps measured
+0.33 mm maximum drift between keys. No body or lid collisions were
+detected in either test. Across 240 simulated blends with Idle, the
+deepest paw dip was 1.55 mm. Recheck transitions in Studio. Switching
+actions reproduced all 181 Idle and 73 Travel poses exactly. Idle curves
+and markers, rest joints, mesh, weights, UVs, packed maps and both facial
+poses were unchanged. Backups are in `archive/backups/Glimpup-before-travel.blend`
+and `Glimpup-before-travel-session.blend`.
+The two-angle preview `archive/previews/Glimpup-Travel.mp4` contains 72
+frames at 30 fps. The moving floor marks appear only in the preview.
+
+**Happy, 2026-12-20.** `Glimpup_Happy` plays once over frames 0–45 at 30 fps.
+A small hop leads into a higher jump. Glimpup raises both forepaws, fans
+out the ears and smiles with eyes closed. The tail keeps wagging through
+the landing. The `Takeoff` markers are at 6 and 19, `Land` at 14 and 30,
+and `Celebrate` at the peak on frame 24. At integration use Action priority
+and set `Happy.DurationSeconds` to 1.5.
+
+Reopened and checked 181 quarter-frame positions. Root stayed fixed.
+Both endpoints matched Idle frame 0 exactly. Grounded paw drift stayed
+below 0.0005 mm. Front-view rays confirmed full eye closure on frames
+22, 24 and 27. No body or lid collisions were detected in Happy or 160
+sampled transition poses. Paw dips reached 1.46 mm from Idle to Happy
+and 1.02 mm from Happy to Travel. Recheck both transitions in Studio.
+Switching actions reproduced all 181 Idle, 73 Travel and 46 Happy poses
+exactly. Idle and Travel curves and markers, rest joints, skin, weights,
+UVs, packed textures and both facial poses were unchanged.
+The pre-Happy backups are `archive/backups/Glimpup-before-happy.blend`
+and `Glimpup-before-happy-session.blend`.
+The two-angle preview in `archive/previews/Glimpup-Happy.mp4` contains
+45 frames at 30 fps.
+
+**Local FBX exports, 2026-12-20.** Start with `exports/Glimpup-Rig.fbx` for
+the unanimated rest rig. Its Blender XYZ dimensions are 1.000 × 0.949 ×
+0.981 m. Each of `Glimpup-Idle.fbx`, `Glimpup-Travel.fbx` and
+`Glimpup-Happy.fbx` contains one baked 30 fps track. `Glimpup-Timing.json`
+records the three durations, loop flags, 24 marker events and 0.75 m/s
+Travel speed. Use it to add markers during Studio integration. All four
+FBXs embed exact copies of the color and roughness PNGs stored alongside them.
+
+Verified Plipole and Mewisp axes and units, identical bind transforms,
+one 9,910-triangle mesh, one material, one UV map and 33 bones. Each vertex
+has one to four normalized influences and Root has no weights. Reimported
+all four FBXs separately in Blender and tested each animation on the
+imported rest rig. Across 300 frame positions including the closing keys,
+Root stayed fixed and the maximum vertex deviation was below 0.0013 mm.
+See the Studio import above for playback and marker results.
+
+**Sunlit Laurel textures, 2026-12-20.** Before rigging, six meshes shared one material,
+`Glimpup • Sunlit Laurel`. The coat, green eyes, ivory chest and painted
+laurel sprigs follow pages 1 and 3 of `references/Mythlings-Light-Lore.pdf`.
+The Principled BSDF uses `//exports/Glimpup-BaseColor-1024.png` (sRGB) and
+`//exports/Glimpup-Roughness-512.png` (Non-Color). Reopened and verified
+both packed images against the exported PNGs. The face attribute
+`PreviewMaterial` retains each mesh's original material indices.
+
+See `archive/previews/` for `Glimpup-Sunlit-Laurel-Views.png`,
+`Glimpup-Sunlit-Laurel-Expressions.png` and `Glimpup-Sunlit-Laurel-158.png`.
+The untextured layout is in `archive/backups/Glimpup-before-texture.blend`.
+
+**UV preparation, 2026-12-20.** Applied the skin and tongue mirrors and
+separated each lid pair into .R and .L meshes with independent pivots.
+The six meshes share one 0–1 `UVMap` with separate space for both sides.
+Linear texel density is 1.45× baseline on the eyes, 1.22× on the muzzle
+and 1.12× on the face and outer lids. The transparent guide is
+`exports/Glimpup-UV-1024.png`. See `archive/previews/Glimpup-UV-Check.png`.
+
+After reopening, all 9,910 triangles across 70 islands had positive UV area
+and no overlaps. At 1024² the minimum island gap was 10.98 pixels and the
+minimum border was 5.65 pixels. All six drivers worked. Across 69 Blink and
+Smile combinations, maximum vertex displacement from the mirrored version
+was below 0.001 mm. All 146 ground contacts remain. The live mirrors are in
+`archive/backups/Glimpup-before-UV.blend` and `Glimpup-before-UV-session.blend`.
+
+**Pre-rig facial controls, 2026-12-20.** In the pre-rig backup, select
+`Glimpup_Skin` and open Object Properties →
+Custom Properties. `Blink` and `Smile` each range from 0 to 1 and default to 0.
+Set both to 1 for the happy expression. Before UV preparation, the skin, upper
+and lower lids and tongue had live X mirrors and totaled 9,910 evaluated
+triangles. The eye surfaces and recessed mouth lining belong to the skin.
+
+The right lid pivot is (−0.0833585, −0.226955, 0.689) m with a
+−32° Z orientation. From open to closed, turn the upper lid +47° and lower
+lid −42° around local X. The jaw and tongue pivot at (0, −0.330, 0.530) m.
+`Glimpup_Jaw` drove the Jaw group through a Hook before the Mirror was
+applied for UV preparation.
+
+Reopened and checked four drivers across 69 slider combinations. No
+self-intersections within individual meshes, lid collisions with each other
+or the eyes, or tongue penetration through the outer skin were detected.
+The tongue meets the mouth lining. Across nine views full Blink covered all
+66,418 visible eye samples and neutral Smile concealed the tongue. Verified
+165 joined skin seam edges and all 146 original ground-contact positions.
+See `archive/previews/Glimpup-Expressions.png` and the local backup
+`archive/backups/Glimpup-before-face.blend`.
+
+**Optimization, 2026-12-20.** Reduced `Glimpup_Skin` from 10,766 to 8,286
+evaluated triangles, leaving 1,714 for facial details within the 10,000 target.
+Transferred surface normals and retained automatic normals at the center seam.
+Across 96 orthographic views at 1440 × 1440, silhouette intersection over union
+against the corrected stance averaged 99.91% with a minimum of 99.88%.
+
+Reopened and verified 2,151 editable vertices on the negative X half including
+the centerline, 4,145 evaluated vertices and one closed shell with consistent
+winding. No duplicate vertices, zero-area triangles or self-intersections.
+The live X Mirror retains Merge and Clipping, exact symmetry and 157 joined
+center edges. All 146 ground-contact positions are unchanged. All 12 toes and
+four heels retain flat contact. See `archive/previews/Glimpup-Optimized.png`.
+The local `archive/backups/` folder holds `Glimpup-before-optimization.blend`
+and `Glimpup-before-optimization-session.blend`.
+
+**Stance.** Closed the 31.7 mm hind-paw gap, blending the adjustment through
+the legs and leveling the contact areas on all four paws. Reopened and verified
+flat contact under all 12 toes and four heels, 146 vertices at Z = 0 and none
+below ground. The live X Mirror retains Merge, Clipping and 157 joined center
+edges. Topology is unchanged at 10,766 evaluated triangles with exact symmetry,
+one closed shell and no self-intersections.
+
+**Review and Mirror, 2026-12-20.** Light Common `mythling_0013` is in iCloud Drive
+under `mythic-legends-assets/light-evolution-line/light-evolution-line.blend`,
+collection `01 - Glimpup`. See pages 1 and 3 of `references/Mythlings-Light-Lore.pdf`
+for the design and palette. The clay color is a viewport preview.
+
+The Tripo import was present only in the open session. Saved it in
+`archive/backups/Glimpup-Tripo-original.blend` and preserved the earlier empty
+project as `archive/backups/Glimpup-before-import.blend`. On reopening, the hidden
+`orange dog 3d model` matched the archived `tripo_mesh_d904ebb8` vertex positions
+and face indices. The import faces −Y and measures 1.000 × 0.949 × 0.981 m in
+Blender XYZ. It has 11,138 triangles across three disconnected pieces in one
+mesh, one material slot and no UVs, textures, rig or actions.
+
+Edit the negative X half of `Glimpup_Skin`. Verified the live X Mirror with
+Merge and Clipping, exact symmetry, 175 joined center edges and 11,142 evaluated
+triangles. No duplicate vertices, zero-area triangles or inconsistent winding.
+Compare six views in `archive/previews/Glimpup-Tripo.png` and `Glimpup-Mirror.png`.
+
+**Geometry repair, 2026-12-20.** Welded the splits beside the eyes, removed
+overlapping internal faces and rebuilt the neck and tail joins with continuous
+edge loops. Improved narrow faces on the front soles, hind legs and tail tip.
+The backup is `archive/backups/Glimpup-before-geometry-repair.blend`.
+
+Reopened and verified one closed, outward-facing mesh with 10,766 evaluated
+triangles. All 60 open edges are resolved. No duplicate vertices, zero-area
+triangles, non-manifold geometry, winding errors or self-intersections were
+found. The live X Mirror retains Merge and Clipping, exact symmetry and 157
+joined center edges. See `archive/previews/Glimpup-Geometry.png` for six views.
+At this point both hind paws sat 31.7 mm above ground. No Studio or spawn changes.
+
+### Mewisp
+
+**Game integration, 2026-12-19.** Saved Dark Common `mythling_0016` in
+unpublished version 3666. Roblox approved the transparent Inventory image
+`109974789605166`. Both the grid and detail view loaded the portrait.
+Two fresh Studio sessions filled all 12 nonblocking contests and played
+Idle for all five forms. Both Mewisp captures took about 20 seconds.
+The ring disappeared before Happy, then Walking played during escort.
+In both runs a replacement became capturable within 0.003 seconds.
+The second replacement was another Mewisp. Walking stopped and the escort
+model disappeared after travel, leaving 12 active contests.
+
+The captured copy retained its regular variant and prototype stand eligibility
+at level 1 with 0 XP. Stand 1 displayed the textured model with Idle playing.
+Inventory showed Dark Material at 0.2/min with a capacity of 300.
+The separate canonical Dark Shrine worker test passed.
+
+**Studio import, 2026-12-19.** Saved the unlinked template
+`ServerStorage.ServerAssets.Mythlings.Mewisp` in unpublished version 3663.
+Roblox approved model `78143694072315` and all three animations under user
+`3078413523`. The anchored, noncolliding PrimaryPart `Mewisp_Skin` uses mesh
+`72441213397013`, faces −Z and pivots at ground-level Root. Rest size is
+2.693 × 3.570 × 2.872 studs at scale 1 / 0.28. `Variants.regular` holds the
+imported color map `121242175195639` and roughness map `124757202010122`.
+Retained 114 editor pose values in `ServerStorage.Authoring.Mythlings.Mewisp.InitialPoses`.
+Reinserting the source model requires repeating the local template setup.
+
+| Animation | Asset ID | Priority | Seconds | Loop | Attribute |
+| --- | --- | --- | --- | --- | --- |
+| Idle | 76655800178649 | Idle | 6 | Yes | — |
+| Walking (Travel) | 132934162143233 | Movement | 2.4 | Yes | StudsPerSecond = 0.75 / 0.28 |
+| Happy | 93649699648449 | Action | 1.5 | No | DurationSeconds = 1.5 |
+
+Matched all 36 imported rest transforms to Blender. Converted the clips
+with explicit markers to `Mewisp-Idle.rbxmx`, `Mewisp-Travel.rbxmx` and
+`Mewisp-Happy.rbxmx` in the Dark exports folder. Inspected textured poses
+in Studio and verified both maps loaded on the client. Animator playback
+on a server clone fired all 24 markers in order. Root stayed fixed. Nine
+sampled bone positions at Idle frame 52, Walking frame 5 and Happy frame 24
+matched Blender within 0.00022 studs. Bone positions within 0.1 ms of both
+loop ends matched their opening poses within 0.00024 studs. Happy ended once
+and the loop tests left no tracks playing.
+
+Across 256 transition samples, the deepest estimated dip of the 92 paw
+contact points was 0.00294 studs or less, during Walking to Idle. Removed
+the preview and test clones.
+
+**Current rig, 2026-12-19.** In `dark-evolution-line.blend`, collection
+`01 - Mewisp`, `Mewisp_Rig` drives one `Mewisp_Skin` through a single Armature
+modifier. Both objects have identity transforms. The 36 bones are organized
+into Core, Face, Legs, Ears and Tail. Keep the unweighted ground-level
+`Root` stationary and animate `Body` for whole-body motion. Positive X is
+Mewisp's left. The file opens on frame 0 of `Mewisp_Happy` at 30 fps.
+The viewport hides the bones for playback. Enable Bones under Overlays
+to pose the rig.
+
+Each front leg has three bones. Each hind leg has four, including the hock.
+The paws have no automatic ground constraint. Each ear has a base and tip.
+The shared chain `TailBase` → `TailMid` → `TailStem` splits into `TailLong`
+and `TailShort`, each with its own tip bone. The fork is asymmetric.
+
+Use the current-file pose assets `Mewisp • Blink` and `Mewisp • Smile` in Pose
+Mode. Keep these static poses out of animation exports. Key the bones directly.
+Full blink rotates both upper lids +39° and lower lids −38° on local X.
+For smile amount a from 0 to 1, rotate Jaw by 29° × a and Tongue by
+a × (0.199 + 0.105 × (1 − a)) radians on local X. The eye pivots sit 21 mm
+forward of the lid pivots. Tested gaze at local X 0° and ±4° with local Z 0°,
+±3° and ±6° across 21 blink positions without eye-to-lid or lid-to-lid collisions.
+
+Reopened and verified 5,005 vertices, 9,970 triangles, unchanged UVs and
+seams, both packed Violet Eclipse maps and the hidden source mesh.
+All 35 deform bones have weights. Each vertex has one to four normalized
+influences. Verified 2,300 mirrored pairs outside the fork. All 92 ground
+contacts remain in place, 23 per paw. The rig reproduced 61 facial settings
+within 0.001 mm. No body self-intersections in 140 motion samples or 60
+leg sweeps sampled from −35° to +35° with the forearm at −15° or shin at
++17°. Both diagonal lifts kept the supporting paws planted.
+
+See `archive/previews/Mewisp-Rig.png` and `Mewisp-Rig-Face.png`. The separate
+meshes and slider controls remain in `archive/backups/Mewisp-before-rig.blend`
+and `Mewisp-before-rig-session.blend`.
+
+**Idle, 2026-12-19.** `Mewisp_Idle` loops for six seconds at 30 fps. Play
+frames 0–179 and retain the matching key at 180 for export. The eyes lead
+two head turns over three breaths. The ears flick in turn and the tail
+branches follow the sway with different delays. A small smile accompanies
+the first blink. Both `Blink` action markers fall at full closure on frames
+52 and 148. Leg rotations compensate for body movement to keep the paws
+planted.
+
+Reopened and evaluated 361 positions at half-frame intervals. Root stayed
+fixed. Opening and closing bone and mesh positions matched exactly. All
+92 paw contacts moved less than 0.001 mm. No body self-intersections or
+lid collisions were detected. Front-view rays confirmed full eye coverage
+at both markers. Verified unchanged rest joints, mesh, weights, UVs, packed
+maps and both pose assets. The two-angle preview in
+`archive/previews/Mewisp-Idle.mp4` contains 180 frames at 30 fps.
+The prior file and live session are in
+`archive/backups/Mewisp-before-idle.blend` and `Mewisp-before-idle-session.blend`.
+
+**Travel, 2026-12-19.** `Mewisp_Travel` is a stationary-root trot at 30 fps.
+Play frames 0–71 and retain frame 72 as the matching closing key. Four
+0.45 m strides cover 1.8 m in 2.4 seconds. The left forepaw and right hindpaw
+land first. The diagonal pairs alternate every nine frames. The ear tips and
+both tail branches follow the body with different delays.
+
+The `Land` markers are at 2, 11, 20, 29, 38, 47, 56 and 65. The `Takeoff`
+markers are at 7, 16, 25, 34, 43, 52, 61 and 70. Both eyes close at the
+`Blink` marker on frame 40. At integration, bind Travel to `Walking` with
+Movement priority. Multiply 0.75 m/s by the verified import scale in studs
+per Blender metre for `Walking.StudsPerSecond`. Recheck after scaling or retiming.
+
+Reopened and checked 289 quarter-frame positions. Root stayed fixed and
+the opening and closing poses matched exactly. At 0.75 m/s along local −Y,
+planted-paw drift stayed below 0.001 mm. No body self-intersections or
+lid collisions were detected. All 181 Idle and 73 Travel poses matched after
+switching actions. Idle curves and markers, rig, skin, UVs, packed textures
+and both facial pose assets were unchanged. Across 240 sampled blends with
+Idle, the deepest paw dip was 1.79 mm. Recheck the transition in Studio.
+The moving floor appears only in the verified 72-frame preview
+`archive/previews/Mewisp-Travel.mp4`. The pre-Travel file and session are
+in `archive/backups/Mewisp-before-travel.blend` and
+`Mewisp-before-travel-session.blend`.
+
+**Happy, 2026-12-19.** `Mewisp_Happy` plays once over frames 0–45 at 30 fps.
+A small hop leads into a higher jump with raised forepaws, a closed-eye
+smile and a flick of the two tail tips. The `Takeoff` markers are at 6 and
+19, `Land` at 14 and 30, and `Celebrate` at the peak on frame 24. Use Action
+priority and set `Happy.DurationSeconds` to 1.5 at integration.
+
+Reopened and checked 181 quarter-frame positions. Root stayed fixed and
+both endpoints matched Idle frame 0 exactly. Grounded paw drift stayed
+below 0.001 mm. Front-view rays confirmed full eye closure at frames 22,
+24 and 27. No body self-intersections or lid collisions appeared in Happy
+or 160 sampled transition poses. Paw dips reached 1.35 mm when blending
+Idle into Happy and 1.52 mm when blending Happy into Travel. Recheck the
+transitions in Studio. Switching actions reproduced all 181 Idle, 73 Travel
+and 46 Happy poses exactly. The original animation curves and markers,
+rig, skin, UVs, packed textures and facial poses were unchanged.
+The two-angle preview in `archive/previews/Mewisp-Happy.mp4` contains
+45 frames at 30 fps.
+The pre-Happy file and live session are in
+`archive/backups/Mewisp-before-happy.blend` and `Mewisp-before-happy-session.blend`.
+
+**Local exports, 2026-12-19.** Start with `Mewisp-Rig.fbx` in the Dark
+project's `exports/` folder. It contains the unanimated rest rig. The
+Blender XYZ dimensions are 0.754 × 0.804 × 1.000 m. Each of
+`Mewisp-Idle.fbx`, `Mewisp-Travel.fbx` and `Mewisp-Happy.fbx` contains one
+baked 30 fps track. `Mewisp-Timing.json` records the loop flags, durations,
+24 marker events and 0.75 m/s Travel speed. All four FBXs embed exact copies
+of `Mewisp-BaseColor-1024.png` and `Mewisp-Roughness-512.png`. The transparent
+`Mewisp-Thumbnail-512.png` uses a separate smiling pose with both tail tips
+visible. Checked the framing at 158 pixels.
+
+Verified matching Plipole and Spriglet axes and units, identical bind
+transforms, one 9,970-triangle mesh, one material and 36 bones. Each vertex
+has one to four normalized influences and Root has no weights. Reimported
+all four FBXs individually in Blender and tested each clip on the separately
+imported rest rig. Across 300 animation frame positions including closing
+keys, Root stayed fixed and maximum vertex deviation was below 0.001 mm.
+
+#### Preparation history
+
+**Review and Mirror, 2026-12-18.** Working file in iCloud Drive under
+`mythic-legends-assets/dark-evolution-line/dark-evolution-line.blend`, collection
+`01 - Mewisp`. The Dark project and four views in `references/Mewisp-Tripo3D/`
+identify this as the working model for Dark Common (`mythling_0016`).
+No game or spawn changes.
+
+The original `references/dark-evolution-line.blend` matches
+`archive/backups/Mewisp-Tripo-original.blend` byte for byte. The hidden
+`orange cat 3d model` retains the original `tripo_mesh_11d52dc8` vertex positions
+and face indices. The import faces −Y and measures 0.754 × 0.804 × 1.000 m
+in Blender XYZ. It has 11,240 triangles, five disconnected pieces in one mesh,
+one material and no UVs, textures, rig or actions.
+
+Edit the negative X half of `Mewisp_Skin` with X Mirror, Merge and Clipping
+enabled. Separated the pinched vertex beneath the nose and corrected face
+winding. The asymmetric fork remains on `Mewisp_Tail`. Preserve the `TailJoin`
+vertex groups on both pieces until joining. The clay color is a viewport preview.
+
+Reopened the working file and verified exact skin symmetry, 128 joined center
+edges, 11,242 evaluated triangles and no zero-area triangles. All eight rim
+pairs matched exactly in a temporary weld. Compared six views in
+`archive/previews/Mewisp-Tripo.png` and `archive/previews/Mewisp-Mirror.png`.
+
+**Geometry repair, 2026-12-18.** Removed the folded shell behind the muzzle,
+closed the eye sockets, eye backs and inner ear tuft bases, and improved
+triangle shapes on the cheeks and paw soles. Matched the shading across all
+eight tail rim pairs. The tail geometry and paw positions match the backup
+in `archive/backups/Mewisp-before-geometry-repair.blend`.
+
+Reopened and verified 11,262 evaluated triangles, exact skin symmetry and 110
+joined center edges with the live X Mirror, Merge and Clipping. The only open
+rims are the matching `TailJoin` loops. A temporary weld reduced the previous
+164 open edges to zero. All five shells had outward normals, consistent winding
+and no duplicate vertices, zero-area triangles or internal self-intersections.
+Only the eyes and ear tufts intersect the head at their attachments.
+See `archive/previews/Mewisp-Geometry.png` for six views.
+
+**Stance and optimization, 2026-12-18.** Lowered the hind paws by 27.34 mm,
+blended the adjustment through the legs and leveled the toe and heel contact
+areas on all four paws. Reduced the evaluated mesh from 11,262 to 8,582
+triangles including the separate fork. Compared the optimized silhouette
+with the corrected stance across 96 orthographic views at 1280 × 1280.
+Intersection over union averaged 99.89% with a minimum of 99.85%.
+
+Reopened the saved file and confirmed all 92 ground-contact vertices stayed
+in place, including contact under each of the 12 toes and four heels. No
+vertices fall below Z = 0. Verified the live X Mirror, 110 joined center
+edges, exact symmetry and eight matching tail rim positions and normals.
+The temporary tail weld again produced five closed shells with consistent
+winding and no self-intersections within any shell. Only the eyes and inner
+ear tufts intersect the head. Weld the tail when finalizing the skin.
+
+The backups are `archive/backups/Mewisp-before-stance.blend` and
+`archive/backups/Mewisp-before-optimization.blend`. Compare the six views in
+`archive/previews/Mewisp-Stance.png` and `archive/previews/Mewisp-Optimized.png`.
+
+**Facial controls, 2026-12-18.** Select `Mewisp_Skin` and open Object Properties →
+Custom Properties. Set `Blink` and `Smile` independently from 0 to 1. Both default
+to zero. The five visible meshes total 9,970 evaluated triangles. The skin,
+upper and lower lids and tongue retain live X mirrors. The eye shells and
+recessed mouth lining belong to the skin. Colors are viewport previews.
+
+Preserve the editable lid pivot at (−0.066234, −0.172044, 0.594) m and the
+−32° Z orientation. From open to closed, rotate the upper lid +39° and lower
+lid −38° around local X. The jaw and tongue pivot at (0, −0.28, 0.48) m.
+The `Mewisp_Jaw` Hook acts on the Jaw group before the Mirror. For Smile amount
+a, use local X rotation 29° × a on the jaw and a × (0.199 + 0.105 × (1 − a))
+radians on the tongue. Transfer these preview controls to bones during rigging.
+
+Reopened and checked 61 slider combinations. No eye-to-lid or lid-to-lid
+collisions, tongue penetration through the outer skin or self-intersections
+within individual shells were detected. The tongue meets the recessed lining.
+Across eight views, full Blink covered all 24,804 sampled visible eye points
+and zero Smile concealed the tongue. Verified 116 joined skin seam edges,
+the temporary tail weld and all 12 toe contacts. See
+`archive/previews/Mewisp-Expressions.png` and the pre-edit backup
+`archive/backups/Mewisp-before-face.blend`.
+
+**UV preparation, 2026-12-18.** Applied the skin and tongue mirrors, welded
+the eight matching tail pairs into `Mewisp_Skin` and separated the upper and
+lower lids into .L and .R meshes with independent pivots. The `TailFork`
+face attribute marks the original fork. All six meshes share one 0–1 layout
+named `UVMap` with distinct space for both sides. Linear texel density is
+1.45× baseline on the eye fronts, 1.22× on the muzzle and 1.12× on the face
+and outer lids. The UV pass retained the preview materials.
+
+Reopened and verified all 9,970 triangles across 73 islands with no flips
+or overlaps. At 1024², the minimum island gap is 10.86 pixels and the tile
+border is at least 5.22 pixels. All six drivers remain active. Across 61
+Blink and Smile combinations, maximum vertex displacement from the mirrored
+version was below 0.001 mm. The 92 ground-contact vertices remain in place.
+
+The transparent guide is `exports/Mewisp-UV-1024.png`. See
+`archive/previews/Mewisp-UV-Check.png` for the temporary checker.
+The live mirrors remain in `archive/backups/Mewisp-before-UV.blend` and
+`archive/backups/Mewisp-before-UV-session.blend`.
+
+**Violet Eclipse textures, 2026-12-19.** All six working meshes share
+`Mewisp • Violet Eclipse`. Use the Common illustration on page 1 of
+`references/Mythlings-Dark-Lore.pdf` for color and markings. Mewisp has a
+dark plum coat and paws, violet cheek tufts, lavender inner ears, a pale
+muzzle, amber eyes and two violet tail tips. The forehead crescent and
+pointed gold chest marking are painted into the texture. The back follows
+the plain dark coat visible in the illustration.
+
+The Principled BSDF uses `//exports/Mewisp-BaseColor-1024.png` (sRGB) and
+`//exports/Mewisp-Roughness-512.png` (Non-Color). Reopened the file and verified
+both packed images against the PNGs byte for byte. The `Region_` face attributes
+match the prior material assignments. The original and working geometry,
+9,970 working triangles, UVs, seams and 92 ground contacts are unchanged.
+All six drivers passed checks across 61 Blink and Smile combinations.
+
+See `archive/previews/` for `Mewisp-Violet-Eclipse.png`,
+`Mewisp-Violet-Eclipse-Views.png` and `Mewisp-Violet-Eclipse-158.png`.
+The earlier Moonlit Indigo proposal and both original PNGs are preserved
+in `archive/backups/Mewisp-Moonlit-Indigo/`.
+The latest pre-texture file and live session are in `archive/backups/` as
+`Mewisp-before-texture-20261219.blend` and `Mewisp-before-texture-session.blend`.
+
+### Fiffi
+
+**Game integration, 2026-12-18.** Saved unpublished version 3658 with
+Air Common `mythling_0010` bound to Fiffi.
+A fresh server filled 12 nonblocking contests with five Fiffis, three Sparcubs,
+one Plipole and three Spriglets. Verified Idle and a 20-second capture. The
+ring disappeared before Happy and the Walking escort. The replacement took
+under 0.002 seconds in that run. The captured copy entered Inventory at
+level 1 with 0 XP. Its regular surface and Idle played on stand 1.
+Inventory displayed Air Material at 0.2/min with capacity 300. Prototype
+captures retain stand placement. The separate canonical Air Shrine worker
+test also passed.
+
+**Studio import, 2026-12-18.** Saved the unlinked template
+`ServerStorage.ServerAssets.Mythlings.Fiffi` in unpublished version 3656.
+The source model is `85719309337351`. Retained InitialPoses and all 43 bones.
+The anchored, noncolliding PrimaryPart `Fiffi_Skin` uses mesh `102385173669720`,
+faces −Z and pivots at Root. Rest size is 2.687 × 3.570 × 1.317 studs at scale
+1 / 0.28. `Variants.regular` holds color map `130775147567232` and roughness
+map `95014339920367`. Re-inserting the source model requires repeating local
+setup.
+
+| Animation | Asset ID | Priority | Seconds | Loop | Attribute |
+| --- | --- | --- | --- | --- | --- |
+| Idle | 138177960497727 | Idle | 6 | Yes | — |
+| Walking (Travel) | 121113639365547 | Movement | 2.4 | Yes | StudsPerSecond = 0.75 / 0.28 |
+| Happy | 123319733467902 | Action | 1.5 | No | DurationSeconds = 1.5 |
+
+Compared all 43 imported rest transforms with Blender and converted the clips
+to `Fiffi-Idle.rbxmx`, `Fiffi-Travel.rbxmx` and `Fiffi-Happy.rbxmx` in the Air
+exports folder. Verified the textured poses in Studio and played all three
+approved assets through Animator on a server clone. All 11 marker callbacks
+fired in order. Root stayed fixed and sampled bone positions at Idle frame 52,
+Travel frame 5 and Happy frame 24 matched Blender within 0.001 studs. Removed
+temporary clones before saving.
+
+**Current rig, 2026-12-18.** The Air project opens at frame 0 of `Fiffi_Happy`.
+Frame 0 of `Fiffi_Idle` recalls the Morning Sky pose. The straight mesh remains
+the rest pose. `Fiffi_Rig` drives one
+`Fiffi_Skin` mesh with one material, 5,138 vertices and 9,972 triangles.
+The Core, Face, Plumes and Tail collections hold 43 bones, 42 weighted.
+Keep the unweighted ground Root stationary. Body controls floating motion.
+Each of the six plumes has a base and tip. Positive X is Fiffi's left.
+
+The connected chain `Tail01` through `Tail20` shortens toward the tip.
+Ten additional 16-vertex rings support the inner coil. The tail uses rotations
+alone, with the blue underside following the inside of the curl. Keep the
+Head translation as well as the rotations when animating the revised neck.
+Use the current-file pose assets `Fiffi • Morning Sky`, `Fiffi • Blink`
+and `Fiffi • Smile` in Pose Mode. These are static poses.
+Animate the bones directly and keep the poses out of clip exports.
+The old sliders and six meshes remain in `archive/backups/Fiffi-before-rig.blend`
+and `Fiffi-before-rig-session.blend`.
+
+Reopened and verified the saved pose, identity transforms, mirrored weights
+with one to four normalized influences, both packed textures and 39 UV
+islands without overlaps or flips. The updated guide is
+`exports/Fiffi-Rig-UV-1024.png`. Facial deviation from the pre-rig version
+was below 0.001 mm across 45 settings. No body self-intersections or
+lid-to-eye, lid-to-lid or plume-to-plume collisions in 65 curl samples
+and 18 combined motion tests. See `archive/previews/Fiffi-Rig.png` and
+`archive/previews/Fiffi-Curl-Test.mp4` (108 frames at 30 fps).
+
+**Neck revision, 2026-12-18.** Reshaped the transition beneath the jaw,
+blended the Head, Body and upper tail weights, and tapered the blue markings.
+Updated the Morning Sky pose asset to bring the head forward and lift it into
+the curve. The rig retains its straight rest pose. Reopened and verified exact
+pose recall, unchanged UVs and topology, mirrored normalized weights and both
+packed maps. No self-intersections detected in 65 curl positions or 27 combined
+head and facial poses. The current previews are `archive/previews/Fiffi-Serpentine.png`
+and `Fiffi-Serpentine-Test.mp4` (108 frames at 30 fps). The earlier rig previews
+predate this change. The previous project, open session and color map are in
+`archive/backups/` with the prefix `Fiffi-before-neck`.
+
+**Idle, 2026-12-18.** The action `Fiffi_Idle` loops for six seconds at
+30 fps. Play frames 0–179 and retain the matching key at 180 for export.
+Body rises and settles twice while the neck follows three breaths. The eyes
+lead two head turns, the plumes flutter in succession and the tail spiral
+tightens and releases. The two `Blink` action markers are at full closure
+on frames 52 and 148.
+
+Reopened and checked 361 half-frame positions. Root stayed fixed and the
+opening and closing bone and mesh positions matched exactly. No body
+self-intersections or lid-to-eye, lid-to-lid or plume-to-plume collisions
+were detected. Front-view rays confirmed both eyes were covered at the two
+markers. Verified the original mesh, weights, UVs, packed maps and three
+pose assets were unchanged. Verified the 180-frame preview at 30 fps in
+`archive/previews/Fiffi-Idle.mp4`. Pre-Idle backups are in `archive/backups/`
+as `Fiffi-before-idle.blend` and `Fiffi-before-idle-session.blend`.
+
+**Travel, 2026-12-18.** `Fiffi_Travel` loops over 2.4 seconds at 30 fps.
+Play frames 0–71 and retain the matching key at 72 for export. Three swimming
+strokes run from the neck through the curled tail. The plumes sweep back and
+their tips follow. Action markers are `Stroke` at 5, 29 and 53 and `Blink` at 42.
+The preview assumes 1.8 m of forward travel along local −Y per loop. Fiffi
+stays airborne throughout. At integration, bind to `Walking` at Movement
+priority. For `Walking.StudsPerSecond`, multiply 0.75 m/s by the verified
+import scale in studs per Blender metre. Recheck after scaling or retiming.
+
+Reopened and checked 289 quarter-frame samples and 240 blends with Idle.
+Root stayed fixed, the opening and closing poses matched exactly and no body
+self-intersections or collisions between lids, eyes or plumes were detected.
+Both eyes were covered at frame 42. All 181 Idle and 73 Travel poses matched
+after switching actions. Idle curves and markers, mesh, weights, UVs, packed
+maps and the three pose assets were unchanged. The moving floor appears
+only in the verified 72-frame preview `archive/previews/Fiffi-Travel.mp4`.
+Recovery files are in
+`archive/backups/` as `Fiffi-before-travel.blend` and `Fiffi-before-travel-session.blend`.
+
+**Happy, 2026-12-18.** `Fiffi_Happy` plays once over frames 0–45 at 30 fps.
+A small lift leads into a higher flourish with fanned plumes, closed eyes,
+an open smile and a loosening tail spiral. The `Takeoff` markers at 6 and 19
+and `Land` markers at 14 and 30 track the two lifts while Fiffi stays airborne.
+`Celebrate` marks the highest point at frame 24. Use Action priority and
+`Happy.DurationSeconds` of 1.5 during integration.
+
+Reopened and checked 181 quarter-frame samples and 160 blended poses from
+Idle into Happy and Happy into Travel. Root stayed fixed. Both endpoints
+matched Idle frame 0 exactly. No body self-intersections or collisions
+between lids, eyes or plumes were detected. Front-view rays confirmed full
+eye closure at frames 22, 24 and 28. Switching actions reproduced every
+sampled frame. Idle and Travel curves and markers, mesh, weights, UVs, packed
+maps and pose assets were unchanged. Verified the 45-frame preview at 30 fps
+in `archive/previews/Fiffi-Happy.mp4`. The backups are in `archive/backups/`
+as `Fiffi-before-happy.blend` and `Fiffi-before-happy-session.blend`.
+
+**Local exports, 2026-12-18.** The Air project's `exports/` folder contains
+`Fiffi-Rig.fbx` in the straight rest pose without animation, plus
+`Fiffi-Idle.fbx`, `Fiffi-Travel.fbx` and `Fiffi-Happy.fbx` with one baked
+30 fps track each. `Fiffi-Timing.json` records loop flags, durations, all
+11 marker events and the 0.75 m/s Travel speed. Both embedded textures
+matched `Fiffi-BaseColor-1024.png` and `Fiffi-Roughness-512.png` byte for
+byte in all four files. Rest dimensions in Blender XYZ are
+0.752 × 0.369 × 1.000 m.
+
+Verified Plipole and Spriglet axes and units, one 9,972-triangle mesh,
+one material, 43 bones, identical bind transforms and normalized weights
+with no Root influence. Reimported each FBX in isolation and tested all
+three clips on the separately imported rest rig. Across 300 frame positions
+including the closing keys, Root stayed fixed and maximum vertex deviation
+from the Blender source was below 0.001 mm.
+
+#### Preparation history
+
+**Review and Mirror, 2026-12-18.** Saved the Air project in iCloud Drive under
+`mythic-legends-assets/air-evolution-line/air-evolution-line.blend`. The working
+collection is `01 - Fiffi`. The Morning Sky guide identifies Fiffi as Air
+Common (`mythling_0010`). No Studio binding or spawn change.
+
+The imported `tripo_mesh_d71ba685` has 10,614 triangles across 11 disconnected
+pieces in one mesh, one material slot and no UVs, textures, rig or actions.
+It faces −Y and measures 0.752 × 0.369 × 1.000 m in Blender XYZ. The tip rests
+at Z = 0. Preserved the unsaved import in `archive/backups/Fiffi-Tripo-original.blend`.
+After reopening both files, the hidden source matched the backup vertex positions
+and face indices. The earlier file under `references/` is unchanged.
+
+Edit the negative X half of `Fiffi_Skin`. The live X Mirror uses Merge and
+Clipping. Used the side without the zero-area cheek face, omitted the two
+overlapping patches on one eye and narrowed the hidden eye backs to clear
+the center plane. Reopened and verified exact symmetry, 142 joined center
+edges, unchanged dimensions and 10,572 evaluated triangles with no duplicate
+vertices or zero-area faces. Compare front, side, rear, three-quarter and
+underside views in `archive/previews/Fiffi-Tripo.png` and `Fiffi-Mirror.png`.
+
+**Geometry repair, 2026-12-18.** Rebuilt the folded pocket behind the smile as
+a shallow crease. Capped both eye backs and all six fin bases, closing 224 open
+edges. Adjusted the roots so adjacent fins clear one another at rest. The eyes
+and fins remain separate closed shells seated inside the head.
+
+Reopened and verified nine closed shells, exact symmetry and 131 joined center
+edges with the X Mirror, Merge and Clipping still active on the negative X half.
+The evaluated mesh has 10,386 triangles with consistent winding, no duplicate
+vertices, zero-area triangles or self-intersections within any shell. Only the
+eye and fin attachments intersect the head. Check fin clearance again in motion.
+Allow room for facial geometry during optimization.
+
+The previous file and session are in `archive/backups/` as
+`Fiffi-before-geometry-repair.blend` and `Fiffi-before-geometry-repair-session.blend`.
+See `archive/previews/Fiffi-Geometry.png`, `Fiffi-Smile-before.png` and
+`Fiffi-Smile-repaired.png` for the five views and smile comparison.
+
+**Optimization, 2026-12-18.** Reduced `Fiffi_Skin` from 10,386 to 7,982
+evaluated triangles. This leaves 2,018 triangles for eyelids and mouth geometry
+within the 10,000-triangle target. Preserved the smile, nostrils, visible eye
+surfaces and tapered tail. Transferred surface normals on the reduced regions
+and kept automatic normals at the mirror seam. Across 84 orthographic views at
+1,440 × 1,440, silhouette overlap averaged 99.93% with a minimum of 99.91%.
+
+Reopened and verified 2,070 editable vertices on the negative X half including
+the centerline, 4,009 evaluated vertices, exact symmetry and 131 joined seam
+edges. The X Mirror retains Merge and Clipping. All nine shells remain closed
+with consistent winding, no duplicate vertices, degenerate triangles or internal
+self-intersections. Only the eye and fin attachments intersect the head at rest.
+Facial motion and fin clearance during animation remain untested.
+See `archive/previews/Fiffi-Optimized.png`. Backups are in `archive/backups/`
+as `Fiffi-before-optimization.blend` and `Fiffi-before-optimization-session.blend`.
+
+**Facial controls, 2026-12-18.** Select `Fiffi_Skin` and open Object Properties →
+Custom Properties. Set `Blink` and `Smile` independently from 0 to 1. Both
+default to 0. Four visible meshes total 9,652 evaluated triangles. The skin,
+upper and lower lids and tongue retain live X mirrors. The recessed lining is
+part of the skin. Colors are viewport previews.
+
+For the rig, retain the lid pivots and local axes. The editable eye pivot
+is (−0.0648, −0.0452, 0.8148) m with −30° Z rotation. From open to closed
+the upper lid rotates +58° and the lower lid −44° about local X. The
+`Fiffi_Jaw` Hook acts on the Jaw group before the Mirror. For Smile amount
+a, use X rotation 27° × a on the jaw and a × (0.265 + 0.20 × (1 − a))
+radians on the tongue. Transfer these controls to bones before export.
+
+Reopened and tested 45 slider combinations. Verified 136 joined skin seam
+edges, no skin self-intersections within individual shells, no lid collisions
+with the eyes or each other and no tongue penetration through the outer skin.
+Full blink covered every sampled eye point across eight views. The tongue
+remained hidden at neutral in four views. See `archive/previews/Fiffi-Expressions.png`.
+The previous file and session are in `archive/backups/` as
+`Fiffi-before-face.blend` and `Fiffi-before-face-session.blend`.
+
+**UV preparation, 2026-12-18.** Applied the skin and tongue mirrors and
+separated the upper and lower lids into .L and .R meshes with independent
+pivots. All six meshes share one 0–1 layout named `UVMap` with distinct
+space for both sides. The eye fronts use 1.45× the baseline linear texel
+density. The tail seam runs down the back. The transparent 1024² guide is
+`exports/Fiffi-UV-1024.png`. See `archive/previews/Fiffi-UV-Check.png` for
+the temporary checker. The saved project retains its preview materials.
+
+Reopened and verified all 9,652 triangles across 39 islands with no flips
+or overlaps. At 1024² the minimum island gap is 10.26 pixels and the tile
+border is at least 5.12 pixels. All six drivers remain active. Across 45
+Blink and Smile combinations, maximum vertex displacement from the mirrored
+version was below 0.001 mm. The live mirrors remain in `archive/backups/`
+in `Fiffi-before-UV.blend` and `Fiffi-before-UV-session.blend`.
+
+**Morning Sky textures, 2026-12-18.** All six working meshes share the
+`Fiffi • Morning Sky` material. The supplied `Air-Morning-Sky-Materials.pdf`
+pages 1–2 informed the ten swatches and roughness values. The six Breeze
+blue plumes each have one Dawn peach band and a blue tip. Current blue
+covers the mask, lids, belly and stepped back markings. The pearl eyes have
+Deep sky irises and Ink pupils. Catchlights come from the scene lights.
+The tail remains straight for rigging. Check the stripe and steps again
+when posing the curl shown in the reference.
+
+The Principled BSDF uses `//exports/Fiffi-BaseColor-1024.png` (sRGB) and
+`//exports/Fiffi-Roughness-512.png` (Non-Color). The original material
+selections are stored as `Region_` face attributes. Reopened and confirmed
+that both packed images matched their PNGs byte for byte. Verified all
+9,652 triangles, the unchanged UV layout and 45 Blink and Smile combinations.
+See `archive/previews/` for `Fiffi-Morning-Sky.png`, `Fiffi-Morning-Sky-Views.png`
+and `Fiffi-Morning-Sky-158.png`. The prior file and session are in
+`archive/backups/Fiffi-before-texture.blend` and
+`archive/backups/Fiffi-before-texture-session.blend`.
 
 ### Spriglet
 
 **Game integration, 2026-12-17.** Saved unpublished version 3650. Bound Earth
 Common `mythling_0007` to Spriglet in Inventory and the active Arena pool.
-Each initial or replacement spawn independently draws from all three Commons
+At that point each initial or replacement spawn drew from three Commons
 with equal probability. A fresh Studio server filled 12 contests with three
 Spriglets, two Sparcubs and seven Plipoles. Verified nonblocking models,
 Spriglet Idle, capture, Happy, walking escort and cleanup. The server restored
 12 contests in under 0.001 seconds in this run with no deadline misses.
 Inventory displayed Spriglet, Earth Material at 0.2/min and capacity 300.
 Verified placement on stand 1, the regular surface and Idle playback.
-The 420² model thumbnail shows the rear of the model. A front-facing render
-is available locally at `exports/Spriglet-Thumbnail-512.png`.
+The original model thumbnail showed the rear of the model. The front-facing
+render is available locally at `exports/Spriglet-Thumbnail-512.png`.
 
 **Studio import, 2026-12-17.** Saved the unlinked template
 `ServerStorage.ServerAssets.Mythlings.Spriglet` in unpublished version 3649.
@@ -489,6 +1305,25 @@ in Sculpt Mode while the crown was separate. The prior file is in
 
 Current templates live under `ServerStorage.ServerAssets.Mythlings`. Dimensions are PrimaryPart X × Y × Z
 in studs, rounded to three decimals. Model and mesh IDs serve different purposes.
+See [Spriglet](#spriglet), [Fiffi](#fiffi) and [Mewisp](#mewisp) for their Studio IDs and playback checks.
+
+**Inventory portraits, 2026-12-20.** The six active forms use transparent
+512 × 512 PNG renders from their respective `exports/` folders. In the
+version 3658 playtest, captured the first four forms and verified the matching
+image loaded in each Inventory grid cell and detail view. All four captures
+started at level 1 with 0 XP. The server returned to 12 contests after each
+capture with a maximum recorded refill time under 0.003 seconds. Fiffi's
+escort model was removed after travel. The prototype theme displays
+Common as Fabled.
+
+| Form | Image asset | Source |
+| --- | --- | --- |
+| Sparcub | 109710528155472 | `Sparcub-Thumbnail-512.png` |
+| Plipole | 102066414331960 | `Plipole-Thumbnail-512.png` |
+| Spriglet | 132468869704491 | `Spriglet-Thumbnail-512.png` |
+| Fiffi | 135329432087218 | `Fiffi-Thumbnail-512.png` |
+| Glimpup | 122040175497483 | `Glimpup-Thumbnail-512.png` |
+| Mewisp | 109974789605166 | `Mewisp-Thumbnail-512.png` |
 
 | Asset or property | Salennu | Plipole | Sparcub |
 | --- | --- | --- | --- |
@@ -497,7 +1332,7 @@ in studs, rounded to three decimals. Model and mesh IDs serve different purposes
 | Mesh | 71749755955847 | 101488596915007 | 95618830786657 |
 | Color map | 85925298077007 | 125375810803950 | 84823387080865 |
 | Roughness map | 93154169276908 | 71839992948014 | 125211552475926 |
-| Thumbnail | Image 111265214611913 | Model thumbnail 82412616144668, 420 × 420 | Model thumbnail 125702061327887, 420 × 420 |
+| Thumbnail | Image 111265214611913 | Image 102066414331960 | Image 109710528155472 |
 | Idle | 132979692396272 | 81542128163786 | 88414098505391 |
 | Travel (Walking) | 128497795139195 | 95635899115807 | 137003539492005 |
 | Happy | — | 139385000867883 | 79556686274187 |

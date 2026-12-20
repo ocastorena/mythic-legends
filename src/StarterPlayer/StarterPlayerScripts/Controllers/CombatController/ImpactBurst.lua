@@ -1,0 +1,267 @@
+--!strict
+-- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ImpactBurst
+-- Draw at the point of impact so a launch or the last paid block can leave it behind.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Trove = require(ReplicatedStorage.Packages.Trove)
+local Motion = require(script.Parent.Parent.Parent.UI.Motion)
+
+local ImpactBurst = {}
+local WHITE = Color3.fromRGB(255, 255, 247)
+local GOLD = Color3.fromRGB(255, 195, 35)
+local AMBER = Color3.fromRGB(255, 96, 12)
+local CYAN = Color3.fromRGB(45, 231, 255)
+local BLUE = Color3.fromRGB(20, 134, 255)
+local SPARK = ColorSequence.new(WHITE, WHITE)
+local STRIKE = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, WHITE),
+	ColorSequenceKeypoint.new(0.36, GOLD),
+	ColorSequenceKeypoint.new(1, AMBER),
+})
+local BLOCK = ColorSequence.new(WHITE, CYAN)
+
+local function fragment(root: Attachment, shape: Enum.PartType, color: Color3): Part
+	local part = Instance.new("Part")
+	part.Name = "GuardFragment"
+	part.Shape = shape
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Parent = root
+	return part
+end
+
+local function point(root: Attachment): Attachment
+	local node = Instance.new("Attachment")
+	node.Parent = root
+	return node
+end
+
+local function beam(root: Attachment, a: Attachment, b: Attachment, color: ColorSequence): Beam
+	local line = Instance.new("Beam")
+	line.Attachment0 = a
+	line.Attachment1 = b
+	line.FaceCamera = true
+	line.Color = color
+	line.LightEmission = 0.3
+	line.LightInfluence = 0
+	line.Segments = 2
+	line.Width1 = 0
+	line.Parent = root
+	return line
+end
+
+-- Four cubic arcs form a circular ripple. Rotate their tangents in the plane of the burst.
+local function ripple(
+	root: Attachment,
+	color: Color3,
+	radius: number,
+	width: number
+): (number) -> ()
+	local nodes, arcs = {} :: { Attachment }, {} :: { Beam }
+	for i = 1, 4 do
+		nodes[i] = point(root)
+	end
+	for i = 1, 4 do
+		local arc = beam(root, nodes[i], nodes[i % 4 + 1], ColorSequence.new(color))
+		arc.Segments = 8
+		arcs[i] = arc
+	end
+	return function(t: number)
+		local r = radius * (1 - 0.91 * (1 - t) ^ 3)
+		local thickness = width * (1 - t * t)
+		for i, arc in arcs do
+			nodes[i].CFrame = CFrame.Angles(0, 0, math.pi * 0.5 * (i - 1)) * CFrame.new(0, -r, 0)
+			arc.CurveSize0 = r * 0.552285
+			arc.CurveSize1 = r * 0.552285
+			arc.Width0 = thickness
+			arc.Width1 = thickness
+		end
+	end
+end
+
+-- The server has already removed protection. Only this short-lived, nonqueryable
+-- shell cracks and contracts. It cannot be picked up by another sword sweep.
+function ImpactBurst.Exhaust(owner: Trove.Trove, center: Vector3, diameter: number)
+	local camera = workspace.CurrentCamera
+	if not camera or (camera.CFrame.Position - center).Magnitude > 140 then
+		return
+	end
+	local scope = owner:Extend()
+	local root = scope:Add(Instance.new("Attachment"))
+	root.Name = "GuardFracture"
+	root.Parent = workspace.Terrain
+	root.WorldCFrame = CFrame.new(center) * camera.CFrame.Rotation
+	local reduced = Motion.IsReduced()
+	local radius = diameter * 0.5
+	local shell = if reduced then nil else fragment(root, Enum.PartType.Ball, CYAN)
+	local steps: { (number, number) -> () } = {}
+	for i, degrees in { 12, 68, 142, 196, 251, 318 } do
+		local axis = CFrame.Angles(0, 0, math.rad(degrees))
+		local sign = if i % 2 == 0 then 1 else -1
+		local path = {
+			Vector3.new(0.08, 0, 0.995),
+			Vector3.new(0.43, 0.13 * sign, 0.9),
+			Vector3.new(0.52, -0.08 * sign, 0.86),
+			Vector3.new(0.96, 0.12 * sign, 0.29),
+		}
+		for j = 2, #path do
+			local a, b = point(root), point(root)
+			local crack = beam(root, a, b, if i % 2 == 0 then BLOCK else SPARK)
+			local from, to = axis * path[j - 1], axis * path[j]
+			table.insert(steps, function(grow: number, collapse: number)
+				local amount = math.clamp(grow * 3 - (j - 2), 0, 1)
+				local scale = radius * (1 - collapse)
+				a.Position = from * scale
+				b.Position = from:Lerp(to, amount) * scale
+				crack.Width0 = 0.14 * amount * (1 - collapse)
+				crack.Width1 = crack.Width0 * 0.66
+			end)
+		end
+		if not reduced then
+			local shard = fragment(root, Enum.PartType.Wedge, if i % 2 == 0 then CYAN else WHITE)
+			table.insert(steps, function(_: number, collapse: number)
+				local t = collapse
+				local frame = root.WorldCFrame
+					* axis
+					* CFrame.new(radius * (0.63 + 0.9 * t), 0.6 * sign * t, 0.32 * radius)
+				shard.CFrame = frame * CFrame.Angles(0, math.pi / 2, sign * 3 * t)
+				shard.Size = Vector3.new(0.16, 0.44, 1.15) * (1 - t * 0.8)
+				shard.Transparency = if t == 0 then 1 else t * t
+			end)
+		end
+	end
+	local function draw(seconds: number)
+		local grow = math.clamp(seconds / 0.105, 0, 1)
+		local collapse = math.clamp((seconds - 0.105) / 0.32, 0, 1)
+		if shell then
+			shell.Size = Vector3.one * diameter * math.max(0.01, 1 - collapse * 2)
+			shell.CFrame = root.WorldCFrame
+			shell.Transparency = math.min(1, 0.79 + 0.4 * collapse)
+		end
+		for _, step in steps do
+			step(grow, collapse)
+		end
+	end
+	draw(if reduced then 0.105 else 0)
+	local elapsed = 0
+	scope:Connect(RunService.Heartbeat, function(dt: number)
+		elapsed += dt
+		if elapsed >= 0.425 then
+			owner:Remove(scope)
+		elseif not reduced then
+			draw(elapsed)
+		end
+	end)
+end
+
+local function directionToAttacker(part: BasePart, attacker: Model?): Vector3
+	local source = attacker and attacker:FindFirstChild("HumanoidRootPart")
+	if source and source:IsA("BasePart") then
+		local offset = source.Position - part.Position
+		if offset.Magnitude > 0.01 then
+			return offset.Unit
+		end
+	end
+	return part.CFrame.LookVector
+end
+
+function ImpactBurst.Play(
+	owner: Trove.Trove,
+	part: BasePart,
+	attacker: Model?,
+	blocked: boolean,
+	predicted: boolean
+)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local outward = directionToAttacker(part, attacker)
+	local view = camera.CFrame
+	local toCamera = view.Position - part.Position
+	if toCamera.Magnitude > 140 or toCamera.Magnitude < 0.01 then
+		return
+	end
+	-- Keep the lateral contact position but draw the core on the visible side
+	-- of the torso. Guard ripples stay on the actual bubble or shield face.
+	local near = toCamera.Unit
+	local lateral = outward - near * outward:Dot(near)
+	local origin = if part.Name == "GuardShell"
+		then part.Position + outward * (part.Size.X * 0.49)
+		elseif part.Name == "ShieldFace" then part.Position + near * 0.28
+		else part.Position + lateral * 0.8 + near * math.min(1.2, toCamera.Magnitude * 0.25)
+
+	local scope = owner:Extend()
+	local root = scope:Add(Instance.new("Attachment"))
+	root.Name = if predicted
+		then "ContactGlint"
+		elseif blocked then "ShieldRipple"
+		else "SwordImpact"
+	root.Parent = workspace.Terrain
+	-- Orient the longest rays along the projected launch, with a diagonal silhouette head-on.
+	local forward = -outward
+	local dx, dy = forward:Dot(view.RightVector), forward:Dot(view.UpVector)
+	local heading = if dx * dx + dy * dy < 0.08 then math.rad(28) else math.atan2(dy, dx)
+	root.WorldCFrame = CFrame.new(origin) * view.Rotation * CFrame.Angles(0, 0, heading)
+	local steps: { (number) -> () } = {}
+	local function ray(degrees: number, length: number, width: number, color: ColorSequence)
+		local angle = math.rad(degrees)
+		local axis = Vector3.new(math.cos(angle), math.sin(angle), 0)
+		local a, b = point(root), point(root)
+		local streak = beam(root, a, b, color)
+		table.insert(steps, function(t: number)
+			local travel = 1 - (1 - t) ^ 3
+			a.Position = axis * (length * t ^ 3)
+			b.Position = axis * (length * (0.44 + 0.56 * travel))
+			streak.Width0 = width * (1 - t) ^ 2
+		end)
+	end
+
+	if predicted then
+		for i = 0, 3 do
+			ray(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK)
+		end
+	elseif blocked then
+		table.insert(steps, ripple(root, BLUE, 3.1, 0.25))
+		table.insert(steps, ripple(root, CYAN, 3.0, 0.16))
+		table.insert(steps, ripple(root, WHITE, 2.16, 0.075))
+		for i = 0, 7 do
+			ray(45 * i, if i % 2 == 0 then 2.5 else 1.45, 0.38, BLOCK)
+		end
+	else
+		for i, length in { 4.8, 2.5, 3.6, 1.9, 2.75, 2.1, 3.1, 2.25, 3.8, 2.2 } do
+			ray((i - 1) * 36, length, if i % 2 == 1 then 0.98 else 0.46, STRIKE)
+		end
+		for i = 0, 3 do
+			ray(90 * i + 14, if i % 2 == 0 then 2.95 else 1.75, 0.7, SPARK)
+		end
+	end
+	local reduced = Motion.IsReduced()
+	local seconds = if reduced then 0.3 elseif predicted then 0.09 elseif blocked then 0.31 else 0.245
+	for _, draw in steps do
+		draw(if reduced then 0.38 else 0)
+	end
+	local elapsed = 0
+	scope:Connect(RunService.Heartbeat, function(dt: number)
+		elapsed += dt
+		if elapsed >= seconds then
+			owner:Remove(scope)
+			return
+		end
+		if reduced then
+			return
+		end
+		for _, draw in steps do
+			draw(elapsed / seconds)
+		end
+	end)
+end
+
+return table.freeze(ImpactBurst)

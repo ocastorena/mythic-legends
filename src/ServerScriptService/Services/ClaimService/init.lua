@@ -39,13 +39,18 @@ local function sendProjection(packet: Types.ClaimUpdate, force: boolean?)
 		and previous
 		and previous.mythlingId == packet.mythlingId
 		and previous.mode == packet.mode
+		and previous.rivalUserId == packet.rivalUserId
+		and previous.rivalInside == packet.rivalInside
 		and previous.character == packet.character
 		and (packet.mode == "Idle" or packet.sampledAt - previous.sampledAt < PROJECTION_INTERVAL)
 	then
 		return
 	end
-	lastSent[packet.userId] = packet
-	claimEvent:FireAllClients("StateUpdate", packet)
+	local viewer = Players:GetPlayerByUserId(packet.userId)
+	if viewer and viewer.Parent == Players then
+		lastSent[packet.userId] = packet
+		claimEvent:FireClient(viewer, "StateUpdate", packet)
+	end
 end
 
 local function clearProjection(userId: number, now: number)
@@ -250,11 +255,16 @@ local function project(snapshots: { [number]: Snapshot }, now: number)
 			then "Full"
 			elseif meter and meter.inside then "Filling"
 			else "Draining"
+		local rivalId = ContestState.LeadingRival(state, userId)
+		local rival = rivalId and state.meters[rivalId]
 		sendProjection({
 			userId = userId,
 			mythlingId = selectedId,
 			mode = mode,
 			progress = if meter then meter.progress else 0,
+			rivalUserId = rivalId,
+			rivalProgress = if rival then rival.progress else nil,
+			rivalInside = if rival then rival.inside else nil,
 			fillRate = state.fillRate,
 			drainRate = state.drainRate,
 			character = snapshot.character,

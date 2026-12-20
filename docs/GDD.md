@@ -260,9 +260,9 @@ available through its existing free action.
   launch.
 - **Mobile:** the left thumb controls movement; the right side controls camera drag, a dedicated
   Attack button, and a dedicated Shield button.
-- **Keyboard/mouse:** left click uses the equipped Primary Weapon; holding `F` holds the equipped
-  Shield active. Right click remains available for Roblox's default camera controls. There are no
-  launch Hotbar bindings.
+- **Keyboard/mouse:** Left click attacks with the equipped Primary Weapon. Hold the right mouse
+  button or `F` to guard with the equipped Shield in the Arena. Right-drag still rotates
+  the camera, including during guard. There are no launch Hotbar bindings.
 - **Gamepad (later):** right-trigger attack and left-trigger Shield hold are planned for a future
   update. D-pad Hotbar cycling belongs to the later Consumables update.
 - The Combat Loadout has one Primary Weapon slot and one Shield slot. Players choose these in the

@@ -5,6 +5,7 @@
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local landing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).landing
 local rememberedHits = Trove.new()
 
 local Knockback = {}
@@ -52,11 +53,16 @@ local function isFiniteVector(vector: Vector3): boolean
 		and vector.Magnitude < math.huge
 end
 
-local function hasGroundSupport(state: ReactionState): boolean
+local function groundParams(character: Model): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { state.character }
+	params.FilterDescendantsInstances = { character }
+	params.RespectCanCollide = true
 	params.IgnoreWater = true
+	return params
+end
+
+local function hasGroundSupport(state: ReactionState, params: RaycastParams): boolean
 	local part = state.supportPart or state.root
 	local bottom = part.Position - Vector3.yAxis * math.max(0, getVerticalHalfExtent(part) - 0.05)
 	return workspace:Raycast(bottom, -Vector3.yAxis * GROUND_DISTANCE, params) ~= nil
@@ -91,10 +97,7 @@ local function recover(state: ReactionState, shouldSettle: boolean)
 	if shouldSettle then
 		local velocity = state.root.AssemblyLinearVelocity
 		state.root.AssemblyLinearVelocity = Vector3.new(velocity.X * 0.35, 0, velocity.Z * 0.35)
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { state.character }
-		params.IgnoreWater = true
+		local params = groundParams(state.character)
 		local floor =
 			workspace:Raycast(state.root.Position + Vector3.yAxis * 2, -Vector3.yAxis * 10, params)
 		if floor then
@@ -228,20 +231,53 @@ function Knockback.Apply(
 		state.tasks:Pop(coroutine.running())
 	end))
 
+	local params = groundParams(character)
+	-- Absorb a hard descent once at foot height. Sample support every physics
+	-- frame so a brief bounce between polls cannot restart the whole reaction.
 	state.tasks:Add(task.defer(function()
 		local startedAt = os.clock()
-		local hasObservedTakeoff = false
+		local tookOff = false
+		local contactTime: number? = nil
 		while activeStates[character] == state and not state.isCleaned do
+			local dt = RunService.PostSimulation:Wait()
 			local velocity = root.AssemblyLinearVelocity
-			if velocity.Y >= TAKEOFF_SPEED or not hasGroundSupport(state) then
-				hasObservedTakeoff = true
+			if not tookOff then
+				tookOff = velocity.Y >= TAKEOFF_SPEED or not hasGroundSupport(state, params)
 			end
-			if
-				hasObservedTakeoff
-				and velocity.Y <= 0
-				and math.abs(velocity.Y) <= MAX_LANDING_VERTICAL_SPEED
-				and hasGroundSupport(state)
-			then
+			local settled = false
+			if tookOff and not state.force then
+				if contactTime or velocity.Y <= -landing.hardDescentSpeed then
+					local reach = humanoid.HipHeight
+						+ root.Size.Y * 0.5
+						+ landing.supportAllowanceStuds
+					local floor = workspace:Raycast(root.Position, -Vector3.yAxis * reach, params)
+					if
+						floor
+						and floor.Normal.Y > landing.minimumGroundNormalY
+						and floor.Instance.Anchored
+					then
+						if not contactTime then
+							contactTime = 0
+							root.AssemblyLinearVelocity =
+								Vector3.new(velocity.X, -landing.contactDescentSpeed, velocity.Z)
+							root.AssemblyAngularVelocity = Vector3.zero
+						else
+							local spin = root.AssemblyAngularVelocity
+							if spin.Magnitude > landing.maximumGroundSpin then
+								root.AssemblyAngularVelocity = spin.Unit * landing.maximumGroundSpin
+							end
+							contactTime += dt
+							settled = contactTime >= landing.settleSeconds
+								and velocity.Y <= TAKEOFF_SPEED
+						end
+					else
+						contactTime = nil
+					end
+				elseif velocity.Y <= 0 and velocity.Y >= -MAX_LANDING_VERTICAL_SPEED then
+					settled = hasGroundSupport(state, params)
+				end
+			end
+			if settled then
 				local callback = onLanded
 				if callback then
 					callback()
@@ -254,7 +290,6 @@ function Knockback.Apply(
 				recover(state, true)
 				return
 			end
-			task.wait(0.03)
 		end
 	end))
 	return true

@@ -1,11 +1,30 @@
 --!strict
 -- ReplicatedStorage/Shared/Configurations/CombatRuntime
--- Server observation/publication tuning; effect strength and durations belong to ElementalSwordEffects.
+-- Server observation and combat presentation. Effect strengths live in ElementalSwordEffects.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 
 return FreezeUtil.DeepFreeze({
 	stateStepSeconds = 0.1,
+	guard = {
+		diameterStuds = 9,
+		contactExpansionSeconds = 0.18,
+		shellExpansionSeconds = 0.05,
+		shellStartFraction = 0.85,
+		raiseBlendSeconds = 0.02,
+		settleSeconds = 0.06,
+		-- Source times of GuardRaised and GuardLowered on the wooden pair's tracks.
+		raiseMarkerSeconds = 0.20,
+		lowerMarkerSeconds = 0.10,
+	},
+	landing = {
+		supportAllowanceStuds = 0.25,
+		minimumGroundNormalY = 0.45,
+		hardDescentSpeed = 26,
+		contactDescentSpeed = 4,
+		maximumGroundSpin = 12,
+		settleSeconds = 0.12,
+	},
 	earthLanding = {
 		supportAllowanceStuds = 0.3,
 		minimumGroundNormalY = 0.5,

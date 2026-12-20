@@ -7,10 +7,9 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local Types = require(script.Parent.Parent.Parent.Types)
-local Theme = require(script.Parent.Parent.Theme)
+local CombatIcon = require(script.Parent.Parent.Components.CombatIcon)
 local ViewportUtil = require(script.Parent.Parent.ViewportUtil)
 
-local NORMAL_BUTTON_COLOR = Color3.fromRGB(60, 60, 64)
 local FALLBACK_JUMP_SIZE = 70
 local JUMP_GAP = 10
 local CLUSTER_INSET = 18
@@ -19,35 +18,24 @@ export type Props = {
 	combatController: Types.CombatControllerApi,
 }
 
-local function createButton(root: Frame, name: string): (ImageButton, Frame)
+local function createButton(
+	root: Frame,
+	name: string,
+	draw: (Frame) -> (boolean) -> ()
+): (ImageButton, (boolean, boolean) -> ())
 	local button = Instance.new("ImageButton")
 	button.Name = name
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
 	button.AutoButtonColor = false
-	button.BackgroundColor3 = NORMAL_BUTTON_COLOR
-	button.BackgroundTransparency = 0.12
+	button.BackgroundTransparency = 1
 	button.BorderSizePixel = 0
 	button.Image = ""
 	button.Parent = root
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = button
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(255, 255, 255)
-	stroke.Transparency = 0.72
-	stroke.Thickness = 1.5
-	stroke.Parent = button
-
-	local icon = Instance.new("Frame")
-	icon.Name = "EquipmentIcon"
-	icon.AnchorPoint = Vector2.new(0.5, 0.5)
-	icon.Position = UDim2.fromScale(0.5, 0.5)
-	icon.Size = UDim2.fromScale(0.78, 0.78)
-	icon.BackgroundTransparency = 1
-	icon.ZIndex = button.ZIndex + 1
-	icon.Parent = button
-	return button, icon
+	if UserInputService.TouchEnabled then
+		return button, CombatIcon.Mount(button, draw)
+	end
+	return button, function() end
 end
 
 local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenGui
@@ -70,22 +58,8 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 	root.BackgroundTransparency = 1
 	root.Visible = false
 	root.Parent = screenGui
-	local attackButton, attackIcon = createButton(root, "PrimaryAttackButton")
-	local shieldButton, shieldIcon = createButton(root, "SecondaryShieldButton")
-	local shieldStatus = Instance.new("TextLabel")
-	shieldStatus.Name = "GuardStatus"
-	shieldStatus.AnchorPoint = Vector2.new(0.5, 0)
-	shieldStatus.Position = UDim2.fromScale(0.5, 1)
-	shieldStatus.Size = UDim2.new(1.7, 0, 0, 18)
-	shieldStatus.BackgroundTransparency = 1
-	shieldStatus.FontFace = Theme.font.bold
-	shieldStatus.TextSize = 12
-	shieldStatus.TextColor3 = Theme.textColors.strong
-	shieldStatus.TextStrokeTransparency = 0.35
-	shieldStatus.Text = ""
-	shieldStatus.ZIndex = shieldButton.ZIndex + 2
-	shieldStatus.Parent = shieldButton
-
+	local attackButton, showAttack = createButton(root, "PrimaryAttackButton", CombatIcon.Sword)
+	local shieldButton, showShield = createButton(root, "SecondaryShieldButton", CombatIcon.Shield)
 	local function getJumpButton(): GuiButton?
 		local touchGui = playerGui:FindFirstChild("TouchGui")
 		local frame = touchGui and touchGui:FindFirstChild("TouchControlFrame")
@@ -127,10 +101,11 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 	local unbind = props.combatController.BindView({
 		root = root,
 		attackButton = attackButton,
-		attackIcon = attackIcon,
 		shieldButton = shieldButton,
-		shieldIcon = shieldIcon,
-		shieldStatus = shieldStatus,
+		setActionState = function(canAttack: boolean, canGuard: boolean, guarding: boolean)
+			showAttack(canAttack, false)
+			showShield(canGuard, guarding)
+		end,
 		relayout = relayout,
 	})
 	table.insert(scope, unbind)

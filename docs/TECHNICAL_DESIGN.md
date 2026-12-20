@@ -346,7 +346,9 @@ and the receiving client rejects reactions for a replaced character.
 sender's current character. Send `Begin` at press time and `Release` at release time, independently
 of animation loading. `Raised`/`Lowered` report animation markers for the same attempt. Old-character
 messages and stale markers cannot affect a later attempt. Release and lowering cleanup bypass the
-activation rate limit. Keyboard guard uses `F`; right mouse remains camera input.
+activation rate limit. Hold the right mouse button or `F` to guard. The client observes right
+mouse input without consuming camera drag. Overlapping holds share a guard sequence until the
+last release. Forced lowering clears held intent and requires a fresh press.
 
 The server publishes character `GuardPhase` (`Lowered`, `Raising`, `Guarding`, `Lowering`),
 `GuardSequence`, `ShieldGuarding` (actual protection), and `SwingLocked`. `GuardRequestSequence`
@@ -626,8 +628,44 @@ connected-player/tumbling behavior still needs multiplayer verification with app
 - Temporary knockback immunity starts after an accepted hit and rejects further accepted weapon
   knockback hits until its configured duration ends. It does not disable or counteract normal
   player-body collisions, and those contacts do not grant or refresh immunity.
-- The attacker's locally rendered impact suppresses its duplicate server broadcast. Other clients
-  render the server-confirmed impact.
+- The attacker sees a small contact glint immediately. A matching local sound suppresses its
+  replay. All clients use the confirmed impact to choose the full sword burst or Shield ripple,
+  even when the predicted guard state differed. Rejected contacts never produce either burst.
+  Observers follow the mounted wooden sword's replicated swing markers for the blade trail.
+- The confirmed impact carries the target character and hit ID. Only a paid block that ends
+  protection includes `exhaustedBubbleSize`. The client replaces the normal ripple with a
+  nonqueryable fracture and a deeper recoil on the visual rig. The server still clears the real
+  bubble immediately. Replayed hit IDs and impacts for a replaced character are ignored.
+  Camera movement is local to the participants, with a landing impulse only for the defender.
+  Reduce Motion uses a stationary fracture and suppresses camera movement and impact flashes.
+- The Stamina meter changes color at the equipped profiles' swing cost and guard minimum.
+  The icon-only touch buttons dim when unavailable and highlight held guard. The meter remains visible
+  during a continuing Fire effect outside the Arena without enabling new actions there.
+- [ActionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ActionPose.lua)
+  drives the wooden pair's R15 poses for the local player and observers.
+  During grounded movement, each arm holding drawn Equipment keeps a small fraction of its
+  normal stride. Empty arms, sheathed Equipment and jumping retain the avatar's normal motion.
+  The carry pose yields to guard and fades with the sword animation outside the contact window.
+  The wind-up clears before the blade trail begins and the follow-through waits for `HitEnd`.
+  [GuardAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardAnimation.lua)
+  supplies full-body R15 keys for the lift, extension, planted brace and breathing loop.
+  One joint writer spans guard transitions. Release blends from the last visible pose into
+  the underlying avatar motion, including on cancellation. Input preloads the clips and
+  plays the existing Shield tracks at negligible weight for marker timing and replication.
+  Source marker times in `CombatRuntime.guard` must match the bound tracks. Playback speed
+  maps them to the Equipment profile's raise and lower durations.
+- On confirmed impact, the client poses a temporary, noncolliding R15 copy near the camera.
+  The live assembly retains its normal joints and mass distribution. The copy follows the
+  root through takeoff and finishes its visible turn feet first. A swing or Equipment change
+  releases the pose. Shield slides use a brief brace without a flight trail. Smoke spacing
+  follows distance traveled. The first supported descent or matching local landing signal
+  ends emission and produces one floor-aligned dust burst. These observations are cosmetic
+  and independent of the server's Earth landing check.
+- The defender's [Knockback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Knockback.lua)
+  samples collidable ground after each physics step. On a hard descent to a fixed floor it softens
+  vertical motion at foot height and bounds secondary spin while the torso settles. Horizontal
+  motion and collisions continue through the skid. [CombatRuntime](../src/ReplicatedStorage/Shared/Configurations/CombatRuntime.lua)
+  owns the contact thresholds and settling interval. The existing recovery follows settling.
 - Visual and audio presentation is cosmetic. Failure to render an effect must not change hit
   validation, capture progress, temporary knockback immunity, or server-owned elemental effect state.
 
@@ -699,6 +737,14 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   removes it at `GuardLowered`. A marker callback is timing input, not authority to override current
   eligibility. Insufficient Stamina, leaving the Arena, or unequipping removes protection
   immediately; delayed visuals must not extend it.
+- The server's invisible `ShieldBubble` preserves the original 180 ms sword-contact expansion.
+  [GuardShell](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardShell.lua)
+  draws a nonqueryable shell once both the part and `ShieldGuarding` are present. The shell
+  expands from 85% to full diameter in 50 ms, instantly with Reduce Motion, and disappears on
+  loss of either signal. Block ripples follow the visible surface. Shared timing and diameter
+  live in `CombatRuntime.guard`. Guard requires the raise marker and a 120 ms minimum.
+  The pose settles for a further 60 ms. Normal lowering takes 150 ms. An early queued
+  marker is checked each server frame until its minimum passes.
 - Bound raise/lower transitions with configured server-owned timing. Missing markers, interrupted
   animations, or lost client callbacks must reach a valid lowered/cleanup state within that bound;
   they cannot leave an unprotected player permanently unable to attack or recover Stamina.
@@ -747,11 +793,18 @@ The current services share a server-time clock. `ClaimService/ContestState` sett
 per-player meters and returns ordered completion candidates before expiry is finalized; ClaimService
 rechecks character identity, profile availability, and Inventory capacity before granting once.
 The same finite-height ring membership governs progress, uninterrupted visits, and overtime.
-The client receives character-bound `ClaimUpdate` projections for the current ring or a retained
-decaying meter; these projections do not replace the independent server meters. Timers render
-the server's `State` and fixed `ExpireAt`, including an explicit overtime label.
+Each client receives a private, character-bound `ClaimUpdate` for the current ring or a retained
+decaying meter. The server selects the strongest other positive meter in that same contest, even
+when its owner has moved to another ring. Changes to focus, rival identity or fill/decay mode
+send immediately on the next sample. Stable active meters refresh once per second. The display
+uses server timestamps and rates to interpolate up to 99%. Only the server resolves a winner.
 
-The Arena draws Sparcub, Plipole and Spriglet with equal probability from
+`MythlingTimerController` renders the server's `State` and fixed `ExpireAt`. For the local
+contest it replaces the ordinary world label with one HUD display tracking that Mythling.
+The display stays within the viewport after knockback, stacks on phones and keeps both meters
+through overtime. Other Mythlings retain their countdowns. Characters have no capture bars.
+
+The Arena draws Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp with equal probability from
 `MythlingSpawns.prototypeFormIds`. Capture takes 20 seconds,
 progress decays one second per second absent, and lifetime is 240 seconds.
 Stream Axolotl and Shadow Satyr retain Inventory metadata. Their archived templates must be
@@ -762,8 +815,8 @@ release; do not infer live roster readiness from the 12-contest target or valida
 
 Saved `dragon` records migrate to `mythling_0001` as described below. Sparcub replaces
 Salennu for this ID, retaining prototype stand production of 0.70 Crystal per minute.
-All three active forms record model, mesh, texture and animation IDs in `variants.regular.assetIds`.
-Each `thumbnail` references the corresponding model thumbnail. Templates may provide published `Animations.Idle` and
+All six active forms record model, mesh, texture and animation IDs in `variants.regular.assetIds`.
+Each `thumbnail` references a front-facing Inventory portrait. Templates may provide published `Animations.Idle` and
 `Animations.Walking` references. Idle loops on the server after Arena or Base placement, remains
 active through overtime, and stops before escort. Walking uses Movement priority during escort;
 idle uses Idle priority. Escort skips waypoints already at the root position before calculating
@@ -772,9 +825,11 @@ tracks. Missing optional clips leave the model static without changing capture o
 Editor clips and source models remain authoring data; temporary Studio preview IDs must not be
 retained as production animation references.
 
-Plipole uses Water Common `mythling_0004` and Spriglet uses Earth Common `mythling_0007`.
-Their stands produce Water Material and Earth Material respectively at each form’s base hourly
-rate converted to minutes. Both have the same 300 capacity as Sparcub.
+Plipole uses Water Common `mythling_0004`, Spriglet uses Earth Common `mythling_0007`,
+Fiffi uses Air Common `mythling_0010`, Glimpup uses Light Common `mythling_0013` and Mewisp uses
+Dark Common `mythling_0016`.
+Their stands produce the matching Material at each form’s base hourly rate converted
+to minutes. Each has the same 300 capacity as Sparcub.
 The Studio template owns the ground pivot, rig, regular surface and three animation references.
 On capture, an available escort plays Happy once for its authored `DurationSeconds` before
 pathfinding. The encounter has already released its ring. Walking uses the Travel asset at
@@ -891,7 +946,8 @@ server input, never a client-selected acquisition mode. Without `legacyPrototype
 forms take precedence and accept only `variantId = "regular"`, the existing save schema's ordinary
 sentinel; it creates no cosmetic option or prototype model mapping. Explicit prototype provenance
 requires an actual configured prototype form and variant. The live Inventory capture wrapper adds
-that flag when the active prototype pool shares a canonical ID, currently Sparcub, Plipole and Spriglet.
+that flag when the active prototype pool shares a canonical ID, currently Sparcub, Plipole,
+Spriglet, Fiffi, Glimpup and Mewisp.
 Other known, non-overlapping prototype IDs retain their compatibility path. Private
 `CaptureGrant.new(dataSource, clock?, createId?).Grant(player, params)` returns the normal transaction
 result with `values.instanceId` on success; the public wrapper retains its `string?` result.
@@ -919,7 +975,8 @@ the contest after success. `DataService.Update` provides atomicity but does not 
 independent calls with fresh server request IDs idempotent. Do not expose this internal boundary as
 a client retry endpoint or claim that its asynchronous save request acknowledges durable storage.
 
-All four prototype definitions remain readable for existing saves. Saved `dragon` records adopt Salennu's permanent `mythling_0001` identity during profile
+The six active and two archived prototype definitions remain readable for existing saves.
+Saved `dragon` records adopt Salennu's permanent `mythling_0001` identity during profile
 preparation and receive `legacyPrototype = true`; they retain prototype stand behavior rather than
 becoming canonical Shrine workers. Direct canonical grants of the same ID omit the flag. Supporting canonical
 grant records does not choose creative names/assets, map model templates, change the live spawn
@@ -2801,9 +2858,9 @@ checks remain release requirements. No GUI or authored asset is changed by this 
 ### Launch Mythling form catalogue
 
 `Shared.Configurations.MythlingForms` is the read-only business catalogue for the 18 launch forms,
-separate from the live prototype `Configurations.Mythlings`. Sparcub, Plipole and Spriglet share IDs across both
-catalogues. The prototype definitions supply presentation and stand output. Canonical definitions
-own launch business values.
+separate from the live prototype `Configurations.Mythlings`. Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp
+share IDs across both catalogues. The prototype definitions supply presentation and stand output.
+Canonical definitions own launch business values.
 Per-entry `legacyPrototype` provenance keeps those paths distinct. Other form presentation decisions
 remain open. Each key identifies one form:
 
@@ -3017,9 +3074,10 @@ change, conversion to Shrine production, new earnings, or destructive saved-data
 
 New captures from any active prototype definition receive the same provenance from the
 trusted server wrapper. Canonical grants omit it. Prototype stand placement and presentation accept
-flagged Sparcub, Plipole and Spriglet entries; canonical entries use Shrine operations. Shared Shrine accounting leaves
-flagged entries opaque and unchanged, failing closed if one has a Shrine assignment or unresolved
-Shrine XP. The flag is mutable provenance for an owned entry, not copied static form metadata.
+flagged entries for Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp. Canonical entries use Shrine
+operations. Shared Shrine accounting leaves flagged entries opaque and unchanged, failing closed
+if one has a Shrine assignment or unresolved Shrine XP. The flag records how an owned entry
+was acquired.
 
 ### One-time starter Equipment initialization
 
@@ -3397,7 +3455,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Material catalogue | [Materials](../src/ReplicatedStorage/Shared/Configurations/Materials.lua) contains six launch-enabled element-based IDs, configured 10/2-Gold buy/sell prices, and the shared 1,000-unit stack limit. [Shrines](../src/ReplicatedStorage/Shared/Configurations/Shrines.lua) maps each output to its matching Material. [MaterialCatalogUtil](../src/ServerScriptService/Shared/MaterialCatalogUtil.lua) validates the catalogue before server services start. Prototype Material metadata remains with `launchEnabled = false`; prototype runtime paths are unchanged. | Final display names/icons remain open. Canonical production, collection, paid upgrades, Material-sale/discard, and crafting commands use these references; integrate Shop separately. Metadata alone adds none of those actions. |
 | Material sales and discard | `InventoryService.SellMaterial`/`DiscardMaterial` and their matching admitted Inventory endpoints delegate to private [MaterialDisposalCommand](../src/ServerScriptService/Services/InventoryService/MaterialDisposalCommand.lua). One revision-bound `DataService.Transact` validates the exact owned quantity and configured sale quote, removes only the selected owned amount, and grants sale Gold or zero for discard. Receipts prevent repeated removal/payment, and [GoldCreditUtil](../src/ServerScriptService/Shared/GoldCreditUtil.lua) protects recorded cancellation headroom. | Add player-facing confirmation and verify connected-player dispatch and durable retention separately. Only enabled normal Materials are eligible; valid over-capacity inventories can recover space. The command never consumes reservations or uncollected output; shared preparation may resolve due jobs atomically before it. |
 | Inventory capacity | Server-shared [InventoryCapacity](../src/ServerScriptService/Shared/InventoryCapacity.lua) derives category limits, per-type 1,000-unit stacks, and active job reservations. `InventoryService.UpgradeCapacity` and its admitted Inventory endpoint delegate to [CapacityUpgradePurchase](../src/ServerScriptService/Services/InventoryService/CapacityUpgradePurchase.lua), atomically purchasing the selected category's next +12 slots with Gold and the fixed six-Material mix. [UpgradePaymentUtil](../src/ServerScriptService/Shared/UpgradePaymentUtil.lua) shares Base/Inventory payment validation, including ingredient capacity before the grant and preserved refunds. | Add player-facing integration and validate connected-player dispatch/durable retention. Crafting consumes the same reservation accounting; capacity purchases themselves do not grant output or spend a reservation. No GUI, schema migration, Shop allowance use, or refresh reset is added. |
-| Mythling form catalogue | [MythlingForms](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua) defines 18 permanent neutral IDs, six complete launch chains, and explicit Yield, sale, capture, rarity, and evolution metadata. [MythlingCatalogUtil](../src/ServerScriptService/Shared/MythlingCatalogUtil.lua) validates the business catalogue; spawn initialization also compiles its configured 75/20/5 selection pool and validates every form's capture/lifetime policy. Canonical grants, Shrine commands, evolution, and sales consume these IDs. See [spawn selection and lifetime policy](#arena-spawn-selection-and-lifetime-policy). | Finalize creative names/concepts/assets and bind the live canonical pool separately. Validated asset-independent selection and lifetimes do not activate launch models or replace the active Sparcub, Plipole and Spriglet templates. No model/radius substitution or menu is supplied; ownership changes remain transactional. |
+| Mythling form catalogue | [MythlingForms](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua) defines 18 permanent neutral IDs, six complete launch chains, and explicit Yield, sale, capture, rarity, and evolution metadata. [MythlingCatalogUtil](../src/ServerScriptService/Shared/MythlingCatalogUtil.lua) validates the business catalogue; spawn initialization also compiles its configured 75/20/5 selection pool and validates every form's capture/lifetime policy. Canonical grants, Shrine commands, evolution, and sales consume these IDs. See [spawn selection and lifetime policy](#arena-spawn-selection-and-lifetime-policy). | Finalize creative names/concepts/assets and bind the live canonical pool separately. Validated asset-independent selection and lifetimes do not activate launch models or replace the active Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp templates. No model/radius substitution or menu is supplied; ownership changes remain transactional. |
 | Capture grants | Server-only `InventoryService.SaveWonMythling` retains its loaded Inventory-session gate and delegates to private [CaptureGrant](../src/ServerScriptService/Services/InventoryService/CaptureGrant.lua). It validates supported selection, generated identity/time, and capacity before granting the exact canonical form at level 1, XP 0, and pending XP 0 through `DataService.Update`. No Luck/Trait roll or static metadata is copied into the new record; configured prototype captures remain supported temporarily. | ClaimService supplies contest-level award uniqueness; the grant is not a retryable client endpoint. Canonical model bindings and live spawn selection remain separate work; Salennu identity compatibility is documented above. Validate connected-player capture and durable saves; injected/serialized tests and asynchronous save requests do not establish them. No GUI, remote, or schema migration is added. |
 | Mythling production | Existing [ProductionService/Accrual](../src/ServerScriptService/Services/ProductionService/Accrual.lua) retains prototype [ProductionLedger](../src/ServerScriptService/Shared/ProductionLedger.lua) behavior. Canonical [ProfileProduction](../src/ServerScriptService/Services/ProductionService/ProfileProduction.lua) settles Ready/Checkpoint/Release through shared [ShrineAccounting](../src/ServerScriptService/Shared/ShrineAccounting.lua), with [ProfileCheckpoints](../src/ServerScriptService/Services/ProductionService/ProfileCheckpoints.lua) initially scheduling loaded-profile checkpoints every 30 seconds. Server-only `SettleShrines` and atomic assignment/collection/upgrade/dismantling/evolution/sale commands use the same accounting engine in their own transactions. | Integrate remaining features and player-facing views separately. Keep settlement and input changes in one draft; legacy stand paths and inactive Luck/Traits remain unchanged. The private clock and pending XP stay out of projection. Mock/serialized tests and asynchronous save requests do not establish live durable persistence; validate join/leave/shutdown and reconnect behavior in play. |
 | Shrine management view | `BaseService.GetShrine` and its admitted Base endpoint use [ShrineView](../src/ServerScriptService/Services/BaseService/ShrineView.lua) and the shared read-only accounting snapshot to return detached worker slots/candidates, committed storage/progress and nominal production estimates, collection room, upgrade quotes, and dismantle eligibility. World access follows revision/request validation and precedes projection; the read never settles or saves. | Supply permanent slot anchors and prompt/GUI integration separately; verify connected-player interaction and durable retention. Previews are not guaranteed mutation results: real actions settle and revalidate. No raw clock/work/XP ledger, inactive Luck/Traits, prototype conversion, authored placement, or menus are added. |
@@ -3414,7 +3472,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Crafting Jobs | [CraftingService](../src/ServerScriptService/Services/CraftingService/init.lua) supplies admitted GetStation/StartJob/CancelJob remotes through [CraftingRequests](../src/ServerScriptService/Services/CraftingService/CraftingRequests.lua). Commands retain revision-bound receipt replay; BaseService checks fresh actions against the caller's live Base and configured Station anchor. [CraftingJobs](../src/ServerScriptService/Services/CraftingService/CraftingJobs.lua) owns detached views, recorded promises, capacity reservations, and exactly-once resolution. Automatic settlement never requires proximity. | Place the explicit authored Station anchor and add its prompt/menu integration separately. Legacy reservation-only jobs remain opaque and block starts when active; no refund history is invented. No GUI, model fallback, or auto-equip is added. Verify connected-player interactions and durable retention independently of session-atomic tests. |
 | Stamina and Shield | [CombatService](../src/ServerScriptService/Services/CombatService/init.lua) uses server-owned guard phases and swing deadlines, lowered-only recovery, full-cost blocks, minimum guard Stamina, and immediate protection loss. [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua) accounts for Fire drain alongside recovery and guard transitions. Marker sequences and transition timeouts bound cleanup; loadout changes retain these accounting deadlines and never refill Stamina. Client input resolves canonical variants and preserves release/lowering cleanup after a selection changes. | Tune authored animations and transition timing in multiplayer/touch playtests. Approved crafted asset bindings and live effect/guard interaction validation remain outstanding. |
 | Elemental combat | [ElementalHits](../src/ServerScriptService/Services/CombatService/ElementalHits.lua) integrates the six configured effects after accepted-hit and block decisions. CombatState owns snapshotted deadlines, first-effect-wins occupancy, Earth landing/recovery state, and immediate Air/Light/Dark arithmetic. [EarthLanding](../src/ServerScriptService/Services/CombatService/EarthLanding.lua) supplies bounded server support observations; [MovementRestrictions](../src/ServerScriptService/Services/CombatService/MovementRestrictions.lua) composes current voluntary movement rules without changing forced motion or collisions. | Verify server-observed takeoff/landing, effect persistence, movement composition, and force/Stamina behavior in live multiplayer. Client effect presentation and approved crafted bindings remain separate; this implementation adds no GUI or asset activation. |
-| Arena spawning | [MythlingSpawnService](../src/ServerScriptService/Services/MythlingSpawnService/init.lua) compiles detached canonical and prototype pools through [SpawnSelection](../src/ServerScriptService/Services/MythlingSpawnService/SpawnSelection.lua), with weighted rarity and uniform sorted forms. [SpawnLifetimeUtil](../src/ServerScriptService/Services/MythlingSpawnService/SpawnLifetimeUtil.lua) validates both catalogues' defaults/overrides, capture slack, and safe activation deadlines. Live selection still uses explicit prototype 100/50/15 weights. The service prefills 12 before capture, retains each replacement selection across retries with a three-second deadline, and fixes lifetimes at activation; ClaimService owns expiry/overtime. See [policy details](#arena-spawn-selection-and-lifetime-policy). | Author approved model/radius bindings, activate the neutral launch IDs, and verify their configured 75%/20%/5% distribution and equal element chances in play. Deadline and headless selection validation do not establish asset readiness or sufficient map arrival time. Configure the published experience for eight players; the inspected development place still allows 60. Validate full-server refill and boundary clearance before release. |
+| Arena spawning | [MythlingSpawnService](../src/ServerScriptService/Services/MythlingSpawnService/init.lua) compiles detached canonical and prototype pools through [SpawnSelection](../src/ServerScriptService/Services/MythlingSpawnService/SpawnSelection.lua), with weighted rarity and uniform sorted forms. [SpawnLifetimeUtil](../src/ServerScriptService/Services/MythlingSpawnService/SpawnLifetimeUtil.lua) validates both catalogues' defaults/overrides, capture slack, and safe activation deadlines. Live selection draws uniformly from the six verified Common prototypes. The service prefills 12 before capture, retains each replacement selection across retries with a three-second deadline, and fixes lifetimes at activation; ClaimService owns expiry/overtime. See [policy details](#arena-spawn-selection-and-lifetime-policy). | Author approved model/radius bindings, activate the neutral launch IDs, and verify their configured 75%/20%/5% distribution and equal element chances in play. Deadline and headless selection validation do not establish asset readiness or sufficient map arrival time. Configure the published experience for eight players; the inspected development place still allows 60. Validate full-server refill and boundary clearance before release. |
 | Capture meters | [ClaimService](../src/ServerScriptService/Services/ClaimService/init.lua) retains independent meters with equal-rate decay, finite-height membership, visit tie priority, capacity checks, reset cleanup, and ordered completion/expiry. Full inventories retain occupancy without progress. | Validate multiplayer displacement and tie cases on the authored map alongside the launch roster. Connect the server-only capacity purchase to its player-facing flow and complete the remaining progression loop separately. |
 | Menus and deferred features | [UI screens](../src/StarterPlayer/StarterPlayerScripts/UI/Screens) include `Stand` and `Hotbar`; the prototype inventory/data layer includes Consumables. | Launch UI follows [UI guidelines](UI_GUIDELINES.md): Shrine terminology, three Inventory categories, no Consumables/Hotbar placeholders, and jobs shown at their station. Preserve saved prototype data while deferring those surfaces. |
 | Shop | [ShopService](../src/ServerScriptService/Services/ShopService/init.lua) returns read-only offers/eligibility/upgrade quotes and revision-bound atomic purchases through its public API and the declared `Shop.GetShop`/`BuyOffer` endpoints. [ShopRequests](../src/ServerScriptService/Services/ShopService/ShopRequests.lua) admits callers before protected work and keeps refreshed quotes separate from recorded transaction results. A shared hourly schedule rotates the matching Featured pair; saved personal usage is independent of catalogue revisions and purchased upgrades. | Add menu integration and verify connected-player dispatch, live refresh boundaries, and durable retention separately. No GUI, asset activation, automatic equip, XP, or refresh timer is added. Future tuning must be deployed at a shared period boundary. |

@@ -1,0 +1,218 @@
+# Mythic Legends MVP plan
+
+**Current focus — win a contested Mythling and see it in your collection.** Use the wooden
+pair and existing Arena roster. Defer Phase 5 elemental presentation until the models are
+ready. The first Material from a Fire Shrine remains a later progression milestone.
+
+## Core loop playtest plan
+
+### 1. Make the wooden Shield feel responsive
+
+- [x] **Speed up the raise and bubble.** Unpublished Studio version 3688 uses a 30 ms
+  raise blend, an earlier lift and a 75 ms visual expansion. Solo keyboard tests measured
+  334–366 ms from press to full size across three trials, down from 433–478 ms in two
+  baseline trials. At 122 ms simulated ping, the shell appeared 2 ms after protection
+  replicated and reached full size 433 ms after input. A quick tap produced no shell.
+  Normal lowering and Arena exit removed it with protection.
+- [x] **Keep sword contact separate.** The invisible queryable part keeps its original
+  180 ms expansion. Two scripted clients saw a hit during raising and a block after
+  activation. A separate duel showed two ripples, one fracture and a clean hit on both
+  clients. The three paid blocks left 70, 40 and 10 Stamina. No shell remained after break.
+- [x] **Enlarge the wooden Shield.** The Studio face mesh is 7% taller and wider.
+  The handle, attachment offsets, depth and hitbox are unchanged. Checked the running
+  grip, sword clearance, guard pose and back mount on the test avatar.
+- [x] **Add the hybrid guard.** Unpublished Studio version 3690 replaces the previous
+  movement with custom R15 keys. Guard now has a 120 ms minimum, a 60 ms settle,
+  a 50 ms bubble expansion and a 150 ms release. Verified the server timing boundaries,
+  early cancellation and continuous pose through the raise-to-hold transition. In a
+  scripted duel the server activated after 134 ms and both clients saw the brace,
+  release, two normal blocks and the final break.
+- [ ] Compare manual guard timing from both sides of a duel under latency and check
+  clearance with different avatar outfits.
+
+### 2. Put the contest beside the Mythling timer
+
+- [x] **Combine the active countdown and capture bars.** Unpublished Studio version 3701
+  replaces player overhead meters with one display tracking the focused Mythling. Desktop
+  shows a green **You** bar and a thinner orange **Rival** bar beside the timer. The phone
+  layout stacks them below it. Other Mythlings retain their world countdowns.
+- [x] **Keep progress readable during displacement.** A scripted launch from 18 to 21.1
+  studs in a 20-stud ring showed progress draining to zero. A normal jump retained progress.
+  Reset cleared the display. A simulated full Inventory showed **Inventory full**, and a
+  scripted overtime transition kept both rows visible.
+- [x] **Show the strongest rival for this ring.** Three Studio clients verified late entry,
+  lead changes, preserved decay in the old ring during a ring switch, re-entry and cleanup
+  after capture. Predictions stop at 99%. The server alone awards the capture.
+
+### 3. Playtest control of the ring
+
+- [ ] Repeat one duel at the center and edge. Compare an unblocked hit, a guarded slide
+  and the last paid block. Verify a normal jump preserves progress and tie priority.
+  Leaving for three seconds should cost three seconds of earned progress, and returning
+  starts a new visit for ties. Check occupied overtime, empty overtime and exact ties.
+- [ ] Run four- and eight-player contests on desktop and phone layouts. With sound off,
+  players should be able to tell whether guard is active, who leads and whether they
+  are gaining or losing progress. Use these results to decide if combat tuning is needed.
+
+### 4. Finish the capture and collection loop
+
+- [ ] On server confirmation, play a brief win cue on the Mythling, clear the contest
+  display for everyone and follow the winner's escort home. Verify one matching
+  Inventory entry at level 1 with 0 XP, retained on rejoin. Check duplicates, full
+  Inventory, reset and two players finishing together. Verify the loser receives no copy.
+- [ ] Confirm available contests return to 12 within three seconds, even while escorts
+  are active. Finish with a normal-controls playtest from entry through a contested win,
+  Inventory check and return to the next ring.
+
+## PvP presentation plan
+
+**Goal.** At normal Arena camera distance, a player watching with sound off can tell when
+a swing is coming, whether it connected or was blocked, and where the defender is going.
+Use bold poses, sharp shapes and short bursts that leave the Capture Ring visible.
+
+### First playtest with the wooden pair
+
+- [ ] Record the current swing, miss, hit and block from both players’ views. Use the same
+  camera distance and positions for the comparison. Include a defender at the edge of a ring.
+- [x] **Make contact readable first.** Unpublished Studio version 3669 uses a tapered ivory
+  and gold arc, a small local contact glint, gold rays on confirmed hits and cyan ripples on
+  blocks. The existing swing clip and 45 ms contact pause remain. Solo Studio checks covered
+  actual swings, raising and lowering guard, simulated hit and block messages, unconfirmed
+  glints and cleanup. Check replication and the last paid block with two players.
+- [x] **Connect launch to landing.** Unpublished Studio version 3673 adds recoil, a tucked
+  roll, smoke puffs, speed lines, a low dust fan and bent-knee recovery. Solo Studio tests
+  used simulated reaction and impact events. Normal and Air-strength launches each produced
+  one touchdown. A second hit during flight replaced the first pose and the final landing
+  fired once. A braced Shield slide produced no smoke or landing dust.
+- [ ] Check visibility with different avatar outfits, respawns and frame time during
+  simultaneous launches on physical phones.
+- [x] **Polish the swing and guard animations.** Unpublished Studio version 3677 adds a
+  shoulder wind-up, cross-body follow-through, forward Shield raise, breathing hold and
+  relaxed release on the wooden pair. Solo tests compared blade and hitbox positions at
+  matching clip times, checked the guard markers, and verified that an early release
+  granted no protection and two clicks 115 ms apart produced one swing. The wooden Shield
+  grip and size were adjusted in version 3678. The player confirmed the smaller equipped
+  arm swing from version 3681 looked good in a two-player test.
+
+### Phase 4 combat feedback
+
+- [x] **Distinguish the final block.** Unpublished Studio version 3686 adds a collapsing
+  cyan shell, fractures, fragments and recoil when a paid block ends protection. A scripted
+  three-client Studio test confirmed Stamina at 70, 40 and 10. The attacker, defender and
+  observer each saw two ripples, one fracture, no impact for the miss and one clean hit.
+  Only participants received camera movement. Duplicate reports produced no extra effects.
+- [x] **Reduce post-impact bounce.** Ten solo trials produced one landing each. Stopping
+  distances were 57.8–60.3 studs for six wooden launches and 66.8–69.3 for four simulated
+  Air-strength launches. The existing recovery follows 0.12 seconds of supported settling
+  on hard landings. Launch force, guard cost and immunity settings are unchanged.
+- [x] **Check overlapping fights.** Four Studio clients in two simultaneous scripted duels
+  each counted seven sword impacts, seven landings, two normal blocks and one fracture.
+  No effects remained at cleanup. Server-observed unblocked travel ranged from 55.3 to
+  63.7 studs. The three Shield slides measured roughly 9.6 studs each.
+- [x] **Show low Stamina.** On the Galaxy A06 landscape simulator the wooden sword became
+  available at 20 and guard at 30. The HUD now relies on meter color and button dimming. The tests
+  exercised combat requests and replicated results, leaving manual blade aiming, timing
+  under latency and physical-device performance for release testing.
+
+### Checks before expanding to elemental gear
+
+- [ ] Check missed swings, rejected contact, blocks, guard exhaustion and clean hits from
+  attacker, defender and observer views. A local prediction and server confirmation should
+  produce one coherent impact. Rejected contact must never show a confirmed launch.
+- [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
+  Ask testers to call out hit, block or miss with sound off. Check that they can follow
+  their own avatar and still see ring progress and Stamina.
+- [ ] Keep attack and guard markers, contact geometry, movement, Stamina, immunity, recovery
+  and capture rules unchanged. Verify one hit per swing, the final paid block and knockback
+  out of a ring. Check interrupted clips, reset and respawn for lingering effects.
+
+Use the existing [input and animation markers](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Input.lua)
+and [impact presentation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/VFX.lua).
+Preserve the [combat contract](TECHNICAL_DESIGN.md#client-reported-sword-combat). Add elemental
+accents later, keeping the same hit and block shapes across all swords.
+
+## What works and where players get stuck
+
+Reviewed the working tree at `bfe99a4` including local changes and Studio place
+`140508739035476` on 2026-12-20. All 198 first-party Luau sources matched by checksum.
+The initial review covered the open place and a solo session with mock data. The wall
+playtest and unpublished save in version 3667 followed that review.
+
+| Area | Evidence |
+| --- | --- |
+| Arena | The solo session started with 12 contests across all five active Commons. Sparcub entered escort and a new Spriglet restored 12 available contests. |
+| Traversal | Bridge0 and BaseIsland0 originally allowed jumps into the void. Both reproductions passed after the wall work below. Studio still reported a 60-player limit for eight Base islands. |
+| Progression | The caught Sparcub was level 1 with 0 XP and `legacyPrototype = true`. [Capture handling](../src/ServerScriptService/Services/InventoryService/Mythlings.lua) sets this flag for the current pool. [Shrine accounting](../src/ServerScriptService/Shared/ShrineAccounting.lua) excludes those copies from workers. Adding a menu alone cannot fix this. |
+| Base and menus | The Base had two unlocked Shrine slots in state, four prototype stand prompts, and no Base or Station interaction attachment. The six-slot Hotbar was visible. [Shop](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Shop.lua) displays empty tabs and disables purchase. |
+| Content | Five of 18 launch forms have active templates. Studio's Equipment folder contains the wooden pair. The server already has [commands and validation](TECHNICAL_DESIGN.md#implementation-alignment) for much of the remaining loop. |
+
+## 1. Make the first trip safe and rewarding
+
+- [x] **Add invisible walls before the drop.** Saved in unpublished Studio version 3667.
+  `Workspace.World.InvisibleWalls` contains 166 anchored, transparent collision parts grouped
+  by location. Both rails of eight bridges, all eight Base islands, the Arena rim and both
+  sides of Fire Island’s loop are protected. Keep this Studio model aligned when moving terrain.
+  - Solo playtest passed running jumps and simulated Air-boosted launches on every bridge
+    and Base island, plus the Arena and Fire Island. Tests used the client knockback controller
+    at 64.4 horizontal and 58 vertical studs per second. A launch still cleared a Capture Ring.
+  - All 332 wall ends overlap. The avatar and seven local test copies crossed all eight bridges
+    in both directions. Repeated jumps on Bridge0 and BaseIsland0 stayed on the map.
+  - Recheck player contact, real multiplayer hits, mobile camera behavior and escort routes
+    during release testing. Add walls as the five scenery-only elemental islands become playable.
+- [ ] **Connect new captures to Shrine work.** Separate verified visual bindings from the
+  decision to grant a prototype copy. Test a real Arena win through assignment, XP and sale
+  eligibility. Preserve existing IDs, stand assignments, saved output and earned XP. Test old
+  saves alongside new catches and prevent double production before retiring stand controls.
+- [ ] **Make the Base usable.** Author `NameSign/BasePromptAttachment`, six permanent
+  [Shrine slot anchors](../src/ReplicatedStorage/Shared/Configurations/ShrineInteractions.lua)
+  and the [Station attachment](../src/ReplicatedStorage/Shared/Configurations/CraftingStations.lua).
+  Show built Shrines in their saved slots. Wire nearby prompts to the existing server views
+  and actions for building, assigning, removing and collecting. Check distance and ownership.
+- [ ] **Make the next action clear.** From spawn, point players toward the Arena. After
+  capture, surface the matching Shrine and its cost. Show production progress and collection
+  readiness. Follow the [UI guidelines](UI_GUIDELINES.md) and hide deferred Hotbar and
+  Consumable surfaces while preserving saved data.
+
+**Playtest milestone.** A new player using only normal controls captures a Common, spends the
+starting 100 Gold on a matching Shrine, assigns that same copy and collects one Material.
+Measure against the [first-session targets](GDD.md#early-progression-targets) of 1–3 minutes
+to capture, 3–5 to start work and 8–10 to first output.
+
+## 2. Give the player a reason to return to the Arena
+
+- [ ] Connect Inventory sales to the existing transaction endpoints. Keep the first worker,
+  sell two spare Commons for 50 Gold total and collect five matching Materials. Confirm that
+  retrying a sale cannot grant Gold twice.
+- [ ] Open the permanent Station from its prompt. Show recipes, actual costs, one job, remaining
+  time, cancellation and completion. Test full Inventory, refunds and reconnect during crafting.
+- [ ] Bind the first crafted sword and Shield models, previews and combat animations. Connect
+  equip and unequip by owned identity. Show the sword effect and active status during play.
+  Verify a crafted item works in the Arena, then complete all six pairs.
+
+**Playtest milestone.** Finish and equip a first craft around minute 29–31 without Shop purchases
+or admin help. Repeat with a Shield. Confirm each item survives reset and rejoin.
+
+## 3. Complete the launch content and economy
+
+- [ ] Start Light Common next in the [asset pipeline](MYTHLING_PIPELINE.md). Then finish a
+  full Rare and Epic chain to test both manual evolutions before scaling to the other five.
+  Verify portraits, animations, placement and capture for each form. Enable the launch rarity
+  distribution only when all 18 forms are ready.
+- [ ] Finish the three Inventory categories, Material sale and discard, Equipment sale,
+  evolution previews, Shrine upgrades and dismantling, Base expansion and capacity purchases.
+  Verify full storage, duplicate elements and recovery after spending all starting Gold.
+- [ ] Connect Materials, Featured and Inventory Upgrades to real Shop views. Test stale offers,
+  hourly refresh, personal limits, purchases across reconnects and identical crafted and Featured
+  Equipment behavior. Repeat the first-craft route for all six elements and measure saving times.
+
+## 4. Verify before release
+
+- [ ] Set and verify the eight-player cap before full-server testing. Confirm distinct Bases,
+  12 ready contests before capture opens, and simultaneous replacements within three seconds.
+  Exercise overtime, jumping, tie priority and displacement with multiple players.
+- [ ] Test the wooden and crafted Shield block counts, all six sword effects and Arena exits.
+  Check touch controls, readable feedback, frame rate and streaming on a lower-end phone.
+- [ ] Use isolated persistent test data to verify leave, shutdown, reconnect, offline production,
+  legacy saves, job delivery and purchase retries. Ordinary Studio sessions use mock profiles.
+- [ ] Run the [verification suite](../README.md#verification) and record results against the
+  [GDD acceptance scenarios](GDD.md#11-acceptance-criteria) before a release decision.

@@ -1,6 +1,15 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/VFX
 
+local ActionPose = require(script.Parent.ActionPose)
+local landing =
+	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime).landing
+local ImpactCamera = require(script.Parent.ImpactCamera)
+local Motion = require(script.Parent.Parent.Parent.UI.Motion)
+local ImpactBurst = require(script.Parent.ImpactBurst)
+local LaunchDust = require(script.Parent.LaunchDust)
+local ReactionPose = require(script.Parent.ReactionPose)
+
 local VFX = {}
 local stopImpl: (() -> ())?
 local isRunning = false
@@ -21,6 +30,7 @@ function VFX.Start()
 	local Players = game:GetService("Players")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local SoundService = game:GetService("SoundService")
+	local RunService = game:GetService("RunService")
 
 	local Equipment = require(
 		ReplicatedStorage:WaitForChild("Shared")
@@ -37,6 +47,7 @@ function VFX.Start()
 	if not isRunning or generation ~= currentGeneration then
 		return
 	end
+	local kick = ImpactCamera.Bind(lifetime)
 	local function schedule(seconds: number, callback: () -> ()): thread
 		local scheduled = task.delay(seconds, function()
 			if isRunning and generation == currentGeneration then
@@ -51,15 +62,10 @@ function VFX.Start()
 		schedule(0, callback)
 	end
 
-	type AirTrailState = {
-		token: number,
-		character: Model,
-		root: BasePart,
-		attachment: Attachment,
-		emitter: ParticleEmitter,
-		lastPosition: Vector3,
-		particleRemainder: number,
-		hasObservedTakeoff: boolean,
+	type Reaction = {
+		scope: Trove.Trove,
+		hitId: number,
+		landed: boolean,
 	}
 
 	type LocalPresentation = {
@@ -73,21 +79,12 @@ function VFX.Start()
 		token: number,
 	}
 
-	local HIT_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
-	local IMPACT_RING_TEXTURE = "rbxassetid://1266170131"
-	local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
-	local HIT_BURST_PARTICLES = 26
-	local AIR_TRAIL_PARTICLES_PER_STUD = 1.15
-	local AIR_TRAIL_BURST_PARTICLES = 8
-	local TRAIL_POLL_SECONDS = 0.03
-	local TRAIL_FADE_SECONDS = 0.9
-	local MAX_TRAIL_PARTICLES_PER_POLL = 10
 	local SOUND_POOL_SIZE = 3
 
-	local activeTrails: { [Model]: AirTrailState } = {}
+	local reactions: { [Model]: Reaction } = {}
+	local lastHits: { [Model]: number } = setmetatable({}, { __mode = "k" })
 	local localPresentations: { [number]: LocalPresentation } = {}
 	local soundPools: { [string]: { PooledSound } } = {}
-	local nextTrailToken = 0
 
 	local function destroyAfter(instance: Instance, seconds: number)
 		lifetime:Add(instance)
@@ -137,145 +134,46 @@ function VFX.Start()
 	end
 
 	defer(preloadImpactSounds)
+	ActionPose.Observe(lifetime)
 
-	local function playHitBurst(character: Model)
-		local effectPart = getEffectPart(character)
-		if not effectPart then
-			return
-		end
-		local attachment = Instance.new("Attachment")
-		attachment.Name = "CombatHitBurst"
-		attachment.Position = Vector3.new(0, effectPart.Size.Y * 0.18, 0)
-		attachment.Parent = effectPart
-
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "CombatHitSparks"
-		sparks.Texture = HIT_TEXTURE
-		sparks.Rate = 0
-		sparks.Lifetime = NumberRange.new(0.35, 0.55)
-		sparks.Speed = NumberRange.new(10, 17)
-		sparks.Drag = 7
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Rotation = NumberRange.new(0, 360)
-		sparks.RotSpeed = NumberRange.new(-180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.4),
-			NumberSequenceKeypoint.new(1, 0.1),
-		})
-		sparks.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		sparks.Color = ColorSequence.new(Color3.fromRGB(255, 72, 24), Color3.fromRGB(255, 164, 46))
-		sparks.LightEmission = 1
-		sparks.LightInfluence = 0
-		sparks.LockedToPart = false
-		sparks.Parent = attachment
-
-		local ring = Instance.new("ParticleEmitter")
-		ring.Name = "CombatHitRing"
-		ring.Texture = IMPACT_RING_TEXTURE
-		ring.Rate = 0
-		ring.Lifetime = NumberRange.new(0.35, 0.45)
-		ring.Speed = NumberRange.new(0, 0)
-		ring.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.9),
-			NumberSequenceKeypoint.new(1, 3.6),
-		})
-		ring.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.1),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		ring.Color = ColorSequence.new(Color3.fromRGB(255, 82, 28), Color3.fromRGB(255, 174, 58))
-		ring.LightEmission = 1
-		ring.LightInfluence = 0
-		ring.LockedToPart = false
-		ring.Parent = attachment
-
-		local existing = character:FindFirstChild("CombatHitFlash")
-		if existing then
-			existing:Destroy()
-		end
-		local flash = Instance.new("Highlight")
-		flash.Name = "CombatHitFlash"
-		flash.Adornee = character
-		flash.DepthMode = Enum.HighlightDepthMode.Occluded
-		flash.FillColor = Color3.fromRGB(255, 70, 24)
-		flash.FillTransparency = 0.45
-		flash.OutlineColor = Color3.fromRGB(255, 166, 64)
-		flash.OutlineTransparency = 0.05
-		flash.Parent = character
-
-		sparks:Emit(HIT_BURST_PARTICLES)
-		ring:Emit(1)
-		destroyAfter(attachment, 0.9)
-		destroyAfter(flash, 0.18)
-	end
-
-	local function playShieldBurst(character: Model, shield: Model?, attackerCharacter: Model?)
+	local function showContact(
+		character: Model,
+		attacker: Model?,
+		blocked: boolean,
+		predicted: boolean
+	)
+		local part = getEffectPart(character)
 		local bubble = character:FindFirstChild("ShieldBubble")
-		local effectPart: BasePart? = if bubble and bubble:IsA("BasePart") then bubble else nil
-		if not effectPart then
-			local shieldFace = shield and shield:FindFirstChild("ShieldFace", true)
-			effectPart = if shieldFace and shieldFace:IsA("BasePart") then shieldFace else nil
-		end
-		if not effectPart or not effectPart:IsA("BasePart") then
-			effectPart = getEffectPart(character)
-		end
-		if not effectPart or not effectPart:IsA("BasePart") then
-			return
-		end
-		local attachment = Instance.new("Attachment")
-		attachment.Name = "ShieldImpactBurst"
-		attachment.Parent = effectPart
-		if effectPart == bubble then
-			local attackerRoot = attackerCharacter
-				and attackerCharacter:FindFirstChild("HumanoidRootPart")
-			local outward = if attackerRoot and attackerRoot:IsA("BasePart")
-				then attackerRoot.Position - effectPart.Position
-				else -effectPart.CFrame.LookVector
-			if outward.Magnitude > 0.001 then
-				attachment.Position = effectPart.CFrame:VectorToObjectSpace(outward.Unit)
-					* (effectPart.Size.X * 0.48)
+		if blocked then
+			local shell = bubble and bubble:FindFirstChild("GuardShell")
+			local shield = getShieldModel(character)
+			local face = shield and shield:FindFirstChild("ShieldFace", true)
+			if shell and shell:IsA("BasePart") then
+				part = shell
+			elseif face and face:IsA("BasePart") then
+				part = face
 			end
 		end
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "ShieldImpactSparks"
-		sparks.Texture = HIT_TEXTURE
-		sparks.Rate = 0
-		sparks.Lifetime = NumberRange.new(0.25, 0.45)
-		sparks.Speed = NumberRange.new(7, 12)
-		sparks.Drag = 6
-		sparks.SpreadAngle = Vector2.new(160, 160)
-		sparks.Rotation = NumberRange.new(0, 360)
-		sparks.RotSpeed = NumberRange.new(-120, 120)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.32),
-			NumberSequenceKeypoint.new(1, 0.05),
-		})
-		sparks.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		sparks.Color =
-			ColorSequence.new(Color3.fromRGB(255, 218, 105), Color3.fromRGB(118, 225, 255))
-		sparks.LightEmission = 1
-		sparks.LightInfluence = 0
-		sparks.LockedToPart = false
-		sparks.Parent = attachment
-		sparks:Emit(22)
+		if not part then
+			return
+		end
 
+		ImpactBurst.Play(lifetime, part, attacker, blocked, predicted)
+		if predicted or Motion.IsReduced() then
+			return
+		end
 		local flash = Instance.new("Highlight")
-		flash.Name = "ShieldImpactFlash"
-		flash.Adornee = bubble or shield or character
-		flash.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-		flash.FillColor = Color3.fromRGB(255, 205, 72)
-		flash.FillTransparency = 0.7
-		flash.OutlineColor = Color3.fromRGB(135, 229, 255)
-		flash.OutlineTransparency = 0.05
+		flash.Name = if blocked then "ShieldImpactFlash" else "CombatHitFlash"
+		flash.Adornee = if blocked then part else character
+		flash.DepthMode = Enum.HighlightDepthMode.Occluded
+		flash.FillColor = if blocked
+			then Color3.fromRGB(85, 222, 255)
+			else Color3.fromRGB(255, 169, 49)
+		flash.FillTransparency = if blocked then 0.78 else 0.47
+		flash.OutlineColor = Color3.fromRGB(255, 251, 228)
+		flash.OutlineTransparency = 0.1
 		flash.Parent = character
-		destroyAfter(attachment, 0.7)
-		destroyAfter(flash, 0.16)
+		destroyAfter(flash, 0.105)
 	end
 
 	local function playImpactSound(character: Model, soundId: unknown)
@@ -326,111 +224,105 @@ function VFX.Start()
 		soundLifetime:Add(task.delay(4, cleanup))
 	end
 
-	local function stopAirTrail(character: Model, preserveParticles: boolean)
-		local state = activeTrails[character]
-		if not state then
-			return
-		end
-		activeTrails[character] = nil
-		state.emitter.Enabled = false
-		if preserveParticles then
-			destroyAfter(state.attachment, TRAIL_FADE_SECONDS)
-		elseif state.attachment.Parent then
-			state.attachment:Destroy()
-		end
-	end
-
-	local function startAirTrail(character: Model, duration: number)
+	local function startReaction(
+		character: Model,
+		hitId: number,
+		blocked: boolean,
+		duration: number,
+		exhausted: boolean
+	)
 		local root = character:FindFirstChild("HumanoidRootPart")
-		if not root or not root:IsA("BasePart") or duration <= 0 then
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not root or not root:IsA("BasePart") or not humanoid or duration <= 0 then
 			return
 		end
-		stopAirTrail(character, false)
-		nextTrailToken += 1
-		local attachment = Instance.new("Attachment")
-		attachment.Name = "CombatAirSmoke"
-		attachment.Position = Vector3.new(0, -0.45, 0)
-		attachment.Parent = root
-		local emitter = Instance.new("ParticleEmitter")
-		emitter.Name = "CombatAirSmokeEmitter"
-		emitter.Texture = SMOKE_TEXTURE
-		emitter.Enabled = true
-		emitter.Rate = 0
-		emitter.Lifetime = NumberRange.new(0.65, 0.95)
-		emitter.Speed = NumberRange.new(0.15, 0.5)
-		emitter.Drag = 2
-		emitter.Acceleration = Vector3.new(0, 1.5, 0)
-		emitter.SpreadAngle = Vector2.new(35, 35)
-		emitter.Rotation = NumberRange.new(0, 360)
-		emitter.RotSpeed = NumberRange.new(-25, 25)
-		emitter.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.8),
-			NumberSequenceKeypoint.new(1, 2.1),
-		})
-		emitter.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.1),
-			NumberSequenceKeypoint.new(0.35, 0.35),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		emitter.Color =
-			ColorSequence.new(Color3.fromRGB(172, 156, 135), Color3.fromRGB(107, 99, 94))
-		emitter.LightInfluence = 1
-		emitter.VelocityInheritance = 0
-		emitter.LockedToPart = false
-		emitter.Parent = attachment
-		local state: AirTrailState = {
-			token = nextTrailToken,
-			character = character,
-			root = root,
-			attachment = attachment,
-			emitter = emitter,
-			lastPosition = root.Position,
-			particleRemainder = 0,
-			hasObservedTakeoff = false,
-		}
-		activeTrails[character] = state
-		emitter:Emit(AIR_TRAIL_BURST_PARTICLES)
-		defer(function()
-			while activeTrails[character] == state do
-				if not character.Parent or not root.Parent then
-					stopAirTrail(character, true)
-					return
-				end
-				local position = root.Position
-				local params = RaycastParams.new()
-				params.FilterType = Enum.RaycastFilterType.Exclude
-				params.FilterDescendantsInstances = { character }
-				params.IgnoreWater = true
-				local velocity = root.AssemblyLinearVelocity
-				local grounded = workspace:Raycast(position, -Vector3.yAxis * 3, params) ~= nil
-				if velocity.Y >= 2 or not grounded then
-					state.hasObservedTakeoff = true
-				end
-				if
-					state.hasObservedTakeoff
-					and velocity.Y <= 0
-					and math.abs(velocity.Y) <= 12
-					and grounded
-				then
-					stopAirTrail(character, true)
-					return
-				end
-				state.particleRemainder += (position - state.lastPosition).Magnitude * AIR_TRAIL_PARTICLES_PER_STUD
-				state.lastPosition = position
-				local requested = math.floor(state.particleRemainder)
-				if requested > 0 then
-					local emitted = math.min(requested, MAX_TRAIL_PARTICLES_PER_POLL)
-					emitter:Emit(emitted)
-					state.particleRemainder = if requested > MAX_TRAIL_PARTICLES_PER_POLL
-						then 0
-						else state.particleRemainder - emitted
-				end
-				task.wait(TRAIL_POLL_SECONDS)
+		local old = reactions[character]
+		if old then
+			if hitId <= old.hitId then
+				return
 			end
-		end)
-		schedule(duration, function()
-			if activeTrails[character] == state then
-				stopAirTrail(character, true)
+			lifetime:Remove(old.scope)
+		end
+		local scope = lifetime:Extend()
+		local state: Reaction = { scope = scope, hitId = hitId, landed = false }
+		reactions[character] = state
+		local function finish()
+			if reactions[character] == state then
+				reactions[character] = nil
+				lifetime:Remove(scope)
+			end
+		end
+		scope:Connect(character.Destroying, finish)
+		scope:Connect(humanoid.Died, finish)
+		if blocked then
+			ReactionPose.Bind(scope, character, humanoid, root, duration, exhausted)
+			schedule(duration, finish)
+			return
+		end
+		local touchdown = ReactionPose.Bind(scope, character, humanoid, root, nil, false)
+		local fastestDescent = 0
+		local elapsed = 0
+		local tookOff = false
+		local descending = false
+		local landedAt: number? = nil
+		local trail = LaunchDust.Start(scope, root.Position)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+		params.RespectCanCollide = true
+		params.IgnoreWater = true
+
+		-- The owner can signal a settled landing. Observers also see the earlier
+		-- floor contact and bounce through replicated motion. Neither drives physics.
+		scope:Connect(RunService.Heartbeat, function(dt: number)
+			elapsed += dt
+			if not root:IsDescendantOf(workspace) or humanoid.Health <= 0 then
+				finish()
+				return
+			end
+			if landedAt then
+				if elapsed - landedAt >= 1 then
+					finish()
+				end
+				return
+			end
+			if elapsed >= duration then
+				finish()
+				return
+			end
+			local velocity = root.AssemblyLinearVelocity.Y
+			fastestDescent = math.max(fastestDescent, -velocity)
+			if velocity > 2 then
+				tookOff = true
+			end
+			if not tookOff and not state.landed then
+				-- A late broadcast after streaming in must not turn a future jump into a launch.
+				if elapsed > 0.5 then
+					finish()
+				end
+				return
+			end
+			if velocity < -2 then
+				descending = true
+			end
+			if descending or state.landed then
+				local reach = humanoid.HipHeight + root.Size.Y * 0.5 + landing.supportAllowanceStuds
+				local floor = workspace:Raycast(root.Position, -Vector3.yAxis * reach, params)
+				if floor and floor.Normal.Y > landing.minimumGroundNormalY then
+					landedAt = elapsed
+					touchdown(floor.Position.Y)
+					LaunchDust.Land(scope, floor)
+					if
+						character == localPlayer.Character
+						and fastestDescent >= landing.hardDescentSpeed
+					then
+						kick(0.09, 0.16)
+					end
+					return
+				end
+			end
+			if not state.landed then
+				trail(root.Position)
 			end
 		end)
 	end
@@ -447,26 +339,22 @@ function VFX.Start()
 						return
 					end
 					if action == "Landed" then
-						stopAirTrail(character, true)
+						local state = reactions[character]
+						if state and state.hitId == sequence then
+							state.landed = true
+						end
 						return
 					end
 					local kind: "Impact" | "ShieldImpact"
 					if action == "LocalImpact" then
 						kind = "Impact"
 						playImpactSound(character, presentation)
-						playHitBurst(character)
 					elseif action == "LocalShieldImpact" then
 						kind = "ShieldImpact"
-						playShieldBurst(
-							character,
-							if typeof(presentation) == "Instance" and presentation:IsA("Model")
-								then presentation
-								else nil,
-							localPlayer.Character
-						)
 					else
 						return
 					end
+					showContact(character, localPlayer.Character, kind == "ShieldImpact", true)
 					local entry = { character = character, kind = kind }
 					localPresentations[sequence] = entry
 					schedule(1, function()
@@ -486,11 +374,19 @@ function VFX.Start()
 		local target = type(payload.targetUserId) == "number"
 			and Players:GetPlayerByUserId(payload.targetUserId)
 		local character = target and target.Character
-		if not character then
+		local hitId = payload.hitId
+		if
+			not character
+			or type(hitId) ~= "number"
+			or hitId <= (lastHits[character] or 0)
+			or (payload.targetCharacter ~= nil and payload.targetCharacter ~= character)
+		then
 			return
 		end
+		lastHits[character] = hitId
 		local kind = if payload.blocked == true then "ShieldImpact" else "Impact"
-		local localEntry = type(payload.sequence) == "number"
+		local localEntry = payload.attackerUserId == localPlayer.UserId
+				and type(payload.sequence) == "number"
 				and localPresentations[payload.sequence]
 			or nil
 		local wasLocal = payload.attackerUserId == localPlayer.UserId
@@ -504,30 +400,45 @@ function VFX.Start()
 		then
 			localPresentations[payload.sequence] = nil
 		end
-		if not wasLocal then
-			if kind == "ShieldImpact" then
-				local attacker = type(payload.attackerUserId) == "number"
-					and Players:GetPlayerByUserId(payload.attackerUserId)
-				playShieldBurst(
-					character,
-					getShieldModel(character),
-					if attacker then attacker.Character else nil
-				)
-			else
-				playImpactSound(character, payload.impactSoundId)
-				playHitBurst(character)
-			end
+		-- Only the glint and local sound were predicted. Always draw the authoritative
+		-- result, even when the guard state changed in transit.
+		local attacker = if type(payload.attackerUserId) == "number"
+			then Players:GetPlayerByUserId(payload.attackerUserId)
+			else nil
+		local blocked = kind == "ShieldImpact"
+		local diameter = payload.exhaustedBubbleSize
+		local exhausted = blocked and type(diameter) == "number" and diameter > 0
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if exhausted and root and root:IsA("BasePart") and type(diameter) == "number" then
+			ImpactBurst.Exhaust(lifetime, root.Position, diameter)
+		else
+			showContact(character, if attacker then attacker.Character else nil, blocked, false)
 		end
-		if kind == "Impact" and type(payload.airTrailSeconds) == "number" then
-			startAirTrail(character, payload.airTrailSeconds)
+		if target == localPlayer or attacker == localPlayer then
+			kick(
+				if exhausted then 0.14 elseif blocked then 0.065 else 0.11,
+				if exhausted then 0.2 else 0.14
+			)
+		end
+		if not wasLocal and kind == "Impact" then
+			playImpactSound(character, payload.impactSoundId)
+		end
+		if blocked then
+			startReaction(
+				character,
+				hitId,
+				true,
+				Equipment.presentationDefaults.slideDurationSeconds,
+				exhausted
+			)
+		elseif type(payload.airTrailSeconds) == "number" then
+			startReaction(character, hitId, false, payload.airTrailSeconds, false)
 		end
 	end))
 
 	stopImpl = function()
 		lifetime:Destroy()
-		for character in activeTrails do
-			stopAirTrail(character, false)
-		end
+		table.clear(reactions)
 		table.clear(localPresentations)
 		for _, pool in soundPools do
 			for _, entry in pool do

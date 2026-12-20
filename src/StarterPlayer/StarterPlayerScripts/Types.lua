@@ -77,10 +77,8 @@ export type StaminaView = { container: Frame, fill: Frame }
 export type CombatActionView = {
 	root: Frame,
 	attackButton: ImageButton,
-	attackIcon: Frame,
 	shieldButton: ImageButton,
-	shieldIcon: Frame,
-	shieldStatus: TextLabel,
+	setActionState: (canAttack: boolean, canGuard: boolean, guarding: boolean) -> (),
 	relayout: () -> (),
 }
 export type CombatControllerApi = {

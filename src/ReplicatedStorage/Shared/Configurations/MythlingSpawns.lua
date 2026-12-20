@@ -21,7 +21,14 @@ local MythlingSpawns: Types.MythlingSpawnConfiguration = {
 		Epic = 5,
 	},
 	-- Only enable verified Studio templates. Keep archived definitions readable for saves.
-	prototypeFormIds = { "mythling_0001", "mythling_0004", "mythling_0007" },
+	prototypeFormIds = {
+		"mythling_0001",
+		"mythling_0004",
+		"mythling_0007",
+		"mythling_0010",
+		"mythling_0013",
+		"mythling_0016",
+	},
 	prototypeRarityWeights = { Common = 100 },
 	expireSeconds = {
 		Common = 240,

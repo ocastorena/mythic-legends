@@ -31,6 +31,25 @@ export type State = {
 
 local ContestState = {}
 
+-- Read this contest's meters even when a rival is now focused on another ring.
+function ContestState.LeadingRival(state: State, viewer: number): number?
+	local bestId: number? = nil
+	local best: Meter? = nil
+	for userId, meter in state.meters do
+		if userId == viewer or meter.progress <= 0 then
+			continue
+		end
+		if
+			not best
+			or meter.progress > best.progress
+			or (meter.progress == best.progress and userId < (bestId or math.huge))
+		then
+			bestId, best = userId, meter
+		end
+	end
+	return bestId
+end
+
 local function isFinite(value: number): boolean
 	return value == value and value > -math.huge and value < math.huge
 end

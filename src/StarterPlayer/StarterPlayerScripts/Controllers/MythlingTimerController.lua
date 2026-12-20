@@ -5,6 +5,8 @@ local MythlingTimerController = {}
 local stopImpl: (() -> ())?
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local ClaimController = require(script.Parent.ClaimController)
+local CaptureDisplay = require(script.Parent.Parent.UI.Components.CaptureDisplay)
 local lifetime = Trove.new()
 local isRunning = false
 local generation = 0
@@ -46,16 +48,31 @@ function MythlingTimerController.Start()
 		label: TextLabel,
 		lifetime: Trove.Trove,
 		originalText: string,
+		overtime: boolean,
 		originalEnabled: boolean,
 		lastText: string?,
 		lastEnabled: boolean?,
 	}
 	local tracked: { [Model]: Timer } = {}
+	local activeTimer: Timer? = nil
+	local display: CaptureDisplay.View? = nil
+
+	local function focus(entry: Timer?)
+		if activeTimer == entry then
+			return
+		end
+		if display then
+			display.Destroy()
+		end
+		activeTimer = entry
+		display = if entry then CaptureDisplay.Mount(entry.gui) else nil
+	end
 
 	local function updateTimer(model: Model, entry: Timer, now: number)
 		local state = model:GetAttribute("State")
 		local expireAt = model:GetAttribute("ExpireAt")
-		if state == "OVERTIME" then
+		entry.overtime = state == "OVERTIME"
+		if entry.overtime then
 			entry.label.Text = "Overtime"
 			entry.gui.Enabled = true
 		elseif state == "SPAWNED" and typeof(expireAt) == "number" then
@@ -67,6 +84,9 @@ function MythlingTimerController.Start()
 		end
 		entry.lastEnabled = entry.gui.Enabled
 		entry.lastText = entry.label.Text
+		if not entry.gui.Enabled and activeTimer == entry then
+			focus(nil)
+		end
 	end
 
 	local function tryAttach(model: Instance)
@@ -92,6 +112,7 @@ function MythlingTimerController.Start()
 			label = label,
 			lifetime = lifetime:Extend(),
 			originalText = label.Text,
+			overtime = false,
 			originalEnabled = gui.Enabled,
 		}
 		tracked[model] = entry
@@ -109,6 +130,9 @@ function MythlingTimerController.Start()
 		end
 		local entry = tracked[model]
 		if entry then
+			if activeTimer == entry then
+				focus(nil)
+			end
 			lifetime:Remove(entry.lifetime)
 			if entry.gui.Parent and entry.gui.Enabled == entry.lastEnabled then
 				entry.gui.Enabled = entry.originalEnabled
@@ -134,6 +158,17 @@ function MythlingTimerController.Start()
 		detach(child)
 	end))
 
+	lifetime:Connect(mythlingsFolder.DescendantRemoving, function(desc: Instance)
+		if desc.Name ~= "MythlingExpireTimer" and desc.Name ~= "TimerLabel" then
+			return
+		end
+		local model = desc:FindFirstAncestorOfClass("Model")
+		local entry = model and tracked[model]
+		if model and entry and (desc == entry.gui or desc == entry.label) then
+			detach(model)
+		end
+	end)
+
 	-- Descendants and attributes may replicate after the model itself.
 	lifetime:Add(mythlingsFolder.DescendantAdded:Connect(function(desc)
 		local model = desc:FindFirstAncestorOfClass("Model")
@@ -145,24 +180,45 @@ function MythlingTimerController.Start()
 	-- -- Update loop (throttled) ----------------------------------------------
 
 	local accumulator = 0
+	local focusedId: string? = nil
 	local UPDATE_HZ = 5 -- 5 times per second is plenty for a timer
 	local UPDATE_DT = 1 / UPDATE_HZ
 
 	lifetime:Add(RunService.RenderStepped:Connect(function(dt)
 		accumulator += dt
-		if accumulator < UPDATE_DT then
+		local sample = ClaimController.GetFocused()
+		local id = if sample then sample.mythlingId else nil
+		if not id and not focusedId and accumulator < UPDATE_DT then
 			return
 		end
-		accumulator -= UPDATE_DT
-
 		local now = serverNow()
-
-		for model, entry in pairs(tracked) do
-			if model.Parent ~= mythlingsFolder then
-				detach(model)
-			else
-				updateTimer(model, entry, now)
+		if accumulator >= UPDATE_DT or id ~= focusedId then
+			accumulator = 0
+			focusedId = id
+			local selected: Timer? = nil
+			for model, entry in tracked do
+				if
+					model.Parent ~= mythlingsFolder
+					or entry.gui.Parent ~= model
+					or entry.label.Parent ~= entry.gui
+				then
+					detach(model)
+					if model.Parent == mythlingsFolder then
+						tryAttach(model)
+					end
+				else
+					updateTimer(model, entry, now)
+					if id and entry.gui.Enabled and model:GetAttribute("Id") == id then
+						selected = entry
+					end
+				end
 			end
+			focus(selected)
+		end
+		local timer = activeTimer
+		local view = display
+		if view and sample and timer then
+			view.Update(sample, now, timer.overtime)
 		end
 	end))
 	stopImpl = function()

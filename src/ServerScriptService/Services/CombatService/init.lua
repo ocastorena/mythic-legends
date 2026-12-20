@@ -59,7 +59,7 @@ local MAX_REACH = 20
 local MAX_COOLDOWN = 5
 local DEFAULT_ARENA_HEIGHT_ALLOWANCE = 20
 local SHIELD_BUBBLE_NAME = "ShieldBubble"
-local SHIELD_BUBBLE_SIZE = 9
+local guard = CombatRuntimeConfiguration.guard
 
 type AuthorizedSwing = {
 	sequence: number,
@@ -188,8 +188,7 @@ local function createShieldBubble(character: Model, root: BasePart)
 	bubble.Shape = Enum.PartType.Ball
 	bubble.Size = Vector3.one
 	bubble.CFrame = root.CFrame
-	bubble.Color = Color3.fromRGB(104, 213, 255)
-	bubble.Material = Enum.Material.ForceField
+	-- Preserve the blade sweep's original contact curve. Each client draws its own shell.
 	bubble.Transparency = 1
 	bubble.CastShadow = false
 	bubble.Anchored = false
@@ -206,11 +205,12 @@ local function createShieldBubble(character: Model, root: BasePart)
 	weld.Parent = bubble
 	local tween = TweenService:Create(
 		bubble,
-		TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{
-			Size = Vector3.one * SHIELD_BUBBLE_SIZE,
-			Transparency = 0.48,
-		}
+		TweenInfo.new(
+			guard.contactExpansionSeconds,
+			Enum.EasingStyle.Back,
+			Enum.EasingDirection.Out
+		),
+		{ Size = Vector3.one * guard.diameterStuds }
 	)
 	shieldTweens[character] = tween
 	tween:Play()
@@ -536,6 +536,7 @@ local function sendImpact(
 	airTrailSeconds: number,
 	sequence: number,
 	blocked: boolean,
+	guardExhausted: boolean,
 	profile: Types.EquipmentProfile
 )
 	nextHitId += 1
@@ -555,9 +556,12 @@ local function sendImpact(
 	combatImpact:FireAllClients({
 		hitId = hitId,
 		targetUserId = target.UserId,
+		targetCharacter = targetCharacter,
 		attackerUserId = attacker.UserId,
 		sequence = sequence,
 		blocked = blocked,
+		-- The real bubble may already be gone when this message reaches an observer.
+		exhaustedBubbleSize = if guardExhausted then guard.diameterStuds else nil,
 		airTrailSeconds = airTrailSeconds,
 		impactSoundId = profile.impactSoundId,
 	})
@@ -711,6 +715,7 @@ local function handleHitReport(player: Player, input: unknown)
 		airTrailSeconds,
 		payload.sequence,
 		blocked,
+		blocked and not targetRuntime.accounting.protecting,
 		profile
 	)
 end
@@ -1039,6 +1044,18 @@ function CombatService.Start()
 		-- Its token and character identity remain fixed across subsequent hits/equipment/Arena changes.
 		for player, runtime in runtimes do
 			observeEarth(player, runtime, now)
+			-- A marker can arrive just before its minimum. Publish on the first eligible
+			-- frame instead of waiting up to another full Stamina observation interval.
+			local state = runtime.accounting
+			local shield = state.shield
+			if state.queuedMarker and shield then
+				local minimum = if state.phase == "Raising"
+					then shield.raiseSeconds
+					else shield.lowerSeconds
+				if now >= state.phaseStartedAt + minimum then
+					refreshRuntime(player, now)
+				end
+			end
 		end
 		stateAccumulator += deltaTime
 		if stateAccumulator < CombatRuntimeConfiguration.stateStepSeconds then

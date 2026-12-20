@@ -128,7 +128,7 @@ describe("SpawnSelection", function()
 		end
 	)
 
-	it("splits prototype rolls equally among Sparcub, Plipole and Spriglet", function()
+	it("splits prototype rolls equally across the six verified forms", function()
 		expect(MythlingSpawns.prototypeRarityWeights).toEqual({ Common = 100 })
 		expect(Mythlings.mythling_0001).never.toBeNil()
 		expect(Mythlings.axolotl).never.toBeNil()
@@ -138,13 +138,20 @@ describe("SpawnSelection", function()
 			active[id] = Mythlings[id]
 		end
 		local pool = build(active, MythlingSpawns.prototypeRarityWeights)
-		expect(pool.buckets[1].forms).toEqual({ "mythling_0001", "mythling_0004", "mythling_0007" })
-		expect(choose(pool, 0, 0)).toBe("mythling_0001")
-		expect(choose(pool, 0.5, 1 / 3 - 0.00001)).toBe("mythling_0001")
-		expect(choose(pool, 0.5, 1 / 3)).toBe("mythling_0004")
-		expect(choose(pool, 0.5, 2 / 3 - 0.00001)).toBe("mythling_0004")
-		expect(choose(pool, 0.5, 2 / 3)).toBe("mythling_0007")
-		expect(choose(pool, 1, 1)).toBe("mythling_0007")
+		local expected = {
+			"mythling_0001",
+			"mythling_0004",
+			"mythling_0007",
+			"mythling_0010",
+			"mythling_0013",
+			"mythling_0016",
+		}
+		expect(pool.buckets[1].forms).toEqual(expected)
+		for index, id in expected do
+			expect(choose(pool, 0.5, (index - 1) / #expected)).toBe(id)
+			expect(choose(pool, 0.5, index / #expected - 0.00001)).toBe(id)
+		end
+		expect(choose(pool, 1, 1)).toBe("mythling_0016")
 		expect((SpawnSelection.Build(Mythlings, MythlingSpawns.rarityWeights))).toBeNil()
 		expect((SpawnSelection.Build(MythlingForms, MythlingSpawns.prototypeRarityWeights))).toBeNil()
 	end)

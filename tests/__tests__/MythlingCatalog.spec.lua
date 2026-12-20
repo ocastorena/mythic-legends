@@ -130,13 +130,16 @@ describe("Launch Mythling form catalogue", function()
 		end
 	)
 
-	it("retains prototype outputs for the three active launch IDs and archived forms", function()
+	it("retains prototype outputs for active launch IDs and archived forms", function()
 		expect(MythlingForms).never.toBe(Mythlings)
 		local legacy: { [string]: { name: string, materialId: string, model: string } } = {
 			axolotl = { name = "Stream Axolotl", materialId = "essence", model = "Axolotl" },
 			mythling_0001 = { name = "Sparcub", materialId = "crystal", model = "Sparcub" },
 			mythling_0004 = { name = "Plipole", materialId = "water_material", model = "Plipole" },
 			mythling_0007 = { name = "Spriglet", materialId = "earth_material", model = "Spriglet" },
+			mythling_0010 = { name = "Fiffi", materialId = "air_material", model = "Fiffi" },
+			mythling_0013 = { name = "Glimpup", materialId = "light_material", model = "Glimpup" },
+			mythling_0016 = { name = "Mewisp", materialId = "dark_material", model = "Mewisp" },
 			satyr = { name = "Shadow Satyr", materialId = "shadow_dust", model = "Satyr" },
 		}
 		local count = 0
@@ -156,33 +159,42 @@ describe("Launch Mythling form catalogue", function()
 				expect(definition.fillRate).toBe(form.captureProgressPerSecond)
 				expect(definition.drainRate).toBe(form.captureDecayPerSecond)
 				expect(production.materialsPerMinute).toBe(0.70)
-			elseif prototypeId == "mythling_0004" or prototypeId == "mythling_0007" then
+			elseif prototypeId == "axolotl" or prototypeId == "satyr" then
+				expect(MythlingForms[prototypeId]).toBeNil()
+			else
 				local form = MythlingForms[prototypeId]
-				expect(form.element).toBe(
-					if prototypeId == "mythling_0004" then "Water" else "Earth"
-				)
+				expect(production.materialId).toBe(string.lower(form.element) .. "_material")
 				expect(production.baseCapacity).toBe(300)
 				expect(definition.rarity).toBe(form.rarity)
 				expect(definition.fillRate).toBe(form.captureProgressPerSecond)
 				expect(definition.drainRate).toBe(form.captureDecayPerSecond)
 				expect(production.materialsPerMinute * 60).toBe(form.baseYieldPerHour)
-			else
-				expect(MythlingForms[prototypeId]).toBeNil()
 			end
 		end
-		expect(count).toBe(5)
+		expect(count).toBe(8)
 		for formId in MythlingForms do
-			if formId == "mythling_0001" then
-				expect(Mythlings[formId]).toBe(Mythlings.mythling_0001)
-			elseif formId == "mythling_0004" then
-				expect(Mythlings[formId]).toBe(Mythlings.mythling_0004)
-			elseif formId == "mythling_0007" then
-				expect(Mythlings[formId]).toBe(Mythlings.mythling_0007)
+			if legacy[formId] then
+				expect(Mythlings[formId]).never.toBeNil()
 			else
 				expect(Mythlings[formId]).toBeNil()
 			end
 		end
 		expect(Mythlings.dragon).toBeNil()
+	end)
+
+	it("binds each active form to a distinct portrait and all three animation clips", function()
+		local portraits: { [string]: boolean } = {}
+		for _, formId in MythlingSpawns.prototypeFormIds do
+			local regular = Mythlings[formId].variants.regular
+			local assets = assert(regular.assetIds, "Missing active model assets")
+			expect(regular.thumbnail:match("^rbxassetid://[1-9]%d*$")).never.toBeNil()
+			expect(portraits[regular.thumbnail]).toBeNil()
+			portraits[regular.thumbnail] = true
+			expect(regular.thumbnail).never.toBe(assets.model)
+			expect(assets.idleAnimation).never.toBeNil()
+			expect(assets.walkingAnimation).never.toBeNil()
+			expect(assets.happyAnimation).never.toBeNil()
+		end
 	end)
 
 	it("retains four-minute rarity lifetimes with no named-form overrides", function()

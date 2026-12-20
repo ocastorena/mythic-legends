@@ -14,6 +14,37 @@ local function newContest(expireAt: number?): ContestState.State
 end
 
 describe("ContestState capture progress", function()
+	it("projects the strongest other meter even after its owner starts another contest", function()
+		local first, second = newContest(), newContest()
+		ContestState.SetOccupants(first, 0, { [1] = true, [2] = true })
+		ContestState.SetOccupants(first, 4, { [1] = true, [2] = true, [3] = true })
+		ContestState.SetOccupants(first, 6, { [1] = true, [3] = true })
+		ContestState.SetOccupants(second, 6, { [2] = true })
+		ContestState.Advance(first, 7)
+		ContestState.Advance(second, 7)
+		local id = ContestState.LeadingRival(first, 1)
+		expect(id).toBe(2)
+		expect(first.meters[2].progress).toBe(25)
+		expect(first.meters[2].inside).toBe(false)
+		expect(ContestState.LeadingRival(second, 2)).toBeNil()
+		ContestState.Advance(first, 9)
+		expect(ContestState.LeadingRival(first, 1)).toBe(3)
+		expect(ContestState.LeadingRival(first, 3)).toBe(1)
+	end)
+
+	it("omits empty, full and removed rivals and keeps a stable leader through overtime", function()
+		local state = newContest(2)
+		ContestState.SetOccupants(state, 0, { [1] = true, [2] = true, [3] = true, [4] = false })
+		expect(ContestState.LeadingRival(state, 1)).toBeNil()
+		ContestState.Advance(state, 3)
+		expect(state.phase).toBe("OVERTIME")
+		expect(ContestState.LeadingRival(state, 1)).toBe(2)
+		ContestState.RemovePlayer(state, 3, 2)
+		expect(ContestState.LeadingRival(state, 1)).toBe(3)
+		ContestState.SetOccupants(state, 4, { [1] = true, [3] = false })
+		expect(ContestState.LeadingRival(state, 1)).toBeNil()
+	end)
+
 	it(
 		"keeps independent player meters and orders winners by their calculated completion times",
 		function()
