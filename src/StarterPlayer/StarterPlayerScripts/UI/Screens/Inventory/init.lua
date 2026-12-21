@@ -41,13 +41,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local Theme = require(Ui:WaitForChild("Theme"))
 	local ViewportUtil = require(Ui.ViewportUtil)
 	local Panel = require(Ui:WaitForChild("Components"):WaitForChild("Panel"))
-	local MythlingsData = require(
-		ReplicatedStorage:WaitForChild("Shared")
-			:WaitForChild("Configurations")
-			:WaitForChild("Mythlings")
-	)
 	local MaterialsMeta = require(ReplicatedStorage.Shared.Configurations.Materials)
-	local EquipmentMeta = require(ReplicatedStorage.Shared.Configurations.Equipment)
 
 	local SELL_ICON = "rbxassetid://112895221053745"
 	local INVENTORY_CONTENT_SCALE = 1.15
@@ -67,8 +61,27 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		return (value:gsub("^%l", string.upper))
 	end
 
+	local input = game:GetService("UserInputService")
+	local guiService = game:GetService("GuiService")
+	local useShowcase = true
 	local function inventoryContentScale(viewport: Vector2): number
-		return Theme.IsPhone(viewport) and 1 or INVENTORY_CONTENT_SCALE
+		if Theme.IsPhone(viewport) or (useShowcase and viewport.Y < 650) then
+			return 1
+		end
+		if
+			useShowcase
+			and (
+				guiService:IsTenFootInterface()
+				or input.PreferredInput == Enum.PreferredInput.Gamepad
+			)
+		then
+			return math.clamp(
+				math.min(viewport.X / 1170, viewport.Y / 655),
+				INVENTORY_CONTENT_SCALE,
+				1.65
+			)
+		end
+		return INVENTORY_CONTENT_SCALE
 	end
 
 	local function inventoryPanelSize(viewport: Vector2): UDim2
@@ -79,8 +92,16 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		-- UIScale enlarges the complete composition. Give the card its logical dimensions
 		-- here so its rendered footprint still lands at the intended responsive target.
 		local scale = inventoryContentScale(viewport)
-		local width = math.min(math.floor(viewport.X * 0.9), 1240)
-		local height = math.min(600, Theme.UsableHeight(viewport) - 16)
+		local width = math.min(math.floor(viewport.X * 0.9), 1240 * scale / INVENTORY_CONTENT_SCALE)
+		local height = math.min(
+			600 * scale / INVENTORY_CONTENT_SCALE,
+			Theme.UsableHeight(viewport)
+				- (
+					if useShowcase
+						then Theme.metric.hotbarSlot + Theme.platform.topbarEdgePadding + 12
+						else 16
+				)
+		)
 		return UDim2.fromOffset(math.floor(width / scale), math.floor(height / scale))
 	end
 
@@ -131,6 +152,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		connections,
 		ViewportUtil.Observe(inventoryGui, function(viewport)
 			inventoryScale.Scale = inventoryContentScale(viewport)
+			panel.TitleLabel.Visible = not useShowcase or viewport.X >= 690
 		end)
 	)
 
@@ -156,26 +178,12 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		return Panel.CreateGrid(holder)
 	end
 
-	local mythlingsFrame = newGridColumn("MythlingsFrame")
-	local equipmentFrame = newGridColumn("EquipmentFrame")
 	local consumablesFrame = newGridColumn("ConsumablesFrame")
 	local materialsFrame = newGridColumn("MaterialsFrame")
 
-	local mythlingCardTemplate = Panel.CreateCellTemplate({
-		parent = mythlingsFrame,
-		level = true,
-		check = true,
-		root = panel.rootScale,
-	})
 	local materialsCardTemplate = Panel.CreateCellTemplate({
 		parent = materialsFrame,
 		quantity = true,
-		root = panel.rootScale,
-	})
-	local equipmentCardTemplate = Panel.CreateCellTemplate({
-		parent = equipmentFrame,
-		quantity = true,
-		check = true,
 		root = panel.rootScale,
 	})
 	local consumablesCardTemplate = Panel.CreateCellTemplate({
@@ -201,35 +209,14 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		return column
 	end
 
-	local mythlingInfoColumn = newDetailsColumn("MythlingInfo")
 	local materialInfoColumn = newDetailsColumn("MaterialInfo")
-	local equipmentInfoColumn = newDetailsColumn("EquipmentInfo")
 	local consumableInfoColumn = newDetailsColumn("ConsumableInfo")
-	local mythlingInfo = Panel.CreateDetails({
-		parent = mythlingInfoColumn,
-		root = panel.rootScale,
-		accent = Theme.accent.gold,
-		stats = 3,
-		progress = true,
-		info = true,
-		primary = "Evolve",
-		overflow = true,
-	})
 	local materialInfo = Panel.CreateDetails({
 		parent = materialInfoColumn,
 		root = panel.rootScale,
 		accent = Theme.accent.gold,
 		stats = 2,
 		info = true,
-		overflow = true,
-	})
-	local equipmentInfo = Panel.CreateDetails({
-		parent = equipmentInfoColumn,
-		root = panel.rootScale,
-		accent = Theme.accent.gold,
-		stats = 3,
-		info = true,
-		primary = "Equip",
 		overflow = true,
 	})
 	local consumableInfo = Panel.CreateDetails({
@@ -242,15 +229,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		overflow = true,
 	})
 
-	-- These primary actions are present now so the hierarchy is stable while their
-	-- server-authoritative endpoints are added later. Equipment already has a live endpoint.
-	if mythlingInfo.PrimaryButton then
-		mythlingInfo.PrimaryButton:SetAttribute("ServerAction", "Evolve")
-		Panel.SetButtonEnabled(mythlingInfo.PrimaryButton, false, Theme.tabIcon.mythlings)
-	end
-	if equipmentInfo.PrimaryButton then
-		equipmentInfo.PrimaryButton:SetAttribute("ServerAction", "EquipOrUnequip")
-	end
 	if consumableInfo.PrimaryButton then
 		consumableInfo.PrimaryButton:SetAttribute("ServerAction", "AddToHotbar")
 		Panel.SetButtonEnabled(consumableInfo.PrimaryButton, false, Theme.tabIcon.consumables)
@@ -283,12 +261,10 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		end)
 	end
 
-	connectOverflow(mythlingInfo, "Mythlings")
-	connectOverflow(equipmentInfo, "Equipment")
 	connectOverflow(consumableInfo, "Consumables")
 	connectOverflow(materialInfo, "Materials")
 
-	for _, details in ipairs({ mythlingInfo, equipmentInfo, consumableInfo, materialInfo }) do
+	for _, details in ipairs({ consumableInfo, materialInfo }) do
 		if details.Footer then
 			details.Footer.Visible = false
 		end
@@ -319,18 +295,13 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 
 	local selectedTab: TextButton? = nil
 
-	--- Rarity colour is always visible on the cell, and
-	--- selection is the difference between a 3px ring and a dimmed 2px one. The old yellow
-	--- stroke told the player nothing about the card.
-	---
-	--- Materials have no rarity, so their cells carry a RingColor instead and keep their own
-	--- identity colour when selected.
-	local mythlingList = Mythlings.Create({
-		template = mythlingCardTemplate,
-		parent = mythlingsFrame,
-		details = mythlingInfo,
-		onSelected = showActions,
-	})
+	local mythlings =
+		Mythlings.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
+	local close = Panel.CloseButton(panel.Header:WaitForChild("Actions"))
+	close.Size = UDim2.fromOffset(42, 42)
+	ButtonUtil.HookClick(close, function()
+		MenuState.Close(PANEL_NAME)
+	end)
 
 	local materialList = Materials.Create({
 		template = materialsCardTemplate,
@@ -339,13 +310,9 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		onSelected = showActions,
 	})
 
-	local equipmentList = Equipment.Create({
-		template = equipmentCardTemplate,
-		parent = equipmentFrame,
-		details = equipmentInfo,
-		onSelected = showActions,
-	})
-
+	local equipment =
+		Equipment.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
+	table.insert(scope, equipment.Destroy)
 	local consumableList = Consumables.Create({
 		template = consumablesCardTemplate,
 		parent = consumablesFrame,
@@ -353,10 +320,9 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		onSelected = showActions,
 	})
 
-	local function newTabConfig<T>(
-		list: CardList.List<T>,
-		gridPage: GuiObject,
-		detailsPage: GuiObject,
+	local function newTabConfig(
+		isEmpty: () -> boolean,
+		pages: { GuiObject },
 		category: string,
 		icon: string,
 		color: Color3,
@@ -376,26 +342,26 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		emptyState.BodyLabel.Text = body
 
 		return {
-			isEmpty = function()
-				return list:GetSelectedId() == nil
-			end,
-			gridPage = gridPage,
-			detailsPage = detailsPage,
+			isEmpty = isEmpty,
+			pages = pages,
 			emptyState = emptyState,
 		}
 	end
 
 	type TabConfig = {
 		isEmpty: () -> boolean,
-		gridPage: GuiObject,
-		detailsPage: GuiObject,
+		pages: { GuiObject },
 		emptyState: Panel.EmptyStateView,
 	}
+	local function emptyList<T>(list: CardList.List<T>)
+		return function()
+			return list:GetSelectedId() == nil
+		end
+	end
 	local emptyStateByTab: { [TextButton]: TabConfig } = {
 		[mythlingsTab] = newTabConfig(
-			mythlingList,
-			mythlingsFrame.Parent :: GuiObject,
-			mythlingInfoColumn,
+			mythlings.IsEmpty,
+			{ mythlings.Root },
 			"Mythlings",
 			"rbxassetid://15909461117",
 			Theme.tabIcon.mythlings,
@@ -403,19 +369,17 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			"Capture Mythlings in the Arena."
 		),
 		[equipmentTab] = newTabConfig(
-			equipmentList,
-			equipmentFrame.Parent :: GuiObject,
-			equipmentInfoColumn,
+			equipment.IsEmpty,
+			{ equipment.Root },
 			"Equipment",
 			"rbxassetid://16181366859",
 			Theme.tabIcon.equipment,
 			"No Equipment yet",
-			"Craft Equipment at a Crafting Station."
+			"Craft Equipment at your Station or buy a Featured Shop offer."
 		),
 		[consumablesTab] = newTabConfig(
-			consumableList,
-			consumablesFrame.Parent :: GuiObject,
-			consumableInfoColumn,
+			emptyList(consumableList),
+			{ consumablesFrame.Parent :: GuiObject, consumableInfoColumn },
 			"Consumables",
 			"rbxassetid://16181402439",
 			Theme.tabIcon.consumables,
@@ -423,9 +387,8 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			"Craft Consumables at a Crafting Station."
 		),
 		[materialsTab] = newTabConfig(
-			materialList,
-			materialsFrame.Parent :: GuiObject,
-			materialInfoColumn,
+			emptyList(materialList),
+			{ materialsFrame.Parent :: GuiObject, materialInfoColumn },
 			"Materials",
 			"rbxassetid://15562720000",
 			Theme.tabIcon.materials,
@@ -434,6 +397,46 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		),
 	}
 
+	local function updateScale()
+		useShowcase = selectedTab == mythlingsTab or selectedTab == equipmentTab
+		local viewport = if workspace.CurrentCamera
+			then workspace.CurrentCamera.ViewportSize
+			else Vector2.new(1280, 720)
+		panel.TitleLabel.Visible = not useShowcase or viewport.X >= 690
+		inventoryScale.Scale = inventoryContentScale(viewport)
+		panel.Card.Size = inventoryPanelSize(viewport)
+	end
+	table.insert(
+		scope,
+		input:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+			updateScale()
+			local focused = guiService.SelectedObject
+			if
+				input.PreferredInput == Enum.PreferredInput.Touch
+				and focused
+				and focused:IsDescendantOf(inventoryGui)
+			then
+				guiService.SelectedObject = nil
+			end
+			if
+				inventoryGui.Enabled
+				and selectedTab == equipmentTab
+				and not equipment.HasPopup()
+				and input.PreferredInput == Enum.PreferredInput.Gamepad
+			then
+				equipment.SetActive(true)
+			elseif
+				inventoryGui.Enabled
+				and selectedTab == mythlingsTab
+				and not mythlings.HasPopup()
+				and input.PreferredInput == Enum.PreferredInput.Gamepad
+			then
+				mythlings.SetActive(true)
+			end
+		end)
+	)
+	-- Core UI insets can change independently of camera resolution.
+	table.insert(scope, inventoryGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateScale))
 	local transitionGeneration = 0
 	local cancelTabTransition: (() -> ())? = nil
 	local function cancelTab()
@@ -452,15 +455,16 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		if isEmpty(config) then
 			return { config.emptyState.Root }
 		end
-		return { config.gridPage, config.detailsPage }
+		return config.pages
 	end
 
 	local function refreshEmptyState()
 		cancelTab()
 		transitionGeneration += 1
 		for _, config in pairs(emptyStateByTab) do
-			config.gridPage.Visible = false
-			config.detailsPage.Visible = false
+			for _, page in config.pages do
+				page.Visible = false
+			end
 			config.emptyState.Root.Visible = false
 		end
 
@@ -476,8 +480,9 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			actionMenu.Close()
 			config.emptyState.Root.Visible = true
 		else
-			config.gridPage.Visible = true
-			config.detailsPage.Visible = true
+			for _, page in config.pages do
+				page.Visible = true
+			end
 		end
 	end
 
@@ -503,25 +508,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		loreModal:Open()
 	end
 
-	if mythlingInfo.InfoButton then
-		ButtonUtil.HookClick(mythlingInfo.InfoButton, function()
-			local id = mythlingList:GetSelectedId()
-			local entry = id and mythlingList:GetData(id)
-			if not entry then
-				return
-			end
-			local metadata = MythlingsData[entry.typeId]
-			local material = MaterialsMeta[metadata.production.materialId]
-			openLore(
-				metadata.displayName,
-				`{metadata.rarity} · {material.displayName}`,
-				metadata.description,
-				Theme.RarityColor(metadata.rarity),
-				metadata.variants[entry.variantId].thumbnail
-			)
-		end)
-	end
-
 	if materialInfo.InfoButton then
 		ButtonUtil.HookClick(materialInfo.InfoButton, function()
 			local id = materialList:GetSelectedId()
@@ -535,25 +521,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				metadata.description,
 				Color3.fromHex(metadata.guiColor),
 				metadata.thumbnail
-			)
-		end)
-	end
-
-	if equipmentInfo.InfoButton then
-		ButtonUtil.HookClick(equipmentInfo.InfoButton, function()
-			local id = equipmentList:GetSelectedId()
-			local entry = id and equipmentList:GetData(id)
-			local profile = id and EquipmentMeta.profiles[id]
-			if not id or not profile or not entry then
-				return
-			end
-			local rarity = profile.rarity or "Common"
-			openLore(
-				profile.displayName or titleCase(id),
-				`{Theme.Tier(rarity)} · {profile.kind}`,
-				profile.description or "Equipment used in Arena combat.",
-				Theme.RarityColor(rarity),
-				Equipment.Thumbnail(profile, entry)
 			)
 		end)
 	end
@@ -605,6 +572,22 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		actionMenu.Close()
 		Panel.SetTabActive(tab, true, panel.accent)
 		selectedTab = tab
+		close.Visible = tab == mythlingsTab or tab == equipmentTab
+		if tab == equipmentTab then
+			equipment.Refresh(true)
+		end
+		equipment.SetActive(tab == equipmentTab, previousTab ~= nil and not skipAnimation)
+		mythlings.SetActive(tab == mythlingsTab, previousTab ~= nil and not skipAnimation)
+		if
+			tab ~= mythlingsTab
+			and (
+				guiService:IsTenFootInterface()
+				or input.PreferredInput == Enum.PreferredInput.Gamepad
+			)
+		then
+			guiService.SelectedObject = tab
+		end
+		updateScale()
 		transitionGeneration += 1
 		local generation = transitionGeneration
 
@@ -622,6 +605,11 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				function()
 					if transitionGeneration == generation and selectedTab == tab then
 						Panel.SetDetailsVisible(panel, not nextIsEmpty)
+						if tab == equipmentTab then
+							equipment.SetActive(true)
+						elseif tab == mythlingsTab then
+							mythlings.SetActive(true)
+						end
 					end
 				end
 			)
@@ -633,8 +621,18 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	table.insert(
 		connections,
 		LocalData.OnStateChanged:Connect(function(key, value)
-			if key == "mythlings" then
-				Mythlings.Refresh(mythlingList, value or {}, mythlingList:GetSelectedId())
+			if
+				selectedTab == equipmentTab
+				and (key == "equipment" or key == "combatLoadout" or key == "inventoryUpgrades")
+			then
+				equipment.Refresh(false)
+				if key ~= "inventoryUpgrades" then
+					refreshEmptyState()
+					return
+				end
+			end
+			if key == "mythlings" or key == "inventoryUpgrades" or key == "mythlingShrineSlots" then
+				mythlings.Refresh(false)
 			elseif key == "consumables" then
 				consumableList:Replace(value or {})
 			elseif key == "materials" then
@@ -643,6 +641,59 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				return
 			end
 			refreshEmptyState()
+		end)
+	)
+
+	table.insert(
+		scope,
+		input.InputBegan:Connect(function(event)
+			if not inventoryGui.Enabled or guiService.MenuIsOpen or input:GetFocusedTextBox() then
+				return
+			end
+			local key = event.KeyCode
+			if selectedTab == equipmentTab then
+				if
+					event.UserInputType == Enum.UserInputType.Keyboard and equipment.HandleKey(key)
+				then
+					return
+				end
+				if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
+					if not equipment.Dismiss() then
+						MenuState.Close(PANEL_NAME)
+					end
+				elseif not equipment.HasPopup() then
+					if key == Enum.KeyCode.ButtonL1 then
+						selectTab(mythlingsTab)
+					elseif key == Enum.KeyCode.ButtonR1 then
+						selectTab(consumablesTab)
+					end
+				end
+			elseif selectedTab == mythlingsTab then
+				if
+					event.UserInputType == Enum.UserInputType.Keyboard and mythlings.HandleKey(key)
+				then
+					return
+				end
+				if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
+					if not mythlings.Dismiss() then
+						MenuState.Close(PANEL_NAME)
+					end
+				elseif not mythlings.HasPopup() then
+					if key == Enum.KeyCode.ButtonR1 then
+						selectTab(equipmentTab)
+					elseif key == Enum.KeyCode.ButtonL1 then
+						selectTab(materialsTab)
+					end
+				end
+			elseif
+				not loreModal.Root.Visible
+				and (
+					(selectedTab == consumablesTab and key == Enum.KeyCode.ButtonL1)
+					or (selectedTab == materialsTab and key == Enum.KeyCode.ButtonR1)
+				)
+			then
+				selectTab(if selectedTab == consumablesTab then equipmentTab else mythlingsTab)
+			end
 		end)
 	)
 
@@ -662,26 +713,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		selectTab(consumablesTab)
 	end)
 
-	local equipmentSession = props.inventoryController.BindEquipmentView({
-		isVisible = function()
-			return inventoryGui.Enabled
-		end,
-		onSnapshot = function(equipment)
-			equipmentList:Replace(equipment)
-			refreshEmptyState()
-		end,
-	})
-	table.insert(scope, equipmentSession.Destroy)
-
-	if equipmentInfo.PrimaryButton then
-		ButtonUtil.HookClick(equipmentInfo.PrimaryButton, function()
-			local id = equipmentList:GetSelectedId()
-			local entry = if id then equipmentList:GetData(id) else nil
-			if entry and not entry.equipped and entry.instanceId then
-				equipmentSession.Equip(entry.instanceId)
-			end
-		end)
-	end
 	-- Cloned card templates inherit the shared scale attributes, and Panel preserves them
 	-- when a viewport change supplies a new device text root.
 	Panel.ApplyTextScale(inventoryGui, panel.rootScale, Theme.menuTextScale)
@@ -691,15 +722,21 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		motionRoot = panel.MotionRoot,
 		panelName = PANEL_NAME,
 		onOpen = function()
-			Mythlings.Refresh(mythlingList, LocalData.Peek("mythlings") or {}, nil)
-			mythlingsFrame.CanvasPosition = Vector2.zero
-			equipmentSession.Refresh()
+			mythlings.Refresh(true)
+			if selectedTab == mythlingsTab then
+				mythlings.SetActive(true)
+			end
 			consumableList:Replace(LocalData.Peek("consumables") or {})
 			materialList:Replace(LocalData.Peek("materials") or {})
 			selectTab(mythlingsTab, true)
 		end,
 		onCloseStart = function()
-			equipmentSession.Close()
+			mythlings.SetActive(false)
+			local focused = guiService.SelectedObject
+			if focused and focused:IsDescendantOf(inventoryGui) then
+				guiService.SelectedObject = nil
+			end
+			equipment.SetActive(false)
 			cancelTab()
 			loreModal:Close()
 			actionMenu.Close()

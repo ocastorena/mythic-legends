@@ -11,6 +11,7 @@ local LoadoutRequests = {}
 export type Snapshot = {
 	equipment: { { instanceId: string, definitionId: string, finishId: string? } },
 	primaryWeaponInstanceId: string?,
+	secondaryWeaponInstanceId: string?,
 	shieldInstanceId: string?,
 }
 export type Result = { ok: boolean, code: string?, snapshot: Snapshot? }

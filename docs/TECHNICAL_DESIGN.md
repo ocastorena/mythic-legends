@@ -358,12 +358,12 @@ The client reflects insufficient Stamina and requires a fresh press after reject
 
 ### Combat Loadout presentation
 
-Primary Weapons and Shields are character-mounted Models rather than Roblox `Tool` instances.
-Entering the Arena moves an equipped sword and Shield from their authored sheath attachments to the
-R15 right-hand and left-hand attachments respectively and enables their actions.
-Leaving returns equipped Models to their sheath attachments and disables attack/guard without
-changing the saved Combat Loadout or clearing existing elemental effects and their timers.
-Either slot may be empty; an empty Primary Weapon slot permits Shield equip.
+Swords and Shields use character-mounted Models.
+The right hand holds the primary sword. The left holds a second one-handed sword or a Shield.
+Equipment mounts on the matching R15 hand in the Arena and returns to sheath attachments outside.
+Mirror a second sword's sheath so the two copies remain distinct. The attack resolver uses only
+the primary weapon. Guard resolves only a Shield. A left-hand sword authorizes neither a second
+attack nor a block. Changing equipment or crossing the boundary preserves active elemental timers.
 
 #### Atomic loadout implementation
 
@@ -373,8 +373,8 @@ uses the existing `DataService.Transact` path, including shared mutation prepara
 operations `Combat.EquipEquipment` and `Combat.UnequipEquipment`.
 
 Equip accepts only `requestId`, `expectedRevision`, `instanceId`, `expectedDefinitionId`, and
-optional `expectedFinishId`. Unequip accepts only `requestId`, `expectedRevision`, `slot`
-(`PrimaryWeapon` or `Shield`), and `expectedInstanceId`. IDs are nonempty and bounded to 128 bytes;
+optional `expectedFinishId` and optional `replaceHand` (`Left` or `Right`). Unequip accepts only `requestId`, `expectedRevision`, `slot`
+(`PrimaryWeapon`, `SecondaryWeapon` or `Shield`), and `expectedInstanceId`. IDs are nonempty and bounded to 128 bytes;
 revisions are nonnegative safe whole numbers. Signatures bind the exact selection, with absent
 finish distinct from any finish ID. Validate the schema, owned entry, saved slot references, and
 canonical definition/finish pair inside the transaction. Equip derives its slot and compatibility
@@ -387,14 +387,27 @@ Equip success values are `instanceId`, `definitionId`, optional `finishId`, `slo
 `shieldUnequipped`. Unequip returns `instanceId`, `slot`, and `changed = true`. Selecting the already
 equipped compatible item succeeds with `changed = false`; selecting a different saved occupant
 for unequip rejects with `SlotChanged`. Stale definition/finish quotes reject with `EquipmentChanged`.
-The retained handedness rule can clear only the Shield reference when a two-handed definition is
-equipped and rejects incompatible Shield equip; no such launch definition or attack is introduced.
+`EquipmentHands` supplies the same compatibility rules to the preview and the server. The
+server validates against the revision-bound draft. The optional replacement hand identifies
+the occupant to remove at that revision and participates in the transaction signature. Keep
+the original signature when absent so earlier receipts replay. An ambiguous replacement without
+a choice returns `ReplacementRequired`. A stale revision or illegal hand cannot swap an item.
+
+- Keep existing save keys. Optional `secondaryWeaponInstanceId` is absent for old profiles.
+  Only a distinct one-handed owned sword alongside another one-handed sword may occupy it.
+  It is mutually exclusive with `shieldInstanceId`. Snapshot and replicate all three references.
+  Reject a sale matching any of them. No extra item, capacity, save migration or starter grant.
+- Fill a free hand first. A second Shield replaces the left Shield only. A Shield replacing
+  the right sword promotes the other sword to primary. Unequipping the right sword in a pair
+  also promotes the other copy. Explicit secondary unequip leaves the primary alone.
+- A two-handed weapon occupies the primary reference once and clears both left-hand references.
+  A Shield cannot be equipped until the two-handed weapon is replaced or put away.
 
 `Combat.GetLoadout` only snapshots confirmed owned IDs/finishes and bounded saved slot references;
 it never repairs or auto-selects an empty/unsupported slot. The existing rate-limited `Combat.Equip`
 RemoteFunction remains an instance-only compatibility adapter. It resolves the owned selection and
 uses a fresh server-generated revision-bound request ID for the canonical command. It does not
-supply client-controlled retry identity; new retryable callers use the canonical request envelope.
+supply client-controlled retry identity or choose between two occupied hands. New callers use the canonical request envelope.
 
 `Combat.EquipEquipment` and `UnequipEquipment` are the Rojo-declared retryable RemoteFunctions.
 `LoadoutRequests` binds their raw envelopes to those same public CombatService methods and returns
@@ -428,24 +441,15 @@ attributes and the hand Motor6D endpoints must match the saved selection before 
 unknown or incompatible retained selections fail closed without rewriting them. Server resolution
 and non-GUI client input use canonical definitions and finishes; existing previews and VFX retain
 their compatibility map.
-Crafted model bindings are empty and cannot mount or authorize combat; there is no wooden fallback
-or GUI change. The accepted-hit path implements the elemental accounting described below,
-but these transaction/runtime checks do not establish durable saves or complete crafted combat readiness.
+Crafted model bindings remain empty. Inventory uses element-colored icons where art is missing.
+Unbound items cannot mount or authorize combat and never borrow wooden assets.
 
 #### Two-handed loadouts — future update contract
 
-Additional archetypes are outside the MVP. When introduced, a two-handed weapon uses its authored
-two-hand pose without a Shield. Enforce the GDD's [Equipment
-compatibility](GDD.md#equipment-compatibility) on the server using the Primary Weapon definition's
-static `handsRequired` value (`1` or `2`). Equipping a two-handed weapon
-atomically clears `combatLoadout.shieldInstanceId` and removes protection without deleting the owned
-Shield or changing its capacity use. Reject Shield equip while a two-handed weapon is equipped.
-On load, reconcile an incompatible saved pair by retaining the Primary Weapon and clearing only
-the Shield reference. Switching back does not automatically restore it; no restore record is saved.
-An empty Primary Weapon slot permits Shield equip. Validate compatibility independently of whether
-the weapon Model is drawn or sheathed, and preserve the action timing and Stamina rules below.
-Archetype-specific attacks still need their own approved contracts; this retained design does not
-require implementing two-handed Equipment for launch.
+The loadout rules already use the definition's `handsRequired` value. Two-handed weapon content,
+its authored grip and its attacks are future work. Validate compatibility even while sheathed.
+A two-handed primary excludes left-hand actions. Never recreate a previous Shield or second sword
+automatically when a weapon changes. Preserve existing Stamina and timing rules.
 
 ### Attacking client
 
@@ -710,7 +714,7 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   raising, guarding, and lowering, with no post-lowering delay or retroactive guarded-time credit.
 - When processing guard requests, protection markers, and incoming hits, grant Shield protection
   only for an owned, equipped Shield and a compatible Loadout. Remove protection immediately if
-  eligibility is lost, regardless of delayed callbacks. The future two-handed compatibility
+  eligibility is lost, regardless of delayed callbacks. The two-handed compatibility
   contract uses this same path; ordinary unshielded hits remain valid.
 - Validate positive configured `impactStaminaCost` and `minimumGuardStamina`, with
   `impactStaminaCost <= minimumGuardStamina <= maximumStamina`. Resolve costs and the threshold from
@@ -816,7 +820,7 @@ Stream Axolotl and Shadow Satyr retain Inventory metadata. Their archived templa
 restored before they can display on stands.
 Startup independently validates the [18-form launch catalogue](#launch-mythling-form-catalogue)
 and its 75/20/5 rarity weights. Author the launch assets and integrate the new catalogue into spawning before
-release; do not infer live roster readiness from the 12-contest target or validated business metadata.
+release; do not infer live roster readiness from the six-contest target or validated business metadata.
 
 Active encounters and occupied Base stands expose a `MythlingAura` tag and `MythlingTypeId`
 on the model. The Environment controller resolves the element from the form and mounts
@@ -885,7 +889,7 @@ limit. The [capture-grant boundary](#canonical-capture-grant-boundary) supports 
 Enforce the GDD's [population and availability
 rules](GDD.md#server-population-and-spawn-availability) through server-owned contest state. The
 deployed launch server limit is eight players, and shared configuration specifies a capturable
-target initially set to 12 and a maximum refill delay initially set to three seconds. Use the
+target initially set to six and a maximum refill delay initially set to three seconds. Use the
 same target in quiet and full servers; player count does not scale availability.
 
 - For every new contest, independently select the rarity with initial probabilities of 75% Common,
@@ -895,10 +899,14 @@ same target in quiet and full servers; player count does not scale availability.
 - Separate capturable-contest registration from model lifetime. Only unclaimed contests with valid
   active Capture Rings contribute to availability; pending attempts, claimed/escort models,
   decoration, and ended contests do not. Overtime contests remain registered and capturable.
-- Populate to all 12 before enabling capture on a fresh server. Claiming or despawning a contest
+- Populate to all six before enabling capture on a fresh server. Claiming or despawning a contest
   unregisters its capturable capacity immediately and schedules replenishment; delayed model cleanup
   must not hold the slot. Reaching the countdown deadline alone does not free an overtime contest's
   slot or trigger replacement.
+- On activation, defer the existing Happy clip over Idle under the encounter's cleanup scope.
+  The server's Spawned event triggers a short mint burst and rising stars at the spawn position
+  for clients within 300 studs. Reduce Motion uses one stationary glint. Streaming a model
+  back in cannot replay the cue. The Claimed event keeps its gold burst and spatial chime.
 - Resolve each contest's spawn lifetime once: use the named form's optional override when present,
   otherwise its configured rarity's default. Initially all three launch defaults are 240 seconds
   and all 18 launch forms have no override. At the moment it becomes capturable, record the
@@ -2085,7 +2093,7 @@ loaded profile. Private `EquipmentSaleCommand` accepts only `requestId`, `expect
 definition, optional-finish identity, and safe-integer quote; display names and rarity are not keys.
 
 Inside the transaction, validate the schema, owned entry, starter-grant flag, and saved loadout.
-Reject either-slot equipment until explicitly unequipped, protect original starter instances even
+Reject any equipped copy until explicitly unequipped, protect original starter instances even
 when their metadata would permit a sale, and reject changed definition/finish or price selections.
 Resolve eligibility and price through `EquipmentCatalog`; crafted/Featured copies have the same
 configured value (initially 25 Gold). There is no per-copy price or rarity multiplier.
@@ -2598,7 +2606,7 @@ defines:
   saved per-player values; tune sales as supplementary Gold under the GDD economy rules.
 - Arena spawn: eligible stationary Mythlings, rarity-weighted selection pool, valid positions/ring
   spacing, ring vertical membership allowance accommodating normal jumps, capturable-population
-  target initially 12 for every server population, maximum refill delay initially three seconds,
+  target initially six for every server population, maximum refill delay initially three seconds,
   default spawn lifetimes keyed by rarity, references to named-form lifetime overrides, and per-Mythling
   `captureProgressPerSecond` and `captureDecayPerSecond`.
   The deployed server player limit must match the eight-player launch rule.
@@ -3034,7 +3042,7 @@ materials[materialId]   -- whole quantity only; stack rules come from Material m
 inventoryUpgrades[tabId] -- purchased upgrade IDs/levels; derive capacity from configuration
 shop                    -- current refresh period ID and purchased quantities by stable stock key
 equipment[instanceId]   -- definitionId, optional finishId, isStarterGrant, unique mutable state
-combatLoadout           -- optional primaryWeaponInstanceId and shieldInstanceId
+combatLoadout           -- optional primaryWeaponInstanceId, secondaryWeaponInstanceId, shieldInstanceId
 mythlings[instanceId]   -- owned Mythling schema below
 base                    -- build-slot upgrades, constructed Shrines, permanent Station record
 productionClock         -- common lastAccruedAt/nextBatchAt; future recovery metadata below
@@ -3526,13 +3534,13 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Shrine world access | [ShrineAccess](../src/ServerScriptService/Services/BaseService/ShrineAccess.lua) resolves the saved Shrine `buildSlotId` to its own server-owned Base's unique `ShrineSlots/SlotN/ShrinePromptAttachment` binding, requiring an anchored slot part and living character within four studs. All six slots are supported, without prototype/model/client fallbacks. Fresh mutation guards run after receipt/revision admission and shared preparation, before feature clocks/accounting; committed retries skip world checks, preparation, and clocks/accounting. See [Shrine endpoints and world access](#shrine-request-endpoints-and-world-access). | The inspected Studio template lacks `ShrineSlots`; fresh interactions fail closed until asset/UI work supplies the permanent anchors. Prompt/menu movement locking and visual placement remain separate work. Disposable tests establish access/replay/rollback behavior, not positive connected-player dispatch or durable persistence. |
 | Mythling evolution | `InventoryService.EvolveMythling` and its admitted Inventory endpoint delegate to private [MythlingEvolutionCommand](../src/ServerScriptService/Services/InventoryService/MythlingEvolutionCommand.lua). It composes [MythlingEvolution](../src/ServerScriptService/Services/InventoryService/MythlingEvolution.lua) with the shared form-change bridge and canonical launch links inside one revision-bound `DataService.Transact`. Old-form settlement, eligibility, selected `typeId`, and identity/form/target-bound receipts commit together. Assigned and consecutive eligible evolutions retain work, progression, inactive legacy fields, and batch timing. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. No menu, acquisition grant, schema migration, or automatic lifecycle is added. Prototype capture/stand paths remain unchanged; pending XP stays private. |
 | Mythling sales | `InventoryService.SellMythling` and its admitted Inventory endpoint delegate to private [MythlingSaleCommand](../src/ServerScriptService/Services/InventoryService/MythlingSaleCommand.lua). It composes [MythlingSales](../src/ServerScriptService/Services/InventoryService/MythlingSales.lua) and the shared worker-removal bridge with canonical sale definitions inside one revision-bound `DataService.Transact`. Unassignment and stale form/price checks protect the selected deletion and Gold grant; final-copy sales remain allowed. All earned Shrine work and surviving workers' XP are retained, while the sold instance's pending XP retires. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. The legacy `DeleteMythling` endpoint returns nonmutating `UnsupportedAction` after admission, without unassignment or ownership access; it is not a sale API. Materials and crafting reservations remain unchanged. No menu, acquisition grant, or schema migration is added. |
-| Equipment sales | `InventoryService.SellEquipment` and its admitted Inventory endpoint delegate to private [EquipmentSaleCommand](../src/ServerScriptService/Services/InventoryService/EquipmentSaleCommand.lua). One revision-bound transaction checks ownership, exact definition/finish/price, starter protection, and both loadout slots before removing the selected item and crediting configured Gold while preserving refund headroom. | Add player-facing confirmation and verify connected-player dispatch and durable retention separately. Equipped or protected starter items remain unsellable; no automatic unequip, GUI, asset binding, or schema migration is added. |
-| Equipment catalogue | [Equipment](../src/ReplicatedStorage/Shared/Configurations/Equipment.lua) defines the wooden pair and twelve named elemental items through shared bases and explicit finishes. [EquipmentCatalog](../src/ReplicatedStorage/Shared/EquipmentCatalog.lua) resolves fixed item metadata by IDs; recipes/effects have separate static owners and startup validation. Headless crafting, Shop grants, server combat, and client attack/guard input use canonical definitions. Private [EquipmentSelection](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/EquipmentSelection.lua) binds predicted actions to exact replicated identities and mounted objects; preview/VFX consumers retain the compatibility map. | Bind approved assets separately; empty crafted model names cannot authorize combat and never select a wooden fallback. Live multiplayer and animation/replication behavior remain unverified. No GUI or saved-stat copy is added. |
-| Atomic loadout | [LoadoutCommands](../src/ServerScriptService/Services/CombatService/LoadoutCommands.lua) implements revision-bound EquipEquipment/UnequipEquipment through the public CombatService API and matching canonical remotes. [LoadoutRequests](../src/ServerScriptService/Services/CombatService/LoadoutRequests.lua) shares admission across these routes, read-only GetLoadout, and legacy Equip; all three mutation routes share the configured cooldown. The legacy endpoint retains its snapshot response and server-generated request identity. [LoadoutUtil](../src/ServerScriptService/Services/CombatService/LoadoutUtil.lua) binds saved, mounted, guard, and swing identities to instance/definition/finish. Fresh changed commits retain Stamina, action deadlines, and elemental effects; replay/no-op results skip runtime reconciliation. | Add client command integration separately and verify connected-player dispatch, live transition/reset behavior, and durable selections. No GUI or playable crafted assets are supplied; unbound models fail closed. |
+| Equipment sales | `InventoryService.SellEquipment` and its admitted Inventory endpoint delegate to private [EquipmentSaleCommand](../src/ServerScriptService/Services/InventoryService/EquipmentSaleCommand.lua). One revision-bound transaction checks ownership, exact definition/finish/price, starter protection, and all hand references before removing the selected item and crediting configured Gold while preserving refund headroom. | Equipment asks for confirmation before selling an eligible unequipped item. Verify connected-player dispatch and durable retention separately. |
+| Equipment catalogue | [Equipment](../src/ReplicatedStorage/Shared/Configurations/Equipment.lua) defines the wooden pair and twelve named elemental items through shared bases and explicit finishes. [EquipmentCatalog](../src/ReplicatedStorage/Shared/EquipmentCatalog.lua) resolves fixed item metadata by IDs; recipes/effects have separate static owners and startup validation. Headless crafting, Shop grants, server combat, and client attack/guard input use canonical definitions. Private [EquipmentSelection](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/EquipmentSelection.lua) binds predicted actions to exact replicated identities and mounted objects; preview/VFX consumers retain the compatibility map. | Bind approved assets separately; empty crafted model names cannot authorize combat and never select a wooden fallback. Live multiplayer and animation/replication behavior remain unverified. Inventory reads stats from the catalogue. |
+| Atomic loadout | [LoadoutCommands](../src/ServerScriptService/Services/CombatService/LoadoutCommands.lua) implements revision-bound EquipEquipment/UnequipEquipment through the public CombatService API and matching canonical remotes. [LoadoutRequests](../src/ServerScriptService/Services/CombatService/LoadoutRequests.lua) shares admission across these routes, read-only GetLoadout, and legacy Equip; all three mutation routes share the configured cooldown. The legacy endpoint retains its snapshot response and server-generated request identity. [LoadoutUtil](../src/ServerScriptService/Services/CombatService/LoadoutUtil.lua) binds saved, mounted, guard, and swing identities to instance/definition/finish. Fresh changed commits retain Stamina, action deadlines, and elemental effects; replay/no-op results skip runtime reconciliation. | Inventory uses [EquipmentHands](../src/ReplicatedStorage/Shared/EquipmentHands.lua) for card badges and replacement choices. The server rechecks each choice. Verify live multiplayer transitions, resets and durable selections separately. Unbound crafted models remain unavailable for combat. |
 | Crafting Jobs | [CraftingService](../src/ServerScriptService/Services/CraftingService/init.lua) supplies admitted GetStation/StartJob/CancelJob remotes through [CraftingRequests](../src/ServerScriptService/Services/CraftingService/CraftingRequests.lua). Commands retain revision-bound receipt replay; BaseService checks fresh actions against the caller's live Base and configured Station anchor. [CraftingJobs](../src/ServerScriptService/Services/CraftingService/CraftingJobs.lua) owns detached views, recorded promises, capacity reservations, and exactly-once resolution. Automatic settlement never requires proximity. | Place the explicit authored Station anchor and add its prompt/menu integration separately. Legacy reservation-only jobs remain opaque and block starts when active; no refund history is invented. No GUI, model fallback, or auto-equip is added. Verify connected-player interactions and durable retention independently of session-atomic tests. |
 | Stamina and Shield | [CombatService](../src/ServerScriptService/Services/CombatService/init.lua) uses server-owned guard phases and swing deadlines, lowered-only recovery, full-cost blocks, minimum guard Stamina, and immediate protection loss. [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua) accounts for Fire drain alongside recovery and guard transitions. Marker sequences and transition timeouts bound cleanup; loadout changes retain these accounting deadlines and never refill Stamina. Client input resolves canonical variants and preserves release/lowering cleanup after a selection changes. | Tune authored animations and transition timing in multiplayer/touch playtests. Approved crafted asset bindings and live effect/guard interaction validation remain outstanding. |
 | Elemental combat | [ElementalHits](../src/ServerScriptService/Services/CombatService/ElementalHits.lua) integrates the six configured effects after accepted-hit and block decisions. CombatState owns snapshotted deadlines, first-effect-wins occupancy, Earth landing/recovery state, and immediate Air/Light/Dark arithmetic. [EarthLanding](../src/ServerScriptService/Services/CombatService/EarthLanding.lua) supplies bounded server support observations; [MovementRestrictions](../src/ServerScriptService/Services/CombatService/MovementRestrictions.lua) composes current voluntary movement rules without changing forced motion or collisions. | Verify server-observed takeoff/landing, effect persistence, movement composition, and force/Stamina behavior in live multiplayer. Client effect presentation and approved crafted bindings remain separate; this implementation adds no GUI or asset activation. |
-| Arena spawning | [MythlingSpawnService](../src/ServerScriptService/Services/MythlingSpawnService/init.lua) compiles detached canonical and prototype pools through [SpawnSelection](../src/ServerScriptService/Services/MythlingSpawnService/SpawnSelection.lua), with weighted rarity and uniform sorted forms. [SpawnLifetimeUtil](../src/ServerScriptService/Services/MythlingSpawnService/SpawnLifetimeUtil.lua) validates both catalogues' defaults/overrides, capture slack, and safe activation deadlines. Live selection draws uniformly from the six verified Common prototypes. The service prefills 12 before capture, retains each replacement selection across retries with a three-second deadline, and fixes lifetimes at activation; ClaimService owns expiry/overtime. See [policy details](#arena-spawn-selection-and-lifetime-policy). | Author approved model/radius bindings, activate the neutral launch IDs, and verify their configured 75%/20%/5% distribution and equal element chances in play. Deadline and headless selection validation do not establish asset readiness or sufficient map arrival time. Configure the published experience for eight players; the inspected development place still allows 60. Validate full-server refill and boundary clearance before release. |
+| Arena spawning | [MythlingSpawnService](../src/ServerScriptService/Services/MythlingSpawnService/init.lua) compiles detached canonical and prototype pools through [SpawnSelection](../src/ServerScriptService/Services/MythlingSpawnService/SpawnSelection.lua), with weighted rarity and uniform sorted forms. [SpawnLifetimeUtil](../src/ServerScriptService/Services/MythlingSpawnService/SpawnLifetimeUtil.lua) validates both catalogues' defaults/overrides, capture slack, and safe activation deadlines. Live selection draws uniformly from the six verified Common prototypes. The service prefills six before capture, retains each replacement selection across retries with a three-second deadline, and fixes lifetimes at activation; ClaimService owns expiry/overtime. See [policy details](#arena-spawn-selection-and-lifetime-policy). | Author approved model/radius bindings, activate the neutral launch IDs, and verify their configured 75%/20%/5% distribution and equal element chances in play. Deadline and headless selection validation do not establish asset readiness or sufficient map arrival time. Configure the published experience for eight players; the inspected development place still allows 60. Validate full-server refill and boundary clearance before release. |
 | Capture meters | [ClaimService](../src/ServerScriptService/Services/ClaimService/init.lua) retains independent meters with equal-rate decay, finite-height membership, visit tie priority, capacity checks, reset cleanup, and ordered completion/expiry. Full inventories retain occupancy without progress. | Validate multiplayer displacement and tie cases on the authored map alongside the launch roster. Connect the server-only capacity purchase to its player-facing flow and complete the remaining progression loop separately. |
 | Menus and deferred features | [UI screens](../src/StarterPlayer/StarterPlayerScripts/UI/Screens) include `Stand` and `Hotbar`; the prototype inventory/data layer includes Consumables. | Launch UI follows [UI guidelines](UI_GUIDELINES.md): Shrine terminology, three Inventory categories, no Consumables/Hotbar placeholders, and jobs shown at their station. Preserve saved prototype data while deferring those surfaces. |
 | Shop | [ShopService](../src/ServerScriptService/Services/ShopService/init.lua) returns read-only offers/eligibility/upgrade quotes and revision-bound atomic purchases through its public API and the declared `Shop.GetShop`/`BuyOffer` endpoints. [ShopRequests](../src/ServerScriptService/Services/ShopService/ShopRequests.lua) admits callers before protected work and keeps refreshed quotes separate from recorded transaction results. A shared hourly schedule rotates the matching Featured pair; saved personal usage is independent of catalogue revisions and purchased upgrades. | Add menu integration and verify connected-player dispatch, live refresh boundaries, and durable retention separately. No GUI, asset activation, automatic equip, XP, or refresh timer is added. Future tuning must be deployed at a shared period boundary. |

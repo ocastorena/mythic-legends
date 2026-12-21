@@ -201,7 +201,9 @@ describe("EquipmentSaleCommand", function()
 	)
 
 	it("requires explicit unequipping from either slot without clearing the loadout", function()
-		for _, slot in { "primaryWeaponInstanceId", "shieldInstanceId" } do
+		for _, slot in
+			{ "primaryWeaponInstanceId", "secondaryWeaponInstanceId", "shieldInstanceId" }
+		do
 			local f = fixture()
 			local loadout: any = f.data.combatLoadout
 			loadout[slot] = "selected"
@@ -407,7 +409,9 @@ describe("EquipmentSaleCommand", function()
 					end,
 				},
 			}
-			for _, slot in { "primaryWeaponInstanceId", "shieldInstanceId" } do
+			for _, slot in
+				{ "primaryWeaponInstanceId", "secondaryWeaponInstanceId", "shieldInstanceId" }
+			do
 				for _, value in { "", string.rep("x", 129), 1, {} } do
 					table.insert(cases, {
 						code = "InvalidLoadoutState",

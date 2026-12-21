@@ -241,6 +241,7 @@ describe("Shrine accounting persistence foundation", function()
 			expect((ProfileSchema.Prepare(data, neverGenerate, NOW))).toBe(true)
 			local projection = Projection.Build(data)
 			expect(projection.productionClock).toBeNil()
+			expect(projection.mythlingShrineSlots).toEqual({ kept = 1 })
 			expect(projection.base.shrines.first).toEqual({
 				id = "first",
 				shrineId = "fire_shrine",

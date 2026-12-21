@@ -165,6 +165,11 @@ function EquipmentPresentation.new(
 			local torso = character:FindFirstChild("UpperTorso")
 			local offset = authoredOffset(model, "SheathAttachment")
 			if torso and torso:IsA("BasePart") and offset then
+				-- Mirror a second sword across the character rather than overlapping the first sheath.
+				if slot == "Left" and profiles[definitionId].kind == "PrimaryWeapon" then
+					local x, y, z, xx, xy, xz, yx, yy, yz, zx, zy, zz = offset:GetComponents()
+					offset = CFrame.new(-x, y, z, xx, -xy, -xz, -yx, yy, yz, -zx, zy, zz)
+				end
 				createMotor(`{slot}SheathMotor`, torso, torso, primaryPart, offset)
 			else
 				model:Destroy()

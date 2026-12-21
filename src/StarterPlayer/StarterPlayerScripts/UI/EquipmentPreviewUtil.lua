@@ -50,11 +50,20 @@ local function cloneVisibleParts(source: Instance, worldModel: WorldModel): Mode
 	return model
 end
 
-local function centerAndPose(model: Model): Vector3
+local function centerAndPose(model: Model, displayPose: CFrame?): Vector3
 	local initialBounds = model:GetBoundingBox()
+	local rotation = DISPLAY_ROTATION
+	-- The two authored starter meshes use different mounting axes. Inventory frames
+	-- them in mesh space without changing the default pose used by other previews.
+	if displayPose then
+		local part = model:FindFirstChildWhichIsA("BasePart")
+		if part then
+			rotation = displayPose * part.CFrame.Rotation:Inverse() * initialBounds.Rotation
+		end
+	end
 	for _, descendant in ipairs(model:GetDescendants()) do
 		if descendant:IsA("BasePart") then
-			descendant.CFrame = DISPLAY_ROTATION * initialBounds:ToObjectSpace(descendant.CFrame)
+			descendant.CFrame = rotation * initialBounds:ToObjectSpace(descendant.CFrame)
 		end
 	end
 
@@ -75,7 +84,11 @@ function EquipmentPreviewUtil.Clear(container: GuiObject)
 	end
 end
 
-function EquipmentPreviewUtil.Render(container: GuiObject, source: Instance?): boolean
+function EquipmentPreviewUtil.Render(
+	container: GuiObject,
+	source: Instance?,
+	displayPose: CFrame?
+): boolean
 	EquipmentPreviewUtil.Clear(container)
 	if not source then
 		return false
@@ -100,11 +113,11 @@ function EquipmentPreviewUtil.Render(container: GuiObject, source: Instance?): b
 		return false
 	end
 
-	local posedSize = centerAndPose(model)
+	local posedSize = centerAndPose(model, displayPose)
 	local largestVisibleDimension = math.max(posedSize.X, posedSize.Y)
 	local halfFieldOfView = math.rad(FIELD_OF_VIEW * 0.5)
 	local distance = largestVisibleDimension * 0.5 / math.tan(halfFieldOfView)
-	distance = distance * 1.18 + posedSize.Z * 0.5
+	distance = distance * (if displayPose then 1.02 else 1.18) + posedSize.Z * 0.5
 
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = FIELD_OF_VIEW

@@ -21,6 +21,7 @@ local PlayerDataTemplate = require(ServerStorage.Databases.PlayerDataTemplate)
 
 local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.expect
 
+local TARGET = MythlingSpawns.targetActive
 local launchChoices = {
 	{
 		rarity = "Common",
@@ -163,7 +164,8 @@ local function captureFixture()
 end
 
 describe("canonical spawn selection integration", function()
-	it("independently fills all twelve without enforcing rarity or element quotas", function()
+	it("independently fills all six slots without enforcing rarity or element quotas", function()
+		expect(TARGET).toBe(6)
 		local selection = pool()
 		local state = population()
 		local selections = 0
@@ -172,23 +174,23 @@ describe("canonical spawn selection integration", function()
 			return SpawnSelection.Choose(selection, 0.76, 0.1)
 		end
 		SpawnPopulation.QueueDeficits(state, 0, 100, choose)
-		expect(selections).toBe(12)
+		expect(selections).toBe(TARGET)
 		local attempts = SpawnPopulation.GetPending(state)
-		expect(#attempts).toBe(12)
+		expect(#attempts).toBe(TARGET)
 		expect(SpawnPopulation.OpenIfFilled(state, 0)).toBe(false)
 		for index, attempt in attempts do
 			expect(attempt.typeId).toBe("mythling_0003")
 			expect(attempt.missingSince).toBe(100)
 			expect(attempt.deadlineAt).toBe(103)
 			SpawnPopulation.Complete(state, attempt.id)
-			if index < 12 then
+			if index < TARGET then
 				expect(SpawnPopulation.OpenIfFilled(state, index)).toBe(false)
 			end
 		end
-		expect(SpawnPopulation.OpenIfFilled(state, 12)).toBe(true)
-		-- Registered overtime contests still occupy all twelve slots: no new random selections.
-		SpawnPopulation.QueueDeficits(state, 12, 340, choose)
-		expect(selections).toBe(12)
+		expect(SpawnPopulation.OpenIfFilled(state, TARGET)).toBe(true)
+		-- Registered overtime contests still occupy all slots: no new random selections.
+		SpawnPopulation.QueueDeficits(state, TARGET, 340, choose)
+		expect(selections).toBe(TARGET)
 		expect(#SpawnPopulation.GetPending(state)).toBe(0)
 	end)
 
@@ -197,16 +199,16 @@ describe("canonical spawn selection integration", function()
 		function()
 			local selection = pool()
 			local state = population()
-			expect(SpawnPopulation.OpenIfFilled(state, 12)).toBe(true)
+			expect(SpawnPopulation.OpenIfFilled(state, TARGET)).toBe(true)
 			local selections = 0
 			local function choose(): string?
 				selections += 1
 				local choice = launchChoices[(selections - 1) % #launchChoices + 1]
 				return SpawnSelection.Choose(selection, choice.roll, 0.9)
 			end
-			SpawnPopulation.QueueDeficits(state, 4, 500, choose)
+			SpawnPopulation.QueueDeficits(state, 0, 500, choose)
 			local attempts = SpawnPopulation.GetPending(state)
-			expect(#attempts).toBe(8)
+			expect(#attempts).toBe(TARGET)
 			for index, attempt in attempts do
 				local choice = launchChoices[(index - 1) % #launchChoices + 1]
 				expect(attempt.typeId).toBe(choice.forms[6])
@@ -216,13 +218,13 @@ describe("canonical spawn selection integration", function()
 			local beforeRetries = copy(attempts)
 			-- Failed placement leaves pending attempts in place, even if its deadline is missed.
 			for _, now in { 500.1, 501, 502.9, 504 } do
-				SpawnPopulation.QueueDeficits(state, 4, now, choose)
+				SpawnPopulation.QueueDeficits(state, 0, now, choose)
 				expect(SpawnPopulation.GetPending(state)).toEqual(beforeRetries)
 			end
 			SpawnPopulation.Complete(state, attempts[2].id)
-			SpawnPopulation.QueueDeficits(state, 5, 504.1, choose)
-			expect(selections).toBe(8)
-			expect(#SpawnPopulation.GetPending(state)).toBe(7)
+			SpawnPopulation.QueueDeficits(state, 1, 504.1, choose)
+			expect(selections).toBe(TARGET)
+			expect(#SpawnPopulation.GetPending(state)).toBe(TARGET - 1)
 			for _, attempt in SpawnPopulation.GetPending(state) do
 				expect(attempt).toBe(attempts[attempt.id])
 				expect(attempt.deadlineAt).toBe(503)
@@ -240,7 +242,7 @@ describe("canonical spawn selection integration", function()
 			for _, choice in launchChoices do
 				for index, expectedFormId in choice.forms do
 					local state = population()
-					SpawnPopulation.QueueDeficits(state, 11, 50, function()
+					SpawnPopulation.QueueDeficits(state, TARGET - 1, 50, function()
 						return SpawnSelection.Choose(selection, choice.roll, (index - 0.5) / 6)
 					end)
 					local attempt = SpawnPopulation.GetPending(state)[1]

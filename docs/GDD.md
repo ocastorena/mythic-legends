@@ -23,7 +23,7 @@ the visual direction; it does not require every depicted creature or structure.
 
 ### Included in the current MVP
 
-- Arena capture: eight players maximum, with a target of 12 capturable Mythlings in both quiet
+- Arena capture: eight players maximum, with a target of six capturable Mythlings in both quiet
   and full servers; replace captured or despawned Mythlings within three seconds.
 - Non-lethal positional combat: one-handed swords, separate Shields, Stamina, knockback, and
   temporary immunity. Swords and Shields are the only launch Equipment types; progression goes
@@ -95,7 +95,7 @@ damage.
 | Equipment | The inventory category containing Primary Weapons and Shields. |
 | Consumable | A planned post-launch stackable Hotbar entry that grants a temporary Arena combat buff when consumed. |
 | Crafting Station | A permanent facility included with every Base that runs one time-based Equipment job at a time at launch; expanded queues are planned for a future update. |
-| Combat Loadout | The player's equipped selection of up to one Primary Weapon and one compatible Shield. |
+| Combat Loadout | The owned items held in the player's two hands. A two-handed item occupies both hands. |
 | Hotbar | A planned post-launch set of six Consumable slots; it does not hold Equipment and is not displayed in the MVP. |
 | Stamina | A player resource consumed by Arena weapon actions and Shield impacts; it recovers gradually only while the Shield is lowered. |
 
@@ -265,12 +265,11 @@ available through its existing free action.
   the camera, including during guard. There are no launch Hotbar bindings.
 - **Gamepad (later):** right-trigger attack and left-trigger Shield hold are planned for a future
   update. D-pad Hotbar cycling belongs to the later Consumables update.
-- The Combat Loadout has one Primary Weapon slot and one Shield slot. Players choose these in the
-  Inventory menu under the [Equipment compatibility rules](#equipment-compatibility); Equipment
-  never occupies a Hotbar slot.
-- In the Arena, the equipped sword is held in the right hand and an equipped Shield in the left
-  hand. Outside the Arena, equipped items remain visibly sheathed on the character and equipped in
-  saved state, but their combat actions are unavailable.
+- Players equip owned items from their Inventory cards. The card shows the occupied hand or
+  hands, following the [Equipment compatibility rules](#equipment-compatibility). Equipment never
+  occupies a Hotbar slot.
+- In the Arena, the right hand holds the attacking sword and the left may hold a second sword
+  or a Shield. Outside the Arena, both remain equipped and sheathed. Combat actions are unavailable.
 - Every new player receives a plain wooden sword and wooden shield in their Combat Loadout.
 - The originally granted starter sword and shield cannot be sold or discarded. Players may unequip
   them and retain them in Equipment inventory; unequipped items are not displayed on the character.
@@ -291,17 +290,36 @@ available through its existing free action.
 
 ### Equipment compatibility
 
-Launch Equipment types are one-handed swords and separate Shields, which can be equipped together.
-Either Loadout slot may be empty; a Shield may be equipped with the Primary Weapon slot empty.
+Each player has two hands. The launch catalogue contains one-handed swords and Shields.
+
+| Equipped items | Right hand | Left hand |
+| --- | --- | --- |
+| None | Empty | Empty |
+| One sword | Sword | Empty |
+| Shield only | Empty | Shield |
+| Sword and Shield | Sword | Shield |
+| Two swords | Primary sword | Second sword |
+| Two-handed weapon (future content) | Same weapon | Same weapon |
+
+- Two swords require two distinct owned copies, even if their names match. Never equip two
+  Shields. Fill a compatible free hand automatically. A second Shield replaces the first.
+- When both hands are occupied, choose the item to put away before equipping another one-handed
+  item. Show only legal choices. Cancel keeps both items equipped. A Shield stays on the left,
+  so replacing the right sword in a pair moves the other sword to the right. Removing the
+  right sword also moves the remaining sword to the right.
+- Dual wielding changes the loadout. Attack still uses the right-hand sword alone, with its
+  configured cost, interval, contact and effect. The second sword gives no extra hit, elemental
+  effect, Stamina modifier or guard. Guard requires a Shield.
+- Every copy keeps its ownership, Inventory capacity use and starter protection through swaps.
+  A player must unequip a sellable copy before selling it.
 
 #### Two-handed weapons — future updates
 
-- A two-handed weapon uses both hands and cannot be equipped alongside a Shield.
-- Equipping a two-handed weapon automatically unequips the Shield. It remains owned in Equipment
-  inventory and still counts toward capacity. Shield equip and guard are unavailable while the
-  two-handed weapon is equipped, including when its model is sheathed.
-- Switching to a one-handed weapon or unequipping the two-handed weapon allows the player to
-  manually equip a Shield again; it does not automatically restore the previous Shield.
+- A two-handed weapon such as a hammer uses both hands. Equipping it puts away both previous
+  items in one change. Show one card marked with both hands. Putting it away clears both hands.
+- Shield equip and guard remain unavailable while a two-handed weapon is equipped, including
+  when sheathed. Equipping a one-handed sword replaces the two-handed weapon. Nothing previously
+  held returns automatically.
 - At the same Equipment stage, two-handed weapons offer stronger knockback in exchange for losing
   Shield access. Start with that tradeoff; slower attacks or higher attack Stamina costs are not
   automatic requirements and should be added only if testing shows they are needed.
@@ -316,9 +334,11 @@ movesets remain open decisions.
 
 ### Server population and spawn availability
 
-- Deploy with **eight players maximum** and an initial configurable target of **12 capturable
-  Mythlings**, equally in quiet and full servers. Fill all 12 before enabling capture on a fresh
-  server; do not reduce the target when fewer players are present.
+- Deploy with **eight players maximum** and an initial configurable target of **six capturable
+  Mythlings**, equally in quiet and full servers. Fill all six before enabling capture on a fresh
+  server. Keep the same target when fewer players are present.
+- Each new arrival plays Happy once with a mint burst and rising stars. The Capture Ring
+  is immediately available. Reserve the gold burst and victory chime for a successful capture.
 - Count only unclaimed Mythlings with valid active Capture Rings. Captured/escort models,
   decoration, pending attempts, and ended contests do not count. Overtime contests remain active and
   count toward availability.
@@ -362,7 +382,7 @@ Use these configurable starting values across all six launch chains:
 Each new spawn independently selects a rarity using these chances, then gives each of the six
 elements an equal chance within that rarity. Apply the same selection to fresh-server population
 and replacements. These are aggregate chances for the rarity, not separate chances for each form
-or guaranteed counts among the 12 active Mythlings. Form rarity remains fixed metadata; spawning
+or guaranteed counts among the six active Mythlings. Form rarity remains fixed metadata; spawning
 selects an existing named form rather than rolling a different rarity for that form.
 
 Capture times mean eligible time inside the ring from an empty meter with no interruptions.
@@ -1208,7 +1228,7 @@ checks belong in Technical Design and README.
    pre-upgrade Inventory across 1,200-capacity collections. Do not count retained Materials as sale income.
    Check all acquisition/resale routes and the impact of Rare/Epic sale windfalls. Starting Gold
    applies once to new profiles; reconnects and migrations preserve the player's existing balance.
-2. **Full and quiet servers:** verify 12 capturable Mythlings before capture opens and the same
+2. **Full and quiet servers:** verify six capturable Mythlings before capture opens and the same
    target with one through eight players, accessible Commons, first-Shrine element availability,
    and non-overlapping rings with boundary clearance. Replace each simultaneous capture/despawn
    within three seconds of that contest ending. Claimed models must not delay replacement; overtime
@@ -1387,7 +1407,7 @@ checks belong in Technical Design and README.
   quantities and Gold costs are set in [initial economy tuning](#initial-economy-tuning), with a
   60-second initial craft duration.
 - Ring spacing and boundary clearance under both full and quiet server conditions. Validate the
-  layout against the 12-Mythling population and arrival time before the shared four-minute lifetime
+  layout against the six-Mythling population and arrival time before the shared four-minute lifetime
   ends. Initial spawn probabilities, capture times, decay, and lifetimes are set in
   [capture and spawn tuning](#initial-capture-and-spawn-tuning).
 - Validate the approved capture/spawn tuning, sale payouts, 12/18/32 base Yield, XP curve,

@@ -563,7 +563,15 @@ export type SellEquipmentRequest = {
 	expectedGold: number,
 }
 
+export type CombatLoadout = {
+	primaryWeaponInstanceId: string?,
+	secondaryWeaponInstanceId: string?,
+	shieldInstanceId: string?,
+}
+export type EquipmentSlot = "PrimaryWeapon" | "SecondaryWeapon" | "Shield"
+export type EquipmentHand = "Left" | "Right"
 export type EquipEquipmentRequest = {
+	replaceHand: EquipmentHand?,
 	requestId: string,
 	expectedRevision: number,
 	instanceId: string,
@@ -574,7 +582,7 @@ export type EquipEquipmentRequest = {
 export type UnequipEquipmentRequest = {
 	requestId: string,
 	expectedRevision: number,
-	slot: "PrimaryWeapon" | "Shield",
+	slot: EquipmentSlot,
 	expectedInstanceId: string,
 }
 
@@ -747,10 +755,7 @@ export type PlayerDoc = {
 	shop: ShopState?,
 	-- Initialized from server time before exposure, never from a static template timestamp.
 	productionClock: ProductionClock?,
-	combatLoadout: {
-		primaryWeaponInstanceId: string?,
-		shieldInstanceId: string?,
-	},
+	combatLoadout: CombatLoadout,
 	base: BaseRecord,
 }
 

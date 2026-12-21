@@ -256,6 +256,12 @@ local function activate(activation: Activation)
 	if timer and timer:IsA("BillboardGui") then
 		timer.Enabled = true
 	end
+	-- Presentation starts only after activation and never holds up the rest of the fill.
+	local owner = encounterTroves[entry.id]
+	owner:Add(task.defer(function()
+		ClaimEscort.PlayHappy(entry.model, owner)
+		owner:Pop(coroutine.running())
+	end))
 	sendAll("Spawned", {
 		mythlingId = entry.id,
 		typeId = entry.typeId,

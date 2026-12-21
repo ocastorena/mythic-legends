@@ -1,150 +1,44 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/InventoryController
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(script.Parent.Parent.Types)
-local EquipmentMeta = require(ReplicatedStorage.Shared.Configurations.Equipment)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local InventoryController = {}
 
+-- Quotes come from the selected copy and the revision shown at confirmation time.
+function InventoryController.SubmitMythlingAction(action: Types.MythlingAction): (boolean, string)
+	local remote = ReplicatedStorage.Network.Inventory:FindFirstChild(action.name)
+	if not remote or not remote:IsA("RemoteFunction") then
+		return false, "DataUnavailable"
+	end
+	local ok, result = pcall(remote.InvokeServer, remote, action.request)
+	if not ok or type(result) ~= "table" then
+		return false, "DataUnavailable"
+	end
+	return result.ok == true, tostring(result.code)
+end
+
 local lifetime = Trove.new()
-local characterLifetime = lifetime:Extend()
 local hasStopped = false
 local generation = 0
-local equipmentChanged: BindableEvent
 local isInitialized = false
-local isRunning = false
-local equipmentAssets: Folder
-local getCombatLoadout: RemoteFunction
-local equipCombatItem: RemoteFunction
 local deleteMythling: RemoteFunction
-
-local function bindCharacter(character: Model)
-	characterLifetime:Clean()
-	characterLifetime:Add(character:GetAttributeChangedSignal("RightEquipped"):Connect(function()
-		equipmentChanged:Fire()
-	end))
-	characterLifetime:Add(character:GetAttributeChangedSignal("LeftEquipped"):Connect(function()
-		equipmentChanged:Fire()
-	end))
-	equipmentChanged:Fire()
-end
 
 function InventoryController.Init(_context: Types.ClientContext)
 	if isInitialized then
 		return
 	end
 	isInitialized = true
-	equipmentChanged = Instance.new("BindableEvent")
-	InventoryController.OnEquipmentChanged = equipmentChanged.Event
-
-	local network = ReplicatedStorage:WaitForChild("Network")
-	local combatNetwork = network:WaitForChild("Combat")
-	getCombatLoadout = combatNetwork:WaitForChild("GetLoadout") :: RemoteFunction
-	equipCombatItem = combatNetwork:WaitForChild("Equip") :: RemoteFunction
-	deleteMythling =
-		network:WaitForChild("Inventory"):WaitForChild("DeleteMythling") :: RemoteFunction
-	equipmentAssets = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Equipment") :: Folder
+	deleteMythling = ReplicatedStorage:WaitForChild("Network")
+		:WaitForChild("Inventory")
+		:WaitForChild("DeleteMythling") :: RemoteFunction
 end
 
 function InventoryController.Start()
-	assert(isInitialized, "[InventoryController] Init must run before Start")
-	assert(not hasStopped, "[InventoryController] Stop ends this controller's signal lifetime")
-	if isRunning then
-		return
-	end
-	isRunning = true
-
-	lifetime:Connect(Players.LocalPlayer.CharacterAdded, bindCharacter)
-	lifetime:Connect(Players.LocalPlayer.CharacterRemoving, function()
-		characterLifetime:Clean()
-	end)
-	if Players.LocalPlayer.Character then
-		bindCharacter(Players.LocalPlayer.Character)
-	end
-end
-
-function InventoryController.RequestEquipmentSnapshot(): Types.InventoryEquipmentMap?
-	assert(isInitialized, "[InventoryController] Init must run before RequestEquipmentSnapshot")
-	local equipment: Types.InventoryEquipmentMap = {}
-	local requestGeneration = generation
-	local success, rawResponse = pcall(getCombatLoadout.InvokeServer, getCombatLoadout)
-	if hasStopped or requestGeneration ~= generation then
-		return nil
-	end
-	if not success then
-		warn("[InventoryController] Combat Loadout request failed")
-		return nil
-	end
-	local response: unknown = rawResponse
-	if type(response) ~= "table" then
-		return nil
-	end
-	local record = response :: { [string]: unknown }
-	if record.ok ~= true or type(record.snapshot) ~= "table" then
-		return nil
-	end
-
-	local snapshot = record.snapshot :: { [string]: unknown }
-	if type(snapshot.equipment) ~= "table" then
-		return nil
-	end
-	for _, rawOwned in snapshot.equipment :: { [unknown]: unknown } do
-		if type(rawOwned) ~= "table" then
-			continue
-		end
-		local owned = rawOwned :: { [string]: unknown }
-		local definitionId = owned.definitionId
-		local instanceId = owned.instanceId
-		if type(definitionId) ~= "string" or type(instanceId) ~= "string" then
-			continue
-		end
-		local profile = EquipmentMeta.profiles[definitionId]
-		if profile then
-			local entry: Types.InventoryEquipmentEntry = equipment[definitionId]
-				or {
-					quantity = 0,
-					equipped = false,
-					textureId = "",
-					instanceId = instanceId,
-					previewModel = equipmentAssets:FindFirstChild(profile.modelName),
-				}
-			equipment[definitionId] = entry
-			entry.quantity += 1
-			if
-				owned.instanceId == snapshot.primaryWeaponInstanceId
-				or owned.instanceId == snapshot.shieldInstanceId
-			then
-				entry.equipped = true
-				entry.instanceId = instanceId
-			end
-		end
-	end
-	return equipment
-end
-
-function InventoryController.Equip(instanceId: string): boolean
-	assert(isInitialized, "[InventoryController] Init must run before Equip")
-	if instanceId == "" then
-		return false
-	end
-	local requestGeneration = generation
-	local success, response = pcall(equipCombatItem.InvokeServer, equipCombatItem, instanceId)
-	if hasStopped or requestGeneration ~= generation then
-		return false
-	end
-	if not success then
-		warn("[InventoryController] Equip request failed")
-		return false
-	end
-	if type(response) ~= "table" or response.ok ~= true then
-		return false
-	end
-	equipmentChanged:Fire()
-	return true
+	assert(isInitialized and not hasStopped, "[InventoryController] A live controller is required")
 end
 
 function InventoryController.DeleteMythling(mythlingId: string): boolean
@@ -164,109 +58,85 @@ function InventoryController.DeleteMythling(mythlingId: string): boolean
 	return type(response) == "table" and response.ok == true
 end
 
+-- Equipment and combatLoadout already replicate together through LocalData. Only mutations
+-- need a round trip. A reply belongs to the exact selection that issued it.
 function InventoryController.BindEquipmentView(
-	props: Types.InventoryEquipmentViewProps
+	onPending: (boolean) -> (),
+	onResult: (boolean, string) -> ()
 ): Types.InventoryEquipmentSession
 	assert(isInitialized and not hasStopped, "[InventoryController] A live controller is required")
-	local sessionLifetime = lifetime:Extend()
-	local requests = sessionLifetime:Extend()
-	local isDestroyed = false
-	local isOpen = false
-	local isQueued = false
-	local isRequesting = false
-	local needsRefresh = false
-	local sessionGeneration = 0
-	local session: Types.InventoryEquipmentSession
-	local function close()
-		isOpen = false
-		sessionGeneration += 1
-		requests:Clean()
-		isQueued = false
-		isRequesting = false
-		needsRefresh = false
+	local view = lifetime:Extend()
+	local selected: string? = nil
+	local pending = false
+	local destroyed = false
+	local serial = 0
+	local function selectItem(id: string?)
+		if destroyed or selected == id then
+			return
+		end
+		selected = id
+		serial += 1
+		view:Clean()
+		if pending then
+			pending = false
+			onPending(false)
+		end
 	end
-	local function refresh()
-		if isDestroyed or not isOpen or not props.isVisible() then
+	local function submit(action: Types.EquipmentAction)
+		local id = if action.name == "UnequipEquipment"
+			then action.request.expectedInstanceId
+			else action.request.instanceId
+		if destroyed or hasStopped or pending or not selected or selected ~= id then
 			return
 		end
-		if isRequesting then
-			needsRefresh = true
+		local folder: Instance = if action.name == "SellEquipment"
+			then ReplicatedStorage.Network.Inventory
+			else ReplicatedStorage.Network.Combat
+		local remote = folder:FindFirstChild(action.name)
+		if not remote or not remote:IsA("RemoteFunction") then
+			onResult(false, "DataUnavailable")
 			return
 		end
-		if isQueued then
-			return
-		end
-		isQueued = true
-		requests:Add(task.defer(function()
-			isQueued = false
-			if isDestroyed or not props.isVisible() then
+		local ticket = serial
+		pending = true
+		onPending(true)
+		view:Add(task.defer(function()
+			local ok, result = pcall(remote.InvokeServer, remote, action.request)
+			if destroyed or hasStopped or ticket ~= serial then
 				return
 			end
-			isRequesting = true
-			local currentGeneration = sessionGeneration
-			local snapshot = InventoryController.RequestEquipmentSnapshot()
-			if isDestroyed or currentGeneration ~= sessionGeneration then
-				return
+			view:Pop(coroutine.running())
+			pending = false
+			onPending(false)
+			if not ok or type(result) ~= "table" then
+				onResult(false, "DataUnavailable")
+			else
+				onResult(result.ok == true, tostring(result.code))
 			end
-			isRequesting = false
-			if snapshot and props.isVisible() then
-				props.onSnapshot(snapshot)
-			end
-			if needsRefresh then
-				needsRefresh = false
-				refresh()
-			end
-			requests:Pop(coroutine.running())
 		end))
 	end
-	session = {
-		Refresh = function()
-			isOpen = true
-			refresh()
-		end,
-		Close = close,
-		Equip = function(instanceId: string)
-			if isDestroyed or not isOpen or not props.isVisible() then
-				return
-			end
-			local currentGeneration = sessionGeneration
-			requests:Add(task.defer(function()
-				InventoryController.Equip(instanceId)
-				if not isDestroyed and currentGeneration == sessionGeneration then
-					refresh()
-				end
-				requests:Pop(coroutine.running())
-			end))
-		end,
+	return {
+		Select = selectItem,
+		Submit = submit,
 		Destroy = function()
-			if isDestroyed then
+			if destroyed then
 				return
 			end
-			isDestroyed = true
-			close()
-			lifetime:Remove(sessionLifetime)
+			destroyed = true
+			if not hasStopped then
+				lifetime:Remove(view)
+			end
 		end,
 	}
-	sessionLifetime:Add(function()
-		isDestroyed = true
-		sessionGeneration += 1
-	end)
-	sessionLifetime:Connect(equipmentChanged.Event, refresh)
-	return session
 end
 
--- Stop is terminal because consumers retain the one public signal created by Init.
 function InventoryController.Stop()
 	if hasStopped then
 		return
 	end
 	hasStopped = true
-	isRunning = false
 	generation += 1
 	lifetime:Destroy()
-	if isInitialized then
-		equipmentChanged:Destroy()
-	end
 end
 
 return InventoryController

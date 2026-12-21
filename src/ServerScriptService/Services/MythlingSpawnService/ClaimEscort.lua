@@ -194,6 +194,26 @@ local function walk(model: Model, portal: CFrame, owner: Trove.Trove)
 	end
 end
 
+-- Both arrivals and wins play this one-shot over the current pose. The caller
+-- owns the yielding task so removing an encounter also cancels playback.
+function ClaimEscort.PlayHappy(model: Model, owner: Trove.Trove)
+	local clips = model:FindFirstChild("Animations")
+	local happy = clips and clips:FindFirstChild("Happy")
+	local duration = happy and happy:GetAttribute("DurationSeconds")
+	if type(duration) ~= "number" or not (duration > 0 and duration < math.huge) then
+		return
+	end
+	local stopHappy = playAnimation(model, "Happy", Enum.AnimationPriority.Action)
+	if stopHappy then
+		local function cleanupHappy()
+			stopHappy()
+		end
+		owner:Add(cleanupHappy)
+		task.wait(duration)
+		owner:Remove(cleanupHappy)
+	end
+end
+
 function ClaimEscort.Start(
 	entry: ServerTypes.SpawnEntry,
 	portal: CFrame,
@@ -203,20 +223,7 @@ function ClaimEscort.Start(
 	-- Encounter teardown cancels this task and both tracks, including mid-celebration.
 	owner:Add(task.defer(function()
 		local model = entry.model
-		local clips = model:FindFirstChild("Animations")
-		local happy = clips and clips:FindFirstChild("Happy")
-		local duration = happy and happy:GetAttribute("DurationSeconds")
-		if type(duration) == "number" and duration > 0 and duration < math.huge then
-			local stopHappy = playAnimation(model, "Happy", Enum.AnimationPriority.Action)
-			if stopHappy then
-				local function cleanupHappy()
-					stopHappy()
-				end
-				owner:Add(cleanupHappy)
-				task.wait(duration)
-				owner:Remove(cleanupHappy)
-			end
-		end
+		ClaimEscort.PlayHappy(model, owner)
 		if model.Parent and model.PrimaryPart then
 			model:SetAttribute("EscortOwnerId", entry.ownerUserId)
 			walk(model, portal, owner)

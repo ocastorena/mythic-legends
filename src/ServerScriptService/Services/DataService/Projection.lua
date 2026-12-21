@@ -28,7 +28,14 @@ function Projection.Build(data: Types.PlayerDoc): { [string]: any }
 		equipment[id] = { definitionId = entry.definitionId, finishId = entry.finishId }
 	end
 	local shrines = {}
+	local mythlingShrineSlots: { [string]: number } = {}
 	for id, shrine in data.base.shrines or {} do
+		-- Inventory only needs the location of each owned worker, never the work ledger.
+		for _, workerId in shrine.workerIdsBySlot or {} do
+			if mythlings[workerId] then
+				mythlingShrineSlots[workerId] = shrine.buildSlotId
+			end
+		end
 		shrines[id] = {
 			id = shrine.id,
 			shrineId = shrine.shrineId,
@@ -45,6 +52,7 @@ function Projection.Build(data: Types.PlayerDoc): { [string]: any }
 		equipment = equipment,
 		combatLoadout = data.combatLoadout,
 		mythlings = mythlings,
+		mythlingShrineSlots = mythlingShrineSlots,
 		base = {
 			-- Preserve the existing stand view without exposing future private Base ledgers.
 			stands = data.base.stands,

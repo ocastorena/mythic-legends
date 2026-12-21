@@ -277,13 +277,13 @@ progress as a new player. Reconnect/reset preserves the saved selection. See the
 [initialization contract](docs/TECHNICAL_DESIGN.md#one-time-starter-equipment-initialization).
 
 Canonical `CombatService.EquipEquipment` and `UnequipEquipment` use revision-bound transactions
-and exact owned identities. Equip derives the slot from metadata; unequip requires the expected
-slot occupant. The existing `Combat.Equip` endpoint now adapts its instance-only request to that
+and exact owned identities. Equip derives legal choices from metadata. Pass `replaceHand` for
+a choice between two occupied hands. Unequip requires the expected hand occupant. The existing `Combat.Equip` endpoint now adapts its instance-only request to that
 atomic command, while `Combat.GetLoadout` is read-only and never selects a replacement automatically.
 The matching `Combat.EquipEquipment`/`UnequipEquipment` RemoteFunctions preserve caller-owned retry
 envelopes and return `TransactionResult`. All four loadout endpoints share request admission; legacy
 and canonical changes share the existing configurable 0.5-second interval. Use the projected
-`transactionRevision`, not the State packet sequence. No profile loads or GUI changes are added.
+`transactionRevision`, not the State packet sequence. No profile loads are added.
 See the [request/result contract](docs/TECHNICAL_DESIGN.md#atomic-loadout-implementation).
 
 Only a fresh successful selection change updates the current live character: it invalidates the
@@ -294,9 +294,15 @@ and matching hand-mounted model. Client attack/guard input uses private `Equipme
 bind prediction to the same instance/definition/finish and mounted model, Hitbox, and hand Motor6D.
 Delayed activation/contact callbacks reject replaced selections; Equipment changes invalidate local
 actions without resetting cooldowns or swing locks. Guard release/lowering still completes using
-the original profile when the old selection disappears. GUI rendering is unchanged; crafted assets
+the original profile when the old selection disappears. Crafted assets
 remain unbound, with no wooden fallback. Existing effects survive loadout changes under the
 accounting rules below.
+
+In Inventory, check that a new player sees R on the wooden sword and L on the Shield. With a
+second owned sword, cancel the replacement dialog, then replace the Shield. Verify two distinct
+swords, no guard, unchanged ownership and no sale option for either equipped item. Replace either
+sword with a Shield. Check promotion, reconnect and controller focus between the tab and cards.
+Exercise two-handed exclusion with isolated test definitions until authored content exists.
 
 Run the verification commands above for one-time defaults, retained/ambiguous saves, empty-slot
 reconnects, stale/replayed commands, compatibility, mount identity, rollback, and cross-endpoint

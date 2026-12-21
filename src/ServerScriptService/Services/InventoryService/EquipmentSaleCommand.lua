@@ -156,6 +156,9 @@ function EquipmentSaleCommand.new(DataService: DataSource): EquipmentSaleCommand
 				or (loadout.primaryWeaponInstanceId ~= nil and not isId(
 					loadout.primaryWeaponInstanceId
 				))
+				or (loadout.secondaryWeaponInstanceId ~= nil and not isId(
+					loadout.secondaryWeaponInstanceId
+				))
 				or (loadout.shieldInstanceId ~= nil and not isId(loadout.shieldInstanceId))
 			then
 				return { ok = false, code = "InvalidLoadoutState" }
@@ -165,6 +168,7 @@ function EquipmentSaleCommand.new(DataService: DataSource): EquipmentSaleCommand
 			end
 			if
 				loadout.primaryWeaponInstanceId == request.instanceId
+				or loadout.secondaryWeaponInstanceId == request.instanceId
 				or loadout.shieldInstanceId == request.instanceId
 			then
 				return { ok = false, code = "Equipped" }

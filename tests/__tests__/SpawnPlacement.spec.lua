@@ -31,7 +31,7 @@ describe("SpawnPlacement ring clearance", function()
 		expect(SpawnPlacement.IsValid(42, 0, 25, ARENA, occupied, 2, 12)).toBe(false)
 	end)
 
-	it("deterministically fits all twelve current rings when random placement fails", function()
+	it("deterministically fits twelve rings when random placement fails", function()
 		local occupied: { SpawnPlacement.Ring } = {}
 		for _ = 1, 12 do
 			local x, z = SpawnPlacement.FindFallback(20, ARENA, occupied, 2, 12, 4)

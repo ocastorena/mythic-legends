@@ -12,30 +12,25 @@ export type LocalDataApi = {
 	Peek: (string) -> any?,
 	GetRevision: () -> number,
 }
-export type InventoryEquipmentEntry = {
-	quantity: number,
-	equipped: boolean,
-	textureId: string,
-	instanceId: string?,
-	previewModel: Instance?,
-}
-export type InventoryEquipmentMap = { [string]: InventoryEquipmentEntry }
-export type InventoryEquipmentViewProps = {
-	isVisible: () -> boolean,
-	onSnapshot: (InventoryEquipmentMap) -> (),
-}
+export type EquipmentAction =
+	{ name: "SellEquipment", request: SharedTypes.SellEquipmentRequest }
+	| { name: "EquipEquipment", request: SharedTypes.EquipEquipmentRequest }
+	| { name: "UnequipEquipment", request: SharedTypes.UnequipEquipmentRequest }
 export type InventoryEquipmentSession = {
-	Close: () -> (),
-	Refresh: () -> (),
-	Equip: (string) -> (),
+	Select: (string?) -> (),
+	Submit: (EquipmentAction) -> (),
 	Destroy: () -> (),
 }
+export type MythlingAction =
+	{ name: "SellMythling", request: SharedTypes.SellMythlingRequest }
+	| { name: "EvolveMythling", request: SharedTypes.EvolveMythlingRequest }
 export type InventoryControllerApi = {
-	OnEquipmentChanged: RBXScriptSignal,
-	RequestEquipmentSnapshot: () -> InventoryEquipmentMap?,
-	Equip: (string) -> boolean,
+	SubmitMythlingAction: (MythlingAction) -> (boolean, string),
 	DeleteMythling: (string) -> boolean,
-	BindEquipmentView: (InventoryEquipmentViewProps) -> InventoryEquipmentSession,
+	BindEquipmentView: (
+		onPending: (boolean) -> (),
+		onResult: (boolean, string) -> ()
+	) -> InventoryEquipmentSession,
 }
 export type StandSessionProps = {
 	onPending: (boolean) -> (),

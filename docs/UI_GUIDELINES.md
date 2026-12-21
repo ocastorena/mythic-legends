@@ -250,23 +250,32 @@ unless a feature-specific design explicitly overrides these conventions.
   update the view and require a fresh Buy action; do not apply the previous action to its replacement.
   Loading or synchronization failure uses the existing distinct states, without implying empty stock.
 
-## Equipment compatibility presentation — future updates
+## Equipment cards and hand selection
 
-Follow the GDD's [Equipment compatibility rules](GDD.md#equipment-compatibility). These conventions
-apply when two-handed archetypes are introduced after launch. Their selection and update order
-remain undecided; these controls are not MVP requirements.
+Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
-- Label weapon details **One-handed** or **Two-handed**. Two-handed details explain **Equipping
-  this weapon puts your Shield away** before Equip. Confirm the resulting Loadout from the server;
-  the Shield remains in Equipment inventory and still occupies capacity.
-- Describe the two-handed benefit as **Stronger knockback**, alongside its lack of Shield access.
-  Use configured values in comparisons; do not label attack force as health damage or imply that
-  two-handed attacks automatically break Shields.
-- While a two-handed weapon is equipped, disable Shield Equip with **Unavailable with a two-handed
-  weapon**. Keep the Arena Shield control in its usual position but disabled; distinguish this
-  Loadout restriction from low Stamina. Do not offer guard by sheathing the weapon.
-- After switching to a compatible Loadout, show the Shield slot as empty until the player equips
-  one. Guard remains unavailable without an equipped Shield; do not imply automatic restoration.
+- Show all owned copies in each gallery without sort or filter buttons. List Mythlings newest
+  first and Equipment with the starter pair first.
+- Keep hand indicators on the cards without separate Sword Slot and Shield Slot panels.
+  Each card shows its own name, rarity and starter or element label. Only equipped cards carry
+  a mirrored hand icon with **L** or **R**. Use both icons on one card for a two-handed item.
+  Hand badges follow confirmed ownership and loadout data, independent of card selection.
+- Match the Mythlings preview, information button, headline, two stat tiles and action row.
+  Swords show Elemental Effect, Stamina Cost and Attack Interval. Shields show Blocks at Full
+  Stamina, Stamina per Block and Minimum Guard Stamina. Keep brief effect text on elemental swords.
+  Group the preview and details side by side on landscape phones after selecting a card.
+- Use blue **Equip** or **Unequip**. Show the sale action through the neutral overflow control
+  only for eligible unequipped items. Never offer Sell or Discard for the protected wooden pair.
+- When an item needs an occupied hand, name the incoming item and ask which item to put away.
+  Show the current item art and name beside each legal left or right hand choice. When replacing
+  a Shield with a Shield, offer only the current Shield. Explain how replacing a sword with a
+  Shield leaves the other sword on the right.
+- Keep the dialog in safe bounds, with large touch targets and controller focus contained inside.
+  Focus Cancel initially. Cancel, Back or tapping the backdrop leaves the loadout unchanged.
+  Restore focus and wait for server confirmation before changing hand indicators.
+- Future two-handed entries explain that equipping one puts both held items away. Disable Shield
+  Equip with the reason while both hands hold one weapon. Keep the guard control unavailable.
+  No future archetype entries or attack controls appear in the launch catalogue.
 
 ## Accessibility and feedback
 

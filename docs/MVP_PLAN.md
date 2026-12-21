@@ -74,6 +74,11 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
 
 ### 4. Finish the capture and collection loop
 
+- [x] **Reduce the Arena to six available Mythlings.** Unpublished version 3753 plays
+  Happy with mint sparkles on arrival. A solo Studio test replaced six simultaneous
+  expirations in under 0.01 seconds while a captured Glimpup walked home. The client
+  saw all 18 observed arrivals play and clean up. Earlier tests below used 12 contests.
+
 - [x] **4A. Celebrate the capture.** On a confirmed capture, the floor ring turns gold
   and fades with the timer. A short burst, rising stars and a spatial chime accompany Happy.
   Two-client Studio tests checked both views, marker cleanup, refill and the start of Walking.
@@ -250,7 +255,7 @@ or admin help. Repeat with a Shield. Confirm each item survives reset and rejoin
 ## 4. Verify before release
 
 - [ ] Set and verify the eight-player cap before full-server testing. Confirm distinct Bases,
-  12 ready contests before capture opens, and simultaneous replacements within three seconds.
+  six ready contests before capture opens, and simultaneous replacements within three seconds.
   Exercise overtime, jumping, tie priority and displacement with multiple players.
 - [ ] Test the wooden and crafted Shield block counts, all six sword effects and Arena exits.
   Check touch controls, readable feedback, frame rate and streaming on a lower-end phone.

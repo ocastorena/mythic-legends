@@ -67,7 +67,7 @@ Keep Root stationary. Match the movement to the anatomy and let the server move 
 | --- | --- | --- | --- |
 | Idle | Idle | Idle | Loop while available or on a stand. Mark blinks where applicable. |
 | Travel | Walking | Movement | Loop during escort. Use Takeoff and Land for hops or gait-appropriate events. |
-| Happy | Happy | Action | Play once after capture, mark Celebrate at the expressive peak and settle into Idle. |
+| Happy | Happy | Action | Play once on arrival and again on capture, mark Celebrate at the expressive peak and settle into Idle. |
 
 Check loop boundaries, transitions and deformations frame by frame. Preview Travel with forward
 motion and measure planted-foot slip. At 1× playback, divide the intended distance in studs by

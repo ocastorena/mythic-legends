@@ -202,6 +202,19 @@ describe("LoadoutUtil", function()
 		end
 	)
 
+	it("replicates the exact second sword on the left without granting guard", function()
+		local data, model = profile(), character()
+		data.combatLoadout =
+			{ primaryWeaponInstanceId = "selected", secondaryWeaponInstanceId = "other_copy" }
+		LoadoutUtil.WriteAttributes(model, data)
+		expect(model:GetAttribute("LeftEquipmentInstanceId")).toBe("other_copy")
+		expect(model:GetAttribute("LeftEquipmentFinishId")).toBe("fire")
+		expect(LoadoutUtil.Snapshot(data).secondaryWeaponInstanceId).toBe("other_copy")
+		expect(LoadoutUtil.Resolve(data, "Shield")).toBeNil()
+		data.combatLoadout.secondaryWeaponInstanceId = "selected"
+		expect(LoadoutUtil.Resolve(data, "SecondaryWeapon")).toBeNil()
+	end)
+
 	it(
 		"writes all three identity attributes per hand and clears stale attributes for empty slots",
 		function()

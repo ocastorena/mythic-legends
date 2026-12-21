@@ -5,7 +5,7 @@ local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 local Types = require(script.Parent.Parent.Types)
 
 local MythlingSpawns: Types.MythlingSpawnConfiguration = {
-	targetActive = 12,
+	targetActive = 6,
 	refillDeadlineSeconds = 3,
 	refillRetrySeconds = 0.1,
 	captureTickSeconds = 0.1,

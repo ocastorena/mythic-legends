@@ -1385,6 +1385,14 @@ Removed InitialPoses after archiving it with the Salennu and shield editor seque
 original parents. Verified animation markers, capture, celebration, escort movement and
 Arena refill after cleanup. The game was saved without publishing.
 
+## Arena arrival playback
+
+Unpublished version 3753 reuses the existing Happy clip on activation for all six
+active forms. Idle continues underneath. The shared arrival effect uses mint rays
+and rising stars. The capture effect stays gold. No new asset IDs or rig changes.
+A Studio client verified the Happy animation ID and effect cleanup across 18
+replacement spawns, including six simultaneous replacements.
+
 ## Updating this registry
 
 For each new binding, update the roster row and add a per-form record using the fields above.

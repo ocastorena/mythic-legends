@@ -190,7 +190,7 @@ describe("MythlingSpawnService policy integration", function()
 			expect(f.service.IsCaptureReady()).toBe(false)
 			f.service.Start()
 			expect(f.service.IsCaptureReady()).toBe(true)
-			expect(#f.state.chosenPools).toBe(12)
+			expect(#f.state.chosenPools).toBe(f.tuning.targetActive)
 			for _, pool in f.state.chosenPools do
 				expect(pool).toBe(f.state.builds[2].pool)
 			end
@@ -201,7 +201,7 @@ describe("MythlingSpawnService policy integration", function()
 				expect(entry.lifetimeSeconds).toBe(240)
 			end
 			f.service.Start()
-			expect(#f.state.chosenPools).toBe(12)
+			expect(#f.state.chosenPools).toBe(f.tuning.targetActive)
 			f.service.Stop()
 			f.service.Stop()
 			expect(f.service.IsCaptureReady()).toBe(false)
@@ -216,10 +216,12 @@ describe("MythlingSpawnService policy integration", function()
 			f.service.Init(f.context)
 			f.state.retuneOnActivation = 300
 			f.service.Start()
-			expect(#f.state.resolutionCounts).toBe(24)
-			for index = 1, 12 do
+			expect(#f.state.resolutionCounts).toBe(2 * f.tuning.targetActive)
+			for index = 1, f.tuning.targetActive do
 				expect(f.state.resolutionCounts[index]).toBe(index - 1)
-				expect(f.state.resolutionCounts[index + 12]).toBe(12)
+				expect(f.state.resolutionCounts[index + f.tuning.targetActive]).toBe(
+					f.tuning.targetActive
+				)
 			end
 			local startedAt: number? = nil
 			local deadlines: { [string]: number } = {}
@@ -236,8 +238,8 @@ describe("MythlingSpawnService policy integration", function()
 				expect(entry.expireAt).toBe(deadlines[id])
 				expect(entry.lifetimeSeconds).toBe(300)
 			end
-			expect(#f.state.resolutionCounts).toBe(24)
-			expect(#f.state.chosenPools).toBe(12)
+			expect(#f.state.resolutionCounts).toBe(2 * f.tuning.targetActive)
+			expect(#f.state.chosenPools).toBe(f.tuning.targetActive)
 		end
 	)
 
@@ -251,8 +253,8 @@ describe("MythlingSpawnService policy integration", function()
 			expect(f.service.IsCaptureReady()).toBe(false)
 			expect(f.service.GetActiveMythlings()).toEqual({})
 			expect(f.models:GetAttribute("RefillFailed")).toBe(true)
-			expect(#f.models:GetChildren()).toBe(12)
-			expect(#f.state.chosenPools).toBe(12)
+			expect(#f.models:GetChildren()).toBe(f.tuning.targetActive)
+			expect(#f.state.chosenPools).toBe(f.tuning.targetActive)
 			expect(#f.state.errors).toBe(1)
 			for _, model in f.models:GetChildren() do
 				expect(model:GetAttribute("CaptureReady")).toBe(false)
