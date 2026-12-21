@@ -131,7 +131,11 @@ local function getMythlingModel(
 	return mythlingModel, nil
 end
 
-local function setMythlingModel(mythlingModel: Model, stand: BasePart): (boolean, string?)
+local function setMythlingModel(
+	mythlingModel: Model,
+	stand: BasePart,
+	typeId: string
+): (boolean, string?)
 	local primaryPart = mythlingModel.PrimaryPart
 		or mythlingModel:FindFirstChildWhichIsA("BasePart", true)
 	if not primaryPart then
@@ -144,6 +148,8 @@ local function setMythlingModel(mythlingModel: Model, stand: BasePart): (boolean
 	local placed, placementError = pcall(function()
 		mythlingModel.PrimaryPart = primaryPart
 		mythlingModel:PivotTo(targetCFrame)
+		mythlingModel:SetAttribute("MythlingTypeId", typeId)
+		mythlingModel:AddTag("MythlingAura")
 		mythlingModel.Parent = stand
 	end)
 	if not placed then
@@ -223,7 +229,7 @@ function StandPlacement.LoadMythlingsOnStands(
 				continue
 			end
 
-			local placed, placementError = setMythlingModel(model, stand)
+			local placed, placementError = setMythlingModel(model, stand, entry.typeId)
 			if not placed then
 				model:Destroy()
 				log.warn(
@@ -264,7 +270,7 @@ function StandPlacement.SetMythlingOnStand(
 	if not mythlingModel then
 		return false, modelError
 	end
-	local placed, placementError = setMythlingModel(mythlingModel, standModel)
+	local placed, placementError = setMythlingModel(mythlingModel, standModel, mythlingEntry.typeId)
 	if not placed then
 		mythlingModel:Destroy()
 		return false, placementError

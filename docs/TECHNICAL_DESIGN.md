@@ -818,6 +818,13 @@ Startup independently validates the [18-form launch catalogue](#launch-mythling-
 and its 75/20/5 rarity weights. Author the launch assets and integrate the new catalogue into spawning before
 release; do not infer live roster readiness from the 12-contest target or validated business metadata.
 
+Active encounters and occupied Base stands expose a `MythlingAura` tag and `MythlingTypeId`
+on the model. The Environment controller resolves the element from the form and mounts
+local effects at the primary part's pivot. Nearby effects use the environment quality setting.
+Reduced Motion and medium distances retain only a static outline and glow. Farther models
+release the effects entirely. Removing the tag on claim or expiry clears the aura immediately
+to prevent overlap with the gold capture and escort effects.
+
 Saved `dragon` records migrate to `mythling_0001` as described below. Sparcub replaces
 Salennu for this ID, retaining prototype stand production of 0.70 Crystal per minute.
 All six active forms record model, mesh, texture and animation IDs in `variants.regular.assetIds`.
@@ -3425,6 +3432,28 @@ the island's `Visuals` separately. The Arena's dedicated surfaces live under
 and its floating foundation under `World.Arena.Visuals.FloatingIsland`. Its non-colliding gameplay
 boundary is `World.Arena.Markers.Bounds`; `MainServer` passes that BasePart as
 `context.Instances.Arena` so gameplay services continue using the same boundary geometry.
+
+The eight Studio-authored `Arena.Visuals.Spectators00` through `Spectators07` models contain
+anchored, non-colliding fans. Each fan streams as a unit. Keep its Tunic primary part, Head,
+paired Sleeves and Pose attribute when editing. The Environment controller derives shoulders
+from sleeve positions and keeps hats, hair and pennants attached during local gestures.
+It samples visible fans facing the camera within 285 studs. The target density rises from
+60% at rest to 100% during a win. Graphics quality caps movement at 32–80 fans across the Arena.
+The client batches movement at 15 or 24 updates per second. Leaving view, streaming out,
+stopping the controller or enabling Reduced Motion restores the authored poses.
+
+ClaimService sets the `Contested` attribute on a wild Mythling while two or more eligible
+players occupy its ring. This public flag contains no identities or meter values. The crowd
+checks it and the existing `OVERTIME` state only on capture-ready models. Contests build
+intensity over six seconds and overtime sustains a stronger reaction. Unblocked
+`Combat.Impact` events prompt a short reaction near the hit. A `World.Spawned` claim
+raises arms across the visible stands and takes priority over impacts. All reactions
+respect the same graphics budget and Reduced Motion setting.
+
+One client-owned `SoundService.ArenaCrowd` output mixes a murmur, a shared cheer loop
+and a single victory recording. The mix fades beyond the Arena floor. Overlapping contests
+use the strongest response and simultaneous wins share a roar. Audio continues under
+Reduced Motion. The audience has no Humanoids, server animation loop or combat interactions.
 
 ### Runtime-only content
 

@@ -4,6 +4,8 @@
 local Quality = require(script.Quality)
 local Motion = require(script.Motion)
 local Audio = require(script.Audio)
+local Crowd = require(script.Crowd)
+local MythlingAuras = require(script.MythlingAuras)
 
 local EnvironmentController = {}
 local isRunning = false
@@ -32,6 +34,8 @@ function EnvironmentController.Start()
 	if not isRunning or generation ~= currentGeneration then
 		return
 	end
+	MythlingAuras.Start()
+	Crowd.Start()
 	Audio.Start()
 end
 
@@ -39,6 +43,8 @@ function EnvironmentController.Stop()
 	isRunning = false
 	generation += 1
 	Audio.Stop()
+	Crowd.Stop()
+	MythlingAuras.Stop()
 	Motion.Stop()
 	Quality.Stop()
 end

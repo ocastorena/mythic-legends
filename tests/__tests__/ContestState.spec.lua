@@ -14,6 +14,22 @@ local function newContest(expireAt: number?): ContestState.State
 end
 
 describe("ContestState capture progress", function()
+	it("only calls a ring contested while two eligible players are inside", function()
+		local state = newContest(2)
+		ContestState.SetOccupants(state, 0, { [1] = true, [2] = false })
+		expect(ContestState.IsContested(state)).toBe(false)
+		ContestState.SetOccupants(state, 1, { [1] = true, [2] = true })
+		expect(ContestState.IsContested(state)).toBe(true)
+		ContestState.Advance(state, 3)
+		expect(ContestState.IsContested(state)).toBe(true)
+		ContestState.SetOccupants(state, 4, { [1] = true })
+		expect(state.meters[2].progress).toBe(15)
+		expect(ContestState.IsContested(state)).toBe(false)
+		ContestState.SetOccupants(state, 5, { [1] = true, [2] = true })
+		ContestState.RemovePlayer(state, 5, 2)
+		expect(ContestState.IsContested(state)).toBe(false)
+	end)
+
 	it("projects the strongest other meter even after its owner starts another contest", function()
 		local first, second = newContest(), newContest()
 		ContestState.SetOccupants(first, 0, { [1] = true, [2] = true })

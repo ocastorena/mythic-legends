@@ -247,6 +247,8 @@ local function activate(activation: Activation)
 	entry.lifetimeSeconds = activation.lifetime
 	entry.expireAt = activation.deadline
 	setState(entry, "SPAWNED")
+	entry.model:SetAttribute("MythlingTypeId", entry.typeId)
+	entry.model:AddTag("MythlingAura")
 	entry.model:SetAttribute("CaptureReady", true)
 	entry.model:SetAttribute("StartedAt", entry.startedAt)
 	entry.model:SetAttribute("ExpireAt", entry.expireAt)
@@ -469,6 +471,7 @@ local function unregister(entry: ServerTypes.SpawnEntry)
 		table.insert(freedPositions, zone.Position)
 	end
 	entry.model:SetAttribute("CaptureReady", false)
+	entry.model:RemoveTag("MythlingAura")
 	queueDeficits()
 	scheduleRefill()
 end

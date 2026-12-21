@@ -31,6 +31,20 @@ export type State = {
 
 local ContestState = {}
 
+-- Full inventories can keep overtime alive, but cannot compete for a capture.
+function ContestState.IsContested(state: State): boolean
+	local found = false
+	for _, eligible in state.occupants do
+		if eligible then
+			if found then
+				return true
+			end
+			found = true
+		end
+	end
+	return false
+end
+
 -- Read this contest's meters even when a rival is now focused on another ring.
 function ContestState.LeadingRival(state: State, viewer: number): number?
 	local bestId: number? = nil

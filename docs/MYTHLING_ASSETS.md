@@ -48,6 +48,12 @@ Eight simultaneous staged escorts in Studio used all six forms and reached their
 stairs at ground height. A separate contested Spriglet capture played Happy followed by
 Walking. The sequence uses the existing clips, pivots and IDs.
 
+**Elemental auras.** In Studio version 3730, the six active forms use client effects in
+the Arena and on Base stands. Sparcub has flames and embers, Plipole rising bubbles,
+Spriglet leaves, Fiffi wind ribbons, Glimpup gold stars and Mewisp violet wisps and orbs.
+Verified all six together using stand placement and checked distance changes. An Arena
+capture of Glimpup cleared the aura before the gold escort. No template or asset IDs changed.
+
 ## Production records
 
 ### Glimpup

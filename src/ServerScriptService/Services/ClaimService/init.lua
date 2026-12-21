@@ -191,12 +191,20 @@ local function finishContests()
 	for id, contest in contests do
 		ContestState.Finalize(contest.accounting)
 		if contest.accounting.phase == "ENDED" then
+			contest.entry.model:SetAttribute("Contested", nil)
 			if not contest.accounting.winnerUserId then
 				SpawnService.EndContest(id, "Expired")
 			end
 			contests[id] = nil
-		elseif contest.accounting.phase == "OVERTIME" then
-			SpawnService.SetOvertime(id)
+		else
+			local model = contest.entry.model
+			local contested = ContestState.IsContested(contest.accounting)
+			if (model:GetAttribute("Contested") == true) ~= contested then
+				model:SetAttribute("Contested", if contested then true else nil)
+			end
+			if contest.accounting.phase == "OVERTIME" then
+				SpawnService.SetOvertime(id)
+			end
 		end
 	end
 end
@@ -443,6 +451,9 @@ function ClaimService.Stop()
 	end
 	for userId in lastSent do
 		clearProjection(userId, workspace:GetServerTimeNow())
+	end
+	for _, contest in contests do
+		contest.entry.model:SetAttribute("Contested", nil)
 	end
 	table.clear(contests)
 	table.clear(playerLifetimes)
