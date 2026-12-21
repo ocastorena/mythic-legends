@@ -43,6 +43,11 @@ as Salennu.rbxm, Axolotl.rbxm and Satyr.rbxm under the local Blender project dir
 Axolotl and Satyr lack stand models. The Salennu bindings below are historical.
 In version 3633, all 12 initial spawns and a replacement after capture were Plipole.
 
+**Journey home.** The six active templates share the Arena staircase portal sequence.
+Eight simultaneous staged escorts in Studio used all six forms and reached their respective
+stairs at ground height. A separate contested Spriglet capture played Happy followed by
+Walking. The sequence uses the existing clips, pivots and IDs.
+
 ## Production records
 
 ### Glimpup

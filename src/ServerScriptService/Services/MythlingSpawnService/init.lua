@@ -620,17 +620,14 @@ function MythlingSpawnService.OnClaimed(mythlingId: string, winner: Player)
 		position = entry.model:GetPivot().Position,
 	})
 	local base = serviceContext.Instances.Bases:FindFirstChild(tostring(winner.UserId))
-	local anchor = base and base:FindFirstChild("Front")
+	local portal = if base and base:IsA("Model")
+		then ClaimEscort.Entrance(serviceContext.Instances.Arena, base:GetPivot().Position)
+		else nil
 	local owner = encounterTroves[mythlingId]
-	if anchor and anchor:IsA("BasePart") and entry.model.PrimaryPart and owner then
+	if portal and entry.model.PrimaryPart and owner then
 		stopIdle(mythlingId)
 		setState(entry, "ESCORT")
-		serviceContext.Remotes.World.Spawned:FireClient(
-			winner,
-			"EscortStart",
-			{ mythlingId = mythlingId, baseCFrame = anchor.CFrame }
-		)
-		ClaimEscort.Start(entry, anchor, owner, function()
+		ClaimEscort.Start(entry, portal, owner, function()
 			destroyEntry(entry)
 		end)
 	else

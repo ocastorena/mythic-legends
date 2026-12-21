@@ -824,8 +824,7 @@ All six active forms record model, mesh, texture and animation IDs in `variants.
 Each `thumbnail` references a front-facing Inventory portrait. Templates may provide published `Animations.Idle` and
 `Animations.Walking` references. Idle loops on the server after Arena or Base placement, remains
 active through overtime, and stops before escort. Walking uses Movement priority during escort;
-idle uses Idle priority. Escort skips waypoints already at the root position before calculating
-the facing rotation. Encounter teardown and stand-model destruction stop and destroy their
+idle uses Idle priority. Encounter teardown and stand-model destruction stop and destroy their
 tracks. Missing optional clips leave the model static without changing capture or production.
 Editor clips and source models remain authoring data; temporary Studio preview IDs must not be
 retained as production animation references.
@@ -837,9 +836,22 @@ Their stands produce the matching Material at each form’s base hourly rate con
 to minutes. Each has the same 300 capacity as Sparcub.
 The Studio template owns the ground pivot, rig, regular surface and three animation references.
 On capture, an available escort plays Happy once for its authored `DurationSeconds` before
-pathfinding. The encounter has already released its ring. Walking uses the Travel asset at
+turning toward the owner's Arena stairs. The encounter has already released its ring.
+Walking uses the Travel asset at
 escort speed divided by the clip's authored `StudsPerSecond`. Other templates retain their
 existing playback speed when that attribute is absent.
+
+`ClaimEscort` snaps the Base's bearing to one of eight radial entrances. Arch and island
+suffixes differ. The current floor is flat up to the first step at 155 studs. The server
+moves the ground pivot across the floor, curves the last turn and finishes one stud through
+the portal at radius 154.5. Recheck the route and `MythlingJourney` configuration if the
+stairs move or obstacles are added. No bridge navigation or second grant occurs.
+
+The captured model carries `EscortOwnerId`, `PortalFrame` and the server time
+`PortalOpensAt`. Each client uses these to join the current phase when the model streams in.
+The owner alone sees the crown. The gate, outline, sparkle trail and spatial sound are
+local effects. The server removes the model after the closing spark. The route is fixed
+at the win and independent of the player's later movement, reset or departure.
 
 On a successful grant, the server removes the zone tag and contest registration immediately.
 The timer and inert zone remain for up to 0.6 seconds so clients can fade them on either

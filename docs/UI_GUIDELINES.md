@@ -158,6 +158,10 @@ unless a feature-specific design explicitly overrides these conventions.
   rarity, level and XP. Rivals with progress left see who caught which Mythling, including
   after a knockback. Keep spectators' screens clear. A rival message from another contest
   must never interrupt a win card.
+- During the walk to the Arena stairs, show a light gold outline and a short sparkle trail.
+  Only the owner sees the small crown. Fade the Mythling through a temporary vertical golden
+  portal at the foot of the stairs. Reduce Motion keeps the portal at a fixed size and omits
+  the moving arcs, trail and closing burst. Keep movement, combat and capture available.
 - While the player and their strongest rival are both capturing in the same ring, point a small
   red triangle at that rival's head. Only the local player sees it. Remove the triangle when
   either leaves, even if the red meter still shows decaying progress.

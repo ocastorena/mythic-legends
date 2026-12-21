@@ -2,17 +2,15 @@
 -- ServerScriptService/Services/MythlingSpawnService/ClaimEscort
 -- Idle and escort presentation have encounter-owned, cancellable lifetimes.
 
-local PathfindingService = game:GetService("PathfindingService")
-local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ServerTypes = require(ServerScriptService.Shared.Types)
+local Journey = require(ReplicatedStorage.Shared.Configurations.MythlingJourney)
 local LogUtil = require(ServerScriptService.Infrastructure.LogUtil)
 local log = LogUtil.For("MythlingSpawnService.ClaimEscort")
 local ClaimEscort = {}
-local ESCORT_SPEED = 4
-local MIN_WAYPOINT_DISTANCE = 1e-4
 
 -- Tries to create or find an Animator on the model (Humanoid or AnimationController).
 local function getAnimator(model: Model): Animator?
@@ -55,16 +53,16 @@ local function playAnimation(
 	model: Model,
 	animationName: string,
 	priority: Enum.AnimationPriority
-): (() -> ())?
+): ((() -> ())?, AnimationTrack?)
 	local animationsFolder = model:FindFirstChild("Animations") or model:FindFirstChild("Animation")
 	local animation = animationsFolder and animationsFolder:FindFirstChild(animationName)
 	if not (animation and animation:IsA("Animation")) or not animation.AnimationId:match("%S") then
-		return nil
+		return nil, nil
 	end
 
 	local animator = getAnimator(model)
 	if not animator then
-		return nil
+		return nil, nil
 	end
 
 	local loaded, track = pcall(function()
@@ -72,7 +70,7 @@ local function playAnimation(
 	end)
 	if not loaded or not track then
 		log.warn(`Could not load {animationName} animation for {model.Name}: {track}`)
-		return nil
+		return nil, nil
 	end
 
 	local isCleaned = false
@@ -98,119 +96,133 @@ local function playAnimation(
 	local started, startProblem = pcall(function()
 		track.Looped = animationName ~= "Happy"
 		track.Priority = priority
-		track:Play()
-		if animationName == "Walking" then
-			local speed = animation:GetAttribute("StudsPerSecond")
-			track:AdjustSpeed(
-				if type(speed) == "number" and speed > 0 then ESCORT_SPEED / speed else 1.75
-			)
-		end
+		track:Play(0.15, 1, if animationName == "Walking" then 0 else 1)
 	end)
 	if not started then
 		cleanup()
 		log.warn(`Could not play {animationName} animation for {model.Name}: {startProblem}`)
-		return nil
+		return nil, nil
 	end
-	return cleanup
+	return cleanup, track
 end
 
 function ClaimEscort.StartIdle(model: Model): (() -> ())?
-	return playAnimation(model, "Idle", Enum.AnimationPriority.Idle)
+	local cleanup = playAnimation(model, "Idle", Enum.AnimationPriority.Idle)
+	return cleanup
+end
+
+-- Base and arch suffixes differ. Snap the actual island bearing to the nearest staircase.
+function ClaimEscort.Entrance(bounds: BasePart, base: Vector3): CFrame?
+	local offset = bounds.CFrame:PointToObjectSpace(base) * Vector3.new(1, 0, 1)
+	if offset.Magnitude < Journey.portalDistanceStuds then
+		return nil
+	end
+	local sector = 2 * math.pi / Journey.entrances
+	local angle = math.round(math.atan2(offset.Z, offset.X) / sector) * sector
+	local facing =
+		bounds.CFrame:VectorToWorldSpace(Vector3.new(math.cos(angle), 0, math.sin(angle)))
+	local floor = bounds.Position + Vector3.yAxis * (bounds.Size.Y / 2)
+	return CFrame.lookAlong(floor + facing * Journey.portalDistanceStuds, facing)
+end
+
+-- All capture centers and the first step share an unobstructed, flat floor. Round the
+-- final bend so even a side approach crosses the vertical portal head on.
+local function walk(model: Model, portal: CFrame, owner: Trove.Trove)
+	local start = model:GetPivot()
+	local outward = portal.LookVector
+	local corner = portal.Position - outward * 10
+	local approach = corner - start.Position
+	local length = approach.Magnitude
+	if length < 6 then
+		return
+	end
+	local incoming = approach.Unit
+	local turn = CFrame.lookAlong(start.Position, incoming)
+	local from = corner - incoming * 6
+	local to = corner + outward * 6
+	local function pose(distance: number): CFrame
+		local along = distance - length
+		if along <= -6 then
+			return turn + incoming * distance
+		elseif along >= 6 then
+			return portal + outward * (along - 10)
+		end
+		local t = (along + 6) / 12
+		local a, b = from:Lerp(corner, t), corner:Lerp(to, t)
+		return CFrame.lookAlong(a:Lerp(b, t), b - a)
+	end
+
+	local speed = Journey.walkStudsPerSecond
+	local ramp = Journey.accelerationSeconds
+	local distance = length + 11 -- finish one stud through the portal, still below the step
+	local startAt = workspace:GetServerTimeNow() + Journey.turnSeconds
+	local arriveAt = startAt + distance / speed + ramp / 2
+	model:SetAttribute("PortalFrame", portal)
+	model:SetAttribute("PortalOpensAt", arriveAt - Journey.openSeconds - Journey.crossSeconds)
+	local stop, track = playAnimation(model, "Walking", Enum.AnimationPriority.Movement)
+	if stop then
+		owner:Add(function()
+			stop()
+		end)
+	end
+	local clip = track and track.Animation
+	local authored = clip and clip:GetAttribute("StudsPerSecond")
+	local rate = if type(authored) == "number" and authored > 0 then speed / authored else 1.75
+	local atSpeed = false
+	while model.Parent and model.PrimaryPart do
+		local now = workspace:GetServerTimeNow()
+		local elapsed = now - startAt
+		if elapsed < 0 then
+			local t = math.clamp(1 + elapsed / Journey.turnSeconds, 0, 1)
+			model:PivotTo(start:Lerp(turn, t * t * (3 - 2 * t)))
+		else
+			local factor = math.min(elapsed / ramp, 1)
+			if track and not atSpeed then
+				track:AdjustSpeed(rate * factor)
+				atSpeed = factor == 1
+			end
+			local traveled = if elapsed < ramp
+				then speed * elapsed * factor / 2
+				else speed * (elapsed - ramp / 2)
+			model:PivotTo(pose(math.min(traveled, distance)))
+			if now >= arriveAt then
+				task.wait(Journey.closeSeconds + Journey.sparkSeconds)
+				return
+			end
+		end
+		RunService.Heartbeat:Wait()
+	end
 end
 
 function ClaimEscort.Start(
 	entry: ServerTypes.SpawnEntry,
-	baseAnchor: BasePart,
+	portal: CFrame,
 	owner: Trove.Trove,
 	onComplete: () -> ()
 )
-	local isActive = true
-	owner:Add(function()
-		isActive = false
-	end)
+	-- Encounter teardown cancels this task and both tracks, including mid-celebration.
 	owner:Add(task.defer(function()
-		local root = entry.model.PrimaryPart
-		if not root then
-			owner:Pop(coroutine.running())
-			onComplete()
-			return
-		end
-		-- The claim has already freed the ring. Only the winning model pauses to celebrate.
-		local clips = entry.model:FindFirstChild("Animations")
+		local model = entry.model
+		local clips = model:FindFirstChild("Animations")
 		local happy = clips and clips:FindFirstChild("Happy")
 		local duration = happy and happy:GetAttribute("DurationSeconds")
 		if type(duration) == "number" and duration > 0 and duration < math.huge then
-			local stopHappy = playAnimation(entry.model, "Happy", Enum.AnimationPriority.Action)
+			local stopHappy = playAnimation(model, "Happy", Enum.AnimationPriority.Action)
 			if stopHappy then
 				local function cleanupHappy()
 					stopHappy()
 				end
 				owner:Add(cleanupHappy)
 				task.wait(duration)
-				if not isActive or not entry.model.Parent then
-					return
-				end
 				owner:Remove(cleanupHappy)
 			end
 		end
-		local path = owner:Add(PathfindingService:CreatePath({
-			AgentRadius = 4,
-			AgentHeight = 6,
-			AgentCanJump = false,
-			WaypointSpacing = 4,
-		}))
-		local success, errorMessage = pcall(function()
-			path:ComputeAsync(
-				root.Position,
-				Vector3.new(baseAnchor.Position.X, root.Position.Y, baseAnchor.Position.Z)
-			)
-		end)
-		if not isActive or not entry.model.Parent then
-			return
+		if model.Parent and model.PrimaryPart then
+			model:SetAttribute("EscortOwnerId", entry.ownerUserId)
+			walk(model, portal, owner)
 		end
-		if success then
-			local stopWalking =
-				playAnimation(entry.model, "Walking", Enum.AnimationPriority.Movement)
-			if stopWalking then
-				owner:Add(function()
-					stopWalking()
-				end)
-			end
-			for _, waypoint in path:GetWaypoints() do
-				if not isActive or not root.Parent then
-					return
-				end
-				local target =
-					Vector3.new(waypoint.Position.X, root.Position.Y, waypoint.Position.Z)
-				local distance = (target - root.Position).Magnitude
-				-- Start and repeated end waypoints can already match the root position.
-				if distance <= MIN_WAYPOINT_DISTANCE then
-					continue
-				end
-				local facing = CFrame.lookAt(root.Position, target)
-				local destination = CFrame.new(target) * (facing - facing.Position)
-				local durationSeconds = math.max(distance / ESCORT_SPEED, 0.05)
-				local tween = TweenService:Create(
-					root,
-					TweenInfo.new(durationSeconds, Enum.EasingStyle.Linear),
-					{ CFrame = destination }
-				)
-				local function cleanupTween()
-					tween:Cancel()
-					tween:Destroy()
-				end
-				owner:Add(cleanupTween)
-				tween:Play()
-				tween.Completed:Wait()
-				owner:Remove(cleanupTween)
-			end
-		else
-			log.warn(`Escort pathfinding failed for {entry.id}: {errorMessage}`)
-		end
-		if isActive then
-			owner:Pop(coroutine.running())
-			onComplete()
-		end
+		owner:Pop(coroutine.running())
+		onComplete()
 	end))
 end
 

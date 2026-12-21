@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ClaimController = require(script.Parent.ClaimController)
 local Celebration = require(script.Celebration)
+local Journey = require(script.Journey)
 local CaptureDisplay = require(script.Parent.Parent.UI.Components.CaptureDisplay)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RIVAL_SETTLE_SECONDS = 0.12
@@ -50,6 +51,7 @@ function MythlingTimerController.Start()
 		return
 	end
 	Celebration.Bind(lifetime, ReplicatedStorage.Network.World.Spawned)
+	Journey.Bind(lifetime, mythlingsFolder)
 
 	-- -- Helpers ---------------------------------------------------------------
 

@@ -82,7 +82,15 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
   The winner saw its portrait, name, Common rarity, level 1 and 0 XP. The rival inside
   the ring and the rival losing progress outside saw the winner's name. The spectator
   received no result. The win card survived a competing rival notice and faded on its own.
-- [ ] Follow the winner's escort home. Verify one matching
+- [x] **4C. Send the Mythling home through a golden portal.** Two Studio clients followed
+  a contested win to the owner's Arena stairs. The winner gained one copy immediately,
+  the Arena refilled during the walk and both clients saw the crossing and cleanup.
+  During Sparcub's walk, the winner started another capture and reached 10.5% progress.
+  A winner reset during Mewisp's walk, retained the new copy, then disconnected.
+  The remaining player saw the portal complete and clear.
+  Eight simultaneous staged routes verified all entrances. Simulated Reduce Motion kept
+  the gate stationary without a trail or rotating arcs.
+- [ ] **4D. Verify the collection.** Check one matching
   Inventory entry at level 1 with 0 XP, retained on rejoin. Check duplicates, full
   Inventory, reset and two players finishing together. Verify the loser receives no copy.
 - [ ] Confirm available contests return to 12 within three seconds, even while escorts
