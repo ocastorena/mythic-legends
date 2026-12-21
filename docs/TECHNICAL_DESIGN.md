@@ -848,6 +848,13 @@ capture position. Nearby clients play one burst and spatial chime there, indepen
 model streaming. Neither progress prediction, expiration nor streaming an escort back in
 can trigger the cue. Presentation never delays a replacement.
 
+`ClaimService` retains the contest's meters just before accepting the winner. After the grant
+and contest closure, it sends a private `CaptureResult` on `World.Spawned` to the winner
+and each rival with positive progress, including during decay. The winner receives the
+variant ID, level and XP from the capture. Rivals receive the winner's display name.
+Both use the form ID for catalogue presentation. `NotificationController` passes these
+results to `ToastBus`. The public celebration never opens a personal notification.
+
 Capture grants now enforce the configured Mythling limits of 24/36/48, derived from optional saved
 `inventoryUpgrades.mythlings` (absent means zero purchases). Existing owned entries, including those
 assigned to Shrines or above capacity, are retained and counted. The server-only

@@ -154,6 +154,10 @@ unless a feature-specific design explicitly overrides these conventions.
 - On confirmed capture, clear the meters and rival marker. Fade the clock and golden floor
   ring together. Pair Happy with a short gold burst, rising sparkles and a nearby chime.
   With Reduce Motion enabled, use a stationary glint in place of the moving particles.
+- Show the winner a brief, noninteractive card with the caught Mythling's portrait, name,
+  rarity, level and XP. Rivals with progress left see who caught which Mythling, including
+  after a knockback. Keep spectators' screens clear. A rival message from another contest
+  must never interrupt a win card.
 - While the player and their strongest rival are both capturing in the same ring, point a small
   red triangle at that rival's head. Only the local player sees it. Remove the triangle when
   either leaves, even if the red meter still shows decaying progress.

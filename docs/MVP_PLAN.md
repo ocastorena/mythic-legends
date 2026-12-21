@@ -78,6 +78,10 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
   and fades with the timer. A short burst, rising stars and a spatial chime accompany Happy.
   Two-client Studio tests checked both views, marker cleanup, refill and the start of Walking.
   A mobile recording checked Sparcub. Simulated Reduce Motion kept the glint stationary.
+- [x] **4B. Show personal results.** Four Studio clients verified one Plipole capture.
+  The winner saw its portrait, name, Common rarity, level 1 and 0 XP. The rival inside
+  the ring and the rival losing progress outside saw the winner's name. The spectator
+  received no result. The win card survived a competing rival notice and faded on its own.
 - [ ] Follow the winner's escort home. Verify one matching
   Inventory entry at level 1 with 0 XP, retained on rejoin. Check duplicates, full
   Inventory, reset and two players finishing together. Verify the loser receives no copy.

@@ -5,37 +5,51 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(script.Parent.Parent.Types)
+local Mythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ToastBus =
 	require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("State"):WaitForChild("ToastBus"))
 
 local NotificationController = {}
 
-type ClaimPayload = {
-	winnerUserId: number?,
-	displayName: string?,
+type CaptureResult = {
+	typeId: string,
+	variantId: string?,
+	winnerUserId: number,
+	winnerName: string?,
+	level: number?,
+	xp: number?,
 }
-
-local VOWELS: { [string]: boolean } = { a = true, e = true, i = true, o = true, u = true }
-table.freeze(VOWELS)
 
 local isInitialized = false
 local lifetime = Trove.new()
 local isRunning = false
 local spawnEvent: RemoteEvent
 
-local function withArticle(displayName: string): string
-	local firstCharacter = string.sub(displayName, 1, 1):lower()
-	local article = if VOWELS[firstCharacter] then "an" else "a"
-	return `{article} {displayName}`
-end
-
-local function resolveName(payload: ClaimPayload): string
-	local displayName = payload.displayName
-	if type(displayName) == "string" and displayName ~= "" then
-		return withArticle(displayName)
+local function showCapture(result: CaptureResult)
+	local form = Mythlings[result.typeId]
+	if not form or type(result.winnerUserId) ~= "number" then
+		return
 	end
-	return "a Mythling"
+	if result.winnerUserId == Players.LocalPlayer.UserId then
+		local variant = result.variantId and form.variants[result.variantId]
+		local stats = form.rarity
+		if type(result.level) == "number" and type(result.xp) == "number" then
+			stats = `{stats}  ·  Level {result.level}  ·  {result.xp} XP`
+		end
+		ToastBus.Show({
+			kind = "Winner",
+			message = `You caught {form.displayName}!`,
+			thumbnail = if variant then variant.thumbnail else nil,
+			rarity = form.rarity,
+			stats = stats,
+		})
+	elseif result.winnerName then
+		ToastBus.Show({
+			kind = "Rival",
+			message = `{result.winnerName} caught {form.displayName}`,
+		})
+	end
 end
 
 function NotificationController.Init(_context: Types.ClientContext)
@@ -56,14 +70,10 @@ function NotificationController.Start()
 
 	isRunning = true
 	lifetime:Connect(spawnEvent.OnClientEvent, function(eventName: unknown, rawPayload: unknown)
-		if eventName ~= "Claimed" or type(rawPayload) ~= "table" then
+		if eventName ~= "CaptureResult" or type(rawPayload) ~= "table" then
 			return
 		end
-		local payload = rawPayload :: ClaimPayload
-		if payload.winnerUserId ~= Players.LocalPlayer.UserId then
-			return
-		end
-		ToastBus.Show(`You claimed {resolveName(payload)}!`)
+		showCapture(rawPayload :: CaptureResult)
 	end)
 end
 

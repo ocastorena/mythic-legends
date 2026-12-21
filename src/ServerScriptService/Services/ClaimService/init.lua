@@ -22,6 +22,7 @@ type PlayerLifetime = { trove: Trove.Trove, characterTrove: Trove.Trove }
 local ClaimService = {}
 local lifecycle = ServiceLifecycle.new("ClaimService")
 local claimEvent: RemoteEvent
+local spawnEvent: RemoteEvent
 local SpawnService: ServerTypes.SpawnApi
 local InventoryService: ServerTypes.InventoryApi
 local config: Types.MythlingSpawnConfiguration
@@ -84,6 +85,36 @@ local function clearIneligibleMeters(userId: number)
 	end
 end
 
+-- The public celebration reaches spectators. Only participants get a personal result.
+local function sendResults(
+	winner: Player,
+	ownedId: string,
+	entry: ServerTypes.SpawnEntry,
+	meters: { [number]: ContestState.Meter }
+)
+	local owned = InventoryService.GetMythling(winner, ownedId)
+	spawnEvent:FireClient(winner, "CaptureResult", {
+		typeId = entry.typeId,
+		variantId = entry.variantId,
+		winnerUserId = winner.UserId,
+		level = if owned then owned.level else nil,
+		xp = if owned then owned.xp else nil,
+	})
+
+	for userId, meter in meters do
+		if userId ~= winner.UserId and meter.progress > 0 then
+			local rival = Players:GetPlayerByUserId(userId)
+			if rival then
+				spawnEvent:FireClient(rival, "CaptureResult", {
+					typeId = entry.typeId,
+					winnerUserId = winner.UserId,
+					winnerName = winner.DisplayName,
+				})
+			end
+		end
+	end
+end
+
 local function resolveAwards(pending: { PendingAward })
 	local active = SpawnService.GetActiveMythlings()
 	table.sort(pending, function(left: PendingAward, right: PendingAward)
@@ -136,6 +167,8 @@ local function resolveAwards(pending: { PendingAward })
 			clearIneligibleMeters(candidate.userId)
 			continue
 		end
+		-- AcceptWinner clears the meters, including rivals knocked outside with progress left.
+		local meters = table.clone(contest.accounting.meters)
 		assert(
 			ContestState.AcceptWinner(contest.accounting, candidate.userId),
 			"[ClaimService] Lost winning candidate"
@@ -146,6 +179,7 @@ local function resolveAwards(pending: { PendingAward })
 			mythlingId = pendingAward.contestId,
 			winnerId = candidate.userId,
 		})
+		sendResults(player, ownedId, entry, meters)
 		local remaining = InventoryService.GetMythlingCapacity(player)
 		if not remaining or remaining.used >= remaining.limit then
 			clearIneligibleMeters(candidate.userId)
@@ -372,6 +406,7 @@ end
 
 function ClaimService.Init(context: ServerTypes.Context)
 	claimEvent = context.Remotes.World.ClaimState
+	spawnEvent = context.Remotes.World.Spawned
 	SpawnService = context.Services.MythlingSpawnService
 	InventoryService = context.Services.InventoryService
 	config = context.Configurations.MythlingSpawns

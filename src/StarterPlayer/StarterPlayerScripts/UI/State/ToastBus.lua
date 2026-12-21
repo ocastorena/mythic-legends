@@ -6,17 +6,24 @@ local SubscriptionList = require(script.Parent.SubscriptionList)
 
 local ToastBus = {}
 
-export type Listener = (message: string) -> ()
+export type Notice = string | { kind: "Rival", message: string } | {
+	kind: "Winner",
+	message: string,
+	thumbnail: string?,
+	rarity: string,
+	stats: string,
+}
+export type Listener = (message: Notice) -> ()
 
-local listeners: SubscriptionList.Channel<string> = (SubscriptionList.new :: (
+local listeners: SubscriptionList.Channel<Notice> = (SubscriptionList.new :: (
 	string
-) -> SubscriptionList.Channel<string>)("ToastBus.SubscriptionList")
+) -> SubscriptionList.Channel<Notice>)("ToastBus.SubscriptionList")
 
 function ToastBus.Subscribe(listener: Listener): () -> ()
 	return listeners.Subscribe(listener)
 end
-function ToastBus.Show(message: string)
-	if type(message) ~= "string" or message == "" then
+function ToastBus.Show(message: Notice)
+	if message == "" then
 		return
 	end
 	listeners.Publish(message)
