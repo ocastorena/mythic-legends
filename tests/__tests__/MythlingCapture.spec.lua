@@ -13,6 +13,7 @@ local Mythlings = require(ServerScriptService.Services.InventoryService.Mythling
 local Capacity = require(ServerScriptService.Shared.InventoryCapacity)
 local Transactions = require(ServerScriptService.Services.DataService.Transactions)
 local ProfileSchema = require(ServerScriptService.Services.DataService.ProfileSchema)
+local Projection = require(ServerScriptService.Services.DataService.Projection)
 local PlayerDataTemplate = require(ServerStorage.Databases.PlayerDataTemplate)
 
 local describe = JestGlobals.describe
@@ -117,6 +118,37 @@ local function capture(player: Player): string?
 end
 
 describe("Mythling capture inventory", function()
+	it(
+		"keeps two catches of the same form distinct through profile reload and projection",
+		function()
+			local f = fixture(0)
+			local first = assert(capture(f.player))
+			f.data.mythlings[first].level = 6
+			f.data.mythlings[first].xp = 75
+			local second = assert(capture(f.player))
+			expect(first).never.toBe(second)
+
+			local saved = HttpService:JSONEncode(f.data)
+			f.data = (HttpService:JSONDecode(saved) :: unknown) :: Types.PlayerDoc
+			local prepared = ProfileSchema.Prepare(f.data, function()
+				return "capture_station"
+			end, 200)
+			expect(prepared).toBe(true)
+			Mythlings.LoadPlayer(f.player)
+			expect(Mythlings.GetCapacity(f.player)).toEqual({ used = 2, limit = 24 })
+			local visible = Projection.Build(f.data).mythlings
+			expect(visible[first].level).toBe(6)
+			expect(visible[first].xp).toBe(75)
+			expect(visible[second].level).toBe(1)
+			expect(visible[second].xp).toBe(0)
+			for _, id in { first, second } do
+				expect(visible[id].typeId).toBe("mythling_0001")
+				expect(visible[id].variantId).toBe("regular")
+				expect(visible[id]).never.toHaveProperty("pendingXp")
+			end
+		end
+	)
+
 	it(
 		"counts assigned workers toward the starting 24 slots and rejects a full inventory",
 		function()

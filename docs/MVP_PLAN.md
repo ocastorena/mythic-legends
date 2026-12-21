@@ -90,11 +90,20 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
   The remaining player saw the portal complete and clear.
   Eight simultaneous staged routes verified all entrances. Simulated Reduce Motion kept
   the gate stationary without a trail or rotating arcs.
-- [ ] **4D. Verify the collection.** Check one matching
-  Inventory entry at level 1 with 0 XP, retained on rejoin. Check duplicates, full
-  Inventory, reset and two players finishing together. Verify the loser receives no copy.
-- [ ] Confirm available contests return to 12 within three seconds, even while escorts
-  are active. Finish with a normal-controls playtest from entry through a contested win,
+- [x] **4D. Verify the collection in Studio.** Unpublished version 3740 opens Inventory
+  on the newest catch and shows each copy's saved level and XP. On the Galaxy A06
+  simulator, a second Spriglet arrived while the level 6 copy stayed selected at 75 XP.
+  Reopening selected the new Common Spriglet at level 1 with 0 XP. With 23 slots in
+  use, a second Mewisp filled slot 24. Another ring showed “Inventory full” and stayed
+  available past the full capture duration.
+  Two scripted Studio clients tied for Glimpup. The winner kept the same copy through
+  reset during the escort and the rival received none. Each then won a separate ring
+  in the same server update. All 12 contests were available at the first check after
+  both the single and simultaneous wins, within the three-second refill target.
+- [ ] Verify a real same-account rejoin across servers before release. Releasing and
+  reopening the same Studio mock profile retained Mewisp's ID, form, level and XP.
+  Studio assigned the replacement multiplayer client a different user ID.
+- [ ] Finish with a normal-controls playtest from entry through a contested win,
   Inventory check and return to the next ring.
 
 ## PvP presentation plan

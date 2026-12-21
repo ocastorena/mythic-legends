@@ -163,6 +163,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 
 	local mythlingCardTemplate = Panel.CreateCellTemplate({
 		parent = mythlingsFrame,
+		level = true,
 		check = true,
 		root = panel.rootScale,
 	})
@@ -209,6 +210,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		root = panel.rootScale,
 		accent = Theme.accent.gold,
 		stats = 3,
+		progress = true,
 		info = true,
 		primary = "Evolve",
 		overflow = true,
@@ -512,7 +514,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			local material = MaterialsMeta[metadata.production.materialId]
 			openLore(
 				metadata.displayName,
-				`{Theme.Tier(metadata.rarity)} · {material.displayName}`,
+				`{metadata.rarity} · {material.displayName}`,
 				metadata.description,
 				Theme.RarityColor(metadata.rarity),
 				metadata.variants[entry.variantId].thumbnail
@@ -632,7 +634,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		connections,
 		LocalData.OnStateChanged:Connect(function(key, value)
 			if key == "mythlings" then
-				mythlingList:Replace(value or {})
+				Mythlings.Refresh(mythlingList, value or {}, mythlingList:GetSelectedId())
 			elseif key == "consumables" then
 				consumableList:Replace(value or {})
 			elseif key == "materials" then
@@ -689,7 +691,8 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		motionRoot = panel.MotionRoot,
 		panelName = PANEL_NAME,
 		onOpen = function()
-			mythlingList:Replace(LocalData.Peek("mythlings") or {})
+			Mythlings.Refresh(mythlingList, LocalData.Peek("mythlings") or {}, nil)
+			mythlingsFrame.CanvasPosition = Vector2.zero
 			equipmentSession.Refresh()
 			consumableList:Replace(LocalData.Peek("consumables") or {})
 			materialList:Replace(LocalData.Peek("materials") or {})
