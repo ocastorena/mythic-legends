@@ -4,6 +4,7 @@
 
 local HttpService = game:GetService("HttpService")
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -19,6 +20,7 @@ local SpawnLifetimeUtil = require(script.SpawnLifetimeUtil)
 local MythlingForms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
 
 local MythlingSpawnService = {}
+local CLAIM_VISUAL_GRACE_SECONDS = 0.6
 local log = LogUtil.For("MythlingSpawnService")
 local lifecycle = ServiceLifecycle.new("MythlingSpawnService")
 local random = Random.new()
@@ -601,18 +603,22 @@ function MythlingSpawnService.OnClaimed(mythlingId: string, winner: Player)
 	unregister(entry)
 	setState(entry, "CLAIMED")
 	entry.ownerUserId = winner.UserId
+	-- Retire membership immediately. Leave only the inert visuals for the client fade.
 	if entry.zone then
-		entry.zone:Destroy()
+		CollectionService:RemoveTag(entry.zone, "MythlingZone")
+		Debris:AddItem(entry.zone, CLAIM_VISUAL_GRACE_SECONDS)
 		entry.zone = nil
 	end
 	local timer = entry.model:FindFirstChild("MythlingExpireTimer")
 	if timer then
-		timer:Destroy()
+		Debris:AddItem(timer, CLAIM_VISUAL_GRACE_SECONDS)
 	end
-	sendAll(
-		"Claimed",
-		{ mythlingId = mythlingId, winnerUserId = winner.UserId, displayName = entry.displayName }
-	)
+	sendAll("Claimed", {
+		mythlingId = mythlingId,
+		winnerUserId = winner.UserId,
+		displayName = entry.displayName,
+		position = entry.model:GetPivot().Position,
+	})
 	local base = serviceContext.Instances.Bases:FindFirstChild(tostring(winner.UserId))
 	local anchor = base and base:FindFirstChild("Front")
 	local owner = encounterTroves[mythlingId]

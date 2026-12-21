@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ClaimController = require(script.Parent.ClaimController)
+local Celebration = require(script.Celebration)
 local CaptureDisplay = require(script.Parent.Parent.UI.Components.CaptureDisplay)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RIVAL_SETTLE_SECONDS = 0.12
@@ -48,6 +49,7 @@ function MythlingTimerController.Start()
 	if not isRunning or generation ~= currentGeneration then
 		return
 	end
+	Celebration.Bind(lifetime, ReplicatedStorage.Network.World.Spawned)
 
 	-- -- Helpers ---------------------------------------------------------------
 
@@ -73,6 +75,7 @@ function MythlingTimerController.Start()
 		originalEnabled: boolean,
 		lastText: string?,
 		lastEnabled: boolean?,
+		finished: boolean?,
 	}
 	local tracked: { [Model]: Timer } = {}
 	local activeTimer: Timer? = nil
@@ -107,9 +110,20 @@ function MythlingTimerController.Start()
 	end
 
 	local function updateTimer(model: Model, entry: Timer, now: number)
+		if entry.finished then
+			return
+		end
 		local state = model:GetAttribute("State")
 		local expireAt = model:GetAttribute("ExpireAt")
-		if state == "OVERTIME" then
+		-- The intermediate CLAIMED state can replicate together with ESCORT.
+		if state == "CLAIMED" or state == "ESCORT" then
+			entry.finished = true
+			if activeTimer == entry then
+				focus(nil)
+			end
+			entry.view.FadeOut(model:FindFirstChild("Zone"))
+			return
+		elseif state == "OVERTIME" then
 			entry.label.Text = "Overtime"
 			entry.gui.Enabled = true
 		elseif state == "SPAWNED" and typeof(expireAt) == "number" then
@@ -251,7 +265,12 @@ function MythlingTimerController.Start()
 					end
 				else
 					updateTimer(model, entry, now)
-					if id and entry.gui.Enabled and model:GetAttribute("Id") == id then
+					if
+						id
+						and not entry.finished
+						and entry.gui.Enabled
+						and model:GetAttribute("Id") == id
+					then
 						selected = entry
 					end
 				end

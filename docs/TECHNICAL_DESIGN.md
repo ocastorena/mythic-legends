@@ -841,6 +841,13 @@ pathfinding. The encounter has already released its ring. Walking uses the Trave
 escort speed divided by the clip's authored `StudsPerSecond`. Other templates retain their
 existing playback speed when that attribute is absent.
 
+On a successful grant, the server removes the zone tag and contest registration immediately.
+The timer and inert zone remain for up to 0.6 seconds so clients can fade them on either
+`CLAIMED` or `ESCORT`. The existing `World.Spawned` event's `Claimed` payload includes the
+capture position. Nearby clients play one burst and spatial chime there, independently of
+model streaming. Neither progress prediction, expiration nor streaming an escort back in
+can trigger the cue. Presentation never delays a replacement.
+
 Capture grants now enforce the configured Mythling limits of 24/36/48, derived from optional saved
 `inventoryUpgrades.mythlings` (absent means zero purchases). Existing owned entries, including those
 assigned to Shrines or above capacity, are retained and counted. The server-only

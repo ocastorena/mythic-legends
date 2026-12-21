@@ -151,6 +151,9 @@ unless a feature-specific design explicitly overrides these conventions.
   final 10%, gently brighten and dim the green fill. When decay starts, pulse the ring once,
   then use a darker green without the tip until progress resumes. With Reduce Motion enabled,
   use steady colors. Keep the rival's red ring independent of these cues.
+- On confirmed capture, clear the meters and rival marker. Fade the clock and golden floor
+  ring together. Pair Happy with a short gold burst, rising sparkles and a nearby chime.
+  With Reduce Motion enabled, use a stationary glint in place of the moving particles.
 - While the player and their strongest rival are both capturing in the same ring, point a small
   red triangle at that rival's head. Only the local player sees it. Remove the triangle when
   either leaves, even if the red meter still shows decaying progress.

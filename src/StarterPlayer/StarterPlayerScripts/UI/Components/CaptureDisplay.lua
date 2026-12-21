@@ -3,6 +3,7 @@
 -- Each world timer owns a clock face. Only the focused clock needs arc geometry.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Types = require(ReplicatedStorage.Shared.Types)
 local Motion = require(script.Parent.Parent.Motion)
 local Theme = require(script.Parent.Parent.Theme)
@@ -11,10 +12,12 @@ local CaptureDisplay = {}
 export type View = {
 	SetTime: (string, boolean) -> (),
 	Update: (Types.ClaimUpdate?, number) -> (),
+	FadeOut: (Instance?) -> (),
 	Destroy: () -> (),
 }
 
 local CLOCK_SIZE = UDim2.new(3.6, 10, 3.6, 10)
+local FADE = TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local RING_WIDTH = 0.08 -- fraction of the clock diameter
 local INNER_DIAMETER = 1 - 2 * RING_WIDTH
 local CENTER_DIAMETER = INNER_DIAMETER - 2 * RING_WIDTH
@@ -195,11 +198,7 @@ local function addRings(dial: Frame)
 			inner.Visible = sample.rivalUserId ~= nil and other > 0
 			full.Visible = sample.mode == "Full"
 			local progress = sample.progress + (if sample.mode == "Filling" then gained else -lost)
-			playerProgress(
-				sample,
-				if full.Visible then 0 else math.clamp(progress, 0, 99),
-				now
-			)
+			playerProgress(sample, if full.Visible then 0 else math.clamp(progress, 0, 99), now)
 			if inner.Visible then
 				rivalProgress(other, Theme.accent.red)
 			end
@@ -237,6 +236,13 @@ function CaptureDisplay.Mount(timer: BillboardGui, template: TextLabel): View
 	clock.ZIndex = 6
 	clock.Parent = dial
 	local rings: typeof(addRings(dial))? = nil
+	local fades: { Tween } = {}
+
+	local function fade(target: Instance, goals: { [string]: number })
+		local tween = TweenService:Create(target, FADE, goals)
+		table.insert(fades, tween)
+		tween:Play()
+	end
 
 	local function update(sample: Types.ClaimUpdate?, now: number)
 		if sample then
@@ -257,7 +263,21 @@ function CaptureDisplay.Mount(timer: BillboardGui, template: TextLabel): View
 			clock.TextColor3 = if overtime then Theme.accent.gold else template.TextColor3
 		end,
 		Update = update,
+		FadeOut = function(zone: Instance?)
+			fade(clock, { TextTransparency = 1 })
+			fade(dial, { BackgroundTransparency = 1 })
+			local surface = zone and zone:FindFirstChild("RingSurface")
+			local ring = surface and surface:FindFirstChild("Ring")
+			local stroke = ring and ring:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				stroke.Color = Theme.accent.gold
+				fade(stroke, { Transparency = 1 })
+			end
+		end,
 		Destroy = function()
+			for _, tween in fades do
+				tween:Destroy()
+			end
 			dial:Destroy()
 			if timer.Size == CLOCK_SIZE then
 				timer.Size = originalSize
