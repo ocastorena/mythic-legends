@@ -1,0 +1,52 @@
+--!strict
+-- ServerScriptService/Services/DataService/StudioSamples
+
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Types = require(Shared.Types)
+local Samples = require(Shared.Configurations.StudioPlaytest)
+local Potions = require(Shared.Configurations.StudioPotions)
+local Recipes = require(Shared.Configurations.EquipmentRecipes)
+local Materials = require(Shared.Configurations.Materials)
+
+local StudioSamples = {}
+
+function StudioSamples.Enabled(isStudio: boolean, override: unknown): boolean
+	return isStudio and (override == nil or override == true)
+end
+
+-- Called only alongside the first starter grant. Each player gets independent mutable records.
+function StudioSamples.Add(data: Types.PlayerDoc, now: number)
+	data.currency.gold = Samples.gold
+	-- Supply only mock stack quantities. Slot choices live in the Inventory preview.
+	if data.consumables == nil then
+		local items: { [string]: unknown } = {}
+		for id, potion in Potions do
+			items[id] = { quantity = potion.quantity }
+		end
+		data.consumables = items
+	end
+	for id, material in Materials do
+		if material.launchEnabled then
+			data.materials[id] = { total = Samples.materialQuantity }
+		end
+	end
+	for index, sample in Samples.mythlings do
+		data.mythlings[`studio_{sample.typeId}`] = {
+			typeId = sample.typeId,
+			variantId = "regular",
+			claimedAt = math.max(0, math.floor(now) - index),
+			level = sample.level,
+			xp = sample.xp,
+			pendingXp = 0,
+		}
+	end
+	for _, id in Samples.recipes do
+		local recipe = Recipes[id]
+		data.equipment[`studio_{id}`] = {
+			definitionId = recipe.resultDefinitionId,
+			finishId = recipe.resultFinishId,
+		}
+	end
+end
+
+return table.freeze(StudioSamples)

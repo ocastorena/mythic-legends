@@ -13,6 +13,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BaseState = require(ServerScriptService.Shared.BaseState)
 local ProductionClockUtil = require(ServerScriptService.Shared.ProductionClockUtil)
 local StarterEquipment = require(script.Parent.StarterEquipment)
+local StudioSamples = require(script.Parent.StudioSamples)
 
 local ProfileSchema = {}
 
@@ -221,7 +222,8 @@ end
 function ProfileSchema.Prepare(
 	data: Types.PlayerDoc,
 	createStationId: () -> string,
-	now: number?
+	now: number?,
+	useStudioSamples: boolean?
 ): (boolean, string?)
 	local isLegacyVersion = LEGACY_SCHEMA_VERSIONS[data.version] == true
 	if not isLegacyVersion and data.version ~= Configuration.schemaVersion then
@@ -321,6 +323,9 @@ function ProfileSchema.Prepare(
 		end
 		data.combatLoadout.primaryWeaponInstanceId = starterGrant.primaryWeaponInstanceId
 		data.combatLoadout.shieldInstanceId = starterGrant.shieldInstanceId
+		if useStudioSamples and isFresh and not isLegacyVersion then
+			StudioSamples.Add(data, timestamp)
+		end
 	end
 	for _, entry in salennuEntries do
 		entry.typeId = "mythling_0001"

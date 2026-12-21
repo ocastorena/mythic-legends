@@ -2,18 +2,17 @@
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/Mythlings
 
 local GuiService = game:GetService("GuiService")
-local Input = game:GetService("UserInputService")
+local Gallery = require(script.Parent.Gallery)
+local DetailsModal = require(script.Parent.DetailsModal)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Config = ReplicatedStorage.Shared.Configurations
 local Forms = require(Config.MythlingForms)
 local Art = require(Config.Mythlings)
-local Inventory = require(Config.Inventory)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
-local Primitives = require(Ui.Components.Panel.Primitives)
 local ButtonUtil = require(Ui.ButtonUtil)
 local CardList = require(Ui.Components.CardList)
 local Thumbnail = require(Ui.MythlingThumbnailUtil)
@@ -21,68 +20,23 @@ local Details = require(script.Parent.MythlingDetails)
 local Actions = require(script.Parent.MythlingActions)
 
 local Mythlings = {}
-local frame = Primitives.NewFrame
 local gold = Theme.accent.gold
-local function gamepad(): boolean
-	return Input.PreferredInput == Enum.PreferredInput.Gamepad or GuiService:IsTenFootInterface()
-end
+local gamepad = Gallery.Gamepad
 
 function Mythlings.Create(
 	panel: Panel.Panel,
 	gui: ScreenGui,
 	scale: UIScale,
 	data: Types.LocalDataApi,
-	controller: Types.InventoryControllerApi
+	controller: Types.InventoryControllerApi,
+	modal: DetailsModal.View
 )
 	local tab = panel.Tabs.Mythlings
 	local defaultDown = tab.NextSelectionDown
-	local page = Instance.new("CanvasGroup")
-	page.Name = "MythlingsFrame"
-	page.Size = UDim2.fromScale(1, 1)
-	page.BackgroundTransparency = 1
-	page.Visible = false
-	page.Parent = panel.Content
-	local grid = frame("Gallery", page)
-	local capacity = Details.Label(grid, "Capacity", 17, gold)
-	capacity.Size = UDim2.fromOffset(105, 32)
-	capacity.Position = UDim2.fromOffset(5, 0)
-	local scroll = Instance.new("ScrollingFrame")
-	scroll.Name = "Cells"
-	scroll.Position = UDim2.fromOffset(0, 36)
-	scroll.Size = UDim2.new(1, 0, 1, -36)
-	scroll.BackgroundTransparency = 1
-	scroll.BorderSizePixel = 0
-	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
-	scroll.ScrollBarThickness = 5
-	scroll.ScrollBarImageTransparency = 0.45
-	scroll.CanvasSize = UDim2.new()
-	scroll.Parent = grid
-	Theme.Padding(scroll, 5, 11, 5, 5)
-	local layout = Instance.new("UIGridLayout")
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.CellPadding = UDim2.fromOffset(10, 10)
-	layout.Parent = scroll
-	local template = Panel.CreateCellTemplate({
-		parent = scroll,
-		root = panel.rootScale,
-		level = true,
-		check = true,
-	})
-	local badge = template:FindFirstChild("LevelBadge") :: TextLabel
-	badge:SetAttribute("Em", nil)
-	badge.TextSize = 14
-	badge.Size = UDim2.fromOffset(0, 21)
-	local check = template:FindFirstChild("EquippedCheck") :: TextLabel
-	check:SetAttribute("Em", nil)
-	check.TextSize = 15
-	check.Size = UDim2.fromOffset(21, 21)
+	local gallery = Gallery.Create(panel, scale, "Mythlings", gold)
+	local page, scroll = gallery.Root, gallery.Scroll
 	local details = Details.Create(page)
 	local actions = Actions.Create(gui, data, controller)
-	local hints = Details.Label(grid, "Controls", 14, Theme.textColors.strong)
-	hints.Size = UDim2.new(1, -116, 0, 32)
-	hints.TextXAlignment = Enum.TextXAlignment.Right
-	hints.Position = UDim2.fromOffset(112, 0)
-	hints.Text = "A  Select     B  Close     LB / RB  Tabs"
 	local phone, inspecting, active = false, false, false
 	local count = 0
 	local slots: { [string]: number } = {}
@@ -90,46 +44,22 @@ function Mythlings.Create(
 	local ordered: { GuiButton } = {}
 	local function arrange()
 		local size = page.AbsoluteSize / scale.Scale
-		phone = size.Y < 300
-			or size.X < 700
-			or (
-				workspace.CurrentCamera ~= nil
-				and Theme.IsPhone(workspace.CurrentCamera.ViewportSize)
-			)
+		phone = Gallery.Phone(size)
 		if not phone then
 			inspecting = false
 		end
 		local split = not phone and list:GetSelectedId() ~= nil
-		grid.Size = UDim2.fromScale(if split then 0.61 else 1, 1)
-			- UDim2.fromOffset(if split then 8 else 0, 0)
-		grid.Visible = not inspecting
+		modal.Present(details.Root, page, inspecting, details.Info, details.More)
 		details.Root.Visible = split or inspecting
 		details.Layout(phone)
-		local width = if split then size.X * 0.61 - 8 else size.X
-		local columns = if phone
-			then 5
-			elseif gamepad() then 4
-			else math.clamp(math.floor(width / 114), 4, 6)
-		local side = math.max(46, math.floor((width - 18 - 10 * (columns - 1)) / columns))
-		layout.FillDirectionMaxCells = columns
-		layout.CellSize = UDim2.fromOffset(
-			side,
-			if phone then math.min(side, math.max(82, math.floor((size.Y - 58) / 2))) else side
-		)
-		capacity.TextSize = if width < 440 then 15 else 17
-		hints.Visible = gamepad() and width > 380
-		-- Link the actual sorted cards, including the short last row.
+		local columns = gallery.Arrange(size, phone)
 		if active then
-			tab.NextSelectionDown = if inspecting then details.Back else ordered[1] or defaultDown
+			tab.NextSelectionDown = if inspecting then modal.Close else ordered[1] or defaultDown
 		end
-		for i, card in ordered do
-			card.NextSelectionLeft = if (i - 1) % columns == 0 then card else ordered[i - 1]
-			card.NextSelectionRight = if i % columns == 0 or i == #ordered
-				then (if split then details.Info else card)
-				else ordered[i + 1]
-			card.NextSelectionUp = ordered[i - columns] or tab
-			card.NextSelectionDown = ordered[i + columns] or card
-		end
+		Gallery.Link(ordered, columns, tab, if split then details.Info else nil)
+		details.Info.NextSelectionLeft = if inspecting
+			then details.Info
+			else list:GetSelectedCard() or tab
 	end
 	local function focus(target: GuiObject?)
 		if
@@ -144,36 +74,24 @@ function Mythlings.Create(
 			GuiService.SelectedObject = target
 		end
 	end
-	local function updateCanvas()
-		scroll.CanvasSize =
-			UDim2.fromOffset(0, math.ceil(layout.AbsoluteContentSize.Y / scale.Scale) + 12)
-	end
-	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas)
 	local function inspect()
 		if phone and list:GetSelectedId() then
 			inspecting = true
 			arrange()
-			focus(details.Back)
+			focus(modal.Close)
 		end
 	end
 	local function back()
+		details.Information.Reset()
 		inspecting = false
 		arrange()
 		focus(list:GetSelectedCard() or tab)
 	end
-	ButtonUtil.HookClick(details.Back, back)
 	list = CardList.new({
-		template = template,
+		template = gallery.Template,
 		parent = scroll,
 		autoSelectFirst = false,
-		setHighlight = function(card, selected)
-			Panel.SetCellRing(
-				card,
-				card:GetAttribute("Rarity") :: string?,
-				selected,
-				if selected then gold else nil
-			)
-		end,
+		setHighlight = Gallery.Highlight,
 		decorate = function(card, id, entry: Shared.MythlingEntry)
 			local form, meta = Forms[entry.typeId], Art[entry.typeId]
 			local rarity = if form then form.rarity elseif meta then meta.rarity else "Common"
@@ -198,15 +116,13 @@ function Mythlings.Create(
 			end)
 		end,
 		onSelect = function(id, entry)
-			details.Show(entry, slots[id])
+			details.Show(id, entry, slots[id])
+			details.Info.NextSelectionLeft = list:GetSelectedCard() or tab
 		end,
 	})
 	local function refresh(reset: boolean)
 		local owned: { [string]: Shared.MythlingEntry } = data.Peek("mythlings") or {}
 		slots = data.Peek("mythlingShrineSlots") or {}
-		local upgrades = data.Peek("inventoryUpgrades")
-		local caps = Inventory.capacityByCategory.mythlings
-		local limit = caps[math.clamp((upgrades and upgrades.mythlings or 0) + 1, 1, #caps)]
 		local selected = if reset then nil else list:GetSelectedId()
 		local focused = GuiService.SelectedObject
 		local focusId = if focused and focused.Parent == scroll then focused.Name else nil
@@ -219,7 +135,6 @@ function Mythlings.Create(
 			table.insert(ids, id)
 		end
 		count = #ids
-		capacity.Text = `{count} / {limit} slots`
 		table.sort(ids, function(a, b)
 			local first, second = owned[a], owned[b]
 			if first.claimedAt ~= second.claimedAt then
@@ -245,7 +160,6 @@ function Mythlings.Create(
 			list:Select(selected)
 		end
 		arrange()
-		updateCanvas()
 		scroll.CanvasPosition = position
 		if focusId then
 			focus(list:GetCard(focusId) or list:GetSelectedCard() or tab)
@@ -267,7 +181,7 @@ function Mythlings.Create(
 			end
 		end)
 	end
-	bind(details.Info, "Info")
+	ButtonUtil.HookClick(details.Info, details.Information.Toggle)
 	bind(details.More, "Sell")
 	bind(details.Evolve, "Evolve")
 	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
@@ -286,7 +200,7 @@ function Mythlings.Create(
 			return
 		end
 		if inspecting then
-			focus(details.Back)
+			focus(modal.Close)
 		elseif count == 0 then
 			focus(tab)
 		elseif page.Visible then
@@ -297,6 +211,8 @@ function Mythlings.Create(
 		active = enabled
 		if not enabled then
 			tab.NextSelectionDown = defaultDown
+			details.Information.Reset()
+			modal.Present(details.Root, page, false)
 			actions.Close()
 			inspecting = false
 		else
@@ -320,34 +236,21 @@ function Mythlings.Create(
 	end
 	return {
 		Root = page,
-		-- Native gamepad navigation follows NextSelection. Keyboard events use the same links.
 		HandleKey = function(key: Enum.KeyCode): boolean
-			if actions.Root.Visible or inspecting then
+			if actions.Root.Visible or count == 0 then
 				return false
 			end
-			local current = GuiService.SelectedObject
-			if current == tab and key == Enum.KeyCode.Down and ordered[1] then
-				GuiService.SelectedObject = ordered[1]
-				return true
-			end
-			if not current or current.Parent ~= scroll then
-				return false
-			end
-			if key == Enum.KeyCode.Right or key == Enum.KeyCode.DPadRight then
-				GuiService.SelectedObject = current.NextSelectionRight
-			elseif key == Enum.KeyCode.Left or key == Enum.KeyCode.DPadLeft then
-				GuiService.SelectedObject = current.NextSelectionLeft
-			elseif key == Enum.KeyCode.Up or key == Enum.KeyCode.DPadUp then
-				GuiService.SelectedObject = current.NextSelectionUp
-			elseif key == Enum.KeyCode.Down or key == Enum.KeyCode.DPadDown then
-				GuiService.SelectedObject = current.NextSelectionDown
-			elseif key == Enum.KeyCode.Return or key == Enum.KeyCode.ButtonA then
-				list:Select(current.Name)
-				inspect()
-			else
-				return false
-			end
-			return true
+			return Gallery.Navigate(
+				key,
+				tab,
+				gallery,
+				details.Info,
+				details.Information.Toggle,
+				function(card)
+					list:Select(card.Name)
+					inspect()
+				end
+			)
 		end,
 		Refresh = refresh,
 		SetActive = setActive,

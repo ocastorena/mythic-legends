@@ -11,41 +11,17 @@ local Replacement = {}
 type Hand = Shared.EquipmentHand
 type Item = Shared.ResolvedEquipment
 
--- Mirrored palm silhouettes and letters keep handedness readable without relying on color.
 function Replacement.Badge(parent: GuiObject, hand: Hand | "Both")
-	local badge = frame("Equipped", parent)
+	local text = if hand == "Both" then "L R" else string.sub(hand, 1, 1)
+	local badge = Details.Label(parent, "Equipped", text, 15, Theme.ink.onCyan)
+	badge.FontFace = Theme.font.heavy
+	badge.TextXAlignment = Enum.TextXAlignment.Center
 	badge.BackgroundTransparency = 0
 	badge.BackgroundColor3 = Theme.tabIcon.equipment
-	local width = if hand == "Both" then 79 else 45
+	local width = if hand == "Both" then 40 else 25
 	badge.Size = UDim2.fromOffset(width, 25)
 	badge.Position = UDim2.new(1, -width - 6, 0, 6)
 	Theme.Pill(badge)
-	local function draw(side: Hand, x: number)
-		local function segment(px: number, y: number, w: number, h: number, angle: number)
-			local shape = frame("Palm", badge)
-			shape.Size = UDim2.fromOffset(w, h)
-			shape.Position = UDim2.fromOffset(x + (if side == "Right" then px else 18 - px - w), y)
-			shape.Rotation = if side == "Right" then angle else -angle
-			shape.BackgroundTransparency = 0
-			shape.BackgroundColor3 = Theme.ink.onCyan
-			Theme.Pill(shape)
-		end
-		segment(4, 10, 13, 11, 0)
-		segment(2, 10, 4, 9, -34)
-		for i, y in { 6, 4, 5, 8 } do
-			segment(i * 3.5 + 0.5, y, 3, 14 - y, 0)
-		end
-		local letter = Details.Label(badge, side, string.sub(side, 1, 1), 15, Theme.ink.onCyan)
-		letter.FontFace = Theme.font.heavy
-		letter.Position = UDim2.fromOffset(x + 21, 0)
-		letter.Size = UDim2.fromOffset(14, 25)
-	end
-	if hand == "Both" then
-		draw("Left", 6)
-		draw("Right", 42)
-	else
-		draw(hand, 6)
-	end
 	return badge
 end
 
@@ -114,8 +90,8 @@ function Replacement.Create(gui: ScreenGui, click: (GuiButton, () -> ()) -> (), 
 		local badge = Replacement.Badge(control, hand)
 		badge.Position = UDim2.fromOffset(10, 9)
 		local which = Details.Label(control, "Hand", hand .. " hand", 15, Theme.textColors.strong)
-		which.Position = UDim2.fromOffset(63, 9)
-		which.Size = UDim2.new(1, -70, 0, 25)
+		which.Position = UDim2.fromOffset(43, 9)
+		which.Size = UDim2.new(1, -50, 0, 25)
 		local name = Details.Label(control, "Item", "", 17, nil)
 		name.Size = UDim2.new(1, -10, 0, 26)
 		name.Position = UDim2.new(0, 5, 1, -33)

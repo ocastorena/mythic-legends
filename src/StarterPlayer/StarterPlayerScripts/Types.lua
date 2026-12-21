@@ -24,7 +24,11 @@ export type InventoryEquipmentSession = {
 export type MythlingAction =
 	{ name: "SellMythling", request: SharedTypes.SellMythlingRequest }
 	| { name: "EvolveMythling", request: SharedTypes.EvolveMythlingRequest }
+export type MaterialAction =
+	{ name: "SellMaterial", request: SharedTypes.SellMaterialRequest }
+	| { name: "DiscardMaterial", request: SharedTypes.DiscardMaterialRequest }
 export type InventoryControllerApi = {
+	SubmitMaterialAction: (MaterialAction) -> SharedTypes.TransactionResult?,
 	SubmitMythlingAction: (MythlingAction) -> (boolean, string),
 	DeleteMythling: (string) -> boolean,
 	BindEquipmentView: (

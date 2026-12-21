@@ -9,6 +9,8 @@ local Starter = require(Config.PlayerData)
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Ui = script.Parent.Parent.Parent
 local Theme = require(Ui.Theme)
+local Gallery = require(script.Parent.Gallery)
+local InfoToggle = require(script.Parent.InfoToggle)
 local Panel = require(Ui.Components.Panel)
 local primitives = require(Ui.Components.Panel.Primitives)
 local frame = primitives.NewFrame
@@ -171,15 +173,14 @@ function Details.Create(parent: GuiObject)
 	local protected = label(hero, "Protected", "Protected", 14, Theme.accent.gold)
 	protected.Size = UDim2.fromOffset(94, 24)
 	local info = Details.Button(hero, "InfoButton", "i")
-	info.Position = UDim2.new(1, -52, 0, 8)
 	info.Size = UDim2.fromOffset(44, 44)
 	Theme.Pill(info)
-	local back = Details.Button(hero, "Back", "‹  Gallery")
-	back.Position = UDim2.fromOffset(8, 8)
-	back.Size = UDim2.fromOffset(96, 44)
 	local body = frame("ActionsAndStats", root)
+	local section = frame("Statistics", body)
+	section.Size = UDim2.new(1, 0, 1, -62)
+	local information = InfoToggle.Create(info, section, blue)
 	-- The headline takes the place of the Mythling level. Equipment has no XP meter.
-	local headline = frame("Stat3", body)
+	local headline = frame("Stat3", section)
 	headline.Size = UDim2.new(1, 0, 0, 24)
 	local mainCaption = label(headline, "Caption", "", 18, nil)
 	mainCaption.Size = UDim2.new(1, -76, 1, 0)
@@ -187,15 +188,15 @@ function Details.Create(parent: GuiObject)
 	mainValue.Size = UDim2.new(0, 76, 1, 0)
 	mainValue.Position = UDim2.new(1, -76, 0, 0)
 	mainValue.TextXAlignment = Enum.TextXAlignment.Right
-	local divider = frame("Divider", body)
+	local divider = frame("Divider", section)
 	divider.Position = UDim2.fromOffset(0, 34)
 	divider.Size = UDim2.new(1, 0, 0, 2)
 	Theme.Paint(divider, Theme.surface.trough)
-	local description = label(body, "EffectDescription", "", 14, light)
+	local description = label(section, "EffectDescription", "", 14, light)
 	description.TextWrapped = true
 	description.TextTruncate = Enum.TextTruncate.None
 	description.Position = UDim2.fromOffset(0, 25)
-	local stats = frame("Stats", body)
+	local stats = frame("Stats", section)
 	local firstCaption, firstValue = statTile(stats, 1)
 	local secondCaption, secondValue = statTile(stats, 2)
 	local captions = { firstCaption, secondCaption, mainCaption }
@@ -231,63 +232,25 @@ function Details.Create(parent: GuiObject)
 		sell.NextSelectionLeft = primary
 	end
 	local function layout(phone: boolean, size: Vector2)
-		back.Visible = phone
-		local width = if phone then size.X * 0.55 - 8 else size.X * 0.39 - 8
-		local compact = width < 335
+		Gallery.LayoutDetails(phone, root, hero, body, info, title, element, rarity)
+		portrait.Position = if phone then UDim2.new(1, -166, 0, 5) else UDim2.new(0.29, 0, 0, 22)
+		portrait.Size = if phone then UDim2.new(0, 108, 1, -10) else UDim2.new(0.71, -10, 1, -31)
+		element.Size = UDim2.new(1, -20, 0, 24)
+		protected.Position = UDim2.new(0, 16, 1, if phone then -51 else -59)
+		local compact = phone or size.X * 0.39 - 8 < 335
+		element.TextSize = if compact then 15 else 17
 		local note = description.Text ~= ""
-		local offset = if note then 68 else 50
-		local bodyHeight = if phone
-			then math.min(size.Y, if note or compact then 198 else 182)
-			else 193
+		local offset = if note then (if phone then 60 else 68) else (if phone then 40 else 50)
 		stats.Position = UDim2.fromOffset(0, offset)
-		stats.Size = UDim2.new(1, 0, 1, -offset - 62)
+		stats.Size = UDim2.new(1, 0, 1, -offset + (if phone then 6 else 0))
 		divider.Visible = not note
 		description.Visible = note
-		description.Size = UDim2.new(1, 0, 0, 38)
+		description.Size = UDim2.new(1, 0, 0, if phone then 32 else 38)
 		description.TextSize = if compact then 13 else 14
 		mainCaption.TextSize = if compact then 16 else 18
 		title.TextSize = if compact then 21 else 24
-		if phone then
-			root.Position = UDim2.new()
-			root.Size = UDim2.fromScale(1, 1)
-			hero.Size = UDim2.new(0.45, -8, 1, 0)
-			body.Position = UDim2.new(0.45, 8, 0.5, -bodyHeight / 2)
-			body.Size = UDim2.new(0.55, -8, 0, bodyHeight)
-			portrait.Position = UDim2.fromOffset(0, 38)
-			portrait.Size = UDim2.new(1, 0, 1, -91)
-			title.Position = UDim2.new(0, 6, 1, -56)
-			title.Size = UDim2.new(1, -12, 0, 28)
-			title.TextXAlignment = Enum.TextXAlignment.Center
-			element.Position = UDim2.new(0, 0, 1, -29)
-			element.Size = UDim2.new(0.60, -5, 0, 23)
-			element.TextSize = 15
-			element.TextXAlignment = Enum.TextXAlignment.Right
-			rarity.Position = UDim2.new(0.60, 5, 1, -29)
-			rarity.Size = UDim2.new(0.40, -5, 0, 23)
-			protected.Position = UDim2.new(0.5, -22, 0, 18)
-			protected.TextXAlignment = Enum.TextXAlignment.Center
-		else
-			root.Position = UDim2.new(0.61, 8, 0, 0)
-			root.Size = UDim2.new(0.39, -8, 1, 0)
-			hero.Size = UDim2.new(1, 0, 1, -207)
-			body.Position = UDim2.new(0, 0, 1, -193)
-			body.Size = UDim2.new(1, 0, 0, 193)
-			portrait.Position = UDim2.new(0.29, 0, 0, 22)
-			portrait.Size = UDim2.new(0.71, -10, 1, -31)
-			title.Position = UDim2.fromOffset(15, 12)
-			title.Size = UDim2.new(1, -72, 0, 32)
-			title.TextXAlignment = Enum.TextXAlignment.Left
-			element.Position = UDim2.fromOffset(16, 46)
-			element.Size = UDim2.new(1, -20, 0, 24)
-			element.TextSize = if compact then 15 else 17
-			element.TextXAlignment = Enum.TextXAlignment.Left
-			rarity.Position = UDim2.new(0, 16, 1, -37)
-			rarity.Size = UDim2.new(0.5, 0, 0, 24)
-			protected.Position = UDim2.new(0, 16, 1, -59)
-			protected.TextXAlignment = Enum.TextXAlignment.Left
-		end
 	end
-	local function show(item: Item, isEquipped: boolean, incompatible: boolean)
+	local function show(instanceId: string, item: Item, isEquipped: boolean, incompatible: boolean)
 		current = item
 		equipped = isEquipped
 		blocked = incompatible
@@ -306,6 +269,11 @@ function Details.Create(parent: GuiObject)
 		rarity.Text = item.rarity
 		rarity.TextColor3 = Theme.RarityColor(item.rarity)
 		protected.Visible = Details.IsStarter(item)
+		information.Set(
+			instanceId,
+			item.description,
+			if protected.Visible then "Kept when unequipped. No sale or discard." else nil
+		)
 		local profile = item.profile
 		description.Text = if profile.handsRequired == 2
 			then "Equipping this weapon puts both held items away."
@@ -338,8 +306,8 @@ function Details.Create(parent: GuiObject)
 	end
 	return {
 		Root = root,
-		Back = back,
 		Info = info,
+		Information = information,
 		Primary = primary,
 		Sell = sell,
 		Show = show,

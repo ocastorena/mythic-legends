@@ -60,7 +60,12 @@ descendants are preserved only at explicitly mixed-ownership containers.
   Future target-schema changes still require explicit migrations; reconciliation alone is not a
   migration. Registered pure profile hooks settle canonical production before loaded-state
   publication, at online checkpoints, and before release. Studio uses an isolated, ephemeral mock
-  store by default.
+  store. At startup the server reads the Boolean `ServerStorage.StudioSampleData` attribute
+  (default on) only for sample eligibility in Studio. Published servers always disable samples.
+  On a fresh current-schema mock profile, [StudioSamples](../src/ServerScriptService/Services/DataService/StudioSamples.lua)
+  adds the [playtest inventory](../README.md#studio-playtest-inventory) alongside the one-time
+  starter grant before Ready settlement. The template, reconciliation defaults and schema
+  version stay unchanged. Reopening the same profile never replenishes spent or sold items.
 - **Combat is the stated exception.** Its client-reported, server-validated relay and immediate
   local presentation remain exactly as defined in [client-reported sword
   combat](#client-reported-sword-combat). This architecture must not be changed by the general UI
@@ -217,6 +222,11 @@ the requesting player. `AdminCommandController` displays them in the standard sy
 with the existing toast system as fallback. Unfiltered command text is never echoed to clients.
 
 ## Client/server state synchronization
+
+The Inventory header reads the owner-only `inventoryCapacity` projection. It contains
+`used` and `limit` for Materials, Mythlings and Equipment from `InventoryCapacity.GetUsage`,
+including stack rounding, active reservations and purchased upgrades. It contains no job
+records. The projection is derived at runtime and adds no saved fields.
 
 For every system other than the documented combat exception, clients send an intent request and wait
 for a server-confirmed result before changing authoritative UI state.

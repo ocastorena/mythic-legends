@@ -3,6 +3,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Shared = require(ReplicatedStorage.Shared.Types)
 local Types = require(script.Parent.Parent.Types)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
@@ -26,6 +27,21 @@ local hasStopped = false
 local generation = 0
 local isInitialized = false
 local deleteMythling: RemoteFunction
+
+function InventoryController.SubmitMaterialAction(
+	action: Types.MaterialAction
+): Shared.TransactionResult?
+	local ticket = generation
+	local remote = ReplicatedStorage.Network.Inventory:FindFirstChild(action.name)
+	if hasStopped or not remote or not remote:IsA("RemoteFunction") then
+		return nil
+	end
+	local ok, result = pcall(remote.InvokeServer, remote, action.request)
+	if not ok or hasStopped or ticket ~= generation or type(result) ~= "table" then
+		return nil
+	end
+	return result
+end
 
 function InventoryController.Init(_context: Types.ClientContext)
 	if isInitialized then

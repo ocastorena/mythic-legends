@@ -2,46 +2,45 @@
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/Equipment
 
 local GuiService = game:GetService("GuiService")
-local Input = game:GetService("UserInputService")
+local Gallery = require(script.Parent.Gallery)
+local DetailsModal = require(script.Parent.DetailsModal)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local Hands = require(ReplicatedStorage.Shared.EquipmentHands)
 local Replacement = require(script.Parent.EquipmentReplacement)
-local Inventory = require(ReplicatedStorage.Shared.Configurations.Inventory)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
-local frame = require(Ui.Components.Panel.Primitives).NewFrame
 local hookClick = require(Ui.ButtonUtil).HookClick
 local Details = require(script.Parent.EquipmentDetails)
 local Actions = require(script.Parent.EquipmentActions)
-local button = Details.Button
 local label = Details.Label
 local blue = Theme.tabIcon.equipment
 local Equipment = {}
 type Item = Shared.ResolvedEquipment
-local function gamepad()
-	return GuiService:IsTenFootInterface() or Input.PreferredInput == Enum.PreferredInput.Gamepad
-end
+local gamepad = Gallery.Gamepad
 
-local function cardView(parent: ScrollingFrame, id: string, item: Item, slot: Shared.EquipmentSlot?)
-	local card = button(parent, id, "")
-	Details.Background(card, item)
-	local accent = if item.element
-		then Theme.ElementColor(item.element)
-		else Theme.RarityColor(item.rarity)
-	Theme.Ring(card, accent, 1).Transparency = 0.66
-	local badge = label(
-		card,
-		"Badge",
-		if Details.IsStarter(item) then "Starter" else item.element or "",
-		14,
-		if Details.IsStarter(item) then Theme.accent.gold else accent
-	)
-	badge.Position = UDim2.fromOffset(10, 4)
-	badge.Size = UDim2.new(1, if slot then -62 else -16, 0, 21)
+local function cardView(template: ImageButton, id: string, item: Item, slot: Shared.EquipmentSlot?)
+	local card = template:Clone()
+	card.Name = id
+	card.Visible = true
+	card:SetAttribute("Rarity", item.rarity)
+	Gallery.Highlight(card, false)
+	local preview = card:FindFirstChild("2dPreview") :: ImageLabel
+	local art = Details.Art(preview, item)
+	-- Angle blades away from both corner badges. Leave room for the shield label.
+	if item.profile.kind == "Shield" then
+		art.Position = UDim2.fromScale(0.07, 0.025)
+		art.Size = UDim2.fromScale(0.86, 0.86)
+	else
+		art.Size = UDim2.fromScale(1, 1)
+		art.Rotation = -80
+	end
+	local badge = card:FindFirstChild("Badge") :: TextLabel
+	badge.Text = if Details.IsStarter(item) then "Starter" else item.element or ""
+	badge.Visible = badge.Text ~= ""
 	if slot then
 		Replacement.Badge(
 			card,
@@ -51,18 +50,7 @@ local function cardView(parent: ScrollingFrame, id: string, item: Item, slot: Sh
 				else "Left"
 		)
 	end
-	local art = Details.Art(card, item)
-	art.Position = UDim2.fromOffset(0, 17)
-	art.Size = UDim2.new(1, 0, 1, -59)
-	local name = label(card, "ItemName", item.displayName, 16, nil)
-	name.FontFace = Theme.font.heavy
-	name.Size = UDim2.new(1, -6, 0, 22)
-	name.Position = UDim2.new(0, 3, 1, -44)
-	name.TextXAlignment = Enum.TextXAlignment.Center
-	local rarity = label(card, "Rarity", item.rarity, 14, Theme.RarityColor(item.rarity))
-	rarity.Position = UDim2.new(0, 0, 1, -24)
-	rarity.Size = UDim2.new(1, 0, 0, 19)
-	rarity.TextXAlignment = Enum.TextXAlignment.Center
+	card.Parent = template.Parent
 	return card
 end
 
@@ -71,17 +59,13 @@ function Equipment.Create(
 	gui: ScreenGui,
 	scale: UIScale,
 	data: Types.LocalDataApi,
-	controller: Types.InventoryControllerApi
+	controller: Types.InventoryControllerApi,
+	modal: DetailsModal.View
 )
 	local tab = panel.Tabs.Equipment
 	local defaultDown = tab.NextSelectionDown
-	local page = Instance.new("CanvasGroup")
-	page.Name = "EquipmentFrame"
-	page.Size = UDim2.fromScale(1, 1)
-	page.BackgroundTransparency = 1
-	page.Visible = false
-	page.Parent = panel.Content
-	local gallery = frame("Gallery", page)
+	local gallery = Gallery.Create(panel, scale, "Equipment", blue)
+	local page, scroll = gallery.Root, gallery.Scroll
 	local details = Details.Create(page)
 	-- Keyboard navigation shares the same focus links and activation handlers as gamepads.
 	local handlers: { [GuiButton]: () -> () } = {}
@@ -89,36 +73,18 @@ function Equipment.Create(
 		handlers[control] = callback
 		hookClick(control, callback)
 	end
+	click(details.Info, details.Information.Toggle)
 	local actions = Actions.Create(gui, data, controller, details, click)
-	local capacity = label(gallery, "Capacity", "", 16, blue)
-	local hints = label(gallery, "Controls", "A  Select    B  Close    LB / RB  Tabs", 14, nil)
 	local loadout: Shared.CombatLoadout = {}
-	capacity.Position = UDim2.fromOffset(4, 0)
-	capacity.Size = UDim2.fromOffset(105, 32)
-	hints.Position = UDim2.fromOffset(112, 0)
-	hints.Size = UDim2.new(1, -116, 0, 32)
-	hints.TextXAlignment = Enum.TextXAlignment.Right
-	local scroll = Instance.new("ScrollingFrame")
-	scroll.Name = "Cells"
-	scroll.BackgroundTransparency = 1
-	scroll.BorderSizePixel = 0
-	scroll.ScrollBarThickness = 4
-	scroll.ScrollBarImageTransparency = 0.35
-	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
-	scroll.CanvasSize = UDim2.new()
-	scroll.Parent = gallery
-	Theme.Padding(scroll, 4, 10, 4, 4)
-	local layout = Instance.new("UIGridLayout")
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.CellPadding = UDim2.fromOffset(10, 10)
-	layout.Parent = scroll
-	local message = label(gallery, "Status", "", 17, nil)
+	local message = label(page, "Status", "", 17, nil)
+	message.Position = scroll.Position
+	message.Size = scroll.Size
 	message.TextXAlignment = Enum.TextXAlignment.Center
 	message.TextWrapped = true
 	local items: { [string]: Item } = {}
-	local cards: { TextButton } = {}
+	local cards: { GuiButton } = {}
 	local selected: string? = nil
-	local selectedCard: TextButton? = nil
+	local selectedCard: GuiButton? = nil
 	local active, phone, inspecting = false, false, false
 	local empty = false
 	local function blocked(item: Item): boolean
@@ -141,78 +107,39 @@ function Equipment.Create(
 	end
 	local function arrange()
 		local size = page.AbsoluteSize / scale.Scale
-		phone = size.Y < 310
-			or size.X < 730
-			or (
-				workspace.CurrentCamera ~= nil
-				and Theme.IsPhone(workspace.CurrentCamera.ViewportSize)
-			)
+		phone = Gallery.Phone(size)
 		if not phone or not selected then
 			inspecting = false
 		end
 		local split = not phone and selected ~= nil
-		gallery.Visible = not inspecting
-		gallery.Size = if split then UDim2.new(0.61, -8, 1, 0) else UDim2.fromScale(1, 1)
+		modal.Present(details.Root, page, inspecting, details.Info, details.Primary)
 		details.Root.Visible = split or inspecting
 		details.Layout(phone, size)
-		local width = if split then size.X * 0.61 - 8 else size.X
-		local offset = 36
-		hints.Visible = gamepad() and width > 380
-		scroll.Position = UDim2.fromOffset(0, offset)
-		scroll.Size = UDim2.new(1, 0, 1, -offset)
-		message.Position = scroll.Position
-		message.Size = scroll.Size
-		local columns = math.clamp(math.floor(width / 150), 2, if phone then 5 else 4)
-		if #cards <= 2 then
-			columns = 2
-		end
-		local cellWidth = math.max(100, math.floor((width - 18 - (columns - 1) * 10) / columns))
-		local height = if #cards <= 2
-			then math.clamp(size.Y - offset - 10, 110, math.max(160, cellWidth * 1.18))
-			else math.clamp(math.floor(cellWidth * 1.08), 132, 188)
-		layout.FillDirectionMaxCells = columns
-		layout.CellSize = UDim2.fromOffset(cellWidth, height)
-		scroll.CanvasSize = UDim2.fromOffset(0, math.ceil(#cards / columns) * (height + 10))
+		local columns = gallery.Arrange(size, phone)
 		if active then
-			tab.NextSelectionDown = if inspecting then details.Back else cards[1] or defaultDown
+			tab.NextSelectionDown = if inspecting then modal.Close else cards[1] or defaultDown
 		end
-		for i, card in cards do
-			card.NextSelectionLeft = if (i - 1) % columns == 0 then card else cards[i - 1]
-			card.NextSelectionRight = if i % columns == 0 or i == #cards
-				then (if split
-					then (if details.Primary.Selectable then details.Primary else details.Info)
-					else card)
-				else cards[i + 1]
-			card.NextSelectionUp = cards[i - columns] or tab
-			card.NextSelectionDown = cards[i + columns] or card
-		end
-		details.Primary.NextSelectionLeft = if inspecting then details.Back else selectedCard or tab
+		local action = if details.Primary.Selectable then details.Primary else details.Info
+		Gallery.Link(cards, columns, tab, if split then action else nil)
+		details.Primary.NextSelectionLeft = if inspecting then modal.Close else selectedCard or tab
 		details.Primary.NextSelectionUp = details.Info
 		details.Sell.NextSelectionUp = details.Info
 		details.Info.NextSelectionDown = details.Primary
-		details.Info.NextSelectionLeft = details.Primary.NextSelectionLeft
-		details.Back.NextSelectionRight = details.Info
-		details.Back.NextSelectionDown = details.Primary
+		details.Info.NextSelectionLeft = if inspecting
+			then details.Info
+			else details.Primary.NextSelectionLeft
 	end
 
-	local function choose(card: TextButton, inspect: boolean)
+	local function choose(card: GuiButton, inspect: boolean)
 		if selectedCard then
-			local stroke = selectedCard:FindFirstChildOfClass("UIStroke")
-			if stroke then
-				stroke.Thickness = 1
-				stroke.Transparency = 0.66
-				local previous = items[selectedCard.Name]
-				stroke.Color = if previous.element
-					then Theme.ElementColor(previous.element)
-					else Theme.RarityColor(previous.rarity)
-			end
+			Gallery.Highlight(selectedCard, false)
 		end
 		local id = card.Name
 		local item = items[id]
 		selected = id
 		selectedCard = card
-		Theme.Ring(card, blue, 3).Transparency = 0
-		details.Show(item, Hands.Slot(loadout, id) ~= nil, blocked(item))
+		Gallery.Highlight(card, true)
+		details.Show(id, item, Hands.Slot(loadout, id) ~= nil, blocked(item))
 		if active then
 			actions.Select(id, item, Hands.Slot(loadout, id))
 		end
@@ -221,15 +148,12 @@ function Equipment.Create(
 		end
 		arrange()
 		if inspecting and inspect then
-			focus(details.Back)
+			focus(modal.Close)
 		end
 	end
 	local function refresh(reset: boolean)
 		local owned = data.Peek("equipment")
 		loadout = data.Peek("combatLoadout") or {}
-		local upgrades = data.Peek("inventoryUpgrades")
-		local limits = Inventory.capacityByCategory.equipment
-		local limit = limits[math.clamp((upgrades and upgrades.equipment or 0) + 1, 1, #limits)]
 		if reset then
 			inspecting = false
 			selected = nil
@@ -270,13 +194,12 @@ function Equipment.Create(
 			end
 			return a < b
 		end)
-		capacity.Text = if owned then `{count} / {limit} slots` else "Syncing…"
 		message.Visible = #ids == 0
 		message.Text = if not owned then "Loading equipment…" else "Equipment unavailable."
-		local target: TextButton? = nil
-		local refocus: TextButton? = nil
+		local target: GuiButton? = nil
+		local refocus: GuiButton? = nil
 		for index, id in ids do
-			local card = cardView(scroll, id, items[id], Hands.Slot(loadout, id))
+			local card = cardView(gallery.Template, id, items[id], Hands.Slot(loadout, id))
 			cards[index] = card
 			card.LayoutOrder = index
 			if id == previous then
@@ -305,11 +228,11 @@ function Equipment.Create(
 		end
 	end
 	local function back()
+		details.Information.Reset()
 		inspecting = false
 		arrange()
 		focus(selectedCard)
 	end
-	click(details.Back, back)
 	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
 	local function handleKey(key: Enum.KeyCode): boolean
 		local current = GuiService.SelectedObject
@@ -351,6 +274,8 @@ function Equipment.Create(
 		active = enabled
 		if not enabled then
 			tab.NextSelectionDown = defaultDown
+			details.Information.Reset()
+			modal.Present(details.Root, page, false)
 			inspecting = false
 			actions.Select(nil, nil, nil)
 			actions.Close()
@@ -362,7 +287,7 @@ function Equipment.Create(
 			if not transitioning and gamepad() then
 				task.defer(function()
 					if page.Parent and page.Visible then
-						focus(if inspecting then details.Back else selectedCard or tab)
+						focus(if inspecting then modal.Close else selectedCard or tab)
 					elseif empty then
 						focus(tab)
 					end

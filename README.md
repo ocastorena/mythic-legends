@@ -138,9 +138,32 @@ pass `-Studio <path>` only when it is outside the documented default location. T
 call live DataStores, invoke production remotes, depend on wall-clock time, or mutate Studio-authored
 content.
 
-Ordinary Studio sessions use an isolated, ephemeral ProfileStore mock. Restarting Studio does not
-verify live cross-session persistence; persistence validation must explicitly exercise the intended
-store and save lifecycle.
+### Studio playtest inventory
+
+Press Play to start with sample data. To test a new account, stop Play, select **ServerStorage**
+in Explorer, and uncheck **StudioSampleData** under **Properties → Attributes**. Check it again
+to restore samples. If the attribute is missing, add it as a Boolean. An absent attribute
+defaults to samples. The switch takes effect when the next Studio server starts.
+
+| StudioSampleData | Gold | Mythlings | Materials | Equipment |
+| --- | ---: | --- | --- | --- |
+| On (default) | 25,000 | Six at levels 1–40 | 500 of each normal type | Wooden pair, six elemental swords, Vulcan and Triton Shields |
+| Off | 100 | None | None | Wooden pair |
+
+Both modes equip the protected wooden pair. Each test player has an independent temporary
+profile. Resetting a character keeps changes. Stop and start Play to reset the inventory.
+Edit [StudioPlaytest](src/ReplicatedStorage/Shared/Configurations/StudioPlaytest.lua) to adjust
+the sample contents. The sample items use the normal gameplay and Inventory paths, including
+the existing limits on crafted models without asset bindings.
+
+The Studio sample inventory also includes six [preview potions](src/ReplicatedStorage/Shared/Configurations/StudioPotions.lua).
+Assigning, replacing or removing a slot changes only the Consumables tab for that playtest.
+The preview has no HUD bindings, combat effects, crafting or sale actions. Fresh-account mode
+starts with no potions.
+
+Studio uses ProfileStore's isolated mock. Published servers ignore this switch. The automated
+test place explicitly disables samples for fresh-account tests. Neither path verifies durable
+cross-session saves.
 
 ### Feature-first source-layout review
 
@@ -323,7 +346,7 @@ assignment and menus remain until their separate replacement tasks.
 
 The runtime suite covers transaction rollback, duplicate/stale requests, bounded receipts, session
 loss, client-safe projection, category capacities, active reservations, and partial collection.
-After syncing source, check a fresh Studio play session for 100 Gold, both wooden items, normal
+After syncing source, turn off StudioSampleData and check for 100 Gold, both wooden items, normal
 capture/stand assignment, and repeated collection without duplicate Materials. Near capacity, only
 what fits transfers and remaining output stays in the stand. No new Shop/crafting/upgrade actions
 are added in this increment. Mock tests do not establish live durable-save behaviour.

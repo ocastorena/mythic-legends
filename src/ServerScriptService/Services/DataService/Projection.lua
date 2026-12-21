@@ -3,6 +3,7 @@
 
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 local BaseState = require(game:GetService("ServerScriptService").Shared.BaseState)
+local InventoryCapacity = require(game:GetService("ServerScriptService").Shared.InventoryCapacity)
 local Projection = {}
 
 local function clone(value: any): any
@@ -60,6 +61,12 @@ function Projection.Build(data: Types.PlayerDoc): { [string]: any }
 			shrines = shrines,
 		},
 		inventoryUpgrades = data.inventoryUpgrades,
+		-- Share only aggregate occupancy. Active jobs can reserve space without an owned card.
+		inventoryCapacity = {
+			mythlings = InventoryCapacity.GetUsage(data, "mythlings"),
+			equipment = InventoryCapacity.GetUsage(data, "equipment"),
+			materials = InventoryCapacity.GetUsage(data, "materials"),
+		},
 		transactionRevision = if data.transactions then data.transactions.revision else 0,
 	})
 end

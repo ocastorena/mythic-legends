@@ -1,95 +1,284 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/Consumables
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SharedTypes = require(ReplicatedStorage.Shared.Types)
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Types = require(Shared.Types)
+local Potions = require(Shared.Configurations.StudioPotions)
 local Ui = script.Parent.Parent.Parent
-local CardList = require(Ui.Components.CardList)
 local Panel = require(Ui.Components.Panel)
+local ButtonUtil = require(Ui.ButtonUtil)
+local CardList = require(Ui.Components.CardList)
 local Theme = require(Ui.Theme)
-local ConsumablesMeta = require(ReplicatedStorage.Shared.Configurations.Consumables)
-
-local function titleCase(value: string): string
-	return (value:gsub("^%l", string.upper))
-end
-
-local function setRingHighlight(card: GuiButton, selected: boolean)
-	local rarity = card:GetAttribute("Rarity")
-	local ringColor = card:GetAttribute("RingColor")
-	Panel.SetCellRing(
-		card,
-		if type(rarity) == "string" then rarity else nil,
-		selected,
-		if typeof(ringColor) == "Color3" then ringColor else nil
-	)
-end
-
+local Gallery = require(script.Parent.Gallery)
+local StackGallery = require(script.Parent.StackGallery)
+local createDetails = require(script.Parent.StackDetails)
+local DetailsModal = require(script.Parent.DetailsModal)
+local Assignment = require(script.Parent.HotbarAssignment)
+local Art = require(script.Parent.PotionArt)
+local label = require(script.Parent.EquipmentDetails).Label
+local green = Theme.tabIcon.consumables
 local Consumables = {}
 
-local function getConsumableMetadata(consumableId: string): SharedTypes.ConsumableDef?
-	local direct = ConsumablesMeta[consumableId]
-	if direct then
-		return direct
-	end
-	for metadataId, metadata in pairs(ConsumablesMeta) do
-		if string.lower(metadataId) == string.lower(consumableId) then
-			return metadata
+function Consumables.Create(
+	panel: Panel.Panel,
+	gui: ScreenGui,
+	scale: UIScale,
+	modal: DetailsModal.View
+)
+	local tab = panel.Tabs.Consumables
+	local gallery = Gallery.Create(panel, scale, "Consumables", green)
+	local details = createDetails(
+		gallery.Root,
+		"ConsumableInfo",
+		green,
+		"Hotbar",
+		"Effect",
+		"Duration",
+		"Cooldown"
+	)
+	local primary, more, info = details.Primary, details.SecondaryButton, details.InfoButton
+	details.Caption.Size = UDim2.new(1, -78, 0, 24)
+	details.Value.Position = UDim2.new(1, -78, 0, 0)
+	details.Value.Size = UDim2.fromOffset(78, 24)
+	info.NextSelectionDown = primary
+	local slots: { [number]: string } = {}
+	local initialized = false
+	local function slotOf(id: string): number?
+		for index, assigned in slots do
+			if assigned == id then
+				return index
+			end
 		end
+		return nil
 	end
-	return nil
-end
-
-export type Config = {
-	template: GuiButton,
-	parent: Instance,
-	details: Panel.Details,
-	onSelected: (Panel.Details) -> (),
-}
-
-function Consumables.Create(config: Config): CardList.List<SharedTypes.ConsumableEntry>
-	return CardList.new({
-		template = config.template,
-		parent = config.parent,
-		setHighlight = setRingHighlight,
-		filter = function(id: string, entry: SharedTypes.ConsumableEntry)
-			return getConsumableMetadata(entry.consumableId or id) ~= nil
+	local function actions(id: string)
+		local index = slotOf(id)
+		primary.Text = if index then "Remove from Hotbar" else "Add to Hotbar"
+		primary.Size = UDim2.new(1, if index then -58 else 0, 0, 48)
+		primary.NextSelectionRight = if index then more else primary
+		more.Visible = index ~= nil
+		more.Selectable = more.Visible
+	end
+	local function updateBadge(card: GuiButton, id: string)
+		local badge = card:FindFirstChild("HotbarSlot") :: TextLabel
+		local index = slotOf(id)
+		badge.Text = if index then tostring(index) else ""
+		badge.Visible = index ~= nil
+	end
+	local list = CardList.new({
+		parent = gallery.Scroll,
+		template = gallery.Template,
+		autoSelectFirst = false,
+		setHighlight = Gallery.Highlight,
+		decorate = function(card, id, entry: Types.ConsumableEntry)
+			local meta = Potions[id]
+			card:SetAttribute("Rarity", meta.rarity)
+			local art = card:FindFirstChild("2dPreview") :: ImageLabel
+			art.Size = UDim2.fromScale(0.83, 0.83)
+			art.Position = UDim2.fromScale(0.5, 0.46)
+			Art.Render(art, id)
+			local quantity = card:FindFirstChild("QuantityLabel") :: TextLabel
+			quantity.Text = `×{entry.quantity}`
+			local badge = label(card, "HotbarSlot", "", 15, Color3.fromHex("10271d"))
+			badge.BackgroundTransparency = 0
+			badge.BackgroundColor3 = green
+			badge.FontFace = Theme.font.heavy
+			badge.TextXAlignment = Enum.TextXAlignment.Center
+			badge.Size = UDim2.fromOffset(23, 23)
+			badge.Position = UDim2.new(1, -28, 0, 5)
+			badge.ZIndex = 4
+			Theme.Corner(badge, 7)
+			updateBadge(card, id)
+			Gallery.Highlight(card, false)
 		end,
-		decorate = function(card: GuiButton, id: string, entry: SharedTypes.ConsumableEntry)
-			local metadata = getConsumableMetadata(entry.consumableId or id)
-			if not metadata then
-				return
-			end
-			local rarity = metadata.rarity or "Common"
-			(card:WaitForChild("2dPreview") :: ImageLabel).Image = metadata.thumbnail or ""
-			(card:WaitForChild("QuantityLabel") :: TextLabel).Text =
-				`x{entry.quantity or entry.total or 1}`
-			card:SetAttribute("Rarity", rarity)
-			Panel.SetCellRing(card, rarity, false)
-		end,
-		onSelect = function(id: string, entry: SharedTypes.ConsumableEntry)
-			config.onSelected(config.details)
-			local metadata = getConsumableMetadata(entry.consumableId or id)
-			if not metadata then
-				return
-			end
-			local rarity = metadata.rarity or "Common"
-			local consumableType = metadata.category or "Consumable"
-			config.details.NameLabel.Text = metadata.displayName
-				or titleCase(entry.consumableId or id)
-			config.details.Art.Image = metadata.thumbnail or ""
-			config.details.ElementIcon.BackgroundColor3 = Theme.RarityColor(rarity)
-			config.details.ElementIcon.Image = metadata.thumbnail or ""
-			Panel.SetHeroRarity(config.details, rarity)
-			config.details.Stats[1].Value.Text = tostring(entry.quantity or entry.total or 1)
-			config.details.Stats[1].Label.Text = "Owned"
-			config.details.Stats[2].Value.Text = consumableType
-			config.details.Stats[2].Label.Text = "Type"
-			config.details.Stats[3].Value.Text = metadata.value and `+{metadata.value}` or "—"
-			config.details.Stats[3].Label.Text = metadata.effect or "Effect"
+		onSelect = function(id, entry)
+			local meta = Potions[id]
+			local base = Color3.fromHex("161d2c")
+			details.Gradient.Color =
+				ColorSequence.new(base, base:Lerp(Color3.fromHex(meta.color), 0.48))
+			details.Title.Text = meta.name
+			details.Subtitle.Text = meta.rarity
+			details.Subtitle.TextColor3 = Theme.RarityColor(meta.rarity)
+				:Lerp(Color3.new(1, 1, 1), 0.34)
+			details.Source.Text = `{entry.quantity} owned`
+			Art.Render(details.Art, id)
+			details.Caption.Text = meta.effect
+			details.Value.Text = meta.value
+			details.First.Text = `{meta.durationSeconds}s`
+			details.Second.Text = `{meta.cooldownSeconds}s`
+			details.Information.Set(
+				id,
+				`{meta.description} Crafted at a Crafting Station for Arena use.`,
+				"Studio preview · No active buffs"
+			)
+			actions(id)
 		end,
 	})
+	local view = StackGallery.Bind(
+		gallery,
+		scale,
+		tab,
+		details,
+		list,
+		modal,
+		details.Information.Toggle,
+		function(phone)
+			details.Layout(phone)
+			if phone then
+				details.Title.TextSize = 18
+				details.Title.Size = UDim2.new(1, -133, 0, 32)
+				details.Art.Position = UDim2.new(1, -151, 0, 5)
+				details.Art.Size = UDim2.new(0, 98, 1, -10)
+			end
+			primary.NextSelectionLeft = if phone then primary else list:GetSelectedCard() or tab
+		end
+	)
+	local handlers: { [GuiButton]: () -> () } = {}
+	local function click(button: GuiButton, handler: () -> ())
+		handlers[button] = handler
+		ButtonUtil.HookClick(button, handler)
+	end
+	local function apply(index: number?)
+		local id = list:GetSelectedId()
+		if not id then
+			return
+		end
+		local old = slotOf(id)
+		if old then
+			slots[old] = nil
+		end
+		if index then
+			slots[index] = id
+		end
+		for key, card in list:Cards() do
+			updateBadge(card, key)
+		end
+		actions(id)
+	end
+	local function restore()
+		if gui.Enabled and Gallery.Gamepad() then
+			GuiService.SelectedObject = if details.Root.Visible
+				then primary
+				else list:GetSelectedCard() or tab
+		end
+	end
+	local popup = Assignment.Create(gui, slots, click, apply, restore)
+	local function open()
+		local id = list:GetSelectedId()
+		if id then
+			popup.Open(id, slotOf(id))
+		end
+	end
+	click(primary, function()
+		local id = list:GetSelectedId()
+		if id and slotOf(id) then
+			apply(nil)
+		else
+			open()
+		end
+	end)
+	click(more, open)
+	click(info, details.Information.Toggle)
+	local function dismiss()
+		if popup.Root.Visible then
+			popup.Close()
+			return true
+		end
+		return view.Dismiss()
+	end
+	local function handleKey(key: Enum.KeyCode): boolean
+		if not popup.Root.Visible and view.HandleKey(key) then
+			return true
+		end
+		local focused = GuiService.SelectedObject
+		if not focused or not focused:IsA("GuiButton") or not handlers[focused] then
+			return false
+		end
+		if popup.Root.Visible ~= focused:IsDescendantOf(popup.Card) then
+			return false
+		end
+		local target: GuiObject? = nil
+		if key == Enum.KeyCode.ButtonA or key == Enum.KeyCode.Return then
+			if focused.Visible and focused.Active then
+				handlers[focused]()
+			end
+			return true
+		elseif key == Enum.KeyCode.DPadLeft or key == Enum.KeyCode.Left then
+			target = focused.NextSelectionLeft
+		elseif key == Enum.KeyCode.DPadRight or key == Enum.KeyCode.Right then
+			target = focused.NextSelectionRight
+		elseif key == Enum.KeyCode.DPadUp or key == Enum.KeyCode.Up then
+			target = focused.NextSelectionUp
+		elseif key == Enum.KeyCode.DPadDown or key == Enum.KeyCode.Down then
+			target = focused.NextSelectionDown
+		end
+		if target and target.Visible and target.Selectable then
+			GuiService.SelectedObject = target
+			return true
+		end
+		return false
+	end
+	local function replace(entries: { [string]: Types.ConsumableEntry })
+		if not RunService:IsStudio() then
+			return
+		end
+		local samples: { [string]: Types.ConsumableEntry } = {}
+		local changed = false
+		for id, meta in Potions do
+			local entry = entries[id]
+			local previous = list:GetData(id)
+			if
+				type(entry) == "table"
+				and type(entry.quantity) == "number"
+				and entry.quantity > 0
+			then
+				samples[id] = entry
+				if not initialized and meta.slot then
+					slots[meta.slot] = id
+				end
+			end
+			if (previous and previous.quantity) ~= (samples[id] and samples[id].quantity) then
+				changed = true
+			end
+		end
+		if not changed then
+			return
+		end
+		initialized = true
+		if popup.Root.Visible then
+			popup.Close()
+		end
+		for slot, id in slots do
+			if not samples[id] then
+				slots[slot] = nil
+			end
+		end
+		view.Replace(samples)
+	end
+	return {
+		Root = gallery.Root,
+		Layout = view.Layout,
+		Replace = replace,
+		IsEmpty = function()
+			return list:GetSelectedId() == nil
+		end,
+		Dismiss = dismiss,
+		HandleKey = handleKey,
+		Reset = details.Information.Reset,
+		HasPopup = function()
+			return popup.Root.Visible
+		end,
+		FocusPopup = popup.Focus,
+		Close = function()
+			if popup.Root.Visible then
+				popup.Close()
+			end
+			view.Dismiss()
+			details.Information.Reset()
+		end,
+	}
 end
-
-Consumables.GetMetadata = getConsumableMetadata
 
 return Consumables

@@ -8,7 +8,6 @@ local Config = ReplicatedStorage.Shared.Configurations
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Forms = require(Config.MythlingForms)
 local Art = require(Config.Mythlings)
-local Progression = require(Config.MythlingProgression)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Toast = require(Ui.State.ToastBus)
@@ -90,11 +89,7 @@ function Actions.Create(
 		body.Text = if meta then meta.description else ""
 		confirm.Visible = false
 		cancel.Text = "Close"
-		if kind == "Info" then
-			if form and not entry.legacyPrototype and level < Progression.levelCap then
-				body.Text ..= `\nLevel {level + 1} yield  ·  {Details.Rate(entry.typeId, level + 1)}`
-			end
-		elseif form and not entry.legacyPrototype then
+		if form and not entry.legacyPrototype then
 			if type(revision) ~= "number" then
 				body.Text = "Waiting for inventory to sync."
 			elseif kind == "Sell" then

@@ -21,7 +21,6 @@ function Actions.Create(
 	data: Types.LocalDataApi,
 	controller: Types.InventoryControllerApi,
 	details: {
-		Info: TextButton,
 		Primary: TextButton,
 		Sell: TextButton,
 		Pending: (boolean) -> (),
@@ -96,11 +95,7 @@ function Actions.Create(
 			restore = nil
 		end
 	end)
-	local function openDialog(gear: Shared.ResolvedEquipment, source: TextButton)
-		local selling = source == details.Sell
-		confirm.Visible = selling
-		cancel.Text = if selling then "Cancel" else "Close"
-		cancel.NextSelectionRight = if selling then confirm else cancel
+	local function openSale(gear: Shared.ResolvedEquipment)
 		local tint = if gear.element
 			then Theme.ElementColor(gear.element)
 			else Theme.tabIcon.equipment
@@ -114,25 +109,12 @@ function Actions.Create(
 			gui.AbsoluteSize.Y / 270,
 			gui.AbsoluteSize.X / 400
 		)
-		restore = if GuiService.SelectedObject then source else nil
+		restore = if GuiService.SelectedObject then details.Sell else nil
 		modal:Open()
 		if restore then
 			GuiService.SelectedObject = cancel
 		end
 	end
-	click(details.Info, function()
-		local gear = item
-		if not gear or modal.Root.Visible then
-			return
-		end
-		quote = nil
-		modal.TitleLabel.Text = gear.displayName
-		body.Text = gear.description
-		if Details.IsStarter(gear) then
-			body.Text ..= "\nThis starter item stays in your inventory when unequipped. It cannot be sold or discarded."
-		end
-		openDialog(gear, details.Info)
-	end)
 	local function revision(): number?
 		local value = data.Peek("transactionRevision")
 		if type(value) == "number" then
@@ -223,7 +205,7 @@ function Actions.Create(
 		body.Text = `Permanently remove this copy for {gold} Gold? This cannot be undone.`
 		confirm.Text = `Sell for {gold} Gold`
 		Panel.SetButtonEnabled(confirm, true, Theme.accent.red)
-		openDialog(gear, details.Sell)
+		openSale(gear)
 	end)
 	click(cancel, close)
 	click(confirm, function()

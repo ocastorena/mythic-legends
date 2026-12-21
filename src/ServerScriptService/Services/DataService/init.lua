@@ -19,6 +19,7 @@ local PlayerDataTemplate =
 local Transactions = require(script.Transactions)
 local Projection = require(script.Projection)
 local ProfileSchema = require(script.ProfileSchema)
+local StudioSamples = require(script.StudioSamples)
 local ProfileSettlements = require(script.ProfileSettlements)
 local MutationPreparations = require(script.MutationPreparations)
 local Configuration = require(ReplicatedStorage.Shared.Configurations.PlayerData)
@@ -40,6 +41,7 @@ local DataService = {}
 local settlements = ProfileSettlements.new()
 local preparations = MutationPreparations.new()
 local stopping = false
+local useStudioSamples = false
 
 local profiles: { [Player]: Profile } = {}
 local profileTroves: { [Profile]: Trove.Trove } = {}
@@ -193,7 +195,10 @@ function DataService.Start()
 	-- Isolate that constructor adaptation; all loaded documents retain their canonical type.
 	local liveStore: ProfileStore.ProfileStore<PlayerData> =
 		ProfileStore.New(Configuration.storeName, PlayerDataTemplate :: any)
-	local playerStore = if RunService:IsStudio() then liveStore.Mock else liveStore
+	local isStudio = RunService:IsStudio()
+	local playerStore = if isStudio then liveStore.Mock else liveStore
+	useStudioSamples =
+		StudioSamples.Enabled(isStudio, ServerStorage:GetAttribute("StudioSampleData"))
 	startSession = function(
 		key: string,
 		parameters: { Cancel: () -> boolean, Steal: boolean? }
@@ -280,7 +285,7 @@ function DataService.Load(player: Player): boolean
 		profile:AddUserId(player.UserId)
 		local prepared, schemaError = ProfileSchema.Prepare(profile.Data, function()
 			return HttpService:GenerateGUID(false)
-		end, workspace:GetServerTimeNow())
+		end, workspace:GetServerTimeNow(), useStudioSamples)
 		if not prepared then
 			log.error(`Profile schema preparation failed for userId {player.UserId}`, schemaError)
 			return false

@@ -124,8 +124,13 @@ unless a feature-specific design explicitly overrides these conventions.
   Shrine. Online and offline estimates follow the same production rules. Keep ingredient-production
   estimates separate from the recipe's crafting time, and show XP progress even when no whole
   Material has finished yet.
+- Materials use distinct elemental crystals and one quantity badge per owned type. Show Owned,
+  Sell Price per unit and Slots Used. Round the owned amount up by its configured stack size.
+  The header includes crafting reservations as well. Info shows the source, uses and stack limit.
 - Material entries offer **Sell** as their primary action. Let players choose a whole quantity and
-  preview the configured unit price and total Gold before submitting. Use owned Inventory amounts;
+  preview the configured unit price and total Gold before submitting. Support direct quantity
+  entry, minus and plus controls, and 25%, 50% and Max presets. Round fractional presets down
+  with a minimum of one. Use owned Inventory amounts;
   output still in Shrine storage and crafting refund reservations are not sellable quantities.
   Confirm the actual sold amount and Gold from the server response. Rejected or stale quantities
   refresh the available amount without silently selling a different quantity.
@@ -256,14 +261,28 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
 - Show all owned copies in each gallery without sort or filter buttons. List Mythlings newest
   first and Equipment with the starter pair first.
+- Use the Mythlings card template and responsive grid for every Inventory gallery. Keep card
+  dimensions, spacing, corner radius and selection treatment consistent at the same viewport
+  and input mode. A short inventory keeps the same column count as a full one. On phones,
+  selecting a card opens its existing details column in a centered modal over the dimmed grid.
+  Close, Back and tapping the backdrop return to the same selection and scroll position.
+  Keep item actions and confirmations above the details, dismissing one layer at a time.
+- Center the art inside the rarity ring. Use an element ring for Materials. The lower-left
+  badge shows the Mythling level, Equipment element or Starter label, or stack quantity.
+  Keep the Equipment name, type and full rarity label in the selected item's details.
 - Keep hand indicators on the cards without separate Sword Slot and Shield Slot panels.
-  Each card shows its own name, rarity and starter or element label. Only equipped cards carry
-  a mirrored hand icon with **L** or **R**. Use both icons on one card for a two-handed item.
+  Only equipped cards carry
+  a letter-only badge showing **L** or **R**. Show **L R** on one badge for a two-handed item.
   Hand badges follow confirmed ownership and loadout data, independent of card selection.
 - Match the Mythlings preview, information button, headline, two stat tiles and action row.
   Swords show Elemental Effect, Stamina Cost and Attack Interval. Shields show Blocks at Full
   Stamina, Stamina per Block and Minimum Guard Stamina. Keep brief effect text on elemental swords.
-  Group the preview and details side by side on landscape phones after selecting a card.
+  Keep the preview above the stats and actions on phones, as on larger screens.
+- On every screen size, **Info** swaps the active item's stats for its description in place.
+  Keep the preview and action buttons visible. Keep the white **i** on a gray button.
+  Make the gray fill more opaque while the description is visible. Press it again to restore
+  the stats and normal opacity. Start with stats when opening details or selecting a different item. Keep the
+  next-level Yield preview and starter protection note in the relevant descriptions.
 - Use blue **Equip** or **Unequip**. Show the sale action through the neutral overflow control
   only for eligible unequipped items. Never offer Sell or Discard for the protected wooden pair.
 - When an item needs an occupied hand, name the incoming item and ask which item to put away.
@@ -293,6 +312,12 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Responsive combat presentation follows the exception in Technical Design.
 
 ## Category color and actions
+
+- Inventory shows a single **used/limit** badge beside the title on PC, console and tablet.
+  Place it immediately before Close on phones. Keep the gallery free of a separate count row.
+  Use the active tab color below 80% occupancy, orange from 80% and red at or above capacity.
+  Show the actual values even when over capacity. Categories without a slot limit show an
+  item count in the tab color. Keep controller hints in the header where space allows.
 
 - A category's tab icon and enabled primary action use the same semantic color.
 - Launch Inventory mappings are Mythlings/gold, Equipment/blue, and Materials/amber. Material Sell

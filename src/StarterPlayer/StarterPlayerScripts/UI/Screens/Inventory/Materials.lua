@@ -1,74 +1,229 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/Materials
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SharedTypes = require(ReplicatedStorage.Shared.Types)
+local Definitions = require(ReplicatedStorage.Shared.Configurations.Materials)
 local Ui = script.Parent.Parent.Parent
+local Types = require(Ui.Parent.Types)
+local ButtonUtil = require(Ui.ButtonUtil)
 local CardList = require(Ui.Components.CardList)
 local Panel = require(Ui.Components.Panel)
 local Theme = require(Ui.Theme)
-local MaterialsMeta = require(ReplicatedStorage.Shared.Configurations.Materials)
-
-local function titleCase(value: string): string
-	return (value:gsub("^%l", string.upper))
-end
-
-local function setRingHighlight(card: GuiButton, selected: boolean)
-	local rarity = card:GetAttribute("Rarity")
-	local ringColor = card:GetAttribute("RingColor")
-	Panel.SetCellRing(
-		card,
-		if type(rarity) == "string" then rarity else nil,
-		selected,
-		if typeof(ringColor) == "Color3" then ringColor else nil
-	)
-end
-
+local Gallery = require(script.Parent.Gallery)
+local StackGallery = require(script.Parent.StackGallery)
+local DetailsModal = require(script.Parent.DetailsModal)
+local Art = require(script.Parent.MaterialArt)
+local Details = require(script.Parent.MaterialDetails)
+local Quantity = require(script.Parent.MaterialQuantity)
 local Materials = {}
 
-export type Config = {
-	template: GuiButton,
-	parent: Instance,
-	details: Panel.Details,
-	onSelected: (Panel.Details) -> (),
-}
-
-function Materials.Create(config: Config): CardList.List<SharedTypes.MaterialEntry>
-	return CardList.new({
-		template = config.template,
-		parent = config.parent,
-		setHighlight = setRingHighlight,
-		filter = function(id)
-			return MaterialsMeta[id] ~= nil
+function Materials.Create(
+	panel: Panel.Panel,
+	gui: ScreenGui,
+	scale: UIScale,
+	modal: DetailsModal.View,
+	data: Types.LocalDataApi,
+	controller: Types.InventoryControllerApi
+)
+	local tab = panel.Tabs.Materials
+	local gallery = Gallery.Create(panel, scale, "Materials", Theme.tabIcon.materials)
+	local details = Details.Create(gallery.Root)
+	local info, sell, more = details.InfoButton, details.Sell, details.SecondaryButton
+	local handlers: { [GuiButton]: () -> () } = {}
+	local function click(button: GuiButton, handler: () -> ())
+		handlers[button] = handler
+		ButtonUtil.HookClick(button, handler)
+	end
+	local menu = Panel.CreateActionMenu({
+		parent = details.Root,
+		root = panel.rootScale,
+		items = { { id = "Discard", label = "Discard" } },
+	})
+	local discard = menu.Options.Discard
+	discard:SetAttribute("ServerAction", "DiscardMaterial")
+	menu.Root.Position = UDim2.new(1, 0, 1, -54)
+	local function closeMenu()
+		if menu.Root.Visible then
+			menu.Close()
+			if Gallery.Gamepad() then
+				GuiService.SelectedObject = more
+			end
+		end
+	end
+	local function toggle()
+		closeMenu()
+		details.Information.Toggle()
+	end
+	click(info, toggle)
+	local list = CardList.new({
+		template = gallery.Template,
+		parent = gallery.Scroll,
+		autoSelectFirst = false,
+		setHighlight = Gallery.Highlight,
+		filter = function(id, entry: SharedTypes.MaterialEntry)
+			return Definitions[id] ~= nil and entry.total > 0
 		end,
-		decorate = function(card: GuiButton, id: string, entry: SharedTypes.MaterialEntry)
-			local metadata = MaterialsMeta[id];
-			(card:WaitForChild("2dPreview") :: ImageLabel).Image = metadata.thumbnail;
-			(card:WaitForChild("QuantityLabel") :: TextLabel).Text = `x{entry.total}`
-			-- Materials have no rarity, so the ring carries their gui colour instead. Read back
-			-- by setRingHighlight, which only receives the card.
-			card:SetAttribute("RingColor", Color3.fromHex(metadata.guiColor))
-			Panel.SetCellRing(card, nil, false, Color3.fromHex(metadata.guiColor))
+		decorate = function(card, id, entry: SharedTypes.MaterialEntry)
+			local meta = Definitions[id]
+			local preview = card:FindFirstChild("2dPreview") :: ImageLabel
+			preview.Size = UDim2.fromScale(0.8, 0.78)
+			preview.Position = UDim2.fromScale(0.5, 0.46)
+			Art.Render(preview, meta.element, meta.thumbnail)
+			local badge = card:FindFirstChild("QuantityLabel") :: TextLabel
+			badge.Text = `×{Details.Number(entry.total)}`
+			card:SetAttribute(
+				"RingColor",
+				if meta.element
+					then Theme.ElementColor(meta.element)
+					else Color3.fromHex(meta.guiColor)
+			)
+			Gallery.Highlight(card, false)
 		end,
-		onSelect = function(id: string, entry: SharedTypes.MaterialEntry)
-			config.onSelected(config.details)
-			local metadata = MaterialsMeta[id]
-			local tint = Color3.fromHex(metadata.guiColor)
-
-			config.details.NameLabel.Text = metadata.displayName
-			config.details.Art.Image = metadata.thumbnail
-			config.details.ElementIcon.BackgroundColor3 = tint
-			config.details.ElementIcon.Image = metadata.thumbnail
-			config.details.RarityLabel.Text = titleCase(metadata.category)
-			config.details.RarityLabel.TextColor3 = tint
-			Theme.Ring(config.details.Hero, tint, 3)
-
-			config.details.Stats[1].Value.Text = tostring(entry.total)
-			config.details.Stats[1].Label.Text = "Owned"
-			config.details.Stats[2].Value.Text = titleCase(metadata.category)
-			config.details.Stats[2].Label.Text = "Category"
+		onSelect = function(id, entry)
+			closeMenu()
+			details.Show(id, Definitions[id], entry.total)
 		end,
 	})
+	local view = StackGallery.Bind(
+		gallery,
+		scale,
+		tab,
+		details,
+		list,
+		modal,
+		toggle,
+		function(phone)
+			details.Layout(phone)
+			sell.NextSelectionLeft = if phone then sell else list:GetSelectedCard() or tab
+		end
+	)
+	local quantity = Quantity.Create(gui, data, controller, click, function(source)
+		GuiService.SelectedObject = if details.Root.Visible
+				and list:GetSelectedId()
+				and source.Visible
+			then source
+			else list:GetSelectedCard() or tab
+	end)
+	local function open(sale: boolean)
+		closeMenu()
+		local id = list:GetSelectedId()
+		if id then
+			quantity.Open(id, sale, if sale then sell else more)
+		end
+	end
+	click(sell, function()
+		open(true)
+	end)
+	click(more, function()
+		menu.Toggle(more)
+		if Gallery.Gamepad() then
+			GuiService.SelectedObject = if menu.Root.Visible then discard else more
+		end
+	end)
+	click(discard, function()
+		open(false)
+	end)
+	local function dismiss(): boolean
+		if quantity.Root.Visible then
+			quantity.Dismiss()
+			return true
+		elseif menu.Root.Visible then
+			closeMenu()
+			return true
+		end
+		return view.Dismiss()
+	end
+	local function handleKey(key: Enum.KeyCode): boolean
+		local focused = GuiService.SelectedObject
+		if not quantity.Root.Visible and not menu.Root.Visible and view.HandleKey(key) then
+			return true
+		end
+		if not focused or not focused:IsA("GuiObject") then
+			return false
+		end
+		if quantity.Root.Visible and not focused:IsDescendantOf(quantity.Card) then
+			return false
+		end
+		if menu.Root.Visible and focused ~= discard then
+			return false
+		end
+		if
+			focused ~= sell
+			and focused ~= more
+			and focused ~= discard
+			and not focused:IsDescendantOf(quantity.Card)
+		then
+			return false
+		end
+		local nextControl: GuiObject? = nil
+		if key == Enum.KeyCode.ButtonA or key == Enum.KeyCode.Return then
+			if
+				focused:IsA("GuiButton")
+				and handlers[focused]
+				and focused.Active
+				and focused.Visible
+			then
+				handlers[focused]()
+			elseif focused:IsA("TextBox") then
+				focused:CaptureFocus()
+			end
+			return true
+		elseif key == Enum.KeyCode.DPadLeft or key == Enum.KeyCode.Left then
+			nextControl = focused.NextSelectionLeft
+		elseif key == Enum.KeyCode.DPadRight or key == Enum.KeyCode.Right then
+			nextControl = focused.NextSelectionRight
+		elseif key == Enum.KeyCode.DPadUp or key == Enum.KeyCode.Up then
+			nextControl = focused.NextSelectionUp
+		elseif key == Enum.KeyCode.DPadDown or key == Enum.KeyCode.Down then
+			nextControl = focused.NextSelectionDown
+		end
+		if nextControl and nextControl.Selectable and nextControl.Visible then
+			GuiService.SelectedObject = nextControl
+			return true
+		end
+		return false
+	end
+	local function replace(entries: { [string]: SharedTypes.MaterialEntry })
+		local focused = GuiService.SelectedObject
+		local onGrid = focused and focused.Parent == gallery.Scroll
+		view.Replace(entries)
+		if
+			Gallery.Gamepad()
+			and (
+				onGrid
+				or (not list:GetSelectedId() and focused and focused:IsDescendantOf(details.Root))
+			)
+		then
+			GuiService.SelectedObject = list:GetSelectedCard() or tab
+		end
+	end
+	return {
+		Root = gallery.Root,
+		IsEmpty = function()
+			return list:GetSelectedId() == nil
+		end,
+		Layout = view.Layout,
+		Replace = replace,
+		Dismiss = dismiss,
+		HandleKey = handleKey,
+		HasPopup = function()
+			return quantity.Root.Visible or menu.Root.Visible
+		end,
+		FocusPopup = function()
+			GuiService.SelectedObject = if quantity.Root.Visible then quantity.Focus else discard
+		end,
+		Reset = function()
+			closeMenu()
+			details.Information.Reset()
+		end,
+		Close = function()
+			quantity.Close()
+			closeMenu()
+			view.Dismiss()
+			details.Information.Reset()
+		end,
+	}
 end
-
 return Materials

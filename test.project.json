@@ -23,6 +23,7 @@
     },
     "ServerStorage": {
       "$className": "ServerStorage",
+      "$attributes": { "StudioSampleData": false },
       "Databases": { "$path": "src/ServerStorage/Databases" },
       "Tests": {
         "$className": "Folder",

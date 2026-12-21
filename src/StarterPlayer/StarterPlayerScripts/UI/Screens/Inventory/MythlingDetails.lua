@@ -9,6 +9,8 @@ local Art = require(Config.Mythlings)
 local Progression = require(Config.MythlingProgression)
 local Ui = script.Parent.Parent.Parent
 local Theme = require(Ui.Theme)
+local Gallery = require(script.Parent.Gallery)
+local InfoToggle = require(script.Parent.InfoToggle)
 local Panel = require(Ui.Components.Panel)
 local Primitives = require(Ui.Components.Panel.Primitives)
 local Thumbnail = require(Ui.MythlingThumbnailUtil)
@@ -82,20 +84,18 @@ function Details.Create(parent: GuiObject)
 	local rarity = Details.Label(hero, "Rarity", 15, nil)
 	local info = Details.Button(hero, "InfoButton", "i")
 	info.Size = UDim2.fromOffset(44, 44)
-	info.Position = UDim2.new(1, -52, 0, 8)
 	Theme.Pill(info)
-	local back = Details.Button(hero, "Back", "‹  Gallery")
-	back.Size = UDim2.fromOffset(96, 44)
-	back.Position = UDim2.fromOffset(8, 8)
-
 	local body = frame("Progression", root)
-	local level = Details.Label(body, "Level", 18, nil)
-	local xp = Details.Label(body, "XP", 15, secondary)
+	local section = frame("Statistics", body)
+	section.Size = UDim2.new(1, 0, 1, -62)
+	local information = InfoToggle.Create(info, section, gold)
+	local level = Details.Label(section, "Level", 18, nil)
+	local xp = Details.Label(section, "XP", 15, secondary)
 	xp.TextXAlignment = Enum.TextXAlignment.Right
 	level.Size = UDim2.new(0.45, 0, 0, 24)
 	xp.Position = UDim2.fromScale(0.45, 0)
 	xp.Size = UDim2.new(0.55, 0, 0, 24)
-	local track = frame("Track", body)
+	local track = frame("Track", section)
 	track.Position = UDim2.fromOffset(0, 30)
 	track.Size = UDim2.new(1, 0, 0, 8)
 	Theme.Paint(track, Theme.surface.trough)
@@ -105,8 +105,8 @@ function Details.Create(parent: GuiObject)
 	fill.BackgroundColor3 = gold
 	Theme.Pill(fill)
 	local function stat(name: string, index: number)
-		local well = frame(name, body)
-		well.Size = UDim2.new(0.5, -4, 1, -112)
+		local well = frame(name, section)
+		well.Size = UDim2.new(0.5, -4, 1, -50)
 		well.Position = UDim2.new(index * 0.5, index * 4, 0, 50)
 		Theme.Paint(well, Theme.surface.chip)
 		Theme.Corner(well, 10)
@@ -129,43 +129,14 @@ function Details.Create(parent: GuiObject)
 	more.Size = UDim2.fromOffset(48, 48)
 
 	local function layout(phone: boolean)
-		back.Visible = phone
-		if phone then
-			root.Size = UDim2.fromScale(1, 1)
-			root.Position = UDim2.new()
-			hero.Size = UDim2.new(0.45, -8, 1, 0)
-			body.Position = UDim2.new(0.45, 8, 0.5, -91)
-			body.Size = UDim2.new(0.55, -8, 0, 182)
-			art.Position = UDim2.fromOffset(0, 38)
-			art.Size = UDim2.new(1, 0, 1, -91)
-			title.Position = UDim2.new(0, 6, 1, -56)
-			title.Size = UDim2.new(1, -12, 0, 28)
-			title.TextXAlignment = Enum.TextXAlignment.Center
-			element.Position = UDim2.new(0, 0, 1, -29)
-			element.Size = UDim2.new(0.5, -5, 0, 23)
-			element.TextXAlignment = Enum.TextXAlignment.Right
-			rarity.Position = UDim2.new(0.5, 5, 1, -29)
-			rarity.Size = UDim2.new(0.5, -5, 0, 23)
-		else
-			root.Size = UDim2.new(0.39, -8, 1, 0)
-			root.Position = UDim2.new(0.61, 8, 0, 0)
-			hero.Size = UDim2.new(1, 0, 1, -207)
-			body.Position = UDim2.new(0, 0, 1, -193)
-			body.Size = UDim2.new(1, 0, 0, 193)
-			art.Position = UDim2.new(0.16, 0, 0, 16)
-			art.Size = UDim2.new(0.84, -10, 1, -24)
-			title.Position = UDim2.fromOffset(15, 12)
-			title.Size = UDim2.new(1, -72, 0, 32)
-			title.TextXAlignment = Enum.TextXAlignment.Left
-			element.Position = UDim2.fromOffset(16, 46)
-			element.Size = UDim2.new(0.5, 0, 0, 24)
-			element.TextXAlignment = Enum.TextXAlignment.Left
-			rarity.Position = UDim2.new(0, 16, 1, -37)
-			rarity.Size = UDim2.new(0.5, 0, 0, 24)
-		end
+		Gallery.LayoutDetails(phone, root, hero, body, info, title, element, rarity)
+		art.Position = if phone then UDim2.new(1, -166, 0, 4) else UDim2.new(0.16, 0, 0, 16)
+		art.Size = if phone then UDim2.new(0, 108, 1, -8) else UDim2.new(0.84, -10, 1, -24)
+		title.TextSize = if phone then 21 else 24
+		element.Size = UDim2.new(0.5, 0, 0, 24)
 	end
 
-	local function show(entry: Types.MythlingEntry, slot: number?)
+	local function show(instanceId: string, entry: Types.MythlingEntry, slot: number?)
 		local id = entry.typeId
 		local form, metadata = Forms[id], Art[id]
 		local tint = Theme.ElementColor(if form then form.element else nil)
@@ -180,6 +151,16 @@ function Details.Create(parent: GuiObject)
 		local current = entry.level or 1
 		local needed = Progression.xpPerLevel * current
 		local capped = current >= Progression.levelCap
+		local nextYield = if form
+				and not entry.legacyPrototype
+				and not capped
+			then `Level {current + 1} yield  ·  {Details.Rate(id, current + 1)}`
+			else nil
+		information.Set(
+			instanceId,
+			if metadata then metadata.description else Details.Name(id),
+			nextYield
+		)
 		local earned = math.floor(entry.xp or 0)
 		level.Text = if entry.level then `Level {current}` else "Legacy"
 		xp.Text = if capped then "Max level" elseif entry.xp then `{earned} / {needed} XP` else ""
@@ -210,8 +191,8 @@ function Details.Create(parent: GuiObject)
 
 	return {
 		Root = root,
-		Back = back,
 		Info = info,
+		Information = information,
 		Evolve = evolve,
 		More = more,
 		Layout = layout,

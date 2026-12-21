@@ -61,6 +61,31 @@ local function neverGenerate(): string
 end
 
 describe("MVP ProfileSchema", function()
+	it("projects upgraded slot totals including crafting space without exposing jobs", function()
+		local data = freshData()
+		expect((ProfileSchema.Prepare(data, stationId, 1000))).toBe(true)
+		data.inventoryUpgrades = { materials = 1, equipment = 0, mythlings = 2 }
+		data.materials.fire_material = { total = 999 }
+		data.materials.water_material = { total = 1 }
+		data.craftingJobs = {
+			active = {
+				status = "Active",
+				reservations = { equipment = 1, materials = { fire_material = 5 } },
+			},
+		}
+		local view = Projection.Build(data)
+		expect(view.inventoryCapacity).toEqual({
+			materials = { used = 3, limit = 24 },
+			equipment = { used = 3, limit = 12 },
+			mythlings = { used = 0, limit = 48 },
+		})
+		expect(view.craftingJobs).toBeNil()
+		data.craftingJobs = {}
+		local released = Projection.Build(data).inventoryCapacity
+		expect(released.materials.used).toBe(2)
+		expect(released.equipment.used).toBe(2)
+	end)
+
 	it("initializes unique free Stations before exposing each fresh profile", function()
 		local first, second = freshData(), freshData()
 		local counter = 0
