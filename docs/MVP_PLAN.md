@@ -46,8 +46,26 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
 
 ### 3. Playtest control of the ring
 
-- [ ] Repeat one duel at the center and edge. Compare an unblocked hit, a guarded slide
-  and the last paid block. Verify a normal jump preserves progress and tie priority.
+- [x] **Shorten sword launches.** Unpublished Studio version 3713 uses 36 horizontal
+  and 48 vertical studs per second, down from 56 and 58. Two scripted clients repeated
+  three center hits, three outward hits from 18 studs and two inward hits per setting.
+  With immediate return input, average travel fell from about 57 to 31 studs. Center
+  re-entry took 1.82 seconds instead of 3.19, and outward re-entry took 2.69 instead
+  of 4.09. Both inward hits kept the defender inside with progress filling.
+- [x] **Check control after contact.** In one race per setting, a single center hit
+  overturned a four-second lead at the old values. At the new values the defender
+  returned 8.9 percentage points ahead and won. A normal jump preserved progress.
+  Three consecutive wooden Shield blocks from center moved the defender to 9.6,
+  19.1 and 28.6 studs. The third ended guard and started decay.
+- [x] **Identify the strongest rival.** A small red triangle follows the rival shown
+  by the red ring while both players are inside. Four scripted Studio clients verified
+  lead changes, tied rivals, separate contests, re-entry, reset and capture cleanup.
+  A staged eight-avatar phone preview checked visibility beside active Shields.
+- [x] **Distinguish capture gain and decay.** In unpublished Studio version 3720,
+  two scripted clients verified the moving mint tip, one pulse per exit, darker green
+  during decay, re-entry and cleanup. The leading player's ring glowed from 90%.
+  Simulated Reduce Motion kept the pulse and glow colors steady.
+- [ ] Verify a normal jump preserves tie priority.
   Leaving for three seconds should cost three seconds of earned progress, and returning
   starts a new visit for ties. Check occupied overtime, empty overtime and exact ties.
 - [ ] Run four- and eight-player contests on desktop and phone layouts. With sound off,

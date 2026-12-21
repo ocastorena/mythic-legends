@@ -683,9 +683,9 @@ local function handleHitReport(player: Player, input: unknown)
 			false
 		)
 		launchVelocity = direction
-				* getNumber(profile.planarKnockback, 56, 0, 100)
+				* getNumber(profile.planarKnockback, 36, 0, 100)
 				* horizontalMultiplier
-			+ Vector3.yAxis * getNumber(profile.verticalKnockback, 58, 0, 100)
+			+ Vector3.yAxis * getNumber(profile.verticalKnockback, 48, 0, 100)
 		local tumbleAxis = Vector3.new(0, 1, 0):Cross(direction)
 		if tumbleAxis.Magnitude > 0.001 then
 			angularVelocity = tumbleAxis.Unit * getNumber(profile.tumbleAngularSpeed, 5.5, 0, 20)

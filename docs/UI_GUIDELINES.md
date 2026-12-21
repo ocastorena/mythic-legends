@@ -147,6 +147,13 @@ unless a feature-specific design explicitly overrides these conventions.
   Both fill clockwise from twelve o'clock.
   Keep the countdown centered and omit player labels and percentages. Only the server confirms
   a capture.
+- While gaining progress, show a short mint highlight at the tip of the green ring. In the
+  final 10%, gently brighten and dim the green fill. When decay starts, pulse the ring once,
+  then use a darker green without the tip until progress resumes. With Reduce Motion enabled,
+  use steady colors. Keep the rival's red ring independent of these cues.
+- While the player and their strongest rival are both capturing in the same ring, point a small
+  red triangle at that rival's head. Only the local player sees it. Remove the triangle when
+  either leaves, even if the red meter still shows decaying progress.
 - Normal jumps within the Capture Ring retain server-confirmed progress and occupancy. Do not pause
   or reset the meter, remove the player from the contest, or end overtime merely because they are
   airborne within the server's horizontal bounds and finite vertical allowance. Reflect normal

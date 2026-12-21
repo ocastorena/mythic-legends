@@ -804,6 +804,10 @@ uses server timestamps and rates to interpolate up to 99%. Only the server resol
 contest creates progress rings, with local progress on the outside and the strongest rival's
 positive progress on the inside. Both follow server samples through decay and overtime.
 Changing focus removes the rings from the previous clock. Characters have no capture bars.
+While the local meter fills, the controller uses the same server-selected `rivalUserId`
+and `rivalInside` to place one private marker in the local PlayerGui. A new target must stay
+selected for 120 ms. Losing the target clears the marker immediately. A rival with decaying
+progress can still own the red meter without being marked outside the contest.
 
 The Arena draws Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp with equal probability from
 `MythlingSpawns.prototypeFormIds`. Capture takes 20 seconds,

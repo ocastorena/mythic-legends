@@ -3,15 +3,35 @@
 
 local MythlingTimerController = {}
 local stopImpl: (() -> ())?
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ClaimController = require(script.Parent.ClaimController)
 local CaptureDisplay = require(script.Parent.Parent.UI.Components.CaptureDisplay)
+local Types = require(ReplicatedStorage.Shared.Types)
+local RIVAL_SETTLE_SECONDS = 0.12
 local lifetime = Trove.new()
 local isRunning = false
 local generation = 0
 
 function MythlingTimerController.Init(_context: unknown) end
+
+local function rivalHead(sample: Types.ClaimUpdate): BasePart?
+	local id = sample.rivalUserId
+	if
+		sample.mode ~= "Filling"
+		or not sample.rivalInside
+		or not id
+		or id == Players.LocalPlayer.UserId
+		or (sample.rivalProgress or 0) <= 0
+	then
+		return nil
+	end
+	local rival = Players:GetPlayerByUserId(id)
+	local character = rival and rival.Character
+	local head = character and character:FindFirstChild("Head")
+	return if head and head:IsA("BasePart") and head:IsDescendantOf(workspace) then head else nil
+end
 
 function MythlingTimerController.Start()
 	if isRunning then
@@ -24,6 +44,7 @@ function MythlingTimerController.Start()
 
 	local runtimeFolder = workspace:WaitForChild("Runtime")
 	local mythlingsFolder = runtimeFolder:WaitForChild("Mythlings")
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 	if not isRunning or generation ~= currentGeneration then
 		return
 	end
@@ -55,13 +76,32 @@ function MythlingTimerController.Start()
 	}
 	local tracked: { [Model]: Timer } = {}
 	local activeTimer: Timer? = nil
+	local marker: BillboardGui? = nil
+	local target: BasePart? = nil
+	local showAt = 0
+
+	-- Clear the previous head immediately. Only reveal a stable server selection.
+	local function mark(head: BasePart?, now: number)
+		if target ~= head then
+			if marker then
+				lifetime:Remove(marker)
+				marker = nil
+			end
+			target = head
+			showAt = now + RIVAL_SETTLE_SECONDS
+		elseif head and not marker and now >= showAt then
+			marker = lifetime:Add(CaptureDisplay.CreateRivalMarker(playerGui, head))
+		end
+	end
 
 	local function focus(entry: Timer?)
 		if activeTimer == entry then
 			return
 		end
 		if activeTimer then
-			activeTimer.view.Update(nil, serverNow())
+			local now = serverNow()
+			mark(nil, now)
+			activeTimer.view.Update(nil, now)
 		end
 		activeTimer = entry
 	end
@@ -220,10 +260,12 @@ function MythlingTimerController.Start()
 		end
 		local timer = activeTimer
 		if timer and sample then
+			mark(rivalHead(sample), now)
 			timer.view.Update(sample, now)
 		end
 	end))
 	stopImpl = function()
+		focus(nil)
 		lifetime:Clean()
 		for model in tracked do
 			detach(model)
