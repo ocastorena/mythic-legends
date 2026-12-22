@@ -56,7 +56,7 @@ function StackGallery.Bind<T>(
 		tab.NextSelectionDown = if not page.Visible
 			then defaultDown
 			elseif inspecting then modal.Close
-			else ordered[1] or defaultDown
+			else list:GetSelectedCard() or defaultDown
 		Gallery.Link(ordered, columns, tab, if phone then nil else info)
 	end
 	local function dismiss(): boolean
@@ -101,6 +101,12 @@ function StackGallery.Bind<T>(
 			if card then
 				table.insert(ordered, card)
 				card.LayoutOrder = #ordered
+				Gallery.BindFocus(gallery, card, function()
+					if not inspecting and list:GetSelectedCard() ~= card then
+						list:Select(id)
+						layout()
+					end
+				end)
 				card.Activated:Connect(function()
 					activate(card)
 				end)
@@ -116,7 +122,20 @@ function StackGallery.Bind<T>(
 		end
 		layout()
 	end
-	return { Replace = replace, Dismiss = dismiss, Layout = layout, HandleKey = handleKey }
+	local function focusSelection()
+		if Gallery.Gamepad() then
+			GuiService.SelectedObject = if inspecting
+				then modal.Close
+				else list:GetSelectedCard() or tab
+		end
+	end
+	return {
+		Replace = replace,
+		Dismiss = dismiss,
+		Layout = layout,
+		HandleKey = handleKey,
+		Focus = focusSelection,
+	}
 end
 
 return StackGallery

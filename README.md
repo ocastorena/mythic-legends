@@ -161,6 +161,14 @@ Assigning, replacing or removing a slot changes only the Consumables tab for tha
 The preview has no HUD bindings, combat effects, crafting or sale actions. Fresh-account mode
 starts with no potions.
 
+To check controller navigation, use the Xbox preset and open Inventory with samples enabled.
+Cycle tabs with the bumpers. Move from the wooden sword to the Light sword without pressing A.
+The details should show Sol Sword and Equip. Move down to the Fire Shield and check that its
+entire rounded outline is visible. Open Equip and check that the dialog names Vulcan Shield.
+Press B, switch tabs and return. The same Shield should have focus and the starter pair should
+still have the hand badges. Repeat with a Mythling, potion and Material, checking that the
+preview follows focus and canceling each dialog leaves inventory and assignments unchanged.
+
 Studio uses ProfileStore's isolated mock. Published servers ignore this switch. The automated
 test place explicitly disables samples for fresh-account tests. Neither path verifies durable
 cross-session saves.

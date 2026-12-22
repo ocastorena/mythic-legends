@@ -5,6 +5,7 @@ local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 
 local Types = require(script.Parent.Parent.Parent.Types)
 
+local Gallery = require(script.Gallery)
 local DetailsModal = require(script.DetailsModal)
 local CapacityBadge = require(script.CapacityBadge)
 local Mythlings = require(script.Mythlings)
@@ -322,9 +323,12 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				inventoryGui.Enabled
 				and (selectedTab == materialsTab or selectedTab == consumablesTab)
 				and input.PreferredInput == Enum.PreferredInput.Gamepad
-				and not focused
 			then
-				guiService.SelectedObject = selectedTab
+				if selectedTab == materialsTab then
+					materialView.Focus()
+				else
+					consumableView.Focus()
+				end
 			elseif
 				inventoryGui.Enabled
 				and selectedTab == equipmentTab
@@ -413,17 +417,11 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		Panel.SetTabActive(tab, true, panel.accent)
 		selectedTab = tab
 		if tab == equipmentTab then
-			equipment.Refresh(true)
+			equipment.Refresh(not Gallery.Gamepad())
 		end
 		equipment.SetActive(tab == equipmentTab, previousTab ~= nil and not skipAnimation)
 		mythlings.SetActive(tab == mythlingsTab, previousTab ~= nil and not skipAnimation)
-		if
-			tab ~= mythlingsTab
-			and (
-				guiService:IsTenFootInterface()
-				or input.PreferredInput == Enum.PreferredInput.Gamepad
-			)
-		then
+		if tab ~= mythlingsTab and Gallery.Gamepad() then
 			guiService.SelectedObject = tab
 		end
 		updateScale()
@@ -442,6 +440,13 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 							equipment.SetActive(true)
 						elseif tab == mythlingsTab then
 							mythlings.SetActive(true)
+						elseif inventoryGui.Enabled and not modal.Root.Visible then
+							local view = if tab == materialsTab
+								then materialView
+								else consumableView
+							if not view.HasPopup() then
+								view.Focus()
+							end
 						end
 					end
 				end
@@ -479,6 +484,17 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		scope,
 		input.InputBegan:Connect(function(event)
 			if not inventoryGui.Enabled or guiService.MenuIsOpen or input:GetFocusedTextBox() then
+				return
+			end
+			-- A click can follow mapped D-pad input without a PreferredInput change.
+			if
+				event.UserInputType == Enum.UserInputType.MouseButton1
+				or event.UserInputType == Enum.UserInputType.Touch
+			then
+				local focused = guiService.SelectedObject
+				if focused and focused:IsDescendantOf(inventoryGui) then
+					guiService.SelectedObject = nil
+				end
 				return
 			end
 			local key = event.KeyCode

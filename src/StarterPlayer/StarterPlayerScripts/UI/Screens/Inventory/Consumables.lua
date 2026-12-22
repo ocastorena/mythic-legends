@@ -260,6 +260,7 @@ function Consumables.Create(
 	return {
 		Root = gallery.Root,
 		Layout = view.Layout,
+		Focus = view.Focus,
 		Replace = replace,
 		IsEmpty = function()
 			return list:GetSelectedId() == nil

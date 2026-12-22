@@ -52,6 +52,41 @@ function Gallery.LayoutDetails(
 	rarity.Size = UDim2.new(0.5, 0, 0, 24)
 end
 
+-- A controller can leave the grid for an action without ever pressing A on the
+-- card. Keep the preview and action target in sync for both native and mapped input.
+function Gallery.BindFocus(gallery: View, card: GuiButton, selectCard: () -> ())
+	local scroll = gallery.Scroll
+	card.SelectionGained:Connect(function()
+		if
+			GuiService.SelectedObject ~= card
+			or card.Parent ~= scroll
+			or not gallery.Root.Visible
+		then
+			return
+		end
+		selectCard()
+		-- Roblox scrolls to the button bounds. Leave clearance for the rounded ring
+		-- after that built-in scroll, including when the last row is barely clipped.
+		task.defer(function()
+			if card.Parent ~= scroll or GuiService.SelectedObject ~= card then
+				return
+			end
+			local top = card.AbsolutePosition.Y - scroll.AbsolutePosition.Y
+			local bottom = top + card.AbsoluteSize.Y
+			local height = scroll.AbsoluteWindowSize.Y
+			local margin = 5
+			local delta = if top < margin
+				then top - margin
+				else math.max(0, bottom - height + margin)
+			if delta ~= 0 then
+				local limit = math.max(0, scroll.AbsoluteCanvasSize.Y - height)
+				local pos = scroll.CanvasPosition
+				scroll.CanvasPosition = Vector2.new(pos.X, math.clamp(pos.Y + delta, 0, limit))
+			end
+		end)
+	end)
+end
+
 function Gallery.Highlight(card: GuiButton, selected: boolean)
 	local rarity = card:GetAttribute("Rarity")
 	local color = card:GetAttribute(if selected then "SelectionColor" else "RingColor")
@@ -83,18 +118,19 @@ function Gallery.Navigate(
 	gallery: View,
 	info: TextButton,
 	toggle: () -> (),
-	activate: (GuiButton) -> ()
+	activate: (GuiButton) -> (),
+	controls: { [GuiButton]: () -> () }?
 ): boolean
 	local current = GuiService.SelectedObject
 	if current == tab and (key == Enum.KeyCode.Down or key == Enum.KeyCode.DPadDown) then
 		GuiService.SelectedObject = tab.NextSelectionDown
 		return true
 	end
-	if
-		not current
-		or not current:IsA("GuiButton")
-		or (current ~= info and current.Parent ~= gallery.Scroll)
-	then
+	if not current or not current:IsA("GuiButton") then
+		return false
+	end
+	local handler = controls and controls[current]
+	if not handler and current ~= info and current.Parent ~= gallery.Scroll then
 		return false
 	end
 	local target: GuiObject? = nil
@@ -107,7 +143,11 @@ function Gallery.Navigate(
 	elseif key == Enum.KeyCode.Down or key == Enum.KeyCode.DPadDown then
 		target = current.NextSelectionDown
 	elseif key == Enum.KeyCode.Return or key == Enum.KeyCode.ButtonA then
-		if current == info then
+		if handler then
+			if current.Active and current.Visible then
+				handler()
+			end
+		elseif current == info then
 			toggle()
 		else
 			activate(current)
@@ -152,6 +192,16 @@ function Gallery.Create(panel: Panel.Panel, scale: UIScale, category: string, ac
 		quantity = category == "Materials" or category == "Consumables",
 		check = mythlings,
 	})
+	-- Clones share the gallery's selection image, separate from the persistent
+	-- category-colored highlight shown when focus moves to the detail controls.
+	local outline = Primitives.NewFrame("CardFocus", nil)
+	outline.Size = UDim2.fromScale(1, 1)
+	Theme.Corner(outline, Theme.radius.cell)
+	Theme.Ring(outline, Theme.textColors.strong, 3)
+	template.SelectionImageObject = outline
+	template.Destroying:Once(function()
+		outline:Destroy()
+	end)
 	template:SetAttribute("SelectionColor", accent)
 	local badge = (
 		template:FindFirstChild("LevelBadge") or template:FindFirstChild("QuantityLabel")

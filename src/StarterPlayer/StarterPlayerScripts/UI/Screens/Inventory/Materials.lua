@@ -205,6 +205,7 @@ function Materials.Create(
 			return list:GetSelectedId() == nil
 		end,
 		Layout = view.Layout,
+		Focus = view.Focus,
 		Replace = replace,
 		Dismiss = dismiss,
 		HandleKey = handleKey,

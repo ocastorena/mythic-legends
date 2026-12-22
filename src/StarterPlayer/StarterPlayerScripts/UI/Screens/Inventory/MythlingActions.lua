@@ -14,13 +14,13 @@ local Toast = require(Ui.State.ToastBus)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
 local Details = require(script.Parent.MythlingDetails)
-local ButtonUtil = require(Ui.ButtonUtil)
 
 local Actions = {}
 function Actions.Create(
 	gui: ScreenGui,
 	data: Types.LocalDataApi,
-	controller: Types.InventoryControllerApi
+	controller: Types.InventoryControllerApi,
+	click: (GuiButton, () -> ()) -> ()
 )
 	local modal = Panel.CreateModal({
 		parent = gui,
@@ -40,6 +40,7 @@ function Actions.Create(
 	local subtitle = assert(modal.SubtitleLabel, "Missing SubtitleLabel")
 	local body = assert(modal.BodyLabel, "Missing BodyLabel")
 	modal.Card.SelectionGroup = true
+	confirm.NextSelectionLeft = cancel
 	local block = modal.Root:FindFirstChild("Blocker") :: TextButton
 	block.Selectable = false
 	local modalScale = Instance.new("UIScale")
@@ -60,7 +61,7 @@ function Actions.Create(
 		modal:Close()
 		quote = nil
 	end
-	ButtonUtil.HookClick(cancel, close)
+	click(cancel, close)
 	modal.Root:GetPropertyChangedSignal("Visible"):Connect(function()
 		if not modal.Root.Visible then
 			quote = nil
@@ -142,6 +143,7 @@ function Actions.Create(
 			confirm.Visible = true
 			cancel.Text = "Cancel"
 		end
+		cancel.NextSelectionRight = if confirm.Visible then confirm else cancel
 		local selected = GuiService.SelectedObject
 		returnFocus = if selected and selected:IsDescendantOf(gui) then selected else nil
 		modal:Open()
@@ -150,7 +152,7 @@ function Actions.Create(
 		end
 	end
 
-	ButtonUtil.HookClick(confirm, function()
+	click(confirm, function()
 		local action = quote
 		if pending or not action or not modal.Root.Visible then
 			return

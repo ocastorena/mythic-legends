@@ -117,7 +117,7 @@ function Equipment.Create(
 		details.Layout(phone, size)
 		local columns = gallery.Arrange(size, phone)
 		if active then
-			tab.NextSelectionDown = if inspecting then modal.Close else cards[1] or defaultDown
+			tab.NextSelectionDown = if inspecting then modal.Close else selectedCard or defaultDown
 		end
 		local action = if details.Primary.Selectable then details.Primary else details.Info
 		Gallery.Link(cards, columns, tab, if split then action else nil)
@@ -208,6 +208,11 @@ function Equipment.Create(
 			if id == focusId then
 				refocus = card
 			end
+			Gallery.BindFocus(gallery, card, function()
+				if active and selectedCard ~= card and not inspecting and not actions.IsOpen() then
+					choose(card, false)
+				end
+			end)
 			click(card, function()
 				choose(card, true)
 			end)
@@ -236,8 +241,13 @@ function Equipment.Create(
 	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
 	local function handleKey(key: Enum.KeyCode): boolean
 		local current = GuiService.SelectedObject
-		if not actions.IsOpen() and current == tab and key == Enum.KeyCode.Down and cards[1] then
-			GuiService.SelectedObject = cards[1]
+		if
+			not actions.IsOpen()
+			and current == tab
+			and (key == Enum.KeyCode.Down or key == Enum.KeyCode.DPadDown)
+			and selectedCard
+		then
+			GuiService.SelectedObject = selectedCard
 			return true
 		end
 		if

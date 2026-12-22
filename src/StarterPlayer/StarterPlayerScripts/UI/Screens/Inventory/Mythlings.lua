@@ -36,12 +36,29 @@ function Mythlings.Create(
 	local gallery = Gallery.Create(panel, scale, "Mythlings", gold)
 	local page, scroll = gallery.Root, gallery.Scroll
 	local details = Details.Create(page)
-	local actions = Actions.Create(gui, data, controller)
+	local controls: { [GuiButton]: () -> () } = {}
+	local function click(button: GuiButton, handler: () -> ())
+		controls[button] = handler
+		ButtonUtil.HookClick(button, handler)
+	end
+	local actions = Actions.Create(gui, data, controller, click)
 	local phone, inspecting, active = false, false, false
 	local count = 0
 	local slots: { [string]: number } = {}
 	local list: CardList.List<Shared.MythlingEntry>
 	local ordered: { GuiButton } = {}
+	local function linkDetails()
+		local target = list:GetSelectedCard() or tab
+		local info, evolve, more = details.Info, details.Evolve, details.More
+		local canEvolve = evolve.Visible and evolve.Selectable
+		info.NextSelectionLeft = if inspecting then info else target
+		info.NextSelectionDown = if canEvolve then evolve elseif more.Visible then more else info
+		evolve.NextSelectionLeft = if inspecting then evolve else target
+		evolve.NextSelectionRight = if more.Visible then more else evolve
+		evolve.NextSelectionUp = info
+		more.NextSelectionLeft = if canEvolve then evolve elseif inspecting then more else target
+		more.NextSelectionUp = info
+	end
 	local function arrange()
 		local size = page.AbsoluteSize / scale.Scale
 		phone = Gallery.Phone(size)
@@ -54,12 +71,12 @@ function Mythlings.Create(
 		details.Layout(phone)
 		local columns = gallery.Arrange(size, phone)
 		if active then
-			tab.NextSelectionDown = if inspecting then modal.Close else ordered[1] or defaultDown
+			tab.NextSelectionDown = if inspecting
+				then modal.Close
+				else list:GetSelectedCard() or defaultDown
 		end
 		Gallery.Link(ordered, columns, tab, if split then details.Info else nil)
-		details.Info.NextSelectionLeft = if inspecting
-			then details.Info
-			else list:GetSelectedCard() or tab
+		linkDetails()
 	end
 	local function focus(target: GuiObject?)
 		if
@@ -109,6 +126,11 @@ function Mythlings.Create(
 			level.Visible = entry.level ~= nil
 			local assigned = card:FindFirstChild("EquippedCheck") :: TextLabel
 			assigned.Visible = slots[id] ~= nil or entry.standId ~= nil
+			Gallery.BindFocus(gallery, card, function()
+				if active and not inspecting and not actions.Root.Visible then
+					list:Select(id)
+				end
+			end)
 			-- CardList skips repeated selections. Opening the first card on a phone must still work.
 			card.Activated:Connect(function()
 				list:Select(id)
@@ -117,7 +139,10 @@ function Mythlings.Create(
 		end,
 		onSelect = function(id, entry)
 			details.Show(id, entry, slots[id])
-			details.Info.NextSelectionLeft = list:GetSelectedCard() or tab
+			linkDetails()
+			if active then
+				tab.NextSelectionDown = list:GetSelectedCard() or tab
+			end
 		end,
 	})
 	local function refresh(reset: boolean)
@@ -173,7 +198,7 @@ function Mythlings.Create(
 	actions.Root.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 
 	local function bind(control: GuiButton, kind: string)
-		ButtonUtil.HookClick(control, function()
+		click(control, function()
 			local id = list:GetSelectedId()
 			local entry = id and list:GetData(id)
 			if id and entry then
@@ -237,7 +262,14 @@ function Mythlings.Create(
 	return {
 		Root = page,
 		HandleKey = function(key: Enum.KeyCode): boolean
-			if actions.Root.Visible or count == 0 then
+			local current = GuiService.SelectedObject
+			if
+				count == 0
+				or (
+					actions.Root.Visible
+					and (not current or not current:IsDescendantOf(actions.Root))
+				)
+			then
 				return false
 			end
 			return Gallery.Navigate(
@@ -249,7 +281,8 @@ function Mythlings.Create(
 				function(card)
 					list:Select(card.Name)
 					inspect()
-				end
+				end,
+				controls
 			)
 		end,
 		Refresh = refresh,

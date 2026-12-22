@@ -267,6 +267,10 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   selecting a card opens its existing details column in a centered modal over the dimmed grid.
   Close, Back and tapping the backdrop return to the same selection and scroll position.
   Keep item actions and confirmations above the details, dismissing one layer at a time.
+- On a controller, enter each tab on the selected card or the tab itself if empty. Moving
+  focus between cards updates the preview and action target together. Keep the full rounded
+  focus outline in view and retain the selected item when moving into its actions. Browsing
+  never commits an action. On a phone, activation still opens the details modal.
 - Center the art inside the rarity ring. Use an element ring for Materials. The lower-left
   badge shows the Mythling level, Equipment element or Starter label, or stack quantity.
   Keep the Equipment name, type and full rarity label in the selected item's details.
