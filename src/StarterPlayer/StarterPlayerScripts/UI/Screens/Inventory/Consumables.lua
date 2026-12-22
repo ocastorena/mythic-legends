@@ -128,9 +128,6 @@ function Consumables.Create(
 			details.Layout(phone)
 			if phone then
 				details.Title.TextSize = 18
-				details.Title.Size = UDim2.new(1, -133, 0, 32)
-				details.Art.Position = UDim2.new(1, -151, 0, 5)
-				details.Art.Size = UDim2.new(0, 98, 1, -10)
 			end
 			primary.NextSelectionLeft = if phone then primary else list:GetSelectedCard() or tab
 		end

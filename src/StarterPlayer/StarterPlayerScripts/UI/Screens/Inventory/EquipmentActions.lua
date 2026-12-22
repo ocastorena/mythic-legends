@@ -13,6 +13,7 @@ local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
 local Toast = require(Ui.State.ToastBus)
+local DetailsModal = require(script.Parent.DetailsModal)
 local Details = require(script.Parent.EquipmentDetails)
 local Actions = {}
 
@@ -48,8 +49,7 @@ function Actions.Create(
 	modal.Card.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 	modal.Card.SelectionBehaviorUp = Enum.SelectionBehavior.Stop
 	modal.Card.SelectionBehaviorDown = Enum.SelectionBehavior.Stop
-	local fit = Instance.new("UIScale")
-	fit.Parent = modal.Card
+	DetailsModal.BindConfirmation(gui, modal)
 	local selected: string? = nil
 	local item: Shared.ResolvedEquipment? = nil
 	local equipped: Shared.EquipmentSlot? = nil
@@ -104,11 +104,6 @@ function Actions.Create(
 		subtitle.TextColor3 = tint
 		modal.IconDisc.BackgroundColor3 = tint
 		modal.IconDisc.Image = gear.thumbnail
-		fit.Scale = math.min(
-			if GuiService:IsTenFootInterface() then 1.5 else 1,
-			gui.AbsoluteSize.Y / 270,
-			gui.AbsoluteSize.X / 400
-		)
 		restore = if GuiService.SelectedObject then details.Sell else nil
 		modal:Open()
 		if restore then

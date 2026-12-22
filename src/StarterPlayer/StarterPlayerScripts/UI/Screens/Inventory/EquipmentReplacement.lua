@@ -5,6 +5,7 @@ local GuiService = game:GetService("GuiService")
 local Shared = require(game:GetService("ReplicatedStorage").Shared.Types)
 local Ui = script.Parent.Parent.Parent
 local frame = require(Ui.Components.Panel.Primitives).NewFrame
+local PhoneLayout = require(script.Parent.PhoneLayout)
 local Theme = require(Ui.Theme)
 local Details = require(script.Parent.EquipmentDetails)
 local Replacement = {}
@@ -52,14 +53,6 @@ function Replacement.Create(gui: ScreenGui, click: (GuiButton, () -> ()) -> (), 
 	dialog.SelectionBehaviorUp = Enum.SelectionBehavior.Stop
 	local scale = Instance.new("UIScale")
 	scale.Parent = dialog
-	local function fit()
-		scale.Scale = math.min(
-			if GuiService:IsTenFootInterface() then 1.55 else 1.1,
-			(gui.AbsoluteSize.X - 16) / 496,
-			(gui.AbsoluteSize.Y - 12) / 284
-		)
-	end
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	local title = Details.Label(dialog, "Title", "", 23, nil)
 	title.FontFace = Theme.font.heavy
 	title.Position = UDim2.fromOffset(20, 12)
@@ -70,6 +63,15 @@ function Replacement.Create(gui: ScreenGui, click: (GuiButton, () -> ()) -> (), 
 	local cancel = Details.Button(dialog, "Cancel", "Cancel")
 	cancel.Position = UDim2.fromOffset(20, 221)
 	cancel.Size = UDim2.fromOffset(456, 46)
+	local function fit()
+		scale.Scale = math.min(
+			if GuiService:IsTenFootInterface() then 1.55 else 1.1,
+			(gui.AbsoluteSize.X - 16) / 496,
+			(gui.AbsoluteSize.Y - 12) / 284
+		)
+		cancel.Size = UDim2.fromOffset(456, PhoneLayout.PopupHeight(scale.Scale))
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	local onChoose: ((Hand) -> ())? = nil
 	local restore = false
 	local function close()

@@ -6,6 +6,7 @@ local HttpService = game:GetService("HttpService")
 local Definitions = require(game:GetService("ReplicatedStorage").Shared.Configurations.Materials)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
+local PhoneLayout = require(script.Parent.PhoneLayout)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
 local frame = require(Ui.Components.Panel.Primitives).NewFrame
@@ -50,17 +51,6 @@ function MaterialQuantity.Create(
 	Theme.Ring(card, Theme.textColors.strong, 1).Transparency = 0.82
 	local scale = Instance.new("UIScale")
 	scale.Parent = card
-	local function fit()
-		scale.Scale = math.max(
-			0.1,
-			math.min(
-				(gui.AbsoluteSize.X - 20) / 360,
-				(gui.AbsoluteSize.Y - 12) / 300,
-				if Gallery.Gamepad() then 1.6 else 1.12
-			)
-		)
-	end
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
 	local icon = Instance.new("ImageLabel")
 	icon.Name = "CrystalPreview"
@@ -112,6 +102,23 @@ function MaterialQuantity.Create(
 	local confirm = button("Confirm", "Sell", 136, 238, 208)
 	local rows: { { GuiObject } } =
 		{ { minus, field, plus }, { quarter, half, max }, { cancel, confirm } }
+	local function fit()
+		scale.Scale = math.max(
+			0.1,
+			math.min(
+				(gui.AbsoluteSize.X - 20) / 360,
+				(gui.AbsoluteSize.Y - 12) / 300,
+				if Gallery.Gamepad() then 1.6 else 1.12
+			)
+		)
+		local height = PhoneLayout.PopupHeight(scale.Scale)
+		for _, row in rows do
+			for _, control in row do
+				control.Size = UDim2.fromOffset(control.Size.X.Offset, height)
+			end
+		end
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	for r, row in rows do
 		for i, b in row do
 			b.NextSelectionLeft = row[i - 1] or b

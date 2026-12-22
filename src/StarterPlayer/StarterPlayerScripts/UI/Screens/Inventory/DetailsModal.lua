@@ -1,11 +1,13 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/DetailsModal
 
+local GuiService = game:GetService("GuiService")
 local Ui = script.Parent.Parent.Parent
 local Panel = require(Ui.Components.Panel)
 local frame = require(Ui.Components.Panel.Primitives).NewFrame
 local Theme = require(Ui.Theme)
 
+local PhoneLayout = require(script.Parent.PhoneLayout)
 local DetailsModal = {}
 
 export type View = {
@@ -15,6 +17,39 @@ export type View = {
 	Backdrop: TextButton,
 	Present: (GuiObject, GuiObject, boolean, GuiButton?, GuiButton?) -> (),
 }
+
+-- Inventory confirmations share the same compact header and footer on phones.
+function DetailsModal.BindConfirmation(gui: ScreenGui, modal: Panel.Modal)
+	local scale = Instance.new("UIScale")
+	scale.Parent = modal.Card
+	local close = modal.CloseButton
+	local title = close.Parent :: Frame
+	local identity = title:FindFirstChild("Identity") :: Frame
+	local cancel = assert(modal.CancelButton, "Missing CancelButton")
+	local confirm = assert(modal.ConfirmButton, "Missing ConfirmButton")
+	local actions = cancel.Parent :: Frame
+	local list =
+		assert(modal.Card:FindFirstChildOfClass("UIListLayout"), "Missing confirmation layout")
+	local gap = list.Padding
+	local function fit()
+		local size = gui.AbsoluteSize
+		local camera = workspace.CurrentCamera
+		local phone = Theme.IsPhone(if camera then camera.ViewportSize else size)
+		local side = if phone then PhoneLayout.control else Theme.metric.closeSize
+		local height = if phone then 48 else Theme.metric.buttonHeight
+		title.Size = UDim2.new(1, 0, 0, side)
+		identity.Size = UDim2.new(1, -side - 10, 1, 0)
+		close.Size = UDim2.fromOffset(side, side)
+		actions.Size = UDim2.new(1, 0, 0, height)
+		cancel.Size = actions.Size
+		confirm.Size = actions.Size
+		list.Padding = if phone then UDim.new(0, 8) else gap
+		scale.Scale =
+			math.min(if GuiService:IsTenFootInterface() then 1.5 else 1, size.Y / 270, size.X / 400)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
+end
 
 function DetailsModal.Create(gui: ScreenGui, panel: Panel.Panel): View
 	-- Keep the grid mounted. Move only the selected details column out of its clipped
@@ -49,22 +84,21 @@ function DetailsModal.Create(gui: ScreenGui, panel: Panel.Panel): View
 
 	local scale = Instance.new("UIScale")
 	scale.Parent = card
-	local width = 336
 	local function fit()
-		local available = gui.AbsoluteSize - Vector2.new(20, 12)
-		local height = math.clamp(available.Y, 324, 440)
-		card.Size = UDim2.fromOffset(width, height)
-		scale.Scale = math.clamp(math.min(available.X / width, available.Y / height), 0.1, 1)
+		local layout = PhoneLayout.Details(gui.AbsoluteSize)
+		card.Size = layout.size
+		scale.Scale = layout.scale
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
 
 	local content = frame("Content", card)
-	content.Position = UDim2.fromOffset(12, 12)
-	content.Size = UDim2.new(1, -24, 1, -24)
+	local inset = PhoneLayout.inset
+	content.Position = UDim2.fromOffset(inset, inset)
+	content.Size = UDim2.new(1, -2 * inset, 1, -2 * inset)
 	local close = Panel.CloseButton(content)
-	close.Size = UDim2.fromOffset(44, 44)
-	close.Position = UDim2.new(1, -52, 0, 8)
+	close.Size = UDim2.fromOffset(PhoneLayout.control, PhoneLayout.control)
+	close.Position = UDim2.new(1, -PhoneLayout.control - PhoneLayout.edge, 0, PhoneLayout.edge)
 	close.ZIndex = 5
 
 	local function present(

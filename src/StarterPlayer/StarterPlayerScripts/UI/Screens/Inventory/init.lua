@@ -174,7 +174,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		modal
 	)
 	local close = Panel.CloseButton(panel.Header:WaitForChild("Actions"))
-	close.Size = UDim2.fromOffset(42, 42)
 	close.LayoutOrder = 4
 	ButtonUtil.HookClick(close, function()
 		MenuState.Close(PANEL_NAME)
@@ -283,6 +282,8 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		local viewport = if workspace.CurrentCamera
 			then workspace.CurrentCamera.ViewportSize
 			else Vector2.new(1280, 720)
+		local side = if Theme.IsPhone(viewport) then 44 else 42
+		close.Size = UDim2.fromOffset(side, side)
 		capacity.Layout()
 		inventoryScale.Scale = inventoryContentScale(viewport)
 		panel.Card.Size = inventoryPanelSize(viewport)

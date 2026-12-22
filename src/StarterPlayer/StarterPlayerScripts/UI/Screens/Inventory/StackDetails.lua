@@ -11,8 +11,8 @@ local Controls = require(script.Parent.EquipmentDetails)
 local label = Controls.Label
 local function stat(parent: Frame, name: string, caption: string, right: boolean)
 	local tile = frame(name, parent)
-	tile.Size = UDim2.new(0.5, -4, 1, -50)
-	tile.Position = UDim2.new(if right then 0.5 else 0, if right then 4 else 0, 0, 50)
+	tile.Size = UDim2.new(0.5, -4, 1, 0)
+	tile.Position = UDim2.new(if right then 0.5 else 0, if right then 4 else 0, 0, 0)
 	Theme.Paint(tile, Theme.surface.chip)
 	Theme.Corner(tile, 10)
 	local key = label(tile, "Caption", caption, 14, Color3.fromHex("c6cddd"))
@@ -56,7 +56,6 @@ return function(
 	Theme.Pill(info)
 	local body = frame("ActionsAndStats", root)
 	local section = frame("Statistics", body)
-	section.Size = UDim2.new(1, 0, 1, -62)
 	local information = InfoToggle.Create(info, section, accent)
 	local headline = label(section, "Owned", primaryCaption, 18, nil)
 	headline.Size = UDim2.new(0.4, 0, 0, 24)
@@ -68,8 +67,9 @@ return function(
 	line.Size = UDim2.new(1, 0, 0, 2)
 	line.Position = UDim2.fromOffset(0, 34)
 	Theme.Paint(line, Theme.surface.trough)
-	local firstStat = stat(section, "Price", first, false)
-	local secondStat = stat(section, "Slots", second, true)
+	local tiles = frame("Tiles", section)
+	local firstStat = stat(tiles, "Price", first, false)
+	local secondStat = stat(tiles, "Slots", second, true)
 	local primary = Controls.Button(body, action, action)
 	primary.Size = UDim2.new(1, -58, 0, 48)
 	primary.Position = UDim2.new(0, 0, 1, -48)
@@ -82,10 +82,15 @@ return function(
 	primary.NextSelectionUp = info
 	more.NextSelectionUp = info
 	local function layout(phone: boolean)
+		information.Layout(phone)
 		Gallery.LayoutDetails(phone, root, hero, body, info, title, element, source)
 		title.TextSize = if phone then 20 else 24
-		art.Position = if phone then UDim2.new(1, -166, 0, 5) else UDim2.new(0.25, 0, 0, 30)
-		art.Size = if phone then UDim2.new(0, 108, 1, -10) else UDim2.new(0.7, 0, 1, -56)
+		local offset = if phone then 38 else 50
+		line.Position = UDim2.fromOffset(0, if phone then 29 else 34)
+		tiles.Position = UDim2.fromOffset(0, offset)
+		tiles.Size = UDim2.new(1, 0, 1, -offset)
+		art.Position = if phone then UDim2.new(1, -148, 0, 5) else UDim2.new(0.25, 0, 0, 30)
+		art.Size = if phone then UDim2.new(0, 96, 1, -10) else UDim2.new(0.7, 0, 1, -56)
 	end
 	return {
 		Root = root,

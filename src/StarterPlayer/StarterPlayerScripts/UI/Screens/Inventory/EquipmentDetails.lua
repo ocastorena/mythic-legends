@@ -177,7 +177,6 @@ function Details.Create(parent: GuiObject)
 	Theme.Pill(info)
 	local body = frame("ActionsAndStats", root)
 	local section = frame("Statistics", body)
-	section.Size = UDim2.new(1, 0, 1, -62)
 	local information = InfoToggle.Create(info, section, blue)
 	-- The headline takes the place of the Mythling level. Equipment has no XP meter.
 	local headline = frame("Stat3", section)
@@ -232,23 +231,32 @@ function Details.Create(parent: GuiObject)
 		sell.NextSelectionLeft = primary
 	end
 	local function layout(phone: boolean, size: Vector2)
+		information.Layout(phone)
 		Gallery.LayoutDetails(phone, root, hero, body, info, title, element, rarity)
-		portrait.Position = if phone then UDim2.new(1, -166, 0, 5) else UDim2.new(0.29, 0, 0, 22)
-		portrait.Size = if phone then UDim2.new(0, 108, 1, -10) else UDim2.new(0.71, -10, 1, -31)
+		portrait.Position = if phone then UDim2.new(1, -148, 0, 5) else UDim2.new(0.29, 0, 0, 22)
+		portrait.Size = if phone then UDim2.new(0, 96, 1, -10) else UDim2.new(0.71, -10, 1, -31)
 		element.Size = UDim2.new(1, -20, 0, 24)
-		protected.Position = UDim2.new(0, 16, 1, if phone then -51 else -59)
+		protected.Position = UDim2.new(0, if phone then 12 else 16, 1, if phone then -49 else -59)
 		local compact = phone or size.X * 0.39 - 8 < 335
 		element.TextSize = if compact then 15 else 17
 		local note = description.Text ~= ""
-		local offset = if note then (if phone then 60 else 68) else (if phone then 40 else 50)
+		local offset = if note then (if phone then 54 else 68) else (if phone then 34 else 50)
+		divider.Position = UDim2.fromOffset(0, if phone then 27 else 34)
+		description.Position = UDim2.fromOffset(0, if phone then 21 else 25)
 		stats.Position = UDim2.fromOffset(0, offset)
-		stats.Size = UDim2.new(1, 0, 1, -offset + (if phone then 6 else 0))
+		stats.Size = UDim2.new(1, 0, 1, -offset)
+		for _, caption in { firstCaption, secondCaption } do
+			caption.Position = UDim2.new(0, 12, 0.5, if phone then -35 else -32)
+		end
+		for _, value in { firstValue, secondValue } do
+			value.Position = UDim2.new(0, 12, 0.5, if phone then -4 else 2)
+		end
 		divider.Visible = not note
 		description.Visible = note
 		description.Size = UDim2.new(1, 0, 0, if phone then 32 else 38)
 		description.TextSize = if compact then 13 else 14
 		mainCaption.TextSize = if compact then 16 else 18
-		title.TextSize = if compact then 21 else 24
+		title.TextSize = if phone then 19 elseif compact then 21 else 24
 	end
 	local function show(instanceId: string, item: Item, isEquipped: boolean, incompatible: boolean)
 		current = item

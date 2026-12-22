@@ -6,6 +6,7 @@ local GuiService = game:GetService("GuiService")
 local Potions = require(game:GetService("ReplicatedStorage").Shared.Configurations.StudioPotions)
 local Ui = script.Parent.Parent.Parent
 local Controls = require(script.Parent.EquipmentDetails)
+local PhoneLayout = require(script.Parent.PhoneLayout)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
 local frame = require(Ui.Components.Panel.Primitives).NewFrame
@@ -46,14 +47,6 @@ function HotbarAssignment.Create(
 	Theme.Ring(card, Theme.textColors.strong, 1).Transparency = 0.82
 	local scale = Instance.new("UIScale")
 	scale.Parent = card
-	local function fit()
-		scale.Scale = math.clamp(
-			math.min((gui.AbsoluteSize.X - 20) / 336, (gui.AbsoluteSize.Y - 12) / 306),
-			0.1,
-			if Gallery.Gamepad() then 1.6 else 1.12
-		)
-	end
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	local function icon(parent: GuiObject, x: number, y: number, side: number)
 		local art = Instance.new("ImageLabel")
 		art.Name = "Portrait"
@@ -75,6 +68,17 @@ function HotbarAssignment.Create(
 	local confirm = Controls.Button(card, "Replace", "Replace")
 	confirm.Position = UDim2.fromOffset(142, 244)
 	confirm.Size = UDim2.fromOffset(178, 46)
+	local function fit()
+		scale.Scale = math.clamp(
+			math.min((gui.AbsoluteSize.X - 20) / 336, (gui.AbsoluteSize.Y - 12) / 306),
+			0.1,
+			if Gallery.Gamepad() then 1.6 else 1.12
+		)
+		local height = PhoneLayout.PopupHeight(scale.Scale)
+		cancel.Size = UDim2.fromOffset(cancel.Size.X.Offset, height)
+		confirm.Size = UDim2.fromOffset(178, height)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	Panel.SetButtonEnabled(confirm, true, green)
 	local preview = frame("Comparison", card)
 	preview.Position = UDim2.fromOffset(16, 68)
@@ -130,7 +134,7 @@ function HotbarAssignment.Create(
 		Art.Render(after, selected)
 		preview.Visible = true
 		confirm.Visible = true
-		cancel.Size = UDim2.fromOffset(116, 46)
+		cancel.Size = UDim2.fromOffset(116, cancel.Size.Y.Offset)
 		cancel.NextSelectionRight = confirm
 		cancel.NextSelectionUp = cancel
 		confirm.NextSelectionLeft = cancel

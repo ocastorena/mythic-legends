@@ -98,7 +98,7 @@ function CapacityBadge.Create(panel: Panel.Panel, scale: UIScale, data: Types.Lo
 		local start = math.max(left, math.min((width - span) / 2, width - right - span))
 		tabs.Position = UDim2.new(0, math.floor(start + span / 2), 0.5, 0)
 		for _, tab in panel.Tabs do
-			tab.Size = UDim2.fromOffset(tabWidth, Theme.metric.tabHeight)
+			tab.Size = UDim2.fromOffset(tabWidth, if phone then 44 else Theme.metric.tabHeight)
 			local label = tab:FindFirstChild("TabLabel") :: Frame
 			local icon = label:FindFirstChild("Icon") :: ImageLabel
 			local title = label:FindFirstChild("Title") :: TextLabel

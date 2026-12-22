@@ -282,6 +282,10 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Swords show Elemental Effect, Stamina Cost and Attack Interval. Shields show Blocks at Full
   Stamina, Stamina per Block and Minimum Guard Stamina. Keep brief effect text on elemental swords.
   Keep the preview above the stats and actions on phones, as on larger screens.
+- On short landscape phones, fit details inside the safe area by tightening gaps and reducing
+  artwork first. Keep the modal at most 336 pixels wide. At a 705 × 280 safe area, keep tabs,
+  Close, Info and popup controls at least 44 pixels high and detail actions 48 pixels high.
+  Stack Close above Info beside the artwork, clear of the item name and rarity.
 - On every screen size, **Info** swaps the active item's stats for its description in place.
   Keep the preview and action buttons visible. Keep the white **i** on a gray button.
   Make the gray fill more opaque while the description is visible. Press it again to restore

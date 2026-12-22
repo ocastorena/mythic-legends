@@ -58,6 +58,11 @@ function InfoToggle.Create(button: TextButton, stats: GuiObject, accent: Color3)
 	button.TextSize = 14
 	display(false)
 	return {
+		Layout = function(phone: boolean)
+			local size = UDim2.new(1, 0, 1, if phone then -54 else -62)
+			stats.Size = size
+			panel.Size = size
+		end,
 		Set = function(id: string, description: string, detail: string?)
 			if current ~= id then
 				current = id

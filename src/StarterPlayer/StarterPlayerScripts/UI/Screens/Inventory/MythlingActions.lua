@@ -13,6 +13,7 @@ local Types = require(Ui.Parent.Types)
 local Toast = require(Ui.State.ToastBus)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
+local DetailsModal = require(script.Parent.DetailsModal)
 local Details = require(script.Parent.MythlingDetails)
 
 local Actions = {}
@@ -43,17 +44,7 @@ function Actions.Create(
 	confirm.NextSelectionLeft = cancel
 	local block = modal.Root:FindFirstChild("Blocker") :: TextButton
 	block.Selectable = false
-	local modalScale = Instance.new("UIScale")
-	modalScale.Parent = modal.Card
-	local function fit()
-		modalScale.Scale = math.min(
-			if GuiService:IsTenFootInterface() then 1.5 else 1,
-			gui.AbsoluteSize.Y / 270,
-			gui.AbsoluteSize.X / 400
-		)
-	end
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	fit()
+	DetailsModal.BindConfirmation(gui, modal)
 	local quote: Types.MythlingAction? = nil
 	local pending = false
 	local returnFocus: GuiObject? = nil

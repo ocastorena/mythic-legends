@@ -9,6 +9,7 @@ local Panel = require(Ui.Components.Panel)
 local Primitives = require(Ui.Components.Panel.Primitives)
 local Theme = require(Ui.Theme)
 
+local PhoneLayout = require(script.Parent.PhoneLayout)
 local Gallery = {}
 export type View = {
 	Root: CanvasGroup,
@@ -40,16 +41,22 @@ function Gallery.LayoutDetails(
 	root.Position = if phone then UDim2.new() else UDim2.new(0.61, 8, 0, 0)
 	root.Size = if phone then UDim2.fromScale(1, 1) else UDim2.new(0.39, -8, 1, 0)
 	-- Stack Info below Close to keep the center of a narrow preview clear for art.
-	info.Position = if phone then UDim2.new(1, -52, 1, -52) else UDim2.new(1, -52, 0, 8)
-	local height = if phone then 174 else 193
-	hero.Size = UDim2.new(1, 0, 1, -height - (if phone then 10 else 14))
+	local margin = PhoneLayout.control + PhoneLayout.edge
+	info.Position = if phone then UDim2.new(1, -margin, 1, -margin) else UDim2.new(1, -52, 0, 8)
+	info.TextSize = if phone then 19 else 14
+	local height = 193
+	if phone then
+		local screen = root:FindFirstAncestorWhichIsA("ScreenGui")
+		height = PhoneLayout.Details(if screen then screen.AbsoluteSize else Vector2.zero).body
+	end
+	hero.Size = UDim2.new(1, 0, 1, -height - (if phone then PhoneLayout.gap else 14))
 	body.Position = UDim2.new(0, 0, 1, -height)
 	body.Size = UDim2.new(1, 0, 0, height)
-	title.Position = UDim2.fromOffset(15, if phone then 8 else 12)
-	title.Size = UDim2.new(1, if phone then -124 else -72, 0, 32)
-	element.Position = UDim2.fromOffset(16, if phone then 38 else 46)
-	rarity.Position = UDim2.new(0, 16, 1, if phone then -31 else -37)
-	rarity.Size = UDim2.new(0.5, 0, 0, 24)
+	title.Position = UDim2.fromOffset(if phone then 11 else 15, if phone then 3 else 12)
+	title.Size = UDim2.new(1, if phone then -149 else -72, 0, if phone then 28 else 32)
+	element.Position = UDim2.fromOffset(if phone then 12 else 16, if phone then 29 else 46)
+	rarity.Position = UDim2.new(0, if phone then 12 else 16, 1, if phone then -26 else -37)
+	rarity.Size = UDim2.new(0.5, 0, 0, if phone then 21 else 24)
 end
 
 -- A controller can leave the grid for an action without ever pressing A on the
