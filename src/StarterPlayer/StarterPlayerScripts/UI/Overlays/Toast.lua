@@ -55,7 +55,7 @@ local function Toast(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 	local function show(message: ToastBus.Notice)
 		local notice = if type(message) == "table" then message else nil
 		-- A second contest can resolve while the player still has decaying progress there.
-		if showingWin and notice and notice.kind == "Rival" then
+		if showingWin and notice and notice.kind ~= "Winner" then
 			return
 		end
 		generation += 1
@@ -63,7 +63,10 @@ local function Toast(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 		cancelTweens()
 		showingWin = false
 		local duration = HOLD_SECONDS
-		frame.Position = UDim2.new(0.5, 0, 0, if notice then 2 else 12)
+		-- Inventory capacity messages must leave the tabs and the badge readable.
+		frame.Position = if notice and notice.kind == "Capacity"
+			then UDim2.new(0.5, 0, 1, -48)
+			else UDim2.new(0.5, 0, 0, if notice then 2 else 12)
 		if notice and notice.kind == "Winner" then
 			showingWin = true
 			duration = WIN_SECONDS

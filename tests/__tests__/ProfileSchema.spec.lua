@@ -86,6 +86,28 @@ describe("MVP ProfileSchema", function()
 		expect(released.equipment.used).toBe(2)
 	end)
 
+	it("reports matching room at the Material limit after reserving crafting refunds", function()
+		local data = freshData()
+		expect((ProfileSchema.Prepare(data, stationId, 1000))).toBe(true)
+		data.materials.fire_material = { total = 1495 }
+		data.materials.water_material = { total = 10000 }
+		data.craftingJobs = {
+			active = {
+				status = "Active",
+				reservations = { equipment = 1, materials = { fire_material = 5 } },
+			},
+		}
+		local view = Projection.Build(data)
+		expect(view.inventoryCapacity.materials.used).toBe(12)
+		local room = view.inventoryCapacity.materials.roomById
+		expect(room.fire_material).toBe(500)
+		expect(room.water_material).toBe(0)
+		expect(room.air_material).toBe(0)
+		expect(view.craftingJobs).toBeNil()
+		data.materials.water_material.total = 10001
+		expect(Projection.Build(data).inventoryCapacity.materials.roomById).toBeNil()
+	end)
+
 	it("initializes unique free Stations before exposing each fresh profile", function()
 		local first, second = freshData(), freshData()
 		local counter = 0

@@ -6,7 +6,7 @@ local SubscriptionList = require(script.Parent.SubscriptionList)
 
 local ToastBus = {}
 
-export type Notice = string | { kind: "Rival", message: string } | {
+export type Notice = string | { kind: "Rival" | "Capacity", message: string } | {
 	kind: "Winner",
 	message: string,
 	thumbnail: string?,

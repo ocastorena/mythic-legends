@@ -225,8 +225,10 @@ with the existing toast system as fallback. Unfiltered command text is never ech
 
 The Inventory header reads the owner-only `inventoryCapacity` projection. It contains
 `used` and `limit` for Materials, Mythlings and Equipment from `InventoryCapacity.GetUsage`,
-including stack rounding, active reservations and purchased upgrades. It contains no job
-records. The projection is derived at runtime and adds no saved fields.
+including stack rounding, active reservations and purchased upgrades. When all Material
+slots are occupied exactly, the Materials entry also includes `roomById` from
+`InventoryCapacity.GetMaterialRoom` for each launch type. This conveys compatible space
+after reservations without disclosing job records. The projection is derived at runtime and adds no saved fields.
 
 For every system other than the documented combat exception, clients send an intent request and wait
 for a server-confirmed result before changing authoritative UI state.

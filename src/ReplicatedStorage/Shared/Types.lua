@@ -818,7 +818,7 @@ export type CombatReaction = {
 	landingRecoverySeconds: number,
 }
 
-export type InventoryCapacity = { used: number, limit: number }
+export type InventoryCapacity = { used: number, limit: number, roomById: { [string]: number }? }
 
 export type ClaimMode = "Idle" | "Filling" | "Draining" | "Full"
 

@@ -2,6 +2,7 @@
 -- ServerScriptService/Services/DataService/Projection
 
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
+local Materials = require(game:GetService("ReplicatedStorage").Shared.Configurations.Materials)
 local BaseState = require(game:GetService("ServerScriptService").Shared.BaseState)
 local InventoryCapacity = require(game:GetService("ServerScriptService").Shared.InventoryCapacity)
 local Projection = {}
@@ -18,6 +19,18 @@ local function clone(value: any): any
 end
 
 function Projection.Build(data: Types.PlayerDoc): { [string]: any }
+	-- At the slot limit, matching stacks may still have space. Expose only usable
+	-- quantities, never private job records or the ingredients reserved for refunds.
+	local materialUsage = InventoryCapacity.GetUsage(data, "materials")
+	if materialUsage.used == materialUsage.limit then
+		local room: { [string]: number } = {}
+		for id, material in Materials do
+			if material.launchEnabled then
+				room[id] = InventoryCapacity.GetMaterialRoom(data, id, material.stackLimit)
+			end
+		end
+		materialUsage.roomById = room
+	end
 	local mythlings = {}
 	for id, entry in data.mythlings do
 		local visible = table.clone(entry)
@@ -65,7 +78,7 @@ function Projection.Build(data: Types.PlayerDoc): { [string]: any }
 		inventoryCapacity = {
 			mythlings = InventoryCapacity.GetUsage(data, "mythlings"),
 			equipment = InventoryCapacity.GetUsage(data, "equipment"),
-			materials = InventoryCapacity.GetUsage(data, "materials"),
+			materials = materialUsage,
 		},
 		transactionRevision = if data.transactions then data.transactions.revision else 0,
 	})

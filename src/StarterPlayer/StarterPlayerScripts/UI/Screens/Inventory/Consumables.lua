@@ -45,6 +45,13 @@ function Consumables.Create(
 	info.NextSelectionDown = primary
 	local slots: { [number]: string } = {}
 	local initialized = false
+	local function assignedCount(): number
+		local count = 0
+		for _ in slots do
+			count += 1
+		end
+		return count
+	end
 	local function slotOf(id: string): number?
 		for index, assigned in slots do
 			if assigned == id then
@@ -256,6 +263,7 @@ function Consumables.Create(
 	end
 	return {
 		Root = gallery.Root,
+		AssignedCount = assignedCount,
 		Layout = view.Layout,
 		Focus = view.Focus,
 		Replace = replace,

@@ -7,6 +7,8 @@ local Types = require(script.Parent.Parent.Parent.Types)
 
 local Gallery = require(script.Gallery)
 local DetailsModal = require(script.DetailsModal)
+local Toast = require(script.Parent.Parent.State.ToastBus)
+local CapacityInfo = require(script.CapacityInfo)
 local CapacityBadge = require(script.CapacityBadge)
 local Mythlings = require(script.Mythlings)
 local Materials = require(script.Materials)
@@ -128,16 +130,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 	)
 	inventoryScale.Parent = panel.Card
-	local capacity = CapacityBadge.Create(panel, inventoryScale, LocalData)
 	local modal = DetailsModal.Create(inventoryGui, panel)
-
-	table.insert(
-		connections,
-		ViewportUtil.Observe(inventoryGui, function(viewport)
-			inventoryScale.Scale = inventoryContentScale(viewport)
-			capacity.Layout()
-		end)
-	)
 
 	local mythlingsTab = panel.Tabs.Mythlings
 	local equipmentTab = panel.Tabs.Equipment
@@ -158,6 +151,22 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		props.inventoryController
 	)
 	local consumableView = Consumables.Create(panel, inventoryGui, inventoryScale, modal)
+	local capacity = CapacityBadge.Create(
+		inventoryGui,
+		panel,
+		inventoryScale,
+		LocalData,
+		consumableView.AssignedCount
+	)
+
+	table.insert(
+		connections,
+		ViewportUtil.Observe(inventoryGui, function(viewport)
+			inventoryScale.Scale = inventoryContentScale(viewport)
+			capacity.Layout()
+		end)
+	)
+
 	local function resetStacks()
 		materialView.Reset()
 		consumableView.Reset()
@@ -221,6 +230,12 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		})
 		emptyState.Root.Name = `{category}EmptyState`
 		emptyState.Root:SetAttribute("InventoryCategory", category)
+		emptyState.IconDisc.Size = UDim2.fromOffset(80, 80)
+		emptyState.Icon.Size = UDim2.fromOffset(46, 46)
+		emptyState.TitleLabel:SetAttribute("Em", Theme.em.panelTitleLarge)
+		emptyState.BodyLabel:SetAttribute("Em", Theme.em.itemName)
+		emptyState.BodyLabel.TextColor3 = Theme.textColors.body
+		emptyState.BodyLabel.TextTransparency = 0.1
 		emptyState.IconDisc.BackgroundColor3 = color
 		emptyState.Icon.Image = icon
 		emptyState.Icon.ImageColor3 = color
@@ -256,7 +271,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			"rbxassetid://16181366859",
 			Theme.tabIcon.equipment,
 			"No Equipment yet",
-			"Craft Equipment at your Station or buy a Featured Shop offer."
+			"Craft Equipment at your Crafting Station."
 		),
 		[consumablesTab] = newTabConfig(
 			consumableView.IsEmpty,
@@ -265,7 +280,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			"rbxassetid://16181402439",
 			Theme.tabIcon.consumables,
 			"No Consumables yet",
-			"Craft Consumables at a Crafting Station."
+			"No potions are currently available."
 		),
 		[materialsTab] = newTabConfig(
 			materialView.IsEmpty,
@@ -274,7 +289,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			"rbxassetid://15562720000",
 			Theme.tabIcon.materials,
 			"No Materials yet",
-			"Assign Mythlings to Shrines and collect their output."
+			"Collect Materials from your Shrines."
 		),
 	}
 
@@ -301,6 +316,12 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				and focused:IsDescendantOf(inventoryGui)
 			then
 				guiService.SelectedObject = nil
+			end
+			if capacity.Popup.Root.Visible then
+				if Gallery.Gamepad() then
+					capacity.Popup.Focus()
+				end
+				return
 			end
 			if
 				inventoryGui.Enabled
@@ -436,7 +457,11 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				tabObjects(nextConfig),
 				direction,
 				function()
-					if transitionGeneration == generation and selectedTab == tab then
+					if
+						transitionGeneration == generation
+						and selectedTab == tab
+						and not capacity.Popup.Root.Visible
+					then
 						if tab == equipmentTab then
 							equipment.SetActive(true)
 						elseif tab == mythlingsTab then
@@ -459,8 +484,12 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 
 	table.insert(
 		connections,
-		LocalData.OnStateChanged:Connect(function(key, value)
-			if key == "inventoryCapacity" or key == "consumables" then
+		LocalData.OnStateChanged:Connect(function(key, value, previous)
+			if key == "inventoryCapacity" then
+				local notice = CapacityInfo.Notice(previous, value)
+				if notice then
+					Toast.Show({ kind = "Capacity", message = notice })
+				end
 				capacity.Update(selectedTab)
 			end
 			if selectedTab == equipmentTab and (key == "equipment" or key == "combatLoadout") then
@@ -472,6 +501,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				mythlings.Refresh(false)
 			elseif key == "consumables" then
 				consumableView.Replace(value or {})
+				capacity.Update(selectedTab)
 			elseif key == "materials" then
 				materialView.Replace(value or {})
 			else
@@ -499,6 +529,9 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				return
 			end
 			local key = event.KeyCode
+			if capacity.Handle(key, event.UserInputType == Enum.UserInputType.Keyboard) then
+				return
+			end
 			if
 				(modal.Root.Visible or materialView.HasPopup() or consumableView.HasPopup())
 				and (key == Enum.KeyCode.ButtonL1 or key == Enum.KeyCode.ButtonR1)
@@ -595,6 +628,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			selectTab(mythlingsTab, true)
 		end,
 		onCloseStart = function()
+			capacity.Popup.Close()
 			materialView.Close()
 			consumableView.Close()
 			mythlings.SetActive(false)

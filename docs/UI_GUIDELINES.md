@@ -326,6 +326,12 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Use the active tab color below 80% occupancy, orange from 80% and red at or above capacity.
   Show the actual values even when over capacity. Categories without a slot limit show an
   item count in the tab color. Keep controller hints in the header where space allows.
+- Make the count a selectable button. At or above the limit show an exclamation mark, and
+  notify once when a confirmed update crosses the limit. Opening or browsing never repeats it.
+  From a controller tab, Up reaches the count. A opens its summary and B returns to the count.
+- Show used slots, how to free space, and **Maximum capacity** at the last configured upgrade.
+  At the Material slot limit, show remaining room by type after reservations. Keep the Studio
+  potion count separate from the number of occupied Hotbar slots.
 
 - A category's tab icon and enabled primary action use the same semantic color.
 - Launch Inventory mappings are Mythlings/gold, Equipment/blue, and Materials/amber. Material Sell
@@ -358,12 +364,12 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 Approved Inventory copy:
 
 - Mythlings: **No Mythlings yet** — Capture Mythlings in the Arena.
-- Equipment: **No Equipment yet** — Craft Equipment at your Station or buy a Featured Shop offer.
-- Materials: **No Materials yet** — Collect Materials from Shrines or buy them in the Shop.
+- Equipment: **No Equipment yet** — Craft Equipment at your Crafting Station.
+- Materials: **No Materials yet** — Collect Materials from your Shrines.
 
-Retained copy for the future Consumables update:
+Add Shop acquisition hints when purchases are available. The Studio preview uses this copy.
 
-- Consumables: **No Consumables yet** — Craft Consumables at a Crafting Station.
+- Consumables: **No Consumables yet** — No potions are currently available.
 
 Approved Shop copy:
 
