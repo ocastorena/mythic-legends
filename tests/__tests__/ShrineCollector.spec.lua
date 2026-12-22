@@ -86,7 +86,7 @@ end
 local function fillMaterialSlots(data: Types.PlayerDoc, count: number)
 	-- Retained, non-launch Material IDs still occupy their own Inventory slots.
 	for index = 1, count do
-		data.materials[`legacy_{index}`] = { total = 1_000 }
+		data.materials[`legacy_{index}`] = { total = 100 }
 	end
 end
 
@@ -216,16 +216,16 @@ describe("ShrineCollector", function()
 		function()
 			local f = fixture()
 			local data = f.profiles[f.first]
-			data.materials.fire_material = { total = 999 }
+			data.materials.fire_material = { total = 99 }
 			fillMaterialSlots(data, 11)
 			local result = f.api.Collect(f.first, collect(0, "partial"))
 			expect(result.ok).toBe(true)
 			expect(assert(result.values).collected).toBe(1)
 			expect(assert(result.values).remaining).toBe(4)
-			expect(data.materials.fire_material.total).toBe(1_000)
+			expect(data.materials.fire_material.total).toBe(100)
 			expect(savedShrines(data).first.stored).toBe(4)
 			for index = 1, 11 do
-				expect(data.materials[`legacy_{index}`]).toEqual({ total = 1_000 })
+				expect(data.materials[`legacy_{index}`]).toEqual({ total = 100 })
 			end
 		end
 	)
@@ -233,7 +233,7 @@ describe("ShrineCollector", function()
 	it("rejects a full Inventory even when a different Material's stack has room", function()
 		local f = fixture()
 		local data = f.profiles[f.first]
-		data.materials.water_material = { total = 999 }
+		data.materials.water_material = { total = 99 }
 		fillMaterialSlots(data, 11)
 		f.state.now = 60
 		local before = gameplay(data)
@@ -257,8 +257,8 @@ describe("ShrineCollector", function()
 				savedShrines(data).first.stored = 1_200
 				local result = f.api.Collect(f.first, collect(0, "purchased-capacity"))
 				expect(result.ok).toBe(true)
-				expect(assert(result.values).collected).toBe(1_000)
-				expect(assert(result.values).remaining).toBe(200)
+				expect(assert(result.values).collected).toBe(100)
+				expect(assert(result.values).remaining).toBe(1_100)
 				expect(data.inventoryUpgrades).toEqual({
 					materials = level,
 					mythlings = 2,
@@ -277,11 +277,11 @@ describe("ShrineCollector", function()
 				savedShrines(data).first.level = 2
 				savedShrines(data).first.stored = 1_200
 				fillMaterialSlots(data, 10)
-				data.materials.fire_material = { total = 200 }
+				data.materials.fire_material = { total = 20 }
 				data.craftingJobs = {
 					active = {
 						status = "Active",
-						reservations = { equipment = 1, materials = { [materialId] = 750 } },
+						reservations = { equipment = 1, materials = { [materialId] = 75 } },
 					},
 					complete = {
 						status = "Completed",
@@ -290,12 +290,12 @@ describe("ShrineCollector", function()
 				}
 				local jobs = data.craftingJobs
 				local jobsBefore = copy(jobs)
-				local expected = if materialId == "fire_material" then 1_050 else 800
+				local expected = if materialId == "fire_material" then 105 else 80
 				local result = f.api.Collect(f.first, collect(0, "reserved"))
 				expect(result.ok).toBe(true)
 				expect(assert(result.values).collected).toBe(expected)
 				expect(assert(result.values).remaining).toBe(1_200 - expected)
-				expect(data.materials.fire_material.total).toBe(200 + expected)
+				expect(data.materials.fire_material.total).toBe(20 + expected)
 				expect(data.craftingJobs).toBe(jobs)
 				expect(data.craftingJobs).toEqual(jobsBefore)
 			end

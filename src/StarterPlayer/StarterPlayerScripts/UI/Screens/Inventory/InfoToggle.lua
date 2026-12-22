@@ -8,7 +8,7 @@ local Theme = require(Ui.Theme)
 local InfoToggle = {}
 
 -- Only the middle of the details column changes. The preview and footer keep their
--- size, focus targets and action handlers in both the gallery and phone modal.
+-- size, focus targets and action handlers on every screen.
 function InfoToggle.Create(button: TextButton, stats: GuiObject, accent: Color3)
 	local panel = Primitives.NewFrame("Information", stats.Parent)
 	panel.Size = stats.Size
@@ -59,6 +59,8 @@ function InfoToggle.Create(button: TextButton, stats: GuiObject, accent: Color3)
 	display(false)
 	return {
 		Layout = function(phone: boolean)
+			text.TextSize = if phone then 14 else 16
+			note.TextSize = if phone then 13 else 15
 			local size = UDim2.new(1, 0, 1, if phone then -54 else -62)
 			stats.Size = size
 			panel.Size = size

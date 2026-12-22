@@ -112,8 +112,11 @@ unless a feature-specific design explicitly overrides these conventions.
 - Where capacity is shown or blocks collection, distinguish owned items from space reserved for the
   active Crafting Job's output/refund. Identify the job holding that space and explain that it is
   released when the job resolves; spending Materials does not necessarily free their capacity.
-- Shrine Collect shows the amount actually transferred and any output left in storage. Show a
-  capacity warning when nothing fits; a partial transfer must not appear to have collected all.
+- Shrine Collect opens a quantity picker showing the stored amount, available Inventory room
+  and selected quantity. Provide whole-number entry, minus/plus, 100, 500, 1,000 and Max,
+  plus Cancel and Collect. Disable unavailable presets. Max respects both storage and room after
+  reservations. Show the confirmed transfer and remaining storage. If nothing fits, show why.
+  Keep selling in Inventory.
 - Show ready Materials as whole quantities. Represent unfinished production separately as progress
   or time until the next item, never as a fractional Material count. Collecting ready items must not
   reset that progress display. Swaps and evolution retain progress while the estimate reflects the
@@ -124,9 +127,9 @@ unless a feature-specific design explicitly overrides these conventions.
   Shrine. Online and offline estimates follow the same production rules. Keep ingredient-production
   estimates separate from the recipe's crafting time, and show XP progress even when no whole
   Material has finished yet.
-- Materials use distinct elemental crystals and one quantity badge per owned type. Show Owned,
-  Sell Price per unit and Slots Used. Round the owned amount up by its configured stack size.
-  The header includes crafting reservations as well. Info shows the source, uses and stack limit.
+- Materials show adjacent cards of up to 100 each. For 235 Fire, show ×100, ×100 and ×35.
+  Each opens the same Fire details with Owned, Sell Price per unit and Slots Used for the whole
+  type. Info shows source, uses and stack limit. Sell and Discard use the total owned.
 - Material entries offer **Sell** as their primary action. Let players choose a whole quantity and
   preview the configured unit price and total Gold before submitting. Support direct quantity
   entry, minus and plus controls, and 25%, 50% and Max presets. Round fractional presets down
@@ -263,7 +266,10 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   first and Equipment with the starter pair first.
 - Use the Mythlings card template and responsive grid for every Inventory gallery. Keep card
   dimensions, spacing, corner radius and selection treatment consistent at the same viewport
-  and input mode. A short inventory keeps the same column count as a full one. On phones,
+  and input mode. Measure the available gallery after reserving the details column. Use
+  near-square cards, eight logical pixels between cards and larger controller targets.
+  Reflow on resize or input changes. A short inventory keeps the same column count as a full
+  one. On phones,
   selecting a card opens its existing details column in a centered modal over the dimmed grid.
   Close, Back and tapping the backdrop return to the same selection and scroll position.
   Keep item actions and confirmations above the details, dismissing one layer at a time.
@@ -321,17 +327,13 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
 ## Category color and actions
 
-- Inventory shows a single **used/limit** badge beside the title on PC, console and tablet.
-  Place it immediately before Close on phones. Keep the gallery free of a separate count row.
-  Use the active tab color below 80% occupancy, orange from 80% and red at or above capacity.
-  Show the actual values even when over capacity. Categories without a slot limit show an
-  item count in the tab color. Keep controller hints in the header where space allows.
-- Make the count a selectable button. At or above the limit show an exclamation mark, and
-  notify once when a confirmed update crosses the limit. Opening or browsing never repeats it.
-  From a controller tab, Up reaches the count. A opens its summary and B returns to the count.
-- Show used slots, how to free space, and **Maximum capacity** at the last configured upgrade.
-  At the Material slot limit, show remaining room by type after reservations. Keep the Studio
-  potion count separate from the number of occupied Hotbar slots.
+- Follow owned cards with one faint, non-interactive outline per free slot in Mythlings,
+  Equipment and Materials. Respect server usage including crafting reservations. Keep wholly
+  empty categories on their guidance screen. Consumables have no cap or empty slots.
+- Show available space through the grid. Omit the capacity button, count and summary popup.
+  Notify once when a category fills. Keep controller focus on the tab when pressing Up.
+  Keep hints where space allows. The backpack toggles Inventory. Keep close buttons on
+  details and popups only.
 
 - A category's tab icon and enabled primary action use the same semantic color.
 - Launch Inventory mappings are Mythlings/gold, Equipment/blue, and Materials/amber. Material Sell

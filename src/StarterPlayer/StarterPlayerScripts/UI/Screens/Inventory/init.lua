@@ -6,10 +6,10 @@ local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 local Types = require(script.Parent.Parent.Parent.Types)
 
 local Gallery = require(script.Gallery)
-local DetailsModal = require(script.DetailsModal)
+local PhoneLayout = require(script.PhoneLayout)
 local Toast = require(script.Parent.Parent.State.ToastBus)
 local CapacityInfo = require(script.CapacityInfo)
-local CapacityBadge = require(script.CapacityBadge)
+local Header = require(script.Header)
 local Mythlings = require(script.Mythlings)
 local Materials = require(script.Materials)
 local Equipment = require(script.Equipment)
@@ -130,7 +130,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 	)
 	inventoryScale.Parent = panel.Card
-	local modal = DetailsModal.Create(inventoryGui, panel)
 
 	local mythlingsTab = panel.Tabs.Mythlings
 	local equipmentTab = panel.Tabs.Equipment
@@ -142,28 +141,22 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	-- Grids
 	--------------------------------------------------------------------------------
 
-	local materialView = Materials.Create(
-		panel,
-		inventoryGui,
-		inventoryScale,
-		modal,
-		LocalData,
-		props.inventoryController
-	)
-	local consumableView = Consumables.Create(panel, inventoryGui, inventoryScale, modal)
-	local capacity = CapacityBadge.Create(
-		inventoryGui,
-		panel,
-		inventoryScale,
-		LocalData,
-		consumableView.AssignedCount
-	)
+	local materialView =
+		Materials.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
+	local consumableView = Consumables.Create(panel, inventoryGui, inventoryScale)
+	local layoutHeader = Header.Bind(panel, inventoryScale)
+	-- Inset the inventory card inside its safe canvas without moving the separate modals.
+	local margins = Instance.new("UIPadding")
+	margins.Parent = panel.MotionRoot
 
 	table.insert(
 		connections,
 		ViewportUtil.Observe(inventoryGui, function(viewport)
+			local side = if Theme.IsPhone(viewport) then PhoneLayout.sideMargin else UDim.new()
+			margins.PaddingLeft = side
+			margins.PaddingRight = side
 			inventoryScale.Scale = inventoryContentScale(viewport)
-			capacity.Layout()
+			layoutHeader()
 		end)
 	)
 
@@ -174,47 +167,18 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 
 	local selectedTab: TextButton? = nil
 
-	local mythlings = Mythlings.Create(
-		panel,
-		inventoryGui,
-		inventoryScale,
-		LocalData,
-		props.inventoryController,
-		modal
-	)
-	local close = Panel.CloseButton(panel.Header:WaitForChild("Actions"))
-	close.LayoutOrder = 4
-	ButtonUtil.HookClick(close, function()
-		MenuState.Close(PANEL_NAME)
-	end)
+	local mythlings =
+		Mythlings.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
 
-	local equipment = Equipment.Create(
-		panel,
-		inventoryGui,
-		inventoryScale,
-		LocalData,
-		props.inventoryController,
-		modal
-	)
+	local equipment =
+		Equipment.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
 	table.insert(scope, equipment.Destroy)
-	local function dismissDetails()
-		if selectedTab == mythlingsTab then
-			mythlings.Dismiss()
-		elseif selectedTab == equipmentTab then
-			equipment.Dismiss()
-		elseif selectedTab == materialsTab then
-			materialView.Dismiss()
-		else
-			consumableView.Dismiss()
-		end
+	local function updateSlots()
+		local usage = LocalData.Peek("inventoryCapacity")
+		mythlings.UpdateSlots(usage and usage.mythlings)
+		equipment.UpdateSlots(usage and usage.equipment)
+		materialView.UpdateSlots(usage and usage.materials)
 	end
-	ButtonUtil.HookClick(modal.Close, dismissDetails)
-	ButtonUtil.HookClick(modal.Backdrop, dismissDetails)
-	modal.Root:GetPropertyChangedSignal("Visible"):Connect(function()
-		if not modal.Root.Visible then
-			resetStacks()
-		end
-	end)
 	local function newTabConfig(
 		isEmpty: () -> boolean,
 		pages: { GuiObject },
@@ -297,9 +261,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		local viewport = if workspace.CurrentCamera
 			then workspace.CurrentCamera.ViewportSize
 			else Vector2.new(1280, 720)
-		local side = if Theme.IsPhone(viewport) then 44 else 42
-		close.Size = UDim2.fromOffset(side, side)
-		capacity.Layout()
+		layoutHeader()
 		inventoryScale.Scale = inventoryContentScale(viewport)
 		panel.Card.Size = inventoryPanelSize(viewport)
 	end
@@ -307,6 +269,8 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		scope,
 		input:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 			updateScale()
+			mythlings.Layout()
+			equipment.Layout()
 			materialView.Layout()
 			consumableView.Layout()
 			local focused = guiService.SelectedObject
@@ -317,12 +281,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			then
 				guiService.SelectedObject = nil
 			end
-			if capacity.Popup.Root.Visible then
-				if Gallery.Gamepad() then
-					capacity.Popup.Focus()
-				end
-				return
-			end
 			if
 				inventoryGui.Enabled
 				and (materialView.HasPopup() or consumableView.HasPopup())
@@ -332,14 +290,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 					consumableView.FocusPopup()
 				else
 					materialView.FocusPopup()
-				end
-			elseif
-				inventoryGui.Enabled
-				and modal.Root.Visible
-				and input.PreferredInput == Enum.PreferredInput.Gamepad
-			then
-				if not equipment.HasPopup() and not mythlings.HasPopup() then
-					guiService.SelectedObject = modal.Close
 				end
 			elseif
 				inventoryGui.Enabled
@@ -417,7 +367,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	end
 
 	local function selectTab(tab: TextButton, skipAnimation: boolean?)
-		capacity.Update(tab)
 		if selectedTab == tab then
 			refreshEmptyState()
 			return
@@ -457,16 +406,12 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				tabObjects(nextConfig),
 				direction,
 				function()
-					if
-						transitionGeneration == generation
-						and selectedTab == tab
-						and not capacity.Popup.Root.Visible
-					then
+					if transitionGeneration == generation and selectedTab == tab then
 						if tab == equipmentTab then
 							equipment.SetActive(true)
 						elseif tab == mythlingsTab then
 							mythlings.SetActive(true)
-						elseif inventoryGui.Enabled and not modal.Root.Visible then
+						elseif inventoryGui.Enabled then
 							local view = if tab == materialsTab
 								then materialView
 								else consumableView
@@ -486,11 +431,11 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		connections,
 		LocalData.OnStateChanged:Connect(function(key, value, previous)
 			if key == "inventoryCapacity" then
+				updateSlots()
 				local notice = CapacityInfo.Notice(previous, value)
 				if notice then
 					Toast.Show({ kind = "Capacity", message = notice })
 				end
-				capacity.Update(selectedTab)
 			end
 			if selectedTab == equipmentTab and (key == "equipment" or key == "combatLoadout") then
 				equipment.Refresh(false)
@@ -501,7 +446,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				mythlings.Refresh(false)
 			elseif key == "consumables" then
 				consumableView.Replace(value or {})
-				capacity.Update(selectedTab)
 			elseif key == "materials" then
 				materialView.Replace(value or {})
 			else
@@ -529,11 +473,8 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				return
 			end
 			local key = event.KeyCode
-			if capacity.Handle(key, event.UserInputType == Enum.UserInputType.Keyboard) then
-				return
-			end
 			if
-				(modal.Root.Visible or materialView.HasPopup() or consumableView.HasPopup())
+				(materialView.HasPopup() or consumableView.HasPopup())
 				and (key == Enum.KeyCode.ButtonL1 or key == Enum.KeyCode.ButtonR1)
 			then
 				return
@@ -619,6 +560,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		motionRoot = panel.MotionRoot,
 		panelName = PANEL_NAME,
 		onOpen = function()
+			updateSlots()
 			mythlings.Refresh(true)
 			if selectedTab == mythlingsTab then
 				mythlings.SetActive(true)
@@ -628,7 +570,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			selectTab(mythlingsTab, true)
 		end,
 		onCloseStart = function()
-			capacity.Popup.Close()
 			materialView.Close()
 			consumableView.Close()
 			mythlings.SetActive(false)

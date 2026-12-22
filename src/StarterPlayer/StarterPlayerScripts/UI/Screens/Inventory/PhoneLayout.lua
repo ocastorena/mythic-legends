@@ -3,23 +3,21 @@
 -- Sizes use the ScreenGui's safe canvas. Spend vertical space on controls before art.
 local PhoneLayout = {}
 
-PhoneLayout.inset = 8
-PhoneLayout.gap = 6
+PhoneLayout.sideMargin = UDim.new(0.025, 0)
 PhoneLayout.control = 44
-PhoneLayout.edge = 4
+PhoneLayout.gap = 10
+PhoneLayout.minHeight = 200
 
-function PhoneLayout.Details(safeSize: Vector2)
-	local available = safeSize - Vector2.new(20, 12)
-	-- Two 44px controls, with clearance above, between and below.
-	local minHero = 2 * PhoneLayout.control + 3 * PhoneLayout.edge
-	local fixed = 2 * PhoneLayout.inset + PhoneLayout.gap + minHero
-	local height = math.clamp(available.Y, fixed + 146, 440)
-	local width = math.clamp(height + 44, 312, 336)
-	return {
-		size = UDim2.fromOffset(width, height),
-		body = math.min(174, height - fixed),
-		scale = math.clamp(math.min(available.X / width, available.Y / height), 0.1, 1),
-	}
+-- Reserve enough width for the name, portrait and Info target before fitting columns.
+function PhoneLayout.Split(width: number)
+	local detail =
+		math.min(math.clamp(math.round(width * 0.38), 288, 336), math.max(0, width - 108))
+	return math.max(0, width - detail - PhoneLayout.gap), detail
+end
+
+function PhoneLayout.Body(height: number, effect: boolean): number
+	local minimum = if effect then 140 else 128
+	return math.clamp(math.round(height * 0.6), minimum, 174)
 end
 
 -- Leave the existing popup artwork and row spacing intact at smaller scales.

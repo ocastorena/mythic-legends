@@ -284,7 +284,7 @@ describe("BaseExpansionPurchase", function()
 					status = "Active",
 					reservations = {
 						equipment = 1,
-						materials = { fire_material = 500, water_material = 250 },
+						materials = { fire_material = 50, water_material = 25 },
 					},
 				},
 				completed = {
@@ -303,7 +303,7 @@ describe("BaseExpansionPurchase", function()
 	)
 
 	it(
-		"fits every recipe in six pre-purchase Material slots without requiring Inventory upgrades",
+		"fits every recipe in six or twelve pre-purchase Material slots without requiring Inventory upgrades",
 		function()
 			for count = 0, 3 do
 				local f = fixture()
@@ -313,7 +313,7 @@ describe("BaseExpansionPurchase", function()
 					data.materials[materialId].total = MATERIAL_COSTS[count + 1]
 				end
 				expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({
-					used = 6,
+					used = if count < 2 then 6 else 12,
 					limit = 12,
 				})
 				expect(f.api.Expand(f.first, expand(0, "recipe-fits", count)).ok).toBe(true)
@@ -335,7 +335,7 @@ describe("BaseExpansionPurchase", function()
 			data.craftingJobs = {
 				active = {
 					status = "Active",
-					reservations = { equipment = 1, materials = { water_material = 7_000 } },
+					reservations = { equipment = 1, materials = { water_material = 700 } },
 				},
 			}
 			local before = gameplay(data)
@@ -409,7 +409,7 @@ describe("BaseExpansionPurchase", function()
 			local f = fixture()
 			local data = f.profiles[f.first]
 			data.materials.retained_legacy = { total = 13_000 }
-			expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 19, limit = 12 })
+			expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 160, limit = 12 })
 			expect(f.api.Expand(f.first, expand(0, "retained-overflow")).ok).toBe(true)
 			expect(data.materials.retained_legacy.total).toBe(13_000)
 			expect(data.base.buildSlotUpgrades).toBe(1)

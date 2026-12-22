@@ -105,7 +105,7 @@ end
 
 local function fillMaterialSlots(data: Types.PlayerDoc, count: number)
 	for index = 1, count do
-		data.materials[`full_{index}`] = { total = 1_000 }
+		data.materials[`full_{index}`] = { total = 100 }
 	end
 end
 describe("Accrual", function()
@@ -288,14 +288,14 @@ describe("Accrual", function()
 	it("partially collects what fits and leaves the stored remainder on the stand", function()
 		local f = fixture()
 		fillMaterialSlots(f.data, 11)
-		f.data.materials.crystal = { total = 999 }
+		f.data.materials.crystal = { total = 99 }
 		f.now = 700
 
 		local collected, code, result = f.api.Collect(f.player, 0)
 		expect(collected).toBe(true)
 		expect(code).toBeNil()
 		expect(result).toEqual({ collected = 1, remaining = 2, materials = { crystal = 1 } })
-		expect(f.data.materials.crystal.total).toBe(1_000)
+		expect(f.data.materials.crystal.total).toBe(100)
 		local ledger =
 			assert(f.data.base.stands["0"].production, "[Accrual.spec] Expected production ledger")
 		expect(ledger.lastAccruedAt).toBe(700)
@@ -305,7 +305,7 @@ describe("Accrual", function()
 	it("counts active crafting refund reservations before collecting", function()
 		local f = fixture()
 		fillMaterialSlots(f.data, 11)
-		f.data.materials.crystal = { total = 998 }
+		f.data.materials.crystal = { total = 98 }
 		f.data.craftingJobs = {
 			job_1 = {
 				status = "Active",
@@ -318,7 +318,7 @@ describe("Accrual", function()
 		expect(collected).toBe(true)
 		expect(code).toBeNil()
 		expect(result).toEqual({ collected = 1, remaining = 2, materials = { crystal = 1 } })
-		expect(f.data.materials.crystal.total).toBe(999)
+		expect(f.data.materials.crystal.total).toBe(99)
 	end)
 
 	it("allocates limited multi-Material room in stable Material ID order", function()

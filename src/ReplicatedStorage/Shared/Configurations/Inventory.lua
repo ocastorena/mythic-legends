@@ -17,7 +17,7 @@ return FreezeUtil.DeepFreeze({
 		{ gold = 300_000, materialQuantity = 200 },
 	},
 	upgradeMaterialIds = UpgradeMaterials,
-	materialStackLimit = 1_000,
+	materialStackLimit = 100,
 	-- Compatibility for the existing capture path while consumers adopt category capacity.
 	mythlingCapacities = capacityByCategory.mythlings,
 })

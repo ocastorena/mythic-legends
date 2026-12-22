@@ -4,11 +4,14 @@
 
 local GuiService = game:GetService("GuiService")
 local Input = game:GetService("UserInputService")
+local SharedTypes = require(game:GetService("ReplicatedStorage").Shared.Types)
 local Ui = script.Parent.Parent.Parent
 local Panel = require(Ui.Components.Panel)
 local Primitives = require(Ui.Components.Panel.Primitives)
 local Theme = require(Ui.Theme)
 
+local CapacityInfo = require(script.Parent.CapacityInfo)
+local GridLayout = require(script.Parent.GridLayout)
 local PhoneLayout = require(script.Parent.PhoneLayout)
 local Gallery = {}
 export type View = {
@@ -16,6 +19,7 @@ export type View = {
 	Template: ImageButton,
 	Scroll: ScrollingFrame,
 	Arrange: (Vector2, boolean) -> number,
+	UpdateSlots: (SharedTypes.InventoryCapacity?) -> (),
 }
 
 function Gallery.Gamepad(): boolean
@@ -27,36 +31,85 @@ function Gallery.Phone(size: Vector2): boolean
 	return size.Y < 300 or size.X < 700 or (camera ~= nil and Theme.IsPhone(camera.ViewportSize))
 end
 
--- Mythlings and Equipment keep the same vertical composition in the side column and modal.
+-- A short landscape viewport can scroll the details independently of the grid.
+function Gallery.DetailsRoot(name: string, page: GuiObject): Frame
+	local viewport = Instance.new("ScrollingFrame")
+	viewport.Name = "DetailsColumn"
+	viewport.CanvasSize = UDim2.new()
+	viewport.BackgroundTransparency = 1
+	viewport.BorderSizePixel = 0
+	viewport.ScrollBarThickness = 3
+	viewport.ScrollingDirection = Enum.ScrollingDirection.Y
+	viewport.Parent = page
+	return Primitives.NewFrame(name, viewport)
+end
+
 function Gallery.LayoutDetails(
 	phone: boolean,
+	size: Vector2,
 	root: Frame,
 	hero: Frame,
 	body: Frame,
 	info: TextButton,
 	title: TextLabel,
 	element: TextLabel,
-	rarity: TextLabel
+	rarity: TextLabel,
+	art: GuiObject,
+	effect: boolean?
 )
-	root.Position = if phone then UDim2.new() else UDim2.new(0.61, 8, 0, 0)
-	root.Size = if phone then UDim2.fromScale(1, 1) else UDim2.new(0.39, -8, 1, 0)
-	-- Stack Info below Close to keep the center of a narrow preview clear for art.
-	local margin = PhoneLayout.control + PhoneLayout.edge
-	info.Position = if phone then UDim2.new(1, -margin, 1, -margin) else UDim2.new(1, -52, 0, 8)
-	info.TextSize = if phone then 19 else 14
+	local viewport = root.Parent :: ScrollingFrame
 	local height = 193
+	local gap = 14
 	if phone then
-		local screen = root:FindFirstAncestorWhichIsA("ScreenGui")
-		height = PhoneLayout.Details(if screen then screen.AbsoluteSize else Vector2.zero).body
+		local _, width = PhoneLayout.Split(size.X)
+		viewport.Position = UDim2.new(1, -width, 0, 0)
+		viewport.Size = UDim2.new(0, width, 1, 0)
+		height = PhoneLayout.Body(size.Y, effect == true)
+		gap = if size.Y < 225 then 4 else 8
+	else
+		viewport.Position = UDim2.new(0.61, 8, 0, 0)
+		viewport.Size = UDim2.new(0.39, -8, 1, 0)
 	end
-	hero.Size = UDim2.new(1, 0, 1, -height - (if phone then PhoneLayout.gap else 14))
+	local overflow = phone and size.Y < PhoneLayout.minHeight
+	viewport.ScrollingEnabled = overflow
+	viewport.CanvasSize = if overflow
+		then UDim2.fromOffset(0, PhoneLayout.minHeight)
+		else UDim2.new()
+	root.Size = if overflow
+		then UDim2.new(1, -4, 0, PhoneLayout.minHeight)
+		else UDim2.fromScale(1, 1)
+	hero.Size = UDim2.new(1, 0, 1, -height - gap)
 	body.Position = UDim2.new(0, 0, 1, -height)
 	body.Size = UDim2.new(1, 0, 0, height)
-	title.Position = UDim2.fromOffset(if phone then 11 else 15, if phone then 3 else 12)
-	title.Size = UDim2.new(1, if phone then -149 else -72, 0, if phone then 28 else 32)
-	element.Position = UDim2.fromOffset(if phone then 12 else 16, if phone then 29 else 46)
-	rarity.Position = UDim2.new(0, if phone then 12 else 16, 1, if phone then -26 else -37)
-	rarity.Size = UDim2.new(0.5, 0, 0, if phone then 21 else 24)
+	info.Position = if phone then UDim2.new(1, -49, 0, 5) else UDim2.new(1, -52, 0, 8)
+	info.TextSize = if phone then 18 else 14
+	info.NextSelectionRight = info
+	local compact = phone and size.Y < 225
+	local portrait = if compact then 62 else 84
+	if phone then
+		art.Position = UDim2.new(1, -52 - portrait, 0, 3)
+		art.Size = UDim2.new(0, portrait, 1, -6)
+	end
+	title.Position =
+		UDim2.fromOffset(if phone then 10 else 15, if compact then 1 elseif phone then 6 else 12)
+	title.Size = UDim2.new(
+		1,
+		if phone then -62 - portrait else -72,
+		0,
+		if compact then 20 elseif phone then 25 else 32
+	)
+	element.Position =
+		UDim2.fromOffset(if phone then 10 else 16, if compact then 20 elseif phone then 30 else 46)
+	element.Size = UDim2.new(0.5, 0, 0, if compact then 17 else 22)
+	element.TextSize = if compact then 13 elseif phone then 15 else 17
+	rarity.Position = UDim2.new(
+		0,
+		if phone then 10 else 16,
+		1,
+		if compact then -19 elseif phone then -25 else -37
+	)
+	rarity.Size = UDim2.new(0.5, 0, 0, if compact then 17 else 21)
+	rarity.TextSize = if compact then 13 elseif phone then 14 else 15
 end
 
 -- A controller can leave the grid for an action without ever pressing A on the
@@ -81,7 +134,7 @@ function Gallery.BindFocus(gallery: View, card: GuiButton, selectCard: () -> ())
 			local top = card.AbsolutePosition.Y - scroll.AbsolutePosition.Y
 			local bottom = top + card.AbsoluteSize.Y
 			local height = scroll.AbsoluteWindowSize.Y
-			local margin = 5
+			local margin = GridLayout.edge
 			local delta = if top < margin
 				then top - margin
 				else math.max(0, bottom - height + margin)
@@ -182,14 +235,15 @@ function Gallery.Create(panel: Panel.Panel, scale: UIScale, category: string, ac
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
-	scroll.ScrollBarThickness = 5
+	scroll.ScrollBarThickness = GridLayout.scrollbar
 	scroll.ScrollBarImageTransparency = 0.45
 	scroll.CanvasSize = UDim2.new()
 	scroll.Parent = grid
-	Theme.Padding(scroll, 5, 11, 5, 5)
+	local edge = GridLayout.edge
+	Theme.Padding(scroll, edge, edge + GridLayout.scrollbar + 1, edge, edge)
 	local layout = Instance.new("UIGridLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.CellPadding = UDim2.fromOffset(10, 10)
+	layout.CellPadding = UDim2.fromOffset(GridLayout.gap, GridLayout.gap)
 	layout.Parent = scroll
 	local mythlings = category == "Mythlings"
 	local template = Panel.CreateCellTemplate({
@@ -229,24 +283,45 @@ function Gallery.Create(panel: Panel.Panel, scale: UIScale, category: string, ac
 		check.Size = UDim2.fromOffset(21, 21)
 	end
 
+	-- Blank slots are decoration only. Keep them out of card selection and action links.
+	local slots: { Frame } = {}
+	local function updateSlots(usage: SharedTypes.InventoryCapacity?)
+		local free = CapacityInfo.FreeSlots(usage)
+		for i = #slots, free + 1, -1 do
+			slots[i]:Destroy()
+			slots[i] = nil
+		end
+		for i = #slots + 1, free do
+			local cell = Primitives.NewFrame("EmptySlot", scroll)
+			cell.LayoutOrder = 1000 + i
+			cell.Selectable = false
+			cell.Active = false
+			cell.BackgroundColor3 = Color3.fromRGB(150, 164, 196)
+			cell.BackgroundTransparency = 0.94
+			Theme.Corner(cell, Theme.radius.cell)
+			Theme.Ring(cell, Color3.fromRGB(199, 211, 236), 1).Transparency = 0.78
+			slots[i] = cell
+		end
+	end
+
 	local function updateCanvas()
-		scroll.CanvasSize =
-			UDim2.fromOffset(0, math.ceil(layout.AbsoluteContentSize.Y / scale.Scale) + 12)
+		scroll.CanvasSize = UDim2.fromOffset(
+			0,
+			math.ceil(layout.AbsoluteContentSize.Y / scale.Scale) + GridLayout.verticalPadding
+		)
 	end
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas)
 	local function arrange(size: Vector2, phone: boolean): number
-		grid.Size = if phone then UDim2.fromScale(1, 1) else UDim2.new(0.61, -8, 1, 0)
-		local width = if phone then size.X else size.X * 0.61 - 8
-		local columns = if phone
-			then 5
-			elseif Gallery.Gamepad() then 4
-			else math.clamp(math.floor(width / 114), 4, 6)
-		local side = math.max(46, math.floor((width - 18 - 10 * (columns - 1)) / columns))
-		layout.FillDirectionMaxCells = columns
-		layout.CellSize = UDim2.fromOffset(
-			side,
-			if phone then math.min(side, math.max(82, math.floor((size.Y - 22) / 2))) else side
+		local width = if phone then PhoneLayout.Split(size.X) else size.X * 0.61 - 8
+		grid.Size = if phone then UDim2.new(0, width, 1, 0) else UDim2.new(0.61, -8, 1, 0)
+		local columns, cell = GridLayout.Measure(
+			Vector2.new(width, size.Y),
+			phone,
+			Gallery.Gamepad(),
+			Input.PreferredInput == Enum.PreferredInput.Touch
 		)
+		layout.FillDirectionMaxCells = columns
+		layout.CellSize = cell
 		updateCanvas()
 		return columns
 	end
@@ -255,6 +330,7 @@ function Gallery.Create(panel: Panel.Panel, scale: UIScale, category: string, ac
 		Template = template,
 		Scroll = scroll,
 		Arrange = arrange,
+		UpdateSlots = updateSlots,
 	}
 end
 

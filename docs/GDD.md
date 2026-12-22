@@ -976,7 +976,7 @@ storage, and crafting values. Validate their combined pacing and capture through
 | Starting Gold for a new player | 100 Gold |
 | Build or rebuild a basic level-1 Shrine | 100 Gold |
 | Upgrade a Shrine from level 1 to 2 | 1,000 Gold + 400 matching normal Materials |
-| Upgrade a Shrine from level 2 to 3 | 15,000 Gold + 4,000 matching normal Materials |
+| Upgrade a Shrine from level 2 to 3 | 21,000 Gold + 1,000 matching normal Materials |
 | Unlock the third Shrine build slot | 10,000 Gold + 50 of each of the six normal Materials |
 | Unlock the fourth Shrine build slot | 50,000 Gold + 100 of each of the six normal Materials |
 | Unlock the fifth Shrine build slot | 150,000 Gold + 150 of each of the six normal Materials |
@@ -1033,8 +1033,9 @@ level-3 Shrines: 252,000 Materials produced, with 1,000 retained for their recip
 other 251,000 sold for 502,000 Gold. That covers the 500,000-Gold upgrade and 2,000 Gold to buy
 200 of the missing element. This reference begins with all five Shrines built and staffed, no
 prior savings or extra capture income, no other spending, and enough Shop visits to buy the
-missing ingredient. It is a saving estimate, not a guaranteed timer. Each Base/Inventory recipe
-occupies six Material slots, fitting the starting bag when enough unreserved space is available.
+missing ingredient. It is a saving estimate, not a guaranteed timer. With 100 per stack, the four
+Base recipes occupy 6, 6, 12 and 12 slots. Inventory upgrades require 6 and 12. Each fits the
+starting bag with sufficient unreserved space. The larger recipes can take the entire bag.
 
 The first Shrine upgrade starts at **1,000 Gold plus 400 matching Materials** for every element.
 With no prior savings or extra capture income, keeping 400 Materials and selling another 500 at
@@ -1044,15 +1045,15 @@ visits and at least 400 of the collected Materials match the upgrade. Setup and 
 can extend this estimate. Save the required Materials across collections in Inventory; its starting
 capacity must hold the 400-Material payment without requiring a capacity upgrade first.
 
-The level-2-to-3 Shrine upgrade starts at **15,000 Gold plus 4,000 matching Materials** for every
-element. Keeping 4,000 Materials and selling another 7,500 at 2 Gold each requires 11,500 produced
+The level-2-to-3 Shrine upgrade starts at **21,000 Gold plus 1,000 matching Materials** for every
+element. Keeping 1,000 Materials and selling another 10,500 at 2 Gold each requires 11,500 produced
 Materials. With no prior savings, extra income, or other spending, that is roughly **five daily
 collections from two productive level-2 Shrines**, or **ten from one**, assuming each 1,200-capacity
 store fills between visits and enough of the output matches the recipe. These saving periods begin
 with those Shrines already built and staffed by sufficiently developed workers. Newly evolved
 level-6 Rare pairs take about 26.4 working hours to fill a level-2 store, so less-developed teams
 may take longer to reach these budgets. Save the payment in Inventory across collections;
-reachable pre-upgrade Inventory capacity must hold all 4,000 required Materials.
+reachable pre-upgrade Inventory capacity must hold all 1,000 required Materials.
 
 Set each price against a representative Base **before** that purchase: its available workers,
 storage, element coverage, collection frequency, and capture income. Materials kept for an upgrade
@@ -1145,22 +1146,29 @@ to that category only. The first costs 20,000 Gold plus 50 of each normal Materi
 300,000 Gold plus 200 of each. All three categories use these same prices under the
 [upgrade saving targets](#upgrade-saving-targets).
 
-All six normal Materials stack to **1,000 per slot**, separately by Material type. Each owned
+All six normal Materials stack to **100 per slot**, separately by Material type. Each owned
 Mythling and Equipment copy uses one slot in its category, including assigned Mythlings, equipped
 gear, and the protected wooden starter pair. Gold is uncapped and uses no slot. Acquisitions
 require unreserved slot or compatible stack space; otherwise show the blocked category and how to
 free space.
 
-The 400- and 4,000-Material Shrine upgrade payments occupy one and four Material slots respectively,
-so both fit the starting bag when that space is available. Six full level-3 Shrines of different
-elements produce 3,600 Materials each: four slots per type, or **24 slots total**. The first Material
-upgrade can hold that collection when enough unreserved space is free; existing stock and crafting
-reservations still count. Starting Mythling capacity supports 18 assigned workers plus six spares.
+The 400- and 1,000-Material Shrine payments use four and ten slots respectively. Both fit the
+starting bag with enough free space. Inventory groups stacks of the same Material together, full
+stacks first. Each card shows its own quantity. Details and transactions use the total owned
+across that type. Existing holdings above the new limit remain owned and can be spent or sold.
+
+Keep Shrine storage at **300 / 1,200 / 3,600**. A full Shrine occupies 3, 12 or 36 free slots
+if collected in one go. Six full level-3 Shrines produce 21,600 Materials or 216 stacks.
+Players can leave output in storage while they make room. Existing stock and crafting reservations
+still count. Starting Mythling capacity supports 18 assigned workers plus six spares.
 
 - Full Mythling inventory blocks capture progress under the Arena rules.
 - Crafting output/refund reservations count against capacity until resolution, including reconnects.
-- Shrine Collect transfers only the whole Materials that fit; the remainder stays stored. If nothing
-  fits, reject collection without removing output. A partial transfer is a success.
+- **Flexible Shrine collection** lets players choose a positive whole quantity up to the lesser of
+  stored output and available room for its type. Max includes compatible partial stacks and
+  excludes crafting reservations. Leave the rest stored. If nothing fits, keep all output.
+  Collecting any amount opens space for production and XP to resume without backfilling paused time.
+  Keep sales in Inventory after collection.
 - Selling owned Materials frees their occupied Inventory capacity but does not release crafting
   refund reservations. A sale cannot consume output still in a Shrine or any reserved refund.
 - Material Discard requires quantity confirmation, permanently removes that owned quantity, and
@@ -1224,7 +1232,7 @@ checks belong in Technical Design and README.
    fixed mixes and Inventory limits must not depend on capacity or slots granted by the purchase.
    Verify the 1,000-Gold/400-matching-Material first Shrine upgrade across all six elements and
    accumulation across multiple 300-capacity collections, with room to hold its payment before upgrading.
-   Repeat for the 15,000-Gold/4,000-Material level-2-to-3 upgrade, accumulating in reachable
+   Repeat for the 21,000-Gold/1,000-Material level-2-to-3 upgrade, accumulating in reachable
    pre-upgrade Inventory across 1,200-capacity collections. Do not count retained Materials as sale income.
    Check all acquisition/resale routes and the impact of Rare/Epic sale windfalls. Starting Gold
    applies once to new profiles; reconnects and migrations preserve the player's existing balance.
@@ -1371,7 +1379,7 @@ checks belong in Technical Design and README.
    Check the [Inventory limits](#inventory-capacity-and-overflow): two sequential +12-slot purchases
    per category, independent ownership, and rejection without spending at the maximum. Verify
    the 20,000-Gold/50-of-each and 300,000-Gold/200-of-each costs separately for every category,
-   1,000-per-type Material stacks, assigned/equipped ownership counting, and the protected starter pair.
+   100-per-type Material stacks, assigned/equipped ownership counting, and the protected starter pair.
    Collect six different full level-3 Shrine stores into 24 free Material slots; repeat with existing
    stock and crafting reservations to verify partial collection without overflow or lost output.
    Check Material purchase/resale, purchased-input craft/resale, and Equipment purchase/resale prices

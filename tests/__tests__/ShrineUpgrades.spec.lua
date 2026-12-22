@@ -186,7 +186,7 @@ describe("ShrineUpgrades", function()
 				expect(definition.levels[3]).toEqual({
 					capacity = 3_600,
 					workerSlots = 3,
-					upgradeCost = { gold = 15_000, materialQuantity = 4_000 },
+					upgradeCost = { gold = 21_000, materialQuantity = 1_000 },
 				})
 				for targetLevel = 2, 3 do
 					local cost = definition.levels[targetLevel].upgradeCost
@@ -229,7 +229,7 @@ describe("ShrineUpgrades", function()
 		"supports both sequential transitions, rejects stale replay, and stops at max level",
 		function()
 			local production = state()
-			local owned = resources("fire", 16_000, 4_400)
+			local owned = resources("fire", 22_000, 1_400)
 			local firstRequest = request("fire", 1)
 			local first = upgrade(production, owned, 0, firstRequest)
 			local afterFirst = resourcesAfter(owned, first)
@@ -238,8 +238,8 @@ describe("ShrineUpgrades", function()
 			local second = upgrade(first.production, afterFirst, 0, request("fire", 2))
 			expect(second.previousLevel).toBe(2)
 			expect(second.level).toBe(3)
-			expect(second.goldSpent).toBe(15_000)
-			expect(second.materialsSpent).toBe(4_000)
+			expect(second.goldSpent).toBe(21_000)
+			expect(second.materialsSpent).toBe(1_000)
 			expect(second.gold).toBe(0)
 			expect(second.materials.test_fire_material).toBeNil()
 			expectRejected(
@@ -471,7 +471,7 @@ describe("ShrineUpgrades", function()
 		local production = state()
 		production.shrines.shrine_fire.stored = 300
 		production.shrines.shrine_fire.workerIdsBySlot["1"] = "worker_fire"
-		local owned = resources("fire", 16_000, 4_400)
+		local owned = resources("fire", 22_000, 1_400)
 
 		local first = upgrade(production, owned, 0.5, request("fire", 1))
 		expect(first.production.workers.worker_fire.xp).toBe(0)
@@ -515,7 +515,7 @@ describe("ShrineUpgrades", function()
 		local definitions = metadata()
 		local initial = state()
 		initial.shrines.shrine_fire.workerIdsBySlot["1"] = "worker_fire"
-		local owned = resources("fire", 16_000, 4_400)
+		local owned = resources("fire", 22_000, 1_400)
 
 		local onlineState = copy(initial)
 		for second = 1, 10 do

@@ -129,7 +129,7 @@ describe("UpgradePaymentUtil", function()
 		data.craftingJobs = {
 			active = {
 				status = "Active",
-				reservations = { equipment = 1, materials = { fire_material = 1_000 } },
+				reservations = { equipment = 1, materials = { fire_material = 100 } },
 			},
 		}
 		local materials, jobs, equipment = data.materials, data.craftingJobs, data.equipment
@@ -198,7 +198,7 @@ describe("UpgradePaymentUtil", function()
 				data.craftingJobs = {
 					active = {
 						status = "Active",
-						reservations = { equipment = 1, materials = { water_material = 7_000 } },
+						reservations = { equipment = 1, materials = { water_material = 700 } },
 					},
 				}
 				code = "MaterialCapacityTooSmall"

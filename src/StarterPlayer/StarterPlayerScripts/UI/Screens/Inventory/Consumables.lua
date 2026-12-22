@@ -14,19 +14,13 @@ local Theme = require(Ui.Theme)
 local Gallery = require(script.Parent.Gallery)
 local StackGallery = require(script.Parent.StackGallery)
 local createDetails = require(script.Parent.StackDetails)
-local DetailsModal = require(script.Parent.DetailsModal)
 local Assignment = require(script.Parent.HotbarAssignment)
 local Art = require(script.Parent.PotionArt)
 local label = require(script.Parent.EquipmentDetails).Label
 local green = Theme.tabIcon.consumables
 local Consumables = {}
 
-function Consumables.Create(
-	panel: Panel.Panel,
-	gui: ScreenGui,
-	scale: UIScale,
-	modal: DetailsModal.View
-)
+function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 	local tab = panel.Tabs.Consumables
 	local gallery = Gallery.Create(panel, scale, "Consumables", green)
 	local details = createDetails(
@@ -45,13 +39,6 @@ function Consumables.Create(
 	info.NextSelectionDown = primary
 	local slots: { [number]: string } = {}
 	local initialized = false
-	local function assignedCount(): number
-		local count = 0
-		for _ in slots do
-			count += 1
-		end
-		return count
-	end
 	local function slotOf(id: string): number?
 		for index, assigned in slots do
 			if assigned == id then
@@ -129,14 +116,10 @@ function Consumables.Create(
 		tab,
 		details,
 		list,
-		modal,
 		details.Information.Toggle,
-		function(phone)
-			details.Layout(phone)
-			if phone then
-				details.Title.TextSize = 18
-			end
-			primary.NextSelectionLeft = if phone then primary else list:GetSelectedCard() or tab
+		function(phone, size)
+			details.Layout(phone, size)
+			primary.NextSelectionLeft = list:GetSelectedCard() or tab
 		end
 	)
 	local handlers: { [GuiButton]: () -> () } = {}
@@ -190,7 +173,7 @@ function Consumables.Create(
 			popup.Close()
 			return true
 		end
-		return view.Dismiss()
+		return false
 	end
 	local function handleKey(key: Enum.KeyCode): boolean
 		if not popup.Root.Visible and view.HandleKey(key) then
@@ -263,7 +246,6 @@ function Consumables.Create(
 	end
 	return {
 		Root = gallery.Root,
-		AssignedCount = assignedCount,
 		Layout = view.Layout,
 		Focus = view.Focus,
 		Replace = replace,
@@ -281,7 +263,6 @@ function Consumables.Create(
 			if popup.Root.Visible then
 				popup.Close()
 			end
-			view.Dismiss()
 			details.Information.Reset()
 		end,
 	}

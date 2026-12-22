@@ -13,17 +13,16 @@ local Panel = require(Ui.Components.Panel)
 local Theme = require(Ui.Theme)
 local Gallery = require(script.Parent.Gallery)
 local StackGallery = require(script.Parent.StackGallery)
-local DetailsModal = require(script.Parent.DetailsModal)
 local Art = require(script.Parent.MaterialArt)
 local Details = require(script.Parent.MaterialDetails)
 local Quantity = require(script.Parent.MaterialQuantity)
+local MaterialStacks = require(script.Parent.MaterialStacks)
 local Materials = {}
 
 function Materials.Create(
 	panel: Panel.Panel,
 	gui: ScreenGui,
 	scale: UIScale,
-	modal: DetailsModal.View,
 	data: Types.LocalDataApi,
 	controller: Types.InventoryControllerApi
 )
@@ -62,17 +61,14 @@ function Materials.Create(
 		parent = gallery.Scroll,
 		autoSelectFirst = false,
 		setHighlight = Gallery.Highlight,
-		filter = function(id, entry: SharedTypes.MaterialEntry)
-			return Definitions[id] ~= nil and entry.total > 0
-		end,
-		decorate = function(card, id, entry: SharedTypes.MaterialEntry)
-			local meta = Definitions[id]
+		decorate = function(card, _key, entry: MaterialStacks.Stack)
+			local meta = Definitions[entry.id]
 			local preview = card:FindFirstChild("2dPreview") :: ImageLabel
 			preview.Size = UDim2.fromScale(0.8, 0.78)
 			preview.Position = UDim2.fromScale(0.5, 0.46)
 			Art.Render(preview, meta.element, meta.thumbnail)
 			local badge = card:FindFirstChild("QuantityLabel") :: TextLabel
-			badge.Text = `×{Details.Number(entry.total)}`
+			badge.Text = `×{Details.Number(entry.amount)}`
 			card:SetAttribute(
 				"RingColor",
 				if meta.element
@@ -81,24 +77,15 @@ function Materials.Create(
 			)
 			Gallery.Highlight(card, false)
 		end,
-		onSelect = function(id, entry)
+		onSelect = function(_key, entry)
 			closeMenu()
-			details.Show(id, Definitions[id], entry.total)
+			details.Show(entry.id, Definitions[entry.id], entry.total)
 		end,
 	})
-	local view = StackGallery.Bind(
-		gallery,
-		scale,
-		tab,
-		details,
-		list,
-		modal,
-		toggle,
-		function(phone)
-			details.Layout(phone)
-			sell.NextSelectionLeft = if phone then sell else list:GetSelectedCard() or tab
-		end
-	)
+	local view = StackGallery.Bind(gallery, scale, tab, details, list, toggle, function(phone, size)
+		details.Layout(phone, size)
+		sell.NextSelectionLeft = list:GetSelectedCard() or tab
+	end)
 	local quantity = Quantity.Create(gui, data, controller, click, function(source)
 		GuiService.SelectedObject = if details.Root.Visible
 				and list:GetSelectedId()
@@ -108,9 +95,10 @@ function Materials.Create(
 	end)
 	local function open(sale: boolean)
 		closeMenu()
-		local id = list:GetSelectedId()
-		if id then
-			quantity.Open(id, sale, if sale then sell else more)
+		local key = list:GetSelectedId()
+		local stack = if key then list:GetData(key) else nil
+		if stack then
+			quantity.Open(stack.id, sale, if sale then sell else more)
 		end
 	end
 	click(sell, function()
@@ -133,7 +121,7 @@ function Materials.Create(
 			closeMenu()
 			return true
 		end
-		return view.Dismiss()
+		return false
 	end
 	local function handleKey(key: Enum.KeyCode): boolean
 		local focused = GuiService.SelectedObject
@@ -188,7 +176,9 @@ function Materials.Create(
 	local function replace(entries: { [string]: SharedTypes.MaterialEntry })
 		local focused = GuiService.SelectedObject
 		local onGrid = focused and focused.Parent == gallery.Scroll
-		view.Replace(entries)
+		local key = list:GetSelectedId()
+		local previous = if key then list:GetData(key) else nil
+		view.Replace(MaterialStacks.Build(entries), if previous then previous.id else nil)
 		if
 			Gallery.Gamepad()
 			and (
@@ -201,6 +191,7 @@ function Materials.Create(
 	end
 	return {
 		Root = gallery.Root,
+		UpdateSlots = gallery.UpdateSlots,
 		IsEmpty = function()
 			return list:GetSelectedId() == nil
 		end,
@@ -222,7 +213,6 @@ function Materials.Create(
 		Close = function()
 			quantity.Close()
 			closeMenu()
-			view.Dismiss()
 			details.Information.Reset()
 		end,
 	}

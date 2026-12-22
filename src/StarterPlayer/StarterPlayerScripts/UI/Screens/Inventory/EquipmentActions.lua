@@ -13,7 +13,7 @@ local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
 local Toast = require(Ui.State.ToastBus)
-local DetailsModal = require(script.Parent.DetailsModal)
+local ConfirmationLayout = require(script.Parent.ConfirmationLayout)
 local Details = require(script.Parent.EquipmentDetails)
 local Actions = {}
 
@@ -49,7 +49,7 @@ function Actions.Create(
 	modal.Card.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 	modal.Card.SelectionBehaviorUp = Enum.SelectionBehavior.Stop
 	modal.Card.SelectionBehaviorDown = Enum.SelectionBehavior.Stop
-	DetailsModal.BindConfirmation(gui, modal)
+	ConfirmationLayout.BindConfirmation(gui, modal)
 	local selected: string? = nil
 	local item: Shared.ResolvedEquipment? = nil
 	local equipped: Shared.EquipmentSlot? = nil

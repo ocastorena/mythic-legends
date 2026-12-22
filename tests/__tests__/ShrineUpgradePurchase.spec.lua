@@ -61,8 +61,8 @@ local function profile(userId: number): Types.PlayerDoc
 	end, 0)
 	assert(prepared, `[ShrineUpgradePurchase.spec] Fixture preparation failed: {tostring(problem)}`)
 	data.profile.userId = userId
-	data.currency.gold = 16_000
-	data.materials = { fire_material = { total = 4_400 } }
+	data.currency.gold = 22_000
+	data.materials = { fire_material = { total = 1_400 } }
 	data.mythlings = { worker = worker("mythling_0001"), removed = worker("mythling_0003") }
 	local first = shrine("first", "fire_shrine", 1)
 	first.workerIdsBySlot = { ["1"] = "worker" }
@@ -82,8 +82,8 @@ local function upgrade(revision: number, token: string, level: number?): Types.U
 		shrineInstanceId = "first",
 		expectedLevel = previousLevel,
 		expectedMaterialId = "fire_material",
-		expectedGoldCost = if previousLevel == 1 then 1_000 else 15_000,
-		expectedMaterialQuantity = if previousLevel == 1 then 400 else 4_000,
+		expectedGoldCost = if previousLevel == 1 then 1_000 else 21_000,
+		expectedMaterialQuantity = if previousLevel == 1 then 400 else 1_000,
 	}
 end
 
@@ -164,7 +164,7 @@ describe("ShrineUpgradePurchase", function()
 			do
 				local data = profile(1001)
 				local materialId = `{content[1]}_material`
-				data.materials = { [materialId] = { total = 4_400 } }
+				data.materials = { [materialId] = { total = 1_400 } }
 				data.mythlings.worker.typeId = content[2]
 				local record = savedShrines(data).first
 				record.shrineId = `{content[1]}_shrine`
@@ -277,7 +277,7 @@ describe("ShrineUpgradePurchase", function()
 			expect(data.mythlings.water.xp).toBe(1)
 			expect(data.mythlings.removed.xp).toBe(0.25)
 			expect(data.mythlings.removed.pendingXp).toBe(0)
-			expect(data.materials).toEqual({ fire_material = { total = 4_000 } })
+			expect(data.materials).toEqual({ fire_material = { total = 1_000 } })
 		end
 	)
 
@@ -341,8 +341,8 @@ describe("ShrineUpgradePurchase", function()
 			expect(savedShrines(data).first.progress).toBeCloseTo((12 + 32) / 3_600)
 			expect(data.mythlings.worker.xp).toBe(1)
 			expect(data.mythlings.removed.xp).toBe(1)
-			expect(data.currency.gold).toBe(15_000)
-			expect(data.materials.fire_material.total).toBe(4_005)
+			expect(data.currency.gold).toBe(21_000)
+			expect(data.materials.fire_material.total).toBe(1_005)
 			expect(f.state.operations).toEqual({
 				"Base.UpgradeShrine",
 				"Base.AssignShrineWorker",
@@ -404,7 +404,7 @@ describe("ShrineUpgradePurchase", function()
 				elseif failure == "missing" then
 					data.materials = {}
 				else
-					data.materials = { water_material = { total = 4_400 } }
+					data.materials = { water_material = { total = 1_400 } }
 				end
 				f.state.now = 300
 				local before = gameplay(data)
@@ -663,8 +663,8 @@ describe("ShrineUpgradePurchase", function()
 		expect(result.ok).toBe(true)
 		expect(result.replayed).toBeNil()
 		expect(f.profiles[f.first]).toEqual(firstAfter)
-		expect(f.profiles[f.second].currency.gold).toBe(15_000)
-		expect(f.profiles[f.second].materials.fire_material.total).toBe(4_000)
+		expect(f.profiles[f.second].currency.gold).toBe(21_000)
+		expect(f.profiles[f.second].materials.fire_material.total).toBe(1_000)
 		expect(f.state.players).toEqual({ f.first, f.second })
 	end)
 
@@ -827,8 +827,8 @@ describe("ShrineUpgradePurchase", function()
 			expect(f.api.Upgrade(f.first, upgrade(0, "preserve")).ok).toBe(true)
 			local expected = copy(before)
 			savedShrines(expected).first.level = 2
-			expected.materials.fire_material.total = 4_000
-			expected.currency.gold = 15_000
+			expected.materials.fire_material.total = 1_000
+			expected.currency.gold = 21_000
 			expect(gameplay(data)).toEqual(expected)
 			expect(data.base).toBe(base)
 			expect(savedShrines(data)).toBe(records)

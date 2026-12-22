@@ -157,7 +157,7 @@ local function statTile(parent: Frame, index: number)
 end
 
 function Details.Create(parent: GuiObject)
-	local root = frame("EquipmentInfo", parent)
+	local root = Gallery.DetailsRoot("EquipmentInfo", parent)
 	local hero = frame("Hero", root)
 	hero.BackgroundTransparency = 0
 	hero.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -232,31 +232,64 @@ function Details.Create(parent: GuiObject)
 	end
 	local function layout(phone: boolean, size: Vector2)
 		information.Layout(phone)
-		Gallery.LayoutDetails(phone, root, hero, body, info, title, element, rarity)
-		portrait.Position = if phone then UDim2.new(1, -148, 0, 5) else UDim2.new(0.29, 0, 0, 22)
-		portrait.Size = if phone then UDim2.new(0, 96, 1, -10) else UDim2.new(0.71, -10, 1, -31)
-		element.Size = UDim2.new(1, -20, 0, 24)
-		protected.Position = UDim2.new(0, if phone then 12 else 16, 1, if phone then -49 else -59)
-		local compact = phone or size.X * 0.39 - 8 < 335
-		element.TextSize = if compact then 15 else 17
 		local note = description.Text ~= ""
-		local offset = if note then (if phone then 54 else 68) else (if phone then 34 else 50)
-		divider.Position = UDim2.fromOffset(0, if phone then 27 else 34)
-		description.Position = UDim2.fromOffset(0, if phone then 21 else 25)
+		Gallery.LayoutDetails(
+			phone,
+			size,
+			root,
+			hero,
+			body,
+			info,
+			title,
+			element,
+			rarity,
+			portrait,
+			note
+		)
+		local short = phone and size.Y < 225
+		local compact = phone or size.X * 0.39 - 8 < 335
+		if not phone then
+			portrait.Position = UDim2.new(0.29, 0, 0, 22)
+			portrait.Size = UDim2.new(0.71, -10, 1, -31)
+			element.Size = UDim2.new(1, -20, 0, 24)
+			element.TextSize = if compact then 15 else 17
+		else
+			element.Size = UDim2.new(1, -110, 0, if short then 17 else 21)
+		end
+		protected.Position = if phone
+			then UDim2.new(0, 83, 1, if short then -19 else -25)
+			else UDim2.new(0, 16, 1, -59)
+		protected.Size = UDim2.fromOffset(94, if short then 17 elseif phone then 21 else 24)
+		protected.TextSize = if short then 13 else 14
+		local offset = if note
+			then (if phone then 48 else 68)
+			else (if short then 27 elseif phone then 34 else 50)
+		divider.Position = UDim2.fromOffset(0, if short then 22 elseif phone then 27 else 34)
+		description.Position = UDim2.fromOffset(0, if phone then 18 else 25)
 		stats.Position = UDim2.fromOffset(0, offset)
 		stats.Size = UDim2.new(1, 0, 1, -offset)
 		for _, caption in { firstCaption, secondCaption } do
-			caption.Position = UDim2.new(0, 12, 0.5, if phone then -35 else -32)
+			caption.Position =
+				UDim2.new(0, if phone then 8 else 12, 0.5, if phone then -19 else -32)
+			caption.Size = UDim2.new(1, if phone then -12 else -18, 0, if phone then 18 else 34)
+			caption.TextSize = if phone then 13 else 14
 		end
 		for _, value in { firstValue, secondValue } do
-			value.Position = UDim2.new(0, 12, 0.5, if phone then -4 else 2)
+			value.Position = UDim2.new(0, if phone then 8 else 12, 0.5, if phone then -1 else 2)
+			value.Size = UDim2.new(1, -18, 0, if phone then 20 else 25)
+			value.TextSize = if phone then 16 else 18
 		end
 		divider.Visible = not note
 		description.Visible = note
-		description.Size = UDim2.new(1, 0, 0, if phone then 32 else 38)
-		description.TextSize = if compact then 13 else 14
+		description.Size = UDim2.new(1, 0, 0, if phone then 29 else 38)
+		description.TextSize = if phone then 12 elseif compact then 13 else 14
+		headline.Size = UDim2.new(1, 0, 0, if phone then 19 else 24)
 		mainCaption.TextSize = if compact then 16 else 18
-		title.TextSize = if phone then 19 elseif compact then 21 else 24
+		title.TextSize = if phone then 17 elseif compact then 21 else 24
+		if current and current.profile.kind == "Shield" then
+			firstCaption.Text = if phone then "Block Cost" else "Stamina per Block"
+			secondCaption.Text = if phone then "Guard Minimum" else "Minimum Guard Stamina"
+		end
 	end
 	local function show(instanceId: string, item: Item, isEquipped: boolean, incompatible: boolean)
 		current = item

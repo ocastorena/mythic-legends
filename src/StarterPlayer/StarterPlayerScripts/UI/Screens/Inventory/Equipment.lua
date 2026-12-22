@@ -3,7 +3,6 @@
 
 local GuiService = game:GetService("GuiService")
 local Gallery = require(script.Parent.Gallery)
-local DetailsModal = require(script.Parent.DetailsModal)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
@@ -59,8 +58,7 @@ function Equipment.Create(
 	gui: ScreenGui,
 	scale: UIScale,
 	data: Types.LocalDataApi,
-	controller: Types.InventoryControllerApi,
-	modal: DetailsModal.View
+	controller: Types.InventoryControllerApi
 )
 	local tab = panel.Tabs.Equipment
 	local defaultDown = tab.NextSelectionDown
@@ -85,7 +83,7 @@ function Equipment.Create(
 	local cards: { GuiButton } = {}
 	local selected: string? = nil
 	local selectedCard: GuiButton? = nil
-	local active, phone, inspecting = false, false, false
+	local active = false
 	local empty = false
 	local function blocked(item: Item): boolean
 		local primary = loadout.primaryWeaponInstanceId and items[loadout.primaryWeaponInstanceId]
@@ -107,30 +105,24 @@ function Equipment.Create(
 	end
 	local function arrange()
 		local size = page.AbsoluteSize / scale.Scale
-		phone = Gallery.Phone(size)
-		if not phone or not selected then
-			inspecting = false
-		end
-		local split = not phone and selected ~= nil
-		modal.Present(details.Root, page, inspecting, details.Info, details.Primary)
-		details.Root.Visible = split or inspecting
+		local phone = Gallery.Phone(size)
+		local split = selected ~= nil
+		details.Root.Visible = split
 		details.Layout(phone, size)
 		local columns = gallery.Arrange(size, phone)
 		if active then
-			tab.NextSelectionDown = if inspecting then modal.Close else selectedCard or defaultDown
+			tab.NextSelectionDown = selectedCard or defaultDown
 		end
 		local action = if details.Primary.Selectable then details.Primary else details.Info
 		Gallery.Link(cards, columns, tab, if split then action else nil)
-		details.Primary.NextSelectionLeft = if inspecting then modal.Close else selectedCard or tab
+		details.Primary.NextSelectionLeft = selectedCard or tab
 		details.Primary.NextSelectionUp = details.Info
 		details.Sell.NextSelectionUp = details.Info
 		details.Info.NextSelectionDown = details.Primary
-		details.Info.NextSelectionLeft = if inspecting
-			then details.Info
-			else details.Primary.NextSelectionLeft
+		details.Info.NextSelectionLeft = details.Primary.NextSelectionLeft
 	end
 
-	local function choose(card: GuiButton, inspect: boolean)
+	local function choose(card: GuiButton)
 		if selectedCard then
 			Gallery.Highlight(selectedCard, false)
 		end
@@ -143,19 +135,12 @@ function Equipment.Create(
 		if active then
 			actions.Select(id, item, Hands.Slot(loadout, id))
 		end
-		if inspect and phone then
-			inspecting = true
-		end
 		arrange()
-		if inspecting and inspect then
-			focus(modal.Close)
-		end
 	end
 	local function refresh(reset: boolean)
 		local owned = data.Peek("equipment")
 		loadout = data.Peek("combatLoadout") or {}
 		if reset then
-			inspecting = false
 			selected = nil
 		end
 		local previous = selected
@@ -209,34 +194,25 @@ function Equipment.Create(
 				refocus = card
 			end
 			Gallery.BindFocus(gallery, card, function()
-				if active and selectedCard ~= card and not inspecting and not actions.IsOpen() then
-					choose(card, false)
+				if active and selectedCard ~= card and not actions.IsOpen() then
+					choose(card)
 				end
 			end)
 			click(card, function()
-				choose(card, true)
+				choose(card)
 			end)
-		end
-		if not target then
-			inspecting = false
 		end
 		local first = target or cards[1]
 		if first then
-			choose(first, false)
+			choose(first)
 		else
 			actions.Select(nil, nil, nil)
 			arrange()
 		end
 		scroll.CanvasPosition = pos
-		if focusId and not inspecting then
+		if focusId then
 			focus(refocus or first or tab)
 		end
-	end
-	local function back()
-		details.Information.Reset()
-		inspecting = false
-		arrange()
-		focus(selectedCard)
 	end
 	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
 	local function handleKey(key: Enum.KeyCode): boolean
@@ -285,8 +261,6 @@ function Equipment.Create(
 		if not enabled then
 			tab.NextSelectionDown = defaultDown
 			details.Information.Reset()
-			modal.Present(details.Root, page, false)
-			inspecting = false
 			actions.Select(nil, nil, nil)
 			actions.Close()
 		else
@@ -297,7 +271,7 @@ function Equipment.Create(
 			if not transitioning and gamepad() then
 				task.defer(function()
 					if page.Parent and page.Visible then
-						focus(if inspecting then modal.Close else selectedCard or tab)
+						focus(selectedCard or tab)
 					elseif empty then
 						focus(tab)
 					end
@@ -307,8 +281,10 @@ function Equipment.Create(
 	end
 	return {
 		Root = page,
+		UpdateSlots = gallery.UpdateSlots,
 		HandleKey = handleKey,
 		Refresh = refresh,
+		Layout = arrange,
 		SetActive = activate,
 		Destroy = actions.Destroy,
 		HasPopup = function()
@@ -320,8 +296,6 @@ function Equipment.Create(
 		Dismiss = function()
 			if actions.IsOpen() then
 				actions.Close()
-			elseif inspecting then
-				back()
 			else
 				return false
 			end

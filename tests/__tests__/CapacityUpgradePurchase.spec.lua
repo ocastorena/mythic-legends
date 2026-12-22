@@ -213,7 +213,7 @@ describe("CapacityUpgradePurchase", function()
 	it(
 		"does not use the Material capacity being purchased to fit its own recipe and reservations",
 		function()
-			for purchased, reserved in { [0] = 7_000, [1] = 19_000 } do
+			for purchased, reserved in { [0] = 700, [1] = 1_300 } do
 				local f = fixture()
 				local data = f.profiles[f.first]
 				data.inventoryUpgrades = { materials = purchased }
@@ -234,7 +234,7 @@ describe("CapacityUpgradePurchase", function()
 					jobs.active.reservations,
 					"[CapacityUpgradePurchase.spec] Expected refund"
 				)
-				reservations.materials.water_material -= 1_000
+				reservations.materials.water_material -= 100
 				local retained = copy(jobs)
 				expect(
 					f.api.Upgrade(f.first, upgrade(1, "fits-old-capacity", "materials", purchased)).ok
@@ -256,7 +256,7 @@ describe("CapacityUpgradePurchase", function()
 				data.craftingJobs = {
 					active = {
 						status = "Active",
-						reservations = { equipment = 1, materials = { water_material = 7_000 } },
+						reservations = { equipment = 1, materials = { water_material = 700 } },
 					},
 				}
 				local before = gameplay(data)

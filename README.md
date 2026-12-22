@@ -147,7 +147,7 @@ defaults to samples. The switch takes effect when the next Studio server starts.
 
 | StudioSampleData | Gold | Mythlings | Materials | Equipment |
 | --- | ---: | --- | --- | --- |
-| On (default) | 25,000 | Six at levels 1–40 | 500 of each normal type | Wooden pair, six elemental swords, Vulcan and Triton Shields |
+| On (default) | 25,000 | Six at levels 1–40 | 235 Fire, 75 of each other normal type | Wooden pair, six elemental swords, Vulcan and Triton Shields |
 | Off | 100 | None | None | Wooden pair |
 
 Both modes equip the protected wooden pair. Each test player has an independent temporary
@@ -269,7 +269,7 @@ The six normal Materials now have stable element-based IDs and matching Shrine o
 see the [catalogue contract](docs/TECHNICAL_DESIGN.md#launch-material-catalogue). Display names such as
 `Fire Material` are temporary and thumbnails are empty until the final names/icons are chosen.
 Each launch Material is configured to buy for 10 Gold, sell for 2 Gold, and stack to the shared
-1,000-unit limit. Metadata alone adds no purchase or sale action; the server-only Material
+100-unit limit. Metadata alone adds no purchase or sale action; the server-only Material
 sale/discard and Shop commands below consume these shared definitions.
 
 `MaterialCatalogUtil.Validate` checks the real catalogue before server services start. Run the static
@@ -753,8 +753,8 @@ or schema migration; prototype stand collection is unchanged. See the
 ### Shrine-upgrade logic review
 
 `ServerScriptService.Services.BaseService.ShrineUpgrades.Upgrade` is a feature-private pure
-operation. It purchases only the next Shrine level using collected matching Materials and Gold:
-level 1→2 costs 1,000 Gold + 400 Materials; level 2→3 costs 15,000 Gold + 4,000 Materials. The
+operation. It purchases only the next Shrine level using collected matching Materials and Gold.
+Level 2 costs 1,000 Gold and 400 Materials. Level 3 costs 21,000 Gold and 1,000 Materials. The
 shared Shrine configuration owns all six elements' 1/2/3 worker slots, 300/1,200/3,600 storage, and
 target-level costs. Pure tests inject synthetic content; the atomic command below uses the
 existing canonical launch definitions without changing the unfinished names or prototype assets.

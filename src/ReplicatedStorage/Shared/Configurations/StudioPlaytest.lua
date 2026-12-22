@@ -6,7 +6,9 @@ local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 
 return FreezeUtil.DeepFreeze({
 	gold = 25_000,
-	materialQuantity = 500,
+	materialQuantity = 75,
+	-- Show two full stacks and a partial stack while leaving room for collection.
+	materialOverrides = { fire_material = 235 } :: { [string]: number },
 	-- A mix of new, nearly ready, and evolution-ready workers with authored portraits.
 	mythlings = {
 		{ typeId = "mythling_0001", level = 6, xp = 0 },

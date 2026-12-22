@@ -66,7 +66,7 @@ function Details.Rate(id: string, level: number): string
 end
 
 function Details.Create(parent: GuiObject)
-	local root = frame("MythlingInfo", parent)
+	local root = Gallery.DetailsRoot("MythlingInfo", parent)
 	local hero = frame("Hero", root)
 	hero.BackgroundTransparency = 0
 	hero.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -128,17 +128,23 @@ function Details.Create(parent: GuiObject)
 	more.Position = UDim2.new(1, -48, 1, -48)
 	more.Size = UDim2.fromOffset(48, 48)
 
-	local function layout(phone: boolean)
+	local function layout(phone: boolean, size: Vector2)
+		local short = phone and size.Y < 225
 		information.Layout(phone)
-		Gallery.LayoutDetails(phone, root, hero, body, info, title, element, rarity)
-		local offset = if phone then 40 else 50
+		Gallery.LayoutDetails(phone, size, root, hero, body, info, title, element, rarity, art)
+		title.TextSize = if phone then 17 else 24
+		local offset = if short then 30 elseif phone then 40 else 50
 		tiles.Position = UDim2.fromOffset(0, offset)
 		tiles.Size = UDim2.new(1, 0, 1, -offset)
-		track.Position = UDim2.fromOffset(0, if phone then 25 else 30)
-		art.Position = if phone then UDim2.new(1, -148, 0, 4) else UDim2.new(0.16, 0, 0, 16)
-		art.Size = if phone then UDim2.new(0, 96, 1, -8) else UDim2.new(0.84, -10, 1, -24)
-		title.TextSize = if phone then 21 else 24
-		element.Size = UDim2.new(0.5, 0, 0, 24)
+		track.Position = UDim2.fromOffset(0, if short then 20 elseif phone then 25 else 30)
+		track.Size = UDim2.new(1, 0, 0, if short then 5 else 8)
+		level.TextSize = if short then 16 else 18
+		level.Size = UDim2.new(0.45, 0, 0, if short then 19 else 24)
+		xp.Size = UDim2.new(0.55, 0, 0, if short then 19 else 24)
+		if not phone then
+			art.Position = UDim2.new(0.16, 0, 0, 16)
+			art.Size = UDim2.new(0.84, -10, 1, -24)
+		end
 	end
 
 	local function show(instanceId: string, entry: Types.MythlingEntry, slot: number?)

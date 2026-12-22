@@ -462,7 +462,7 @@ end)
 describe("ShopCommands capacity and rejection", function()
 	it("requires the entire quantity to fit owned-plus-refund Material capacity", function()
 		local f = fixture()
-		f.data.materials = { fire_material = { total = 995 }, water_material = { total = 11_000 } }
+		f.data.materials = { fire_material = { total = 95 }, water_material = { total = 1_100 } }
 		f.data.craftingJobs = {
 			active = {
 				status = "Active",
@@ -477,7 +477,7 @@ describe("ShopCommands capacity and rejection", function()
 		buy = request(1, "exact-room", 0, "Material", "fire_material")
 		buy.quantity = 2
 		expect(f.api.Buy(f.player, buy).ok).toBe(true)
-		expect(f.data.materials.fire_material.total).toBe(997)
+		expect(f.data.materials.fire_material.total).toBe(97)
 		expect(f.data.craftingJobs).toEqual(before.craftingJobs)
 	end)
 

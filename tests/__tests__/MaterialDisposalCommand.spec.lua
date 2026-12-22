@@ -307,7 +307,7 @@ describe("MaterialDisposalCommand", function()
 		"can drain full or retained over-capacity Inventory while retaining refund reservations",
 		function()
 			for _, selling in { true, false } do
-				for _, legacyQuantity in { 6_000, 20_000 } do
+				for _, legacyQuantity in { 500, 20_000 } do
 					local f = fixture()
 					local data = f.profiles[f.first]
 					data.materials.retained_legacy = { total = legacyQuantity }
@@ -325,8 +325,8 @@ describe("MaterialDisposalCommand", function()
 					expect(data.materials.fire_material).toBeNil()
 					expect(data.materials.retained_legacy.total).toBe(legacyQuantity)
 					expect(data.craftingJobs).toEqual(jobs)
-					-- Removing owned Fire leaves its reserved refund occupying the same slot.
-					expect(InventoryCapacity.GetUsage(data, "materials").used).toBe(usage.used)
+					-- The refund keeps its own full stack after selling the owned stack.
+					expect(InventoryCapacity.GetUsage(data, "materials").used).toBe(usage.used - 1)
 				end
 			end
 		end

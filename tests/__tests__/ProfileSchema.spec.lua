@@ -65,7 +65,7 @@ describe("MVP ProfileSchema", function()
 		local data = freshData()
 		expect((ProfileSchema.Prepare(data, stationId, 1000))).toBe(true)
 		data.inventoryUpgrades = { materials = 1, equipment = 0, mythlings = 2 }
-		data.materials.fire_material = { total = 999 }
+		data.materials.fire_material = { total = 99 }
 		data.materials.water_material = { total = 1 }
 		data.craftingJobs = {
 			active = {
@@ -89,8 +89,8 @@ describe("MVP ProfileSchema", function()
 	it("reports matching room at the Material limit after reserving crafting refunds", function()
 		local data = freshData()
 		expect((ProfileSchema.Prepare(data, stationId, 1000))).toBe(true)
-		data.materials.fire_material = { total = 1495 }
-		data.materials.water_material = { total = 10000 }
+		data.materials.fire_material = { total = 145 }
+		data.materials.water_material = { total = 1000 }
 		data.craftingJobs = {
 			active = {
 				status = "Active",
@@ -100,11 +100,11 @@ describe("MVP ProfileSchema", function()
 		local view = Projection.Build(data)
 		expect(view.inventoryCapacity.materials.used).toBe(12)
 		local room = view.inventoryCapacity.materials.roomById
-		expect(room.fire_material).toBe(500)
+		expect(room.fire_material).toBe(50)
 		expect(room.water_material).toBe(0)
 		expect(room.air_material).toBe(0)
 		expect(view.craftingJobs).toBeNil()
-		data.materials.water_material.total = 10001
+		data.materials.water_material.total = 1001
 		expect(Projection.Build(data).inventoryCapacity.materials.roomById).toBeNil()
 	end)
 

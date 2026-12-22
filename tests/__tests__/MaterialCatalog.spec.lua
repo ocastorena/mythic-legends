@@ -73,7 +73,7 @@ describe("Material catalogue", function()
 			end
 			expect(launchCount).toBe(6)
 			expect(shrineCount).toBe(6)
-			expect(Inventory.materialStackLimit).toBe(1_000)
+			expect(Inventory.materialStackLimit).toBe(100)
 			for _, element in ELEMENTS do
 				local elementId = string.lower(element)
 				local materialId = `{elementId}_material`

@@ -27,7 +27,8 @@ function StudioSamples.Add(data: Types.PlayerDoc, now: number)
 	end
 	for id, material in Materials do
 		if material.launchEnabled then
-			data.materials[id] = { total = Samples.materialQuantity }
+			data.materials[id] =
+				{ total = Samples.materialOverrides[id] or Samples.materialQuantity }
 		end
 	end
 	for index, sample in Samples.mythlings do

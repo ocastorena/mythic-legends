@@ -36,7 +36,7 @@ local function fixture()
 		workers = { worker = { formId = "fire_form", level = 5, xp = 10, pendingXp = 0.5 } },
 	}
 	local resources: ShrineUpgrades.Resources = {
-		gold = 20_000,
+		gold = 21_000,
 		materials = {},
 		inventoryUpgrades = { materials = 2 },
 		craftingJobs = {},
@@ -91,8 +91,8 @@ describe("Shrine upgrade offers", function()
 						expectedLevel = currentLevel,
 						level = currentLevel + 1,
 						materialId = `{element}_material`,
-						goldCost = if currentLevel == 1 then 1_000 else 15_000,
-						materialQuantity = if currentLevel == 1 then 400 else 4_000,
+						goldCost = if currentLevel == 1 then 1_000 else 21_000,
+						materialQuantity = if currentLevel == 1 then 400 else 1_000,
 						ownedMaterialQuantity = 5_000,
 						workerSlots = currentLevel + 1,
 						storageCapacity = if currentLevel == 1 then 1_200 else 3_600,

@@ -94,8 +94,8 @@ local function fixture()
 		state.ids += 1
 		return "permanent_station"
 	end, 0))
-	data.currency.gold = 20_000
-	data.materials = { fire_material = { total = 5_000 } }
+	data.currency.gold = 21_000
+	data.materials = { fire_material = { total = 1_000 } }
 	local selected = shrine("selected", "fire_shrine", 1)
 	data.base.shrines = { selected = selected }
 	local player = (table.freeze({ UserId = 1001 }) :: unknown) :: Player
@@ -148,7 +148,7 @@ describe("ShrineView", function()
 				for level, workerLevel in { 1, 50, 100 } do
 					local f = fixture()
 					f.selected.shrineId, f.selected.level = content.shrineId, level
-					f.data.materials = { [content.materialId] = { total = 5_000 } }
+					f.data.materials = { [content.materialId] = { total = 1_000 } }
 					f.data.mythlings.assigned = worker(content.formId, workerLevel)
 					f.selected.workerIdsBySlot = { ["1"] = "assigned" }
 					local before = copy(f.data)
@@ -205,9 +205,9 @@ describe("ShrineView", function()
 							expectedLevel = level,
 							level = level + 1,
 							materialId = content.materialId,
-							goldCost = if level == 1 then 1_000 else 15_000,
-							materialQuantity = if level == 1 then 400 else 4_000,
-							ownedMaterialQuantity = 5_000,
+							goldCost = if level == 1 then 1_000 else 21_000,
+							materialQuantity = if level == 1 then 400 else 1_000,
+							ownedMaterialQuantity = 1_000,
 							workerSlots = level + 1,
 							storageCapacity = if level == 1 then 1_200 else 3_600,
 							canUpgrade = true,
@@ -305,16 +305,16 @@ describe("ShrineView", function()
 		function()
 			for _, sample in
 				{
-					{ owned = 995, reserved = 0, amount = 5 },
-					{ owned = 995, reserved = 3, amount = 2 },
-					{ owned = 1_000, reserved = 0, amount = 0 },
-					{ owned = 1_100, reserved = 0, amount = 0 },
+					{ owned = 95, reserved = 0, amount = 5 },
+					{ owned = 95, reserved = 3, amount = 2 },
+					{ owned = 100, reserved = 0, amount = 0 },
+					{ owned = 110, reserved = 0, amount = 0 },
 				}
 			do
 				local f = fixture()
 				f.data.materials = {
 					fire_material = { total = sample.owned },
-					retained_material = { total = 11_000 },
+					retained_material = { total = 1_100 },
 				}
 				f.data.craftingJobs = {
 					opaque = {

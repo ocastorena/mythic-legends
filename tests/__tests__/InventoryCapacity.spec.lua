@@ -61,11 +61,11 @@ describe("Inventory capacity", function()
 		expect(InventoryCapacity.GetUsage(data, "equipment")).toEqual({ used = 0, limit = 12 })
 	end)
 
-	it("rounds six Material IDs at 3,600 each to 24 occupied slots", function()
+	it("rounds six Material IDs at 360 each to 24 occupied slots", function()
 		local data = fixture()
 		data.inventoryUpgrades = { materials = 1 }
 		for _, materialId in { "fire", "water", "earth", "air", "light", "dark" } do
-			data.materials[materialId] = { total = 3_600 }
+			data.materials[materialId] = { total = 360 }
 		end
 
 		expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 24, limit = 24 })
@@ -93,18 +93,18 @@ describe("Inventory capacity", function()
 
 	it("fills a compatible partial stack before consuming empty Material slots", function()
 		local data = fixture()
-		data.materials.fire = { total = 1_250 }
-		data.materials.water = { total = 1_000 }
+		data.materials.fire = { total = 125 }
+		data.materials.water = { total = 100 }
 
 		expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 3, limit = 12 })
-		expect(InventoryCapacity.GetMaterialRoom(data, "fire")).toBe(9_750)
+		expect(InventoryCapacity.GetMaterialRoom(data, "fire")).toBe(975)
 		-- Static metadata is not required yet; an unknown ID can use every empty slot.
-		expect(InventoryCapacity.GetMaterialRoom(data, "future_material")).toBe(9_000)
+		expect(InventoryCapacity.GetMaterialRoom(data, "future_material")).toBe(900)
 	end)
 
 	it("reserves outstanding Equipment output and Material refunds for Active jobs", function()
 		local data = fixture()
-		data.materials.fire = { total = 400 }
+		data.materials.fire = { total = 40 }
 		data.equipment.starter_sword = {
 			definitionId = "wooden_sword",
 			isStarterGrant = true,
@@ -116,7 +116,7 @@ describe("Inventory capacity", function()
 		data.craftingJobs = {
 			active_output = {
 				status = "Active",
-				reservations = { equipment = 1, materials = { fire = 750, water = 1_000 } },
+				reservations = { equipment = 1, materials = { fire = 75, water = 100 } },
 			},
 			completed = {
 				status = "Completed",
@@ -130,7 +130,7 @@ describe("Inventory capacity", function()
 
 		expect(InventoryCapacity.GetUsage(data, "equipment")).toEqual({ used = 3, limit = 12 })
 		expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 3, limit = 12 })
-		expect(InventoryCapacity.GetMaterialRoom(data, "fire")).toBe(9_850)
+		expect(InventoryCapacity.GetMaterialRoom(data, "fire")).toBe(985)
 		expect(InventoryCapacity.ValidateMaterialState(data)).toBeNil()
 	end)
 
@@ -208,7 +208,7 @@ describe("Inventory capacity", function()
 		emptyId.materials[""] = { total = 1 }
 		-- Existing callers retain their prior permissive accounting, while collection validates first.
 		expect(InventoryCapacity.GetUsage(emptyId, "materials")).toEqual({ used = 1, limit = 12 })
-		expect(InventoryCapacity.GetMaterialRoom(emptyId, "fire")).toBe(11_000)
+		expect(InventoryCapacity.GetMaterialRoom(emptyId, "fire")).toBe(1_100)
 		expect(InventoryCapacity.ValidateMaterialState(emptyId)).toBe("InvalidInventoryState")
 
 		local overflow = fixture()

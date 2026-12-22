@@ -130,7 +130,7 @@ end
 
 local function fillMaterialSlots(inventory: ShrineCollection.InventoryState, count: number)
 	for index = 1, count do
-		inventory.materials[`test_filler_{index}`] = { total = 1_000 }
+		inventory.materials[`test_filler_{index}`] = { total = 100 }
 	end
 end
 
@@ -167,18 +167,18 @@ describe("ShrineCollection", function()
 		end
 	end)
 
-	it("partially collects only compatible 1,000-unit stack room", function()
+	it("partially collects only compatible 100-unit stack room", function()
 		local production = productionState()
 		production.shrines.shrine_fire.stored = 5
 		local inventory = inventoryState()
-		inventory.materials.test_fire_material = { total = 999 }
+		inventory.materials.test_fire_material = { total = 99 }
 		fillMaterialSlots(inventory, 11)
 
 		local result = collect(production, inventory, 0, request("fire"))
 
 		expect(result.collected).toBe(1)
 		expect(result.remaining).toBe(4)
-		expect(result.materials.test_fire_material.total).toBe(1_000)
+		expect(result.materials.test_fire_material.total).toBe(100)
 		expect(result.production.shrines.shrine_fire.stored).toBe(4)
 	end)
 
@@ -186,7 +186,7 @@ describe("ShrineCollection", function()
 		local production = productionState()
 		production.shrines.shrine_water.stored = 1
 		local inventory = inventoryState()
-		inventory.materials.test_fire_material = { total = 999 }
+		inventory.materials.test_fire_material = { total = 99 }
 		fillMaterialSlots(inventory, 11)
 
 		expectRejected(production, inventory, 0, request("water"), "InventoryFull")
@@ -198,14 +198,14 @@ describe("ShrineCollection", function()
 			local matchingProduction = productionState()
 			matchingProduction.shrines.shrine_fire.stored = 100
 			local matchingInventory = inventoryState()
-			matchingInventory.materials.test_fire_material = { total = 200 }
+			matchingInventory.materials.test_fire_material = { total = 20 }
 			fillMaterialSlots(matchingInventory, 11)
 			matchingInventory.craftingJobs = {
 				active = {
 					status = "Active",
 					reservations = {
 						equipment = 0,
-						materials = { test_fire_material = 750 },
+						materials = { test_fire_material = 30 },
 					},
 				},
 			}
@@ -215,11 +215,11 @@ describe("ShrineCollection", function()
 
 			expect(matching.collected).toBe(50)
 			expect(matching.remaining).toBe(50)
-			expect(matching.materials.test_fire_material.total).toBe(250)
+			expect(matching.materials.test_fire_material.total).toBe(70)
 			expect(matchingInventory.craftingJobs).toEqual(matchingJobsBefore)
 
 			local otherProduction = productionState()
-			otherProduction.shrines.shrine_fire.stored = 1_500
+			otherProduction.shrines.shrine_fire.stored = 150
 			local otherInventory = inventoryState()
 			fillMaterialSlots(otherInventory, 10)
 			otherInventory.craftingJobs = {
@@ -227,7 +227,7 @@ describe("ShrineCollection", function()
 					status = "Active",
 					reservations = {
 						equipment = 0,
-						materials = { test_water_material = 1_000 },
+						materials = { test_water_material = 100 },
 					},
 				},
 			}
@@ -235,16 +235,16 @@ describe("ShrineCollection", function()
 
 			local other = collect(otherProduction, otherInventory, 0, request("fire"))
 
-			expect(other.collected).toBe(1_000)
-			expect(other.remaining).toBe(500)
-			expect(other.materials.test_fire_material.total).toBe(1_000)
+			expect(other.collected).toBe(100)
+			expect(other.remaining).toBe(50)
+			expect(other.materials.test_fire_material.total).toBe(100)
 			expect(otherInventory.craftingJobs).toEqual(otherJobsBefore)
 		end
 	)
 
 	it("ignores Completed and Cancelled reservations while preserving their records", function()
 		local production = productionState()
-		production.shrines.shrine_fire.stored = 1_000
+		production.shrines.shrine_fire.stored = 100
 		local inventory = inventoryState()
 		fillMaterialSlots(inventory, 11)
 		inventory.craftingJobs = {
@@ -267,7 +267,7 @@ describe("ShrineCollection", function()
 
 		local result = collect(production, inventory, 0, request("fire"))
 
-		expect(result.collected).toBe(1_000)
+		expect(result.collected).toBe(100)
 		expect(result.remaining).toBe(0)
 		expect(inventory.craftingJobs).toEqual(jobsBefore)
 	end)
@@ -275,16 +275,16 @@ describe("ShrineCollection", function()
 	it("uses all three purchased Material-capacity tiers", function()
 		for upgradeLevel, limit in MATERIAL_LIMITS do
 			local production = productionState()
-			production.shrines.shrine_fire.stored = 1_500
+			production.shrines.shrine_fire.stored = 150
 			local inventory = inventoryState()
 			inventory.inventoryUpgrades = { materials = upgradeLevel - 1 }
 			fillMaterialSlots(inventory, limit - 1)
 
 			local result = collect(production, inventory, 0, request("fire"))
 
-			expect(result.collected).toBe(1_000)
-			expect(result.remaining).toBe(500)
-			expect(result.materials.test_fire_material.total).toBe(1_000)
+			expect(result.collected).toBe(100)
+			expect(result.remaining).toBe(50)
+			expect(result.materials.test_fire_material.total).toBe(100)
 		end
 	end)
 

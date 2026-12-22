@@ -7,23 +7,25 @@ local Layout =
 local expect = JestGlobals.expect
 local it = JestGlobals.it
 
-it("keeps separate Close and Info targets on short landscape phones", function()
-	for _, safe in { Vector2.new(705, 280), Vector2.new(749, 323), Vector2.new(831, 439) } do
-		local layout = Layout.Details(safe)
-		local hero = layout.size.Y.Offset - 2 * Layout.inset - Layout.gap - layout.body
-		expect(layout.scale).toBe(1)
-		expect(layout.body >= 146).toBe(true)
-		expect(Layout.control >= 44).toBe(true)
-		expect(hero >= 2 * Layout.control + 3 * Layout.edge).toBe(true)
+it("reserves space for a readable side preview and both action targets", function()
+	for _, size in { Vector2.new(638, 200), Vector2.new(680, 243), Vector2.new(757, 301) } do
+		local grid, detail = Layout.Split(size.X)
+		expect(grid + detail + Layout.gap).toBe(size.X)
+		expect(detail >= 288).toBe(true)
+		for _, effect in { false, true } do
+			local height = Layout.Body(size.Y, effect)
+			local gap = if size.Y < 225 then 4 else 8
+			expect(size.Y - height - gap >= Layout.control + 10).toBe(true)
+			expect(height - 54 >= (if effect then 86 else 74)).toBe(true)
+		end
 	end
 end)
 
-it("keeps the card narrow and inside both safe edges when space runs out", function()
-	for _, safe in { Vector2.new(300, 640), Vector2.new(640, 240), Vector2.new(900, 600) } do
-		local layout = Layout.Details(safe)
-		expect(layout.size.X.Offset <= 336).toBe(true)
-		expect(layout.size.X.Offset * layout.scale <= safe.X - 20 + 0.01).toBe(true)
-		expect(layout.size.Y.Offset * layout.scale <= safe.Y - 12 + 0.01).toBe(true)
+it("keeps the split inside narrow canvases and handles startup", function()
+	for width = 0, 900, 10 do
+		local grid, detail = Layout.Split(width)
+		expect(grid >= 0 and detail >= 0).toBe(true)
+		expect(grid + detail <= width).toBe(true)
 	end
 end)
 

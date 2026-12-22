@@ -33,7 +33,7 @@ return function(
 	first: string,
 	second: string
 )
-	local root = frame(name, page)
+	local root = Gallery.DetailsRoot(name, page)
 	local hero = frame("Hero", root)
 	hero.BackgroundTransparency = 0
 	hero.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -81,16 +81,19 @@ return function(
 	more.NextSelectionLeft = primary
 	primary.NextSelectionUp = info
 	more.NextSelectionUp = info
-	local function layout(phone: boolean)
+	local function layout(phone: boolean, size: Vector2)
+		local short = phone and size.Y < 225
 		information.Layout(phone)
-		Gallery.LayoutDetails(phone, root, hero, body, info, title, element, source)
-		title.TextSize = if phone then 20 else 24
-		local offset = if phone then 38 else 50
-		line.Position = UDim2.fromOffset(0, if phone then 29 else 34)
+		Gallery.LayoutDetails(phone, size, root, hero, body, info, title, element, source, art)
+		title.TextSize = if phone then 17 else 24
+		local offset = if short then 28 elseif phone then 38 else 50
+		line.Position = UDim2.fromOffset(0, if short then 22 elseif phone then 29 else 34)
 		tiles.Position = UDim2.fromOffset(0, offset)
 		tiles.Size = UDim2.new(1, 0, 1, -offset)
-		art.Position = if phone then UDim2.new(1, -148, 0, 5) else UDim2.new(0.25, 0, 0, 30)
-		art.Size = if phone then UDim2.new(0, 96, 1, -10) else UDim2.new(0.7, 0, 1, -56)
+		if not phone then
+			art.Position = UDim2.new(0.25, 0, 0, 30)
+			art.Size = UDim2.new(0.7, 0, 1, -56)
+		end
 	end
 	return {
 		Root = root,

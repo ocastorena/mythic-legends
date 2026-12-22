@@ -16,7 +16,7 @@ local sharedLevels: { [number]: Types.ShrineLevelDef } = {
 	[3] = {
 		capacity = 3_600,
 		workerSlots = 3,
-		upgradeCost = { gold = 15_000, materialQuantity = 4_000 },
+		upgradeCost = { gold = 21_000, materialQuantity = 1_000 },
 	},
 }
 
