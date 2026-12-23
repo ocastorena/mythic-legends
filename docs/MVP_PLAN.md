@@ -27,6 +27,12 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
   early cancellation and continuous pose through the raise-to-hold transition. In a
   scripted duel the server activated after 134 ms and both clients saw the brace,
   release, two normal blocks and the final break.
+- [x] **Keep block feedback readable under latency.** Two- and four-client Studio
+  tests covered 75 ms each way and simulated mobile delay, jitter and loss. The
+  ripple stayed on the sliding shell. At 40 Stamina the wooden Shield showed a
+  cracked rose rim. At 10 it shattered once and lowered. All four clients saw
+  the correct outcomes when the same swing launched a second opponent. Replaying
+  the old guard's break notification left the next guard intact.
 - [ ] Compare manual guard timing from both sides of a duel under latency and check
   clearance with different avatar outfits.
 

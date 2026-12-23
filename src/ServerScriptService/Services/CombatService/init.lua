@@ -535,6 +535,9 @@ local function sendImpact(
 		blocked = blocked,
 		-- The real bubble may already be gone when this message reaches an observer.
 		exhaustedBubbleSize = if guardExhausted then guard.diameterStuds else nil,
+		exhaustedGuardSequence = if guardExhausted
+			then targetCharacter:GetAttribute("GuardSequence")
+			else nil,
 		airTrailSeconds = airTrailSeconds,
 		impactSoundId = profile.impactSoundId,
 	})

@@ -132,6 +132,10 @@ return FreezeUtil.DeepFreeze({
 		contactExpansionSeconds = 0.18,
 		shellExpansionSeconds = 0.05,
 		shellStartFraction = 0.85,
+		slideWaitSeconds = 0.55,
+		rippleOpenSeconds = 0.095,
+		fractureSeconds = 0.105,
+		shatterSeconds = 0.34,
 		raiseBlendSeconds = 0.02,
 		settleSeconds = 0.06,
 		-- Source times of GuardRaised and GuardLowered on the wooden pair's tracks.

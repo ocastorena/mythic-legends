@@ -1,13 +1,15 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ImpactBurst
--- Draw at the point of impact so a launch or the last paid block can leave it behind.
+-- Strikes and fractures stay at contact. A surviving GuardShell carries its ripple.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local GuardFeedback = require(script.Parent.GuardFeedback)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
+local guard = CombatRuntime.guard
 
 local ImpactBurst = {}
 local WHITE = Color3.fromRGB(255, 255, 247)
@@ -15,6 +17,7 @@ local GOLD = Color3.fromRGB(255, 195, 35)
 local AMBER = Color3.fromRGB(255, 96, 12)
 local CYAN = Color3.fromRGB(45, 231, 255)
 local BLUE = Color3.fromRGB(20, 134, 255)
+local ROSE = Color3.fromRGB(255, 88, 141)
 local SPARK = ColorSequence.new(WHITE, WHITE)
 local STRIKE = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, WHITE),
@@ -22,6 +25,7 @@ local STRIKE = ColorSequence.new({
 	ColorSequenceKeypoint.new(1, AMBER),
 })
 local BLOCK = ColorSequence.new(WHITE, CYAN)
+local FRACTURE = ColorSequence.new(WHITE, ROSE)
 local EMBER = ColorSequence.new(GOLD, AMBER)
 local STRIKE_TRANSPARENCY = NumberSequence.new(0.08)
 
@@ -163,7 +167,8 @@ function ImpactBurst.Exhaust(
 	owner: Trove.Trove,
 	center: Vector3,
 	diameter: number,
-	involved: boolean
+	involved: boolean,
+	direction: Vector3
 )
 	local camera = workspace.CurrentCamera
 	if not camera or (camera.CFrame.Position - center).Magnitude > 140 then
@@ -173,12 +178,16 @@ function ImpactBurst.Exhaust(
 	local root = scope:Add(Instance.new("Attachment"))
 	root.Name = "GuardFracture"
 	root.Parent = workspace.Terrain
-	root.WorldCFrame = CFrame.new(center) * camera.CFrame.Rotation
+	local view = camera.CFrame
+	local side = -direction:Dot(view.RightVector)
+	root.WorldCFrame = CFrame.new(center) * view.Rotation
 	local reduced = Motion.IsReduced()
 	local radius = diameter * 0.5
 	-- Keep cracks at the real bubble radius. Reserve the extra shell and
 	-- flying shards for the two players whose block exhausted the Shield.
-	local shell = if involved and not reduced then fragment(root, Enum.PartType.Ball, CYAN) else nil
+	local shell = if involved and not reduced then fragment(root, Enum.PartType.Ball, ROSE) else nil
+	local shock = if shell then ripple(root, WHITE, radius * 1.38, 0.2) else nil
+	local impact = Vector3.new(0.46 * side, 0.11, 0.87)
 	local steps: { (number, number) -> () } = {}
 	for i, degrees in { 12, 68, 142, 196, 251, 318 } do
 		local axis = CFrame.Angles(0, 0, math.rad(degrees))
@@ -191,33 +200,39 @@ function ImpactBurst.Exhaust(
 		}
 		for j = 2, #path do
 			local a, b = point(root), point(root)
-			local crack = beam(root, a, b, if i % 2 == 0 then BLOCK else SPARK)
-			local from, to = axis * path[j - 1], axis * path[j]
+			local crack = beam(root, a, b, if i % 2 == 0 then FRACTURE else SPARK)
+			local from = if j == 2 then impact else axis * path[j - 1]
+			local to = axis * path[j]
 			table.insert(steps, function(grow: number, collapse: number)
 				local amount = math.clamp(grow * 3 - (j - 2), 0, 1)
 				local scale = radius * (1 - collapse)
 				a.Position = from * scale
 				b.Position = from:Lerp(to, amount) * scale
-				crack.Width0 = 0.14 * amount * (1 - collapse)
+				crack.Width0 = 0.19 * amount * (1 - collapse)
 				crack.Width1 = crack.Width0 * 0.66
 			end)
 		end
 		if shell then
-			local shard = fragment(root, Enum.PartType.Wedge, if i % 2 == 0 then CYAN else WHITE)
+			local shard = fragment(root, Enum.PartType.Wedge, if i % 2 == 0 then ROSE else WHITE)
 			table.insert(steps, function(_: number, collapse: number)
 				local t = collapse
+				local travel = 1 - (1 - t) ^ 2
 				local frame = root.WorldCFrame
+					* CFrame.new(-side * travel, 1.6 * t - 3 * t * t, 0)
 					* axis
-					* CFrame.new(radius * (0.63 + 0.9 * t), 0.6 * sign * t, 0.32 * radius)
-				shard.CFrame = frame * CFrame.Angles(0, math.pi / 2, sign * 3 * t)
-				shard.Size = Vector3.new(0.16, 0.44, 1.15) * (1 - t * 0.8)
+					* CFrame.new(radius * (0.65 + (0.9 + 0.18 * sign) * travel), 0, 0.32 * radius)
+				shard.CFrame = frame * CFrame.Angles(0.4 * sign, math.pi / 2 + 3 * t, sign * 4 * t)
+				shard.Size = Vector3.new(0.23, 0.65, 1.6) * (1 - t * 0.75)
 				shard.Transparency = if t == 0 then 1 else t * t
 			end)
 		end
 	end
 	local function draw(seconds: number)
-		local grow = math.clamp(seconds / 0.105, 0, 1)
-		local collapse = math.clamp((seconds - 0.105) / 0.32, 0, 1)
+		local grow = math.clamp(seconds / guard.fractureSeconds, 0, 1)
+		local collapse = math.clamp((seconds - guard.fractureSeconds) / guard.shatterSeconds, 0, 1)
+		if shock then
+			shock(if collapse > 0 then math.min(1, 0.18 + collapse * 1.6) else 1)
+		end
 		if shell then
 			shell.Size = Vector3.one * diameter * math.max(0.01, 1 - collapse * 2)
 			shell.CFrame = root.WorldCFrame
@@ -227,11 +242,11 @@ function ImpactBurst.Exhaust(
 			step(grow, collapse)
 		end
 	end
-	draw(if reduced then 0.105 else 0)
+	draw(if reduced then guard.fractureSeconds else 0)
 	local elapsed = 0
 	scope:Connect(RunService.Heartbeat, function(dt: number)
 		elapsed += dt
-		if elapsed >= 0.425 then
+		if elapsed >= guard.fractureSeconds + guard.shatterSeconds then
 			owner:Remove(scope)
 		elseif not reduced then
 			draw(elapsed)
@@ -254,7 +269,7 @@ function ImpactBurst.Play(
 	owner: Trove.Trove,
 	part: BasePart,
 	attacker: Model?,
-	blocked: boolean,
+	slide: GuardFeedback.Slide?,
 	contactPoint: Vector3?,
 	involved: boolean,
 	launchVelocity: Vector3?
@@ -278,24 +293,29 @@ function ImpactBurst.Play(
 	-- the visible hemisphere and lift the core clear of the foreground.
 	local near = toCamera.Unit
 	local side = outward:Dot(view.RightVector)
-	local shellNormal = (near + view.RightVector * (side * 1.2) + view.UpVector * 0.25).Unit
+	local function surface(cf: CFrame): Vector3
+		local eye = cf.Position - part.Position
+		local normal = (if eye.Magnitude > 0.01 then eye.Unit else near)
+			+ cf.RightVector * (outward:Dot(cf.RightVector) * 1.2)
+			+ cf.UpVector * 0.25
+		return part.Position
+			+ (if normal.Magnitude > 0.01 then normal.Unit else near) * (part.Size.X * 0.49)
+	end
 	local chest = view.RightVector * (side * 0.8)
 		+ view.UpVector * (0.8 * math.abs(outward:Dot(near)))
 	local predicted = contactPoint ~= nil
+	local follows = slide ~= nil and part.Name == "GuardShell"
 	local scale = if involved then 1 else CombatRuntime.observerImpact.burstScale
 	local origin = if contactPoint
 		then contactPoint
-		elseif part.Name == "GuardShell" then part.Position + shellNormal * (part.Size.X * 0.49)
+		elseif follows then surface(view)
 		elseif part.Name == "ShieldFace" then part.Position + near * 0.28
 		else part.Position + chest + near * math.min(1.2, toCamera.Magnitude * 0.25)
 
 	local scope = owner:Extend()
 	local root = scope:Add(Instance.new("Attachment"))
-	root.Name = if predicted
-		then "ContactGlint"
-		elseif blocked then "ShieldRipple"
-		else "SwordImpact"
-	root.Parent = workspace.Terrain
+	root.Name = if predicted then "ContactGlint" elseif slide then "ShieldRipple" else "SwordImpact"
+	root.Parent = if follows then part else workspace.Terrain
 	-- Orient the longest rays along the projected launch, with a diagonal silhouette head-on.
 	local forward = -outward
 	local dx, dy = forward:Dot(view.RightVector), forward:Dot(view.UpVector)
@@ -320,34 +340,53 @@ function ImpactBurst.Play(
 		for i = 0, 3 do
 			ray(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK)
 		end
-	elseif blocked then
+	elseif slide then
 		table.insert(steps, ripple(root, BLUE, 3.1 * scale, 0.25 * scale))
 		table.insert(steps, ripple(root, CYAN, 3.0 * scale, 0.16 * scale))
 		table.insert(steps, ripple(root, WHITE, 2.16 * scale, 0.075 * scale))
 		for i = 0, 7 do
-			ray(45 * i, if i % 2 == 0 then 2.5 else 1.45, 0.38, BLOCK)
+			ray(45 * i, if i % 2 == 0 then 2.8 else 1.45, 0.42, BLOCK)
 		end
 	else
 		table.insert(steps, strike(root, scale, involved, reduced))
 	end
-	local seconds = if reduced then 0.3 elseif predicted then 0.09 elseif blocked then 0.31 else 0.245
+	local seconds = if slide and follows
+		then slide.duration + guard.slideWaitSeconds
+		elseif reduced then 0.3
+		elseif predicted then 0.09
+		elseif slide then slide.duration
+		else 0.245
 	for _, draw in steps do
 		draw(if reduced then 0.38 else 0)
 	end
 	local elapsed = 0
-	scope:Connect(RunService.Heartbeat, function(dt: number)
-		elapsed += dt
-		if elapsed >= seconds then
-			owner:Remove(scope)
-			return
+	scope:Connect(
+		if follows then RunService.PreRender else RunService.Heartbeat,
+		function(dt: number)
+			elapsed += dt
+			if elapsed >= seconds or (slide and slide.elapsed >= slide.duration) then
+				owner:Remove(scope)
+				return
+			end
+			if follows then
+				if not root.Parent or not part:IsDescendantOf(workspace) then
+					owner:Remove(scope)
+					return
+				end
+				local current = workspace.CurrentCamera
+				if current then
+					root.WorldCFrame = CFrame.new(surface(current.CFrame)) * current.CFrame.Rotation
+				end
+			end
+			if reduced then
+				return
+			end
+			local t = if slide and follows then GuardFeedback.Ripple(slide) else elapsed / seconds
+			for _, draw in steps do
+				draw(t)
+			end
 		end
-		if reduced then
-			return
-		end
-		for _, draw in steps do
-			draw(elapsed / seconds)
-		end
-	end)
+	)
 end
 
 return table.freeze(ImpactBurst)

@@ -703,7 +703,8 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   Participants get the full burst and audio. Other players see smaller gold strikes and cyan
   Shield ripples without a target flash and hear the same pitches at reduced volume. Tune both
   scales in `CombatRuntime.observerImpact`. A final block keeps its true fracture radius for
-  everyone, with the collapsing shell and flying shards reserved for participants.
+  everyone, with the collapsing shell, expanding white ring and flying shards reserved
+  for participants.
   Observers follow the mounted wooden sword's replicated swing markers for the blade trail.
 - The attacker's `HitStop` listens for confirmed unblocked impacts on its own live swing and
   matching reported characters. After the end marker only, a swing with pending reports plays
@@ -717,9 +718,13 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   disappeared from replication. The horizontal velocity orients the burst and turn after
   players cross. The white core holds through the first hit pause, then gold points and
   orange sparks separate. Only a paid block that ends protection includes
-  `exhaustedBubbleSize`. The client replaces the normal ripple with a
+  `exhaustedBubbleSize` and `exhaustedGuardSequence`. The client retires the shell for
+  that guard even if the impact arrives before the guard flag clears. A newer guard keeps
+  its own shell. The client replaces the normal ripple with a
   nonqueryable fracture and a deeper recoil on the visual rig. The server still clears the real
-  bubble immediately. Replayed hit IDs and impacts for a replaced character are ignored.
+  bubble immediately. Cracks start on the incoming side, and the pieces scatter from the
+  last point of protection as the defender slides clear. Replayed hit IDs and impacts
+  for a replaced character are ignored.
   Reduce Motion uses a stationary fracture and suppresses camera movement and impact flashes.
 - [ImpactCamera](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ImpactCamera.lua)
   adds a brief directional recoil and tighter field of view for participants after confirmation.
@@ -800,9 +805,10 @@ values cannot authorize protection.
 The current implementation isolates deterministic accounting in
 [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua). A completed hit
 does not shorten its independent swing deadline. Equipment defines the initial 0.72-second swing
-lock and 1-second start interval separately. Initial guard transitions use a 0.2-second minimum
-and a 0.8-second timeout for each direction. Early markers wait for the minimum; missing raise
-markers force an unprotected lowering, and missing lower markers finish cleanup at the timeout.
+lock and 1-second start interval separately. Initial guard transitions use a 120 ms raise
+minimum, a 150 ms lower minimum and a 0.8-second timeout in each direction. Early markers wait
+for the minimum. Missing raise markers force an unprotected lowering, and missing lower markers
+finish cleanup at the timeout.
 Lazy settlement splits at those deadlines before adding any lowered-time recovery. These transition
 values remain trial tuning; they do not change the approved Stamina costs or recovery rate.
 
@@ -844,10 +850,20 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   [GuardShell](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardShell.lua)
   draws a nonqueryable shell once both the part and `ShieldGuarding` are present. The shell
   expands from 85% to full diameter in 50 ms, instantly with Reduce Motion, and disappears on
-  loss of either signal. Block ripples follow the visible surface. Shared timing and diameter
-  live in `CombatRuntime.guard`. Guard requires the raise marker and a 120 ms minimum.
+  loss of either signal. When another payment would leave less than the guard minimum,
+  the active shell turns rose and three cracks appear at its rim. This warning uses
+  replicated Stamina and the equipped Shield's cost and minimum. It adds no durability
+  or hit counter. Only a confirmed final block triggers the fracture.
+  Shared timing and diameter live in `CombatRuntime.guard`. Guard requires the raise
+  marker and a 120 ms minimum.
   The pose settles for a further 60 ms. Normal lowering takes 150 ms. An early queued
   marker is checked each server frame until its minimum passes.
+- [GuardFeedback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardFeedback.lua)
+  starts the brace and ripple immediately on a confirmed block. The ripple attaches to
+  the original visual shell. The arm rebounds as the visible slide advances, with a
+  bounded wait for remote movement or a slide stopped by scenery. The pose only affects
+  the visual rig. Reduce Motion keeps the warning and a stationary impact pattern with a
+  smaller brace, omitting the rim pulse, expanding shock wave and flying pieces.
 - Bound raise/lower transitions with configured server-owned timing. Missing markers, interrupted
   animations, or lost client callbacks must reach a valid lowered/cleanup state within that bound;
   they cannot leave an unprotected player permanently unable to attack or recover Stamina.

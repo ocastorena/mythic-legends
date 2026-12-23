@@ -6,6 +6,8 @@ local CombatRuntime =
 	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime)
 local landing = CombatRuntime.landing
 local CombatAudio = require(script.Parent.CombatAudio)
+local GuardFeedback = require(script.Parent.GuardFeedback)
+local GuardShell = require(script.Parent.GuardShell)
 local ImpactCamera = require(script.Parent.ImpactCamera)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 local ImpactBurst = require(script.Parent.ImpactBurst)
@@ -97,17 +99,20 @@ function VFX.Start()
 		character: Model,
 		attacker: Model?,
 		planar: Vector3,
-		blocked: boolean,
+		slide: GuardFeedback.Slide?,
 		involved: boolean
 	)
 		local part = getEffectPart(character)
 		local bubble = character:FindFirstChild("ShieldBubble")
-		if blocked then
+		if slide then
 			local shell = bubble and bubble:FindFirstChild("GuardShell")
 			local shield = getShieldModel(character)
 			local face = shield and shield:FindFirstChild("ShieldFace", true)
 			if shell and shell:IsA("BasePart") then
 				part = shell
+				if not slide.reduced then
+					GuardShell.Pulse(character)
+				end
 			elseif face and face:IsA("BasePart") then
 				part = face
 			end
@@ -116,10 +121,11 @@ function VFX.Start()
 			return
 		end
 
-		ImpactBurst.Play(lifetime, part, attacker, blocked, nil, involved, planar)
+		ImpactBurst.Play(lifetime, part, attacker, slide, nil, involved, planar)
 		if not involved or Motion.IsReduced() then
 			return
 		end
+		local blocked = slide ~= nil
 		local flash = Instance.new("Highlight")
 		flash.Name = if blocked then "ShieldImpactFlash" else "CombatHitFlash"
 		flash.Adornee = if blocked then part else character
@@ -137,7 +143,7 @@ function VFX.Start()
 	local function startReaction(
 		character: Model,
 		hitId: number,
-		blocked: boolean,
+		slide: GuardFeedback.Slide?,
 		duration: number,
 		exhausted: boolean,
 		planar: Vector3,
@@ -166,9 +172,23 @@ function VFX.Start()
 		end
 		scope:Connect(character.Destroying, finish)
 		scope:Connect(humanoid.Died, finish)
-		if blocked then
-			ReactionPose.Bind(scope, character, humanoid, root, duration, exhausted, nil)
-			schedule(duration, finish)
+		if slide then
+			local origin = root.Position
+			ReactionPose.Bind(scope, character, humanoid, root, slide, exhausted, nil)
+			scope:Connect(RunService.Heartbeat, function(dt: number)
+				if
+					not root:IsDescendantOf(workspace)
+					or GuardFeedback.Advance(
+						slide,
+						dt,
+						root.Position - origin,
+						root.AssemblyLinearVelocity,
+						planar
+					)
+				then
+					finish()
+				end
+			end)
 			return
 		end
 		local flight = LaunchAnimation.new(planar, Motion.IsReduced())
@@ -300,7 +320,7 @@ function VFX.Start()
 			elseif action == "LocalContact" and typeof(value) == "Vector3" then
 				local part = getEffectPart(character)
 				if part then
-					ImpactBurst.Play(lifetime, part, localPlayer.Character, false, value, true, nil)
+					ImpactBurst.Play(lifetime, part, localPlayer.Character, nil, value, true, nil)
 					play(lifetime, "contact", value, true, 1, soundId)
 				end
 			end
@@ -348,15 +368,25 @@ function VFX.Start()
 		end
 		local diameter = payload.exhaustedBubbleSize
 		local exhausted = blocked and type(diameter) == "number" and diameter > 0
+		local sequence = payload.exhaustedGuardSequence
+		if exhausted and type(sequence) == "number" then
+			GuardShell.Exhaust(character, sequence)
+		end
+		local slide = if blocked
+			then GuardFeedback.new(
+				Equipment.presentationDefaults.slideDurationSeconds,
+				Motion.IsReduced()
+			)
+			else nil
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if exhausted and root and root:IsA("BasePart") and type(diameter) == "number" then
-			ImpactBurst.Exhaust(lifetime, root.Position, diameter, involved)
+			ImpactBurst.Exhaust(lifetime, root.Position, diameter, involved, planar.Unit)
 		else
 			showImpact(
 				character,
 				if attacker then attacker.Character else nil,
 				planar,
-				blocked,
+				slide,
 				involved
 			)
 		end
@@ -367,18 +397,10 @@ function VFX.Start()
 				target == localPlayer
 			)
 		end
-		if blocked then
-			startReaction(
-				character,
-				hitId,
-				true,
-				Equipment.presentationDefaults.slideDurationSeconds,
-				exhausted,
-				planar,
-				involved
-			)
+		if slide then
+			startReaction(character, hitId, slide, slide.duration, exhausted, planar, involved)
 		elseif type(payload.airTrailSeconds) == "number" then
-			startReaction(character, hitId, false, payload.airTrailSeconds, false, planar, involved)
+			startReaction(character, hitId, nil, payload.airTrailSeconds, false, planar, involved)
 		end
 		local part = getEffectPart(character)
 		if part then

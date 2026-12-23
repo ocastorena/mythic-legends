@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
+local GuardFeedback = require(script.Parent.GuardFeedback)
 local LaunchAnimation = require(script.Parent.LaunchAnimation)
 local timing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).launchAnimation
 local ReactionRig = require(script.Parent.ReactionRig)
@@ -86,28 +87,70 @@ local LAND: Key = {
 	LeftAnkle = rot(29, 0, 0),
 	RightAnkle = rot(24, 0, 0),
 }
--- Keep the Shield hold and lower tracks in control of the upper body.
+-- Block keys are offsets from the current guard animation. The elbow folds
+-- on contact, then extends on the skid or opens wide as the Shield breaks.
+-- A release during the slide still lowers the arm underneath these offsets.
 local BRACE: Key = {
-	Neck = rot(-12, 0, 0),
-	LeftHip = rot(36, -12, -16),
-	RightHip = rot(-8, 8, 18),
-	LeftKnee = rot(-50, 0, 0),
-	RightKnee = rot(-22, 0, 0),
-	LeftAnkle = rot(15, 0, 0),
-	RightAnkle = rot(26, 0, 0),
+	Waist = rot(11, -5, -4),
+	Neck = rot(-10, 3, 3),
+	LeftShoulder = rot(-14, 2, -5),
+	LeftElbow = rot(17, 0, 0),
+	RightShoulder = rot(-8, -4, 12),
+	LeftHip = rot(9, 0, -3),
+	RightHip = rot(4, 0, 3),
+	LeftKnee = rot(-17, 0, 0),
+	RightKnee = rot(-10, 0, 0),
+	LeftAnkle = rot(8, 0, 0),
+	RightAnkle = rot(6, 0, 0),
 }
 
-local STAGGER: Key = table.clone(BRACE)
-STAGGER.Neck = rot(14, -7, 3)
-STAGGER.Waist = rot(17, -10, 7)
-STAGGER.LeftShoulder = rot(22, 12, -54)
-STAGGER.LeftElbow = rot(39, 0, 0)
-STAGGER.RightShoulder = rot(-22, -10, 48)
-STAGGER.LeftKnee = rot(-64, 0, 0)
+local REBOUND: Key = {
+	Waist = rot(-4, 2, 1),
+	Neck = rot(3, -2, 0),
+	LeftShoulder = rot(10, -2, 2),
+	LeftElbow = rot(-8, 0, 0),
+	LeftHip = rot(4, 0, -2),
+	LeftKnee = rot(-7, 0, 0),
+	LeftAnkle = rot(3, 0, 0),
+}
+
+local STAGGER: Key = {
+	Waist = rot(22, -9, 7),
+	Neck = rot(7, 3, -5),
+	LeftShoulder = rot(5, 12, -48),
+	LeftElbow = rot(8, 0, 0),
+	RightShoulder = rot(-13, -6, 37),
+	LeftHip = rot(19, 0, -8),
+	RightHip = rot(8, 0, 8),
+	LeftKnee = rot(-33, 0, 0),
+	RightKnee = rot(-18, 0, 0),
+	LeftAnkle = rot(14, 0, 0),
+	RightAnkle = rot(10, 0, 0),
+}
 
 local function ease(t: number): number
 	local a = math.clamp(t, 0, 1)
 	return a * a * (3 - 2 * a)
+end
+
+-- Respond immediately to confirmation, but wait for visible movement before
+-- pushing the Shield back out and easing the knees out of the slide.
+function ReactionPose.BlockWeights(
+	slide: GuardFeedback.Slide,
+	dt: number,
+	exhausted: boolean
+): (number, number, number)
+	-- PreSimulation poses the coming frame before Heartbeat advances the slide.
+	local age = slide.age + dt
+	local phase = slide.elapsed / slide.duration
+	local blend = if exhausted then ease((age - 0.035) / 0.09) else ease((phase - 0.12) / 0.4)
+	local weight = ease(age / 0.035) * (1 - ease((phase - 0.5) / 0.5))
+	weight *= 1 - 0.25 * ease((age - 0.08) / 0.14)
+	if slide.reduced then
+		weight *= 0.5
+	end
+	local compression = 0.16 + (if exhausted then 0.16 else -0.09) * blend
+	return blend, weight, compression * weight
 end
 
 function ReactionPose.Bind(
@@ -115,7 +158,7 @@ function ReactionPose.Bind(
 	character: Model,
 	humanoid: Humanoid,
 	root: BasePart,
-	slideSeconds: number?,
+	slide: GuardFeedback.Slide?,
 	exhausted: boolean,
 	flight: LaunchAnimation.Flight?
 )
@@ -154,16 +197,15 @@ function ReactionPose.Bind(
 		else CFrame.identity
 	local compression = 0
 	scope:Connect(RunService.PreSimulation, function(dt: number)
-		elapsed += dt
 		local first, second = RECOIL, FLING
 		local blend = 0
-		local weight = ease(elapsed / 0.035)
-		if slideSeconds then
-			first, second = BRACE, STAGGER
-			blend = if exhausted then ease(elapsed / 0.105) else 0
-			weight *= 1 - ease((elapsed / slideSeconds - 0.48) / 0.52)
-			compression = (if exhausted then 0.29 else 0.18) * weight
+		local weight = 0
+		if slide then
+			first, second = BRACE, if exhausted then STAGGER else REBOUND
+			blend, weight, compression = ReactionPose.BlockWeights(slide, dt, exhausted)
 		elseif flight then
+			elapsed += dt
+			weight = ease(elapsed / 0.035)
 			local phase = flight.phase
 			-- Let the first flinch relax while a remote launch is in transit.
 			weight *= 1 - 0.8 * ease((elapsed - 0.12) / 0.15) * (1 - ease(phase / 0.1))
@@ -206,8 +248,10 @@ function ReactionPose.Bind(
 			local base = ch.source.Transform
 			local a, b = first[ch.name], second[ch.name]
 			if a or b then
-				local pose = (a or base.Rotation):Lerp(b or base.Rotation, blend)
-				ch.visual.Transform = base:Lerp(CFrame.new(base.Position) * pose, weight)
+				local neutral = if slide then CFrame.identity else base.Rotation
+				local pose = (a or neutral):Lerp(b or neutral, blend)
+				local target = if slide then base * pose else CFrame.new(base.Position) * pose
+				ch.visual.Transform = base:Lerp(target, weight)
 			else
 				ch.visual.Transform = base
 			end
