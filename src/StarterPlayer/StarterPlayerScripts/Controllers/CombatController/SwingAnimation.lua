@@ -3,6 +3,8 @@
 -- Additive upper-body keys around the wooden sword's authored contact arc.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local trailStart =
+	require(ReplicatedStorage.Shared.Configurations.CombatRuntime).bladeTrail.startSeconds
 local sword = require(ReplicatedStorage.Shared.Configurations.Equipment).profiles.wooden_sword
 local markers = assert(sword.hitMarkers, "The wooden swing requires its contact markers")
 
@@ -11,6 +13,7 @@ export type State = { endSample: number? }
 
 local SwingAnimation = {}
 local REST: Pose = {}
+local SETTLE_SECONDS = 0.525
 
 local function turn(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
@@ -62,6 +65,19 @@ local function smooth(t: number): number
 	return t * t * (3 - 2 * t)
 end
 
+-- The same turn must be present on both samples straddling HitEnd.
+function SwingAnimation.AimWeight(state: State, t: number): number
+	local finish = state.endSample
+	if t < trailStart then
+		return smooth(math.max(0, t / trailStart))
+	elseif not finish or t <= finish then
+		return 1
+	elseif t >= SETTLE_SECONDS then
+		return 0
+	end
+	return smooth((SETTLE_SECONDS - t) / (SETTLE_SECONDS - finish))
+end
+
 function SwingAnimation.Sample(state: State, t: number): (Pose, Pose, number)
 	-- Clear the draw before TrailStart (frame 6). No offsets on either
 	-- endpoint of the segment that crosses HitEnd, even on a slow frame.
@@ -81,10 +97,10 @@ function SwingAnimation.Sample(state: State, t: number): (Pose, Pose, number)
 	-- the track and settles before the final key at frame 16.
 	local start = state.endSample or t
 	state.endSample = start
-	if t <= start or t >= 0.525 then
+	if t <= start or t >= SETTLE_SECONDS then
 		return REST, REST, 0
 	end
-	local phase = (t - start) / (0.525 - start)
+	local phase = (t - start) / (SETTLE_SECONDS - start)
 	if phase < 0.24 then
 		return REST, FOLLOW, smooth(phase / 0.24)
 	elseif phase < 0.44 then

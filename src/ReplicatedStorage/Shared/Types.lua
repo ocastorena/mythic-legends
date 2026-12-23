@@ -800,6 +800,7 @@ export type CombatAttackRequest = {
 	sequence: number,
 	character: Model,
 	previousSequence: number?,
+	aimYaw: number?,
 }
 
 export type CombatHitReport = {

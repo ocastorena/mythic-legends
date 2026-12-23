@@ -467,13 +467,17 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
 - Left mouse down or a short mobile playfield tap starts one swing. Mobile waits for lift
   to distinguish a tap from a camera drag. Holding, pinching, dragging and using UI controls
   do not attack.
-- Open with the vertical cut. A second input can chain into a horizontal sweep across
-  roughly 140° in front of the player, including after a miss or a block. Players can
-  turn between cuts. Each swing costs 20 Stamina and resolves contact independently.
+- The vertical opener draws quickly. On both mobile and desktop, the upper body can turn
+  slightly toward a nearby opponent in clear view ahead, even if they are guarding.
+  Aim accounts for a little sideways movement when the swing starts. It never tracks
+  the opponent, turns the camera or redirects movement.
+- A second input can chain into a horizontal sweep across roughly 140° in front of the
+  player, including after a miss or a block. Players can turn between cuts.
+  Each swing costs 20 Stamina and resolves contact independently.
   Keep normal immunity, so hitting someone once does not guarantee a second hit.
-- The follow-up can start from 0.55 through 1.20 seconds after the opener. Remember one
-  early second input from 0.15 seconds, waiting for the opener's animation and hit-stop
-  to finish. Guard, leaving the Arena or swapping Equipment ends the chain.
+- A fresh tap or click can queue the sweep immediately after the first release. Remember
+  only one input. The sweep can start from 0.55 through 1.20 seconds after the opener,
+  once its animation and hit-stop finish. Guard, Arena exit or Equipment changes end the chain.
   After the sweep, wait one second before starting a new opener.
 - A player needs enough Stamina, a ready weapon cooldown, and no active Shield action to attack. An
   activated swing consumes its full Stamina cost even when it misses; rejected actions do not

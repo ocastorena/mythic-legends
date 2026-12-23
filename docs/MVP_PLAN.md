@@ -249,6 +249,8 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   repeated taps, blocks and multi-target cuts. A follow-up arriving 117 ms early waited for
   the server deadline and hit once.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
+  Try quick double taps and off-center running targets. Check that the opener leaves
+  movement and camera control intact and the sweep follows the player's new facing.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.
 - [ ] Keep attack and guard markers, contact geometry, movement, Stamina, immunity, recovery

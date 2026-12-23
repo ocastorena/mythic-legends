@@ -349,8 +349,9 @@ The logical message names used below are mapped to the existing endpoints:
 
 The logical names are explanatory labels, not additional remotes to create.
 
-`StartAttack` carries `{ sequence, character, previousSequence? }`. Only a follow-up names
-the opener's sequence. The reply carries `(character, sequence, isFollowUp)`. `ReportHit` carries
+`StartAttack` carries `{ sequence, character, previousSequence?, aimYaw? }`. Only an opener
+can supply a yaw in radians. It sends no target ID. Only a follow-up names the opener's
+sequence. The owner receives `(character, sequence, isFollowUp)`. `ReportHit` carries
 `{ sequence, character, targetUserId, targetCharacter }`. Both character references must match the
 current characters when the server validates the request. `Reaction` includes the target character,
 and the receiving client rejects reactions for a replaced character.
@@ -476,8 +477,12 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
    immediately plays the visible swing animation, and opens its contact window from animation
    markers, with a configured timing fallback when an animation lacks those markers. A player with
    insufficient Stamina or an active Shield guard cannot begin a weapon action.
-   After a vertical opener the player can request one horizontal sweep, even on a miss.
-   Keep a single second input during the 0.4 seconds before the earliest follow-up.
+   At the vertical opener's start,
+   [SwordAim](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordAim.lua)
+   chooses one upper-body yaw. Among eligible opponents in reach and in the forward
+   cone with clear sight, prefer the most centered, including guarding players.
+   Limit relative lateral lead and rotation using `CombatRuntime.swordOpener`.
+   A separate tap or click can queue one horizontal sweep immediately, even on a miss.
    Wait for the opener's payment acknowledgement and the end of its track, including
    hit-stop. Recheck eligibility before sending the linked request with `previousSequence`.
    Expired inputs never turn into a new opener.
@@ -502,9 +507,11 @@ the cross-section. Swords without usable endpoints keep their authored box. Shie
 
 For the marked opener, `hitMarkers` on the sword profile records the clip times of
 `HitStart` and `HitEnd` (frames 8 and 10 at 30 fps for the wooden clip). Keep these times in
-sync when replacing the animation. The start marker enables contact. After simulation, the
-client clips the swept segment to those times, including the last partial frame. Trail markers
-only affect presentation. The horizontal cut uses its own contact interval and
+sync when replacing the animation. `CombatRuntime.swordOpener` plays the first five clip
+frames at 1.9× speed and restores normal speed before contact. The start marker enables
+contact. After simulation, the client clips the sweep to the marker times, including
+the last partial frame. Trail markers only affect presentation. The horizontal cut
+uses its own contact interval and
 trail clock from `CombatRuntime.swordChain` (frames 5–11). Only unmarked clips use `hitStartFallbackSeconds` and
 `contactWindowSeconds` for contact, measured in clip time. A stopped or missing swing cannot hit.
 Only R15 body parts and the active Shield bubble can take contact. Accessory handles and
@@ -555,6 +562,9 @@ Arena exit and character replacement invalidate the link. A sweep cannot open a 
 For network jitter, hold one request arriving up to 150 ms early until its server deadline
 and revalidate it then. Allow 85 ms of grace at expiry. Each accepted start replies to its
 owner on `StartAttack` with the character, sequence and whether it was the follow-up.
+For accepted openers with a nonzero yaw within bounds, the server sets `SwordAimYaw`
+and `SwordAimAt` on the character. Observers use a recent angle only during the draw
+to set the swing pose. Yaw never enters server hit validation.
 
 Before accepting a `HitReport`, the server verifies:
 
@@ -765,9 +775,10 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   normal stride. Empty arms, sheathed Equipment and jumping retain the avatar's normal motion.
   The carry pose yields to guard and fades with the sword animation outside the contact window.
   [SwingAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwingAnimation.lua)
-  leads the wind-up with the torso and clears its offsets before the trail begins. The
+  leads the wind-up with the torso and clears its wind-up offset before the trail begins.
+  The separate aiming rotation stays through contact, including in Reduce Motion. The
   cross-body finish starts after the sample that crosses `HitEnd`, holds with the clip during
-  hit-stop and settles back to idle. Reduce Motion halves the added rotations.
+  hit-stop and settles back to idle. Reduce Motion halves the wind-up and finish rotations.
   [SwordSweep](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordSweep.lua)
   drives the R15 torso, arms and wrist through the horizontal cut. The existing swing
   track at low weight carries clip time and pauses to observers. The mounted blade

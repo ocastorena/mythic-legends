@@ -152,10 +152,12 @@ the guard and swing locks to clear, and enough Stamina for a swing.
 Each player's first swing at 4.5 studs must produce one report and one confirmed hit. A swing
 at 7 studs must start and produce neither. The next trials use a running opponent and jumps
 at close and long range. The attacker waits to see the movement before tapping.
+Two more targets stand 4.5 studs ahead and 2.45 studs to either side. Each opener must
+turn toward its target and confirm one hit.
 
 A camera drag that returns to its starting point must produce no swing. The last trial places
-the target 3.6 studs to the left and 2.6 studs ahead. Two taps, the second during the input
-buffer, must produce a vertical miss and one confirmed hit from the linked horizontal swipe.
+the target 3.6 studs to the left and 2.6 studs ahead. A second tap 75 ms after the first
+release must queue a horizontal swipe. The opener must miss and the swipe must hit once.
 Output lists starting distances, swing requests, contact reports and confirmed hits.
 
 The runner removes its temporary `Workspace.Runtime.SwordTrial` script when the test returns.

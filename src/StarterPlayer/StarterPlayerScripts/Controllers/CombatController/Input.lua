@@ -9,6 +9,7 @@ local runtime = require(game:GetService("ReplicatedStorage").Shared.Configuratio
 local guard = runtime.guard
 local chain = runtime.swordChain
 local AttackTap = require(script.Parent.AttackTap)
+local SwordAim = require(script.Parent.SwordAim)
 local SwordSweep = require(script.Parent.SwordSweep)
 local BladeTrail = require(script.Parent.BladeTrail)
 local EquipmentSelection = require(script.Parent.EquipmentSelection)
@@ -163,7 +164,8 @@ function Input.Start()
 		animationId: string?,
 		priority: Enum.AnimationPriority?,
 		guardSpeed: number?,
-		horizontal: boolean?
+		horizontal: boolean?,
+		aimYaw: number?
 	): AnimationTrack?
 		if type(animationId) ~= "string" or animationId == "" then
 			return nil
@@ -205,6 +207,9 @@ function Input.Start()
 			end
 			lifecycleTrove:Remove(trackLifetime)
 		end)
+		if aimYaw then
+			track:SetAttribute("SwordAimYaw", aimYaw)
+		end
 		if horizontal then
 			track:Play(0.04, SwordSweep.TrackWeight)
 		elseif guardSpeed then
@@ -578,10 +583,8 @@ function Input.Start()
 			first = nil
 		end
 		if first then
-			if
-				first.buffered ~= buffered
-				or now < first.startedAt + chain.followUpSeconds - chain.bufferSeconds
-			then
+			-- Accept even a quick second tap, but reserve only one follow-up.
+			if first.buffered ~= buffered then
 				return nil, false
 			end
 		elseif buffered or now < nextAttackAt or isSwingLocked(character) then
@@ -686,10 +689,14 @@ function Input.Start()
 		end
 
 		-- Activation is charged by the server immediately, including a swing that misses.
+		local aimYaw = if horizontal
+			then nil
+			else SwordAim.Choose(character, profile.reachStuds or 0)
 		local attackRequest: SharedTypes.CombatAttackRequest = {
 			previousSequence = if first then first.sequence else nil,
 			sequence = sequence,
 			character = character,
+			aimYaw = aimYaw,
 		}
 		startAttack:FireServer(attackRequest)
 		local track = playAnimation(
@@ -697,7 +704,8 @@ function Input.Start()
 			profile.animationId,
 			Enum.AnimationPriority.Action,
 			nil,
-			horizontal
+			horizontal,
+			aimYaw
 		)
 		if not isCurrentAttack() then
 			if track then
@@ -736,6 +744,10 @@ function Input.Start()
 			profile.hitStopSeconds or 0,
 			endTime
 		)
+		local drawing = markers ~= nil
+		if drawing then
+			track:AdjustSpeed(runtime.swordOpener.drawSpeed)
+		end
 		local started = false
 		local ended = false
 		local previousTime = 0
@@ -767,6 +779,10 @@ function Input.Start()
 				return
 			end
 			local currentTime = track.TimePosition
+			if drawing and currentTime >= runtime.swordOpener.drawEndSeconds then
+				drawing = false
+				track:AdjustSpeed(1)
+			end
 			local currentGrip = selection.primaryPart.CFrame
 			MeleeHitbox.Capture(currentPoses, character, reported)
 			if not markers and currentTime >= startTime and not started then

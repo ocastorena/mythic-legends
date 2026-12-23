@@ -158,17 +158,30 @@ local function swing(target: Player, offset: Vector3, motion: string)
 	end
 	if motion == "Drag" then
 		-- Return to the origin to catch recognizers that check only the release point.
+		-- Background test clients can batch both moves into a single input frame.
+		local moved = false
+		local drag = input.TouchMoved:Connect(function(finger)
+			if finger.Position.X > point.X + 30 then
+				moved = true
+			end
+		end)
 		touch:SendTouch(1, Enum.UserInputState.Begin, point)
 		task.wait(0.04)
 		touch:SendTouch(1, Enum.UserInputState.Change, point + Vector2.new(60, 0))
-		task.wait(0.04)
+		local deadline = os.clock() + 0.12
+		repeat
+			step:Wait()
+		until moved or os.clock() >= deadline
+		drag:Disconnect()
 		touch:SendTouch(1, Enum.UserInputState.Change, point)
 		task.wait(0.04)
 		touch:SendTouch(1, Enum.UserInputState.End, point)
+		assert(moved, "Studio did not deliver the outward touch move. Retry the drag trial")
 	else
 		local first = tap()
 		if motion == "Chain" then
-			task.wait(chain.followUpSeconds - 0.75 * chain.bufferSeconds)
+			-- A second tap can start immediately after the first one lifts.
+			task.wait(0.075)
 			local elapsed = tap() - first
 			assert(elapsed < chain.followUpSeconds, "Second tap missed the input buffer. Retry")
 		end
@@ -233,6 +246,7 @@ local function run()
 
 	local starts, reports = 0, 0
 	local opener: number? = nil
+	local openerYaw = 0
 	local followUp: number? = nil
 	local reportedSequence: number? = nil
 	local start = combat:WaitForChild("StartAttack") :: RemoteEvent
@@ -242,6 +256,7 @@ local function run()
 			starts += 1
 			if starts == 1 then
 				opener = request.sequence
+				openerYaw = request.aimYaw or 0
 			elseif opener and request.previousSequence == opener then
 				followUp = request.sequence
 			end
@@ -268,6 +283,8 @@ local function run()
 		{ motion = "Run", distance = 16, hits = 1 },
 		{ motion = "Jump", distance = 3.5, hits = 1 },
 		{ motion = "Jump", distance = 8, hits = 0 },
+		{ motion = "Still", distance = 4.5, side = 2.45, hits = 1 },
+		{ motion = "Still", distance = 4.5, side = -2.45, hits = 1 },
 		{ motion = "Drag", distance = 4.5, hits = 0 },
 		{ motion = "Chain", distance = 2.6, side = -3.6, hits = 1 },
 	}
@@ -324,10 +341,13 @@ local function run()
 		assert(accepted == (expectedStarts > 0), summary)
 		assert(starts == expectedStarts and reports == expected and feedback == expected, summary)
 		if trial.motion == "Chain" then
+			assert(openerYaw == 0, "Wide target pulled the opener outside its aim cone")
 			assert(
 				followUp and reportedSequence == followUp,
 				"Expected only the horizontal swipe to hit"
 			)
+		elseif trial.side then
+			assert(openerYaw * trial.side < 0, "The opener did not turn toward the target")
 		end
 		table.insert(results, summary)
 		-- The next placement must not overlap the defender's landing recovery.

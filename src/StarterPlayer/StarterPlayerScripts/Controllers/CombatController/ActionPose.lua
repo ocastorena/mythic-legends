@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
+local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local BladeTrail = require(script.Parent.BladeTrail)
 local EquipmentSelection = require(script.Parent.EquipmentSelection)
 local GuardAnimation = require(script.Parent.GuardAnimation)
@@ -219,6 +220,7 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 			"LeftWrist",
 		}
 		local swing: SwingAnimation.State = {}
+		local aimYaw = nextTrack:GetAttribute("SwordAimYaw")
 		local reduced = nextClip == "Swing" and Motion.IsReduced()
 		if nextClip ~= "Swing" then
 			for _, name in GUARD_LEGS do
@@ -281,15 +283,35 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 				end
 				return
 			end
-			local a, b, alpha = SwingAnimation.Sample(swing, track.TimePosition)
+			local t = track.TimePosition
+			-- Replication may deliver the observer pose just after AnimationPlayed.
+			-- Latch it during the draw only. The owner already has the angle on its track.
+			if aimYaw == nil and t < runtime.bladeTrail.startSeconds then
+				local sent = character:GetAttribute("SwordAimAt")
+				if
+					type(sent) == "number"
+					and workspace:GetServerTimeNow() - sent
+						< runtime.swordOpener.observerMaxAgeSeconds
+				then
+					aimYaw = character:GetAttribute("SwordAimYaw")
+				end
+			end
+			local a, b, alpha = SwingAnimation.Sample(swing, t)
+			local turnYaw = if type(aimYaw) == "number"
+				then aimYaw * SwingAnimation.AimWeight(swing, t)
+				else 0
 			for _, ch in channels do
 				local start, finish = a[ch.name], b[ch.name]
 				local joint = ch.joint
-				if joint.Parent and (start or finish) then
+				local aiming = ch.name == "Waist" and turnYaw ~= 0
+				if joint.Parent and (start or finish or aiming) then
 					local base = joint.Transform
 					local offset = (start or CFrame.identity):Lerp(finish or CFrame.identity, alpha)
 					if reduced then
 						offset = CFrame.new():Lerp(offset, 0.5)
+					end
+					if aiming then
+						offset = CFrame.Angles(0, turnYaw, 0) * offset
 					end
 					ch.base = base
 					joint.Transform = CFrame.new(base.Position) * offset * base.Rotation

@@ -85,11 +85,22 @@ return FreezeUtil.DeepFreeze({
 	-- Do not sweep an avatar across a teleport or large replication correction.
 	maxContactStepStuds = 4,
 	attackTap = { maxSeconds = 0.25, maxTravelPixels = 12 },
+	-- Accelerate only the draw. Return to normal before the trail and contact markers.
+	swordOpener = {
+		drawSpeed = 1.9,
+		drawEndSeconds = 5 / 30,
+		coneHalfDegrees = 32,
+		maxYawDegrees = 25,
+		deadZoneDegrees = 1,
+		maxHeightStuds = 3.25,
+		leadSeconds = 0.20,
+		maxLeadStuds = 4,
+		observerMaxAgeSeconds = 0.5,
+	},
 	-- Only a separate input after a paid opener may take the shorter route.
 	swordChain = {
 		followUpSeconds = 0.55,
 		expiresSeconds = 1.2,
-		bufferSeconds = 0.4,
 		-- Shorter than the wind-up. A request arriving early still has to
 		-- wait out the entire interval before the server can accept it.
 		earlyArrivalSeconds = 0.15,

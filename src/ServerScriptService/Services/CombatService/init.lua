@@ -469,10 +469,17 @@ local function handleMeleeSwing(
 	local profile = selection.item.profile
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
+	local yaw = payload.aimYaw
 	local request: Types.CombatAttackRequest = {
 		sequence = payload.sequence,
 		previousSequence = previousSequence,
 		character = character,
+		aimYaw = if previousSequence == nil
+				and type(yaw) == "number"
+				and math.abs(yaw)
+					<= math.rad(CombatRuntimeConfiguration.swordOpener.maxYawDegrees)
+			then yaw
+			else nil,
 	}
 	local staminaCost = getNumber(profile.staminaCost, 0, 0, 1_000)
 	local cooldown = getNumber(
@@ -506,6 +513,11 @@ local function handleMeleeSwing(
 		return
 	end
 	publishRuntime(player, runtime, now)
+	-- Only observers use this angle. It has no role in authorizing a target or hit.
+	if request.aimYaw and request.aimYaw ~= 0 then
+		character:SetAttribute("SwordAimYaw", request.aimYaw)
+		character:SetAttribute("SwordAimAt", workspace:GetServerTimeNow())
+	end
 	startAttack:FireClient(player, character, request.sequence, previousSequence ~= nil)
 end
 

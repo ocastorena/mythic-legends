@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local Types = require(ReplicatedStorage.Shared.Types)
 local CombatState = require(ServerScriptService.Services.CombatService.CombatState)
 local SwingAuthorization = require(ServerScriptService.Services.CombatService.SwingAuthorization)
 local chain = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).swordChain
@@ -32,7 +33,7 @@ describe("SwingAuthorization", function()
 			copy: string?
 		): boolean
 			local selection = { instanceId = copy or equipped.instanceId, item = sword }
-			local request =
+			local request: Types.CombatAttackRequest =
 				{ sequence = sequence, character = character, previousSequence = previous }
 			CombatState.Advance(state, time)
 			return SwingAuthorization.TryStart(
