@@ -3,7 +3,8 @@
 -- Time the visual turn from motion on this client, independent of the hit receipt time.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local timing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).launchAnimation
+local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local timing = runtime.launchAnimation
 
 local LaunchAnimation = {}
 
@@ -13,7 +14,10 @@ export type Flight = {
 	airTime: number,
 	travelTime: number,
 	phase: number,
+	descentSpeed: number,
 	landed: boolean,
+	hardLanding: boolean,
+	posing: boolean,
 	floorY: number?,
 	reduced: boolean,
 }
@@ -25,7 +29,10 @@ function LaunchAnimation.new(planar: Vector3, reduced: boolean): Flight
 		airTime = 0,
 		travelTime = 0,
 		phase = 0,
+		descentSpeed = 0,
 		landed = false,
+		hardLanding = false,
+		posing = false,
 		floorY = nil,
 		reduced = reduced,
 	}
@@ -80,6 +87,9 @@ function LaunchAnimation.Advance(
 	gravity: number
 )
 	flight.airTime += dt
+	-- The controller brakes before impact. The contact frame alone looks
+	-- like a short drop even after a full-speed launch.
+	flight.descentSpeed = math.max(flight.descentSpeed, -verticalSpeed)
 	local phase = flight.airTime / timing.turnSeconds
 	-- Unfold sooner over a raised floor. Never unwind if the floor drops away.
 	if clearance and verticalSpeed < 0 and gravity > 0 then
@@ -89,6 +99,30 @@ function LaunchAnimation.Advance(
 		phase = math.max(phase, 1 - remaining / timing.turnSeconds)
 	end
 	flight.phase = math.clamp(phase, flight.phase, 1)
+end
+
+-- A local recovery can start on a moving support. End the pose and ribbon
+-- there too, but only a fixed floor can place the dust and spatial cue.
+function LaunchAnimation.TouchDown(
+	flight: Flight,
+	verticalSpeed: number,
+	floorY: number?,
+	confirmedHard: boolean?
+): boolean
+	if flight.landed then
+		return false
+	end
+	if
+		confirmedHard == nil and (floorY == nil or flight.descentSpeed <= 2 or verticalSpeed > 2)
+	then
+		return false
+	end
+	flight.landed = true
+	flight.hardLanding = if confirmedHard ~= nil
+		then confirmedHard
+		else flight.descentSpeed >= runtime.landing.hardDescentSpeed
+	flight.floorY = floorY
+	return true
 end
 
 return table.freeze(LaunchAnimation)

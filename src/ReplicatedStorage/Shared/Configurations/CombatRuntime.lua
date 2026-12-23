@@ -4,7 +4,7 @@
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 
-export type ImpactCue = "contact" | "hit" | "block" | "exhausted" | "launch" | "land"
+export type ImpactCue = "contact" | "hit" | "block" | "exhausted" | "launch" | "land" | "softLand"
 export type CameraKick = "hit" | "block" | "exhausted" | "land"
 type KickProfile =
 	{ read durationSeconds: number, read kickStuds: number, read zoomDegrees: number }
@@ -76,6 +76,15 @@ local impactAudio: { [ImpactCue]: { Layer } } = {
 			endSeconds = 0.36,
 			volume = 0.87,
 			playbackSpeed = 0.87,
+		},
+	},
+	softLand = {
+		{
+			asset = "rbxassetid://9113480917",
+			startSeconds = 0.115,
+			endSeconds = 0.31,
+			volume = 0.46,
+			playbackSpeed = 1.1,
 		},
 	},
 }
@@ -186,6 +195,9 @@ return FreezeUtil.DeepFreeze({
 	-- Turn the existing horizontal flight only after the launch pulse.
 	directionalInfluence = { durationSeconds = 0.36, maxDegrees = 16, deadZone = 0.14 },
 	landing = {
+		-- Predict only when to accept an input. Actual support starts the recovery clock.
+		bufferSeconds = 0.16,
+		lightRecoverySeconds = 0.10,
 		supportAllowanceStuds = 0.25,
 		minimumGroundNormalY = 0.45,
 		hardDescentSpeed = 26,

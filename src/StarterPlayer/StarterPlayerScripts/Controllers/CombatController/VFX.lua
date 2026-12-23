@@ -65,7 +65,8 @@ function VFX.Start()
 	type Reaction = {
 		scope: Trove.Trove,
 		hitId: number,
-		landed: boolean,
+		-- nil while airborne, false for a confirmed light landing.
+		hardLanding: boolean?,
 	}
 
 	local reactions: { [Model]: Reaction } = {}
@@ -163,7 +164,7 @@ function VFX.Start()
 			lifetime:Remove(old.scope)
 		end
 		local scope = lifetime:Extend()
-		local state: Reaction = { scope = scope, hitId = hitId, landed = false }
+		local state: Reaction = { scope = scope, hitId = hitId, hardLanding = nil }
 		reactions[character] = state
 		local function finish()
 			if reactions[character] == state then
@@ -194,7 +195,7 @@ function VFX.Start()
 		end
 		local flight = LaunchAnimation.new(planar, Motion.IsReduced())
 		ReactionPose.Bind(scope, character, humanoid, root, nil, false, flight)
-		local elapsed, fastestDescent = 0, 0
+		local elapsed = 0
 		local previous = root.Position
 		local participant = if involved then localPlayer.Character else nil
 		local localTarget = character == participant
@@ -221,6 +222,8 @@ function VFX.Start()
 				if elapsed - landedAt >= 1 then
 					finish()
 					return
+				elseif not flight.posing then
+					return
 				end
 			elseif elapsed >= duration then
 				finish()
@@ -234,7 +237,7 @@ function VFX.Start()
 					LaunchAnimation.ObserveStep(flight, dt, root.Position - previous, velocity)
 				previous = root.Position
 			end
-			if not trail and not state.landed then
+			if not trail and state.hardLanding == nil then
 				local lifting = localTarget and humanoid.PlatformStand and velocity.Y > 2
 				if
 					not lifting
@@ -259,7 +262,12 @@ function VFX.Start()
 			end
 			local height = humanoid.HipHeight + root.Size.Y * 0.5
 			local floor: RaycastResult? = nil
-			if velocity.Y < 0 or fastestDescent > 2 or state.landed or landedAt then
+			if
+				velocity.Y < 0
+				or flight.descentSpeed > 2
+				or state.hardLanding ~= nil
+				or landedAt
+			then
 				local reach = height
 					+ (if landedAt then landing.supportAllowanceStuds else timing.lookAheadStuds)
 				local hit = workspace:Raycast(root.Position, -Vector3.yAxis * reach, params)
@@ -271,13 +279,15 @@ function VFX.Start()
 					floor = hit
 				end
 			end
-			local supported = floor and floor.Distance <= height + landing.supportAllowanceStuds
+			local supported = if floor
+					and floor.Distance <= height + landing.supportAllowanceStuds
+				then floor
+				else nil
 			if landedAt then
 				-- A skid can leave a ledge during recovery.
-				flight.floorY = if floor and supported then floor.Position.Y else nil
+				flight.floorY = if supported then supported.Position.Y else nil
 				return
 			end
-			fastestDescent = math.max(fastestDescent, -velocity.Y)
 			LaunchAnimation.Advance(
 				flight,
 				step,
@@ -285,26 +295,44 @@ function VFX.Start()
 				if floor then floor.Distance - height else nil,
 				workspace.Gravity
 			)
+			-- Honor the defender's pre-brake simulation sample, even when
+			-- presentation updates skip the frame of maximum descent.
 			if
-				floor
-				and supported
-				and ((fastestDescent > 2 and velocity.Y <= 2) or state.landed)
+				(not localTarget or state.hardLanding ~= nil or not humanoid.PlatformStand)
+				and LaunchAnimation.TouchDown(
+					flight,
+					velocity.Y,
+					if supported then supported.Position.Y else nil,
+					state.hardLanding
+				)
 			then
 				landedAt = elapsed
-				flight.landed = true
-				flight.floorY = floor.Position.Y
 				if stopTrail then
 					stopTrail()
 				end
-				LaunchDust.Land(scope, floor, planar.Unit, involved, flight.reduced)
-				play(scope, "land", floor.Position, involved, hitId, nil)
-				if
-					character == localPlayer.Character
-					and fastestDescent >= landing.hardDescentSpeed
-				then
+				if not supported then
+					return
+				end
+				LaunchDust.Land(
+					scope,
+					supported,
+					planar.Unit,
+					involved,
+					flight.reduced,
+					flight.hardLanding
+				)
+				play(
+					scope,
+					if flight.hardLanding then "land" else "softLand",
+					supported.Position,
+					involved,
+					hitId,
+					nil
+				)
+				if character == localPlayer.Character and flight.hardLanding then
 					cameraCue("land", planar.Unit, true)
 				end
-			elseif trail and not state.landed then
+			elseif trail then
 				trail(root.Position)
 			end
 		end)
@@ -312,14 +340,20 @@ function VFX.Start()
 
 	lifetime:Connect(
 		PresentationBus.GetEvent(),
-		function(action: string, character: Model, soundId: unknown, value: unknown, point: unknown)
+		function(
+			action: string,
+			character: Model,
+			soundId: unknown,
+			value: unknown,
+			detail: unknown
+		)
 			if action == "Landed" then
 				local state = reactions[character]
-				if state and state.hitId == value then
-					state.landed = true
+				if state and state.hitId == value and type(detail) == "boolean" then
+					state.hardLanding = detail
 				end
-			elseif action == "ImmuneContact" and typeof(point) == "Vector3" then
-				ImpactBurst.Glance(lifetime, point)
+			elseif action == "ImmuneContact" and typeof(detail) == "Vector3" then
+				ImpactBurst.Glance(lifetime, detail)
 			elseif action == "LocalContact" and typeof(value) == "Vector3" then
 				local part = getEffectPart(character)
 				if part then

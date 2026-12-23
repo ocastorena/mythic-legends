@@ -12,6 +12,14 @@ local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGloba
 local recovery = CombatRuntime.attackRecovery
 
 describe("Sword attack recovery", function()
+	it("holds landing taps for recovery without skipping or waiting out a full cooldown", function()
+		expect(AttackRecovery.Decide(0, 0, false, nil, true)).toBe("Queue")
+		expect(AttackRecovery.Decide(0, 0, false, nil, false)).toBeNil()
+		expect(AttackRecovery.Decide(0, recovery.maxWaitSeconds, false, nil, true)).toBeNil()
+		expect(AttackRecovery.Decide(0, 0.2, false, nil, true)).toBe("Queue")
+		expect(AttackRecovery.Decide(0.2, 0.2, true, nil, false)).toBe("Start")
+	end)
+
 	it("buffers only the end of the cooldown and starts at the deadline", function()
 		local nextStartAt = recovery.bufferSeconds
 		expect(AttackRecovery.Decide(0, nextStartAt + 0.001, true, nil)).toBeNil()

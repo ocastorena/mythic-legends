@@ -10,7 +10,10 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local GuardFeedback = require(script.Parent.GuardFeedback)
 local LaunchAnimation = require(script.Parent.LaunchAnimation)
-local timing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).launchAnimation
+local PresentationBus = require(script.Parent.PresentationBus)
+local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).presentationDefaults
+local timing = runtime.launchAnimation
 local ReactionRig = require(script.Parent.ReactionRig)
 
 type Key = { [string]: CFrame }
@@ -133,6 +136,24 @@ local function ease(t: number): number
 	return a * a * (3 - 2 * a)
 end
 
+-- Plant the feet, flex, then start rising during the recovery itself. Keep
+-- a little bend until the live character is upright and ready to take over.
+function ReactionPose.LandingWeights(hard: boolean, age: number): (number, number, number)
+	local recovery = if hard
+		then defaults.landingRecoverySeconds
+		else runtime.landing.lightRecoverySeconds
+	local compress = math.min(timing.compressSeconds, recovery * 0.5)
+	if compress <= 0 then
+		return 1, 0, 0
+	end
+	local blend = ease(age / compress)
+	local rise = ease((age - compress) / (recovery - compress))
+	local strength = if hard then 1 else 1 - 0.32 * blend
+	local weight = strength * (1 - 0.62 * rise)
+	-- Shallower knee flexion needs less vertical travel to keep the feet planted.
+	return blend, weight, 0.58 * blend * weight * weight
+end
+
 -- Respond immediately to confirmation, but wait for visible movement before
 -- pushing the Shield back out and easing the knees out of the slide.
 function ReactionPose.BlockWeights(
@@ -180,6 +201,19 @@ function ReactionPose.Bind(
 	local function stop()
 		owner:Remove(scope)
 	end
+	if flight then
+		flight.posing = true
+		scope:Add(function()
+			flight.posing = false
+		end)
+		-- A predicted guard or cut can start before replicated lock attributes
+		-- arrive. Hand off on the first frame of its visible animation.
+		scope:Connect(PresentationBus.GetEvent(), function(action: string, target: Model)
+			if action == "ActionStarted" and target == character and flight.landed then
+				stop()
+			end
+		end)
+	end
 	for _, name in
 		{ "SwingLocked", "CombatReady", "RightEquipmentInstanceId", "LeftEquipmentInstanceId" }
 	do
@@ -210,26 +244,24 @@ function ReactionPose.Bind(
 			-- Let the first flinch relax while a remote launch is in transit.
 			weight *= 1 - 0.8 * ease((elapsed - 0.12) / 0.15) * (1 - ease(phase / 0.1))
 			if flight.landed then
-				local contact = touchdown or elapsed
+				local contact = touchdown or elapsed - dt
 				touchdown = contact
+				local ready = not humanoid.PlatformStand and root.CFrame.UpVector.Y > 0.8
+				if ready and humanoid.MoveDirection.Magnitude > 0 then
+					stop()
+					return
+				end
 				first, second = REACH, LAND
-				blend = ease((elapsed - contact) / timing.compressSeconds)
-				if
-					not rising
-					and (
-						(
-							not humanoid.PlatformStand
-							and root.CFrame.UpVector.Y > 0.8
-							and elapsed - contact >= timing.compressSeconds
-						) or elapsed - contact > 0.75
-					)
-				then
+				blend, weight, compression =
+					ReactionPose.LandingWeights(flight.hardLanding, elapsed - contact)
+				if not rising and ((ready and blend == 1) or elapsed - contact > 0.75) then
 					rising = elapsed
 				end
 				if rising then
-					weight *= 1 - ease((elapsed - rising) / timing.riseSeconds)
+					local remaining = 1 - ease((elapsed - rising) / timing.riseSeconds)
+					weight *= remaining
+					compression *= remaining
 				end
-				compression = 0.58 * weight * blend
 			elseif phase < 0.25 then
 				blend = ease((phase - 0.08) / 0.17)
 			elseif phase < 0.62 then

@@ -484,6 +484,17 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
   keeps the current flight heading. Holding directly toward or away
   from the attacker cannot brake or boost the launch. Steering preserves lift and horizontal
   speed, ends before landing recovery, and never applies to Shield slides.
+- After a weapon launch, tap the playfield or click as the ground approaches to attack
+  on recovery. Hold Shield instead to start raising it on recovery. A fresh hold takes
+  priority over a queued attack. Releasing before recovery cancels that hold.
+  The input window opens about 0.16 seconds before touchdown and stays open through
+  the landing. Earlier taps during the tumble are ignored. A new launch or loss of
+  ground support cancels the previous landing input.
+- Short drops have a light landing and 0.10 seconds of recovery. Hard landings have a
+  deeper crouch, more dust, a stronger thud and 0.20 seconds of recovery including the skid.
+  Held movement resumes through the standard controls when recovery ends, subject to guard
+  and elemental restrictions. The usual Stamina, cooldown and guard rules still apply.
+  Normal jumps and blocked Shield slides skip this launch recovery.
 - After a launch or paid Shield block, all players see a soft white outline on the immune
   character. It pulses gently and fades as protection ends. Reduce Motion keeps the outline
   steady before the fade. A blade crossing an immune opponent shows two pale streaks to the

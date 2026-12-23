@@ -1,7 +1,9 @@
 --!strict
 -- ServerStorage/Tests/__tests__/LaunchAnimation.spec
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local landing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).landing
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local LaunchAnimation =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.LaunchAnimation)
@@ -77,5 +79,47 @@ describe("Launch animation", function()
 		expect(flight.phase).toBe(1)
 		LaunchAnimation.Advance(flight, 0.3, 0, 0, 0)
 		expect(flight.phase).toBe(1)
+	end)
+
+	it("remembers the descent before braking and signals floor contact only once", function()
+		for _, hard in { false, true } do
+			local flight = LaunchAnimation.new(Vector3.xAxis * 36, false)
+			local speed = landing.hardDescentSpeed - (if hard then 0 else 1)
+			LaunchAnimation.Advance(flight, 1 / 30, -speed, 2, 196.2)
+			expect(LaunchAnimation.TouchDown(flight, -speed, nil, nil)).toBe(false)
+			LaunchAnimation.Advance(flight, 1 / 30, -landing.contactDescentSpeed, 0, 196.2)
+			expect(LaunchAnimation.TouchDown(flight, -landing.contactDescentSpeed, 12, nil)).toBe(
+				true
+			)
+			expect(flight.hardLanding).toBe(hard)
+			expect(LaunchAnimation.TouchDown(flight, 0, 14, true)).toBe(false)
+			expect(flight.floorY).toBe(12)
+		end
+	end)
+
+	it("ignores takeoff and upward motion even when close to a floor", function()
+		local flight = LaunchAnimation.new(Vector3.zAxis * 36, false)
+		expect(LaunchAnimation.TouchDown(flight, 0, 4, nil)).toBe(false)
+		LaunchAnimation.Advance(flight, 1 / 30, -14, 2, 196.2)
+		expect(LaunchAnimation.TouchDown(flight, 8, 4, nil)).toBe(false)
+		expect(flight.landed).toBe(false)
+	end)
+
+	it("uses the local controller's classification when the rendered speed differs", function()
+		for _, hard in { false, true } do
+			local flight = LaunchAnimation.new(Vector3.zAxis * 36, false)
+			local speed = if hard then -4 else -50
+			LaunchAnimation.Advance(flight, 1 / 15, speed, 0, 196.2)
+			expect(LaunchAnimation.TouchDown(flight, 0, 8, hard)).toBe(true)
+			expect(flight.hardLanding).toBe(hard)
+		end
+	end)
+
+	it("ends a confirmed recovery on moving support without inventing a floor", function()
+		local flight = LaunchAnimation.new(Vector3.zAxis * 36, true)
+		expect(LaunchAnimation.TouchDown(flight, 0, nil, true)).toBe(true)
+		expect(flight.landed).toBe(true)
+		expect(flight.floorY).toBeNil()
+		expect(LaunchAnimation.TouchDown(flight, -30, 4, nil)).toBe(false)
 	end)
 end)

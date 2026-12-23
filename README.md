@@ -162,9 +162,18 @@ The counterattack trial taps during a voluntary Shield release. Expect one swing
 the Shield finishes lowering and one confirmed hit from 4.5 studs.
 The steering trial drags the defender's thumbstick after a confirmed launch. The server
 must observe sideways travel with forward momentum while the defender is still airborne.
-The last trial places the target 3.6 studs to the left and 2.6 studs ahead. A second tap
+The chain trial places the target 3.6 studs to the left and 2.6 studs ahead. A second tap
 75 ms after the first release must queue a horizontal swipe. The opener must miss and the
 swipe must hit once.
+Run the script again with `landingsOnly` set to `true` in the Command Bar copy. This runs
+the six launch recovery trials separately to fit Studio's multiplayer timeout.
+A late tap while steering
+must start one swing and resume walking. A held Shield must raise once. A canceled Shield
+and an early tap during ascent must produce no action. A Shield hold after a late tap must
+replace the attack. The last trial uses a raised platform to test a short descent. The runner
+checks local animation timing, server requests, accepted actions, landing severity and movement.
+It reports measured ping and the time between touchdown, recovery and the next action.
+
 The runner also checks that the defender's immunity outline appears on confirmed hits,
 stays off on misses and clears after recovery.
 Output lists starting distances, swing requests, contact reports and confirmed hits.

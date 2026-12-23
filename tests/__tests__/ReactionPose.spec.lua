@@ -1,12 +1,33 @@
 --!strict
 -- ServerStorage/Tests/__tests__/ReactionPose.spec
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local CombatController = StarterPlayer.StarterPlayerScripts.Controllers.CombatController
 local GuardFeedback = require(CombatController.GuardFeedback)
 local ReactionPose = require(CombatController.ReactionPose)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
+
+describe("Launch landing pose", function()
+	it("compresses lightly on short falls and rises inside both recovery intervals", function()
+		local config = ReplicatedStorage.Shared.Configurations
+		local runtime = require(config.CombatRuntime)
+		local heavySeconds = require(config.Equipment).presentationDefaults.landingRecoverySeconds
+		local lightSeconds = runtime.landing.lightRecoverySeconds
+		local _, _, start = ReactionPose.LandingWeights(false, 0)
+		local _, _, first = ReactionPose.LandingWeights(false, 1 / 30)
+		local _, _, shallow = ReactionPose.LandingWeights(false, lightSeconds / 2)
+		local _, _, deep =
+			ReactionPose.LandingWeights(true, runtime.launchAnimation.compressSeconds)
+		expect(start).toBe(0)
+		expect(first > start and first <= shallow).toBe(true)
+		expect(deep > shallow).toBe(true)
+		local _, _, softEnd = ReactionPose.LandingWeights(false, lightSeconds)
+		local _, _, hardEnd = ReactionPose.LandingWeights(true, heavySeconds)
+		expect(softEnd < shallow and hardEnd < deep).toBe(true)
+	end)
+end)
 
 describe("Shield reaction pose", function()
 	it("braces on confirmation and waits for the visible slide before rebounding", function()

@@ -41,6 +41,16 @@ describe("Combat audio", function()
 		expect((tap.endSeconds - tap.startSeconds) / tap.playbackSpeed < 0.05).toBe(true)
 	end)
 
+	it("uses a quieter, shorter cut of the landing thud for a light descent", function()
+		local cues = config.impactAudio
+		local light, heavy = cues.softLand[1], cues.land[1]
+		expect(light.asset).toBe(heavy.asset)
+		expect(light.volume < heavy.volume).toBe(true)
+		expect(light.playbackSpeed > heavy.playbackSpeed).toBe(true)
+		local duration = (light.endSeconds - light.startSeconds) / light.playbackSpeed
+		expect(duration < (heavy.endSeconds - heavy.startSeconds) / heavy.playbackSpeed).toBe(true)
+	end)
+
 	it("distinguishes a block, final fracture, launch and landing", function()
 		local cues = config.impactAudio
 		local block, final = cues.block[1], cues.exhausted[1]

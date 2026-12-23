@@ -8,6 +8,12 @@ local EquipmentSelection = require(script.Parent.EquipmentSelection)
 
 local GuardBuffer = {}
 
+-- The server's raise deadline starts on receipt. Allow one bounded round trip
+-- for its reply before abandoning a locally completed raise.
+function GuardBuffer.ConfirmationTimeout(raiseTimeout: number, ping: number): number
+	return raiseTimeout + math.clamp(ping, 0, raiseTimeout)
+end
+
 export type Pending = {
 	selection: EquipmentSelection.Selection,
 	expiresAt: number,

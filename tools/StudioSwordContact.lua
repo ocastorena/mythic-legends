@@ -70,6 +70,130 @@ type TouchInput = {
 	SendTouch: (TouchInput, number, Enum.UserInputState, Vector2) -> (),
 }
 
+-- Measure local controls on the defender. Server receipt time includes network
+-- delay, so it cannot tell whether a predicted swing or raise started in flight.
+local function landing(motion: string): string
+	local character = assert(player.Character, "Missing defender")
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local animator = humanoid:WaitForChild("Animator") :: Animator
+	local part = character:WaitForChild("HumanoidRootPart") :: BasePart
+	local camera = assert(workspace.CurrentCamera, "Missing defender camera")
+	local touch = (input:CreateVirtualInput() :: unknown) :: TouchInput
+	touch.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	local timeout = os.clock() + 16
+	repeat
+		step:Wait()
+		assert(os.clock() < timeout, "Defender never launched")
+	until humanoid.PlatformStand
+	local shield = require(storage.Shared.Configurations.Equipment).profiles.wooden_shield
+	local button = player.PlayerGui.CombatActionGui.CombatActions.SecondaryShieldButton
+	local restored, animated = 0, 0
+	local light = motion == "LandLight"
+	local expectsAttack = motion == "LandAttack" or light
+	local bus = require(player.PlayerScripts.Controllers.CombatController.PresentationBus)
+	local hard, contact, landings = nil, 0, 0
+	local landed = bus.GetEvent():Connect(function(action, target, _, _id, severity)
+		if action == "Landed" and target == character then
+			landings += 1
+			hard, contact = severity, os.clock()
+		end
+	end)
+	local release = humanoid:GetPropertyChangedSignal("PlatformStand"):Connect(function()
+		if not humanoid.PlatformStand then
+			restored = os.clock()
+		end
+	end)
+	local played = animator.AnimationPlayed:Connect(function(track)
+		local id = track.Animation and track.Animation.AnimationId
+		if animated == 0 and (id == sword.animationId or id == shield.raiseAnimationId) then
+			animated = os.clock()
+		end
+	end)
+
+	local stick = camera.ViewportSize * Vector2.new(0.16, 0.68)
+	local drag = stick + Vector2.new(72, 0)
+	if expectsAttack then
+		touch:SendTouch(3, Enum.UserInputState.Begin, stick)
+		step:Wait()
+		touch:SendTouch(3, Enum.UserInputState.Change, drag)
+	end
+	-- Wait for the actual arc. A fixed time after the attack would drift with ping.
+	local early = motion == "LandEarly"
+	repeat
+		step:Wait()
+		assert(humanoid.PlatformStand and os.clock() < timeout, "Missed the launch input window")
+	until (early and part.AssemblyLinearVelocity.Y > 20)
+		or (not early and part.AssemblyLinearVelocity.Y < (if light then -12 else -34))
+	local requestTime = os.clock()
+	local expectsGuard = motion == "LandGuard" or motion == "LandPriority"
+	local center = button.AbsolutePosition + button.AbsoluteSize / 2
+	if early or expectsAttack or motion == "LandPriority" then
+		local point = camera.ViewportSize * Vector2.new(0.6, 0.4)
+		touch:SendTouch(1, Enum.UserInputState.Begin, point)
+		task.wait(0.04)
+		touch:SendTouch(1, Enum.UserInputState.End, point)
+		step:Wait()
+		assert(humanoid.PlatformStand, "Test tap missed recovery")
+	end
+	if expectsGuard or motion == "LandCancel" then
+		touch:SendTouch(2, Enum.UserInputState.Begin, center)
+		repeat
+			step:Wait()
+		until button.Pending.Visible or not humanoid.PlatformStand or os.clock() - requestTime > 0.6
+		assert(humanoid.PlatformStand and button.Pending.Visible, "Missing buffered Shield ring")
+		if not expectsGuard then
+			touch:SendTouch(2, Enum.UserInputState.End, center)
+		end
+	end
+	local walked, protected, paid = 0, false, false
+	repeat
+		step:Wait()
+		assert(os.clock() - requestTime < 3, "Landing did not restore control")
+		paid = paid or character:GetAttribute("SwingLocked") == true
+		protected = protected or character:GetAttribute("ShieldGuarding") == true
+		if expectsAttack and restored > 0 and walked == 0 then
+			local along = part.AssemblyLinearVelocity:Dot(humanoid.MoveDirection)
+			if along > 0.5 * humanoid.WalkSpeed then
+				walked = os.clock()
+			end
+		end
+	until restored > 0 and os.clock() - restored > (if expectsGuard then 1.6 else 0.85)
+	if expectsAttack then
+		touch:SendTouch(3, Enum.UserInputState.End, drag)
+	elseif expectsGuard then
+		assert(character:GetAttribute("ShieldGuarding") == true, "Held Shield lowered before release")
+		touch:SendTouch(2, Enum.UserInputState.End, center)
+		assert(settled(function()
+			return not button.Pending.Visible
+		end, 0.25), "Shield stayed pending after release")
+	end
+	release:Disconnect()
+	played:Disconnect()
+	landed:Disconnect()
+	local expected = expectsAttack or expectsGuard
+	local summary = string.format(
+		"%s  Ping %.0f ms  Input %.0f ms before control  Recovery %.0f ms  Action %s",
+		motion,
+		player:GetNetworkPing() * 1000,
+		(restored - requestTime) * 1000,
+		(restored - contact) * 1000,
+		if animated > 0 then string.format("%+.0f ms", (animated - restored) * 1000) else "none"
+	)
+	assert(landings == 1 and hard == (not light), summary .. " (impact strength or count)")
+	assert(restored - contact < (if light then 0.19 else 0.33), summary .. " (slow recovery)")
+	assert((animated > 0) == expected and (not expected or animated >= restored), summary .. " (local animation)")
+	assert(not expected or animated - restored < 0.15, summary .. " (late action)")
+	assert(paid == expectsAttack and protected == expectsGuard, summary .. " (server action)")
+	if expectsAttack then
+		assert(walked > 0 and walked - restored < 0.35, "Held thumbstick did not restore movement")
+		summary ..= string.format("  Walking %+.0f ms", (walked - restored) * 1000)
+	end
+	assert(settled(function()
+		return character:GetAttribute("GuardPhase") == "Lowered" and not button.Pending.Visible
+	end, 1.5), "Shield did not clear after landing")
+	return summary
+end
+
 local function moveTarget(motion: string)
 	local character = assert(player.Character, "Missing target")
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
@@ -288,6 +412,11 @@ end
 
 channel.OnClientEvent:Connect(function(target: Player?, offset: Vector3, motion: string)
 	if not target then
+		if motion:sub(1, 4) == "Land" then
+			local ok, result = pcall(landing, motion)
+			channel:FireServer(ok, "Landing", result)
+			return
+		end
 		moveTarget(motion)
 		return
 	end
@@ -304,6 +433,7 @@ if not game:GetService("RunService"):IsStudio() or test:GetTestArgs() ~= "SwordT
 	return
 end
 
+local progress = "waiting for clients"
 local function run()
 	local channel = Instance.new("RemoteEvent")
 	channel.Name = "SwordTrial"
@@ -311,10 +441,17 @@ local function run()
 	local ready: { Player } = {}
 	local shooter: Player? = nil
 	local feedback: number? = nil
+	local landingResult: string? = nil
 	local failure: string? = nil
 	channel.OnServerEvent:Connect(function(player, ok, result, motion)
 		if result == "Ready" then
 			table.insert(ready, player)
+		elseif result == "Landing" and player ~= shooter then
+			if ok then
+				landingResult = motion
+			else
+				failure = tostring(motion)
+			end
 		elseif result == "Move" and player == shooter then
 			local target = if player == ready[1] then ready[2] else ready[1]
 			channel:FireClient(target, nil, Vector3.zero, motion)
@@ -340,11 +477,14 @@ local function run()
 	until #ready == 2
 
 	local starts, reports = 0, 0
+	local defenderSwings, defenderGuards = 0, 0
 	local guardStarts = 0
 	local guard = combat:WaitForChild("SetShieldGuard") :: RemoteEvent
 	guard.OnServerEvent:Connect(function(player, request)
 		if player == shooter and request.action == "Begin" then
 			guardStarts += 1
+		elseif player ~= shooter and request.action == "Begin" then
+			defenderGuards += 1
 		end
 	end)
 	local opener: number? = nil
@@ -367,6 +507,8 @@ local function run()
 			elseif opener and request.previousSequence == opener then
 				followUp = request.sequence
 			end
+		else
+			defenderSwings += 1
 		end
 	end)
 	report.OnServerEvent:Connect(function(player, contact)
@@ -398,8 +540,21 @@ local function run()
 		{ motion = "Counter", distance = 4.5, hits = 1 },
 		{ motion = "Steer", distance = 4.5, hits = 1 },
 		{ motion = "Chain", distance = 2.6, side = -3.6, hits = 1 },
+		{ motion = "LandAttack", distance = 4.5, hits = 1 },
+		{ motion = "LandGuard", distance = 4.5, hits = 1 },
+		{ motion = "LandCancel", distance = 4.5, hits = 1 },
+		{ motion = "LandEarly", distance = 4.5, hits = 1 },
+		{ motion = "LandPriority", distance = 4.5, hits = 1 },
+		{ motion = "LandLight", distance = 4.5, hits = 1 },
 	}
+	-- Run the two groups separately to stay below Studio's multiplayer timeout.
+	local landingsOnly = false
 	for i, trial in trials do
+		local landingTrial = trial.motion:sub(1, 4) == "Land"
+		if landingsOnly ~= landingTrial then
+			continue
+		end
+		progress = trial.motion
 		local offset = Vector3.new(trial.side or 0, 0, -trial.distance)
 		-- Both clients get a first swing. Change lanes to avoid colliding with
 		-- the other player's previous position while the new poses replicate.
@@ -408,6 +563,16 @@ local function run()
 			attacker, target = target, attacker
 		end
 		local origin = CFrame.new(((i - 1) % 4 - 1) * 12, -13, 0)
+		if trial.motion == "LandLight" then
+			-- Intercept the normal launch just after its apex. This platform
+			-- exists only in the disposable test server.
+			local platform = Instance.new("Part")
+			platform.Name = "RaisedFloor"
+			platform.Anchored = true
+			platform.Size = Vector3.new(45, 1, 35)
+			platform.Position = origin.Position + Vector3.new(0, 2.8, -35)
+			platform.Parent = script
+		end
 		local stable = false
 		for _ = 1, 3 do
 			place(attacker, origin)
@@ -421,6 +586,7 @@ local function run()
 		end
 		assert(stable, "Setup failed on server. No tap sent")
 		starts, reports, feedback, shooter = 0, 0, nil, attacker
+		defenderSwings, defenderGuards, landingResult = 0, 0, nil
 		guardStarts = 0
 		opener, followUp, reportedSequence = nil, nil, nil
 		local character = assert(attacker.Character, "Attacker left the trial")
@@ -432,7 +598,7 @@ local function run()
 		end)
 		local steered = false
 		local defender = assert(root(target), "Missing defender root")
-		if trial.motion == "Steer" then
+		if trial.motion == "Steer" or landingTrial then
 			channel:FireClient(target, nil, Vector3.zero, trial.motion)
 		end
 		channel:FireClient(attacker, target, offset, trial.motion)
@@ -443,7 +609,7 @@ local function run()
 				local velocity = defender.AssemblyLinearVelocity
 				steered = steered or (velocity.X > 4 and velocity.Z < -24)
 			end
-		until feedback ~= nil or failure
+		until (feedback ~= nil and (not landingTrial or landingResult ~= nil)) or failure
 		lock:Disconnect()
 		assert(not failure, "Trial " .. tostring(i) .. " " .. tostring(failure))
 		local expected = trial.hits
@@ -452,7 +618,7 @@ local function run()
 			elseif trial.motion == "Chain" then 2
 			else 1
 		local summary = string.format(
-			"Trial %d    %s from %.1f studs    Starts %d    Reports %d    Confirmed hits %d",
+			"%d %s %.1f studs  Starts %d  Reports %d  Hits %d",
 			i,
 			trial.motion,
 			offset.Magnitude,
@@ -466,6 +632,10 @@ local function run()
 		assert(guardStarts == (if usesShield then 1 else 0), summary)
 		assert(character:GetAttribute("GuardPhase") == "Lowered", "Shield stayed up after release")
 		assert(starts == expectedStarts and reports == expected and feedback == expected, summary)
+		local landingAttack = trial.motion == "LandAttack" or trial.motion == "LandLight"
+		assert(defenderSwings == (if landingAttack then 1 else 0), "Unexpected defender swing count")
+		local landingGuard = trial.motion == "LandGuard" or trial.motion == "LandPriority"
+		assert(defenderGuards == (if landingGuard then 1 else 0), "Unexpected defender guard count")
 		if trial.motion == "Chain" then
 			assert(openerYaw == 0, "Wide target pulled the opener outside its aim cone")
 			assert(
@@ -476,16 +646,22 @@ local function run()
 			assert(openerYaw * trial.side < 0, "The opener did not turn toward the target")
 		end
 		table.insert(results, summary)
+		if landingResult then
+			table.insert(results, landingResult)
+		end
 		-- The next placement must not overlap the defender's landing recovery.
 		if expected > 0 then
-			task.wait(2.5)
+			assert(settled(function()
+				local recovered = root(target)
+				return recovered ~= nil and recovered.AssemblyLinearVelocity.Magnitude < 0.4
+			end, 4), "Defender did not come to rest after " .. trial.motion)
 		end
 	end
 	return table.concat(results, "\n")
 end
 
-task.delay(100, function()
-	test:EndTest("Timed out waiting for test clients")
+task.delay(105, function()
+	test:EndTest("Timed out during " .. progress)
 end)
 local ok, result = pcall(run)
 test:EndTest(if ok then "PASS\n" .. result else tostring(result))

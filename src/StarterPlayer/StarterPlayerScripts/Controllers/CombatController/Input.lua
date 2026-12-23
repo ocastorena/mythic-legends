@@ -310,6 +310,17 @@ function Input.Start()
 		table.clear(guardHolds)
 	end
 
+	local function discardBufferedInput()
+		-- A new hit or lost landing invalidates intent, not an already paid
+		-- attack, its contacts, Stamina cost or the normal cooldown.
+		opener = nil
+		queuedOpener = nil
+		releasedGuardAt = nil
+		if pendingGuard then
+			clearGuardIntent()
+		end
+	end
+
 	local function endGuard(character: Model?, shouldPlayLower: boolean)
 		clearGuardIntent()
 		if guardPhase == "Lowered" or guardPhase == "Lowering" then
@@ -472,6 +483,7 @@ function Input.Start()
 	local function readyShield(character: Model): EquipmentSelection.Selection?
 		if
 			character:GetAttribute("CombatReady") ~= true
+			or Knockback.Phase(character) == "Flight"
 			or GuiService.MenuIsOpen
 			or UserInputService:GetFocusedTextBox()
 			or ModalState.AnyOpen()
@@ -487,6 +499,9 @@ function Input.Start()
 	end
 
 	local function hasRecovered(character: Model): boolean
+		if Knockback.Phase(character) then
+			return false
+		end
 		local deadline = serverUnlockAt
 		-- A quick release can finish locally before the first server phase arrives.
 		if
@@ -550,9 +565,21 @@ function Input.Start()
 		local raiseSeconds = profile.raiseSeconds or Equipment.presentationDefaults.raiseSeconds
 		local raiseTimeout = profile.raiseTimeoutSeconds
 			or Equipment.presentationDefaults.raiseTimeoutSeconds
-		delayGuard(raiseTimeout, function()
+		local function abandonRaise()
 			if guardToken == expectedToken and guardPhase == "Raising" then
 				endGuard(character, true)
+			end
+		end
+		local confirmationTimeout =
+			GuardBuffer.ConfirmationTimeout(raiseTimeout, localPlayer:GetNetworkPing())
+		delayGuard(raiseTimeout, function()
+			if guardToken ~= expectedToken or guardPhase ~= "Raising" then
+				return
+			end
+			if hasTransitioned and confirmationTimeout > raiseTimeout then
+				delayGuard(confirmationTimeout - raiseTimeout, abandonRaise)
+			else
+				abandonRaise()
 			end
 		end)
 		local track = playAnimation(
@@ -675,6 +702,7 @@ function Input.Start()
 		if
 			pendingGuard
 			or isGuardRequested
+			or Knockback.Phase(character) == "Flight"
 			or character:GetAttribute("CombatReady") ~= true
 			or GuiService.MenuIsOpen
 			or UserInputService:GetFocusedTextBox()
@@ -725,8 +753,13 @@ function Input.Start()
 		if buffered then
 			return nil, nil
 		end
-		local decision =
-			AttackRecovery.Decide(now, nextAttackAt, hasRecovered(character), releasedGuardAt)
+		local decision = AttackRecovery.Decide(
+			now,
+			nextAttackAt,
+			hasRecovered(character),
+			releasedGuardAt,
+			Knockback.Phase(character) == "Landing" and isFullyLowered(character)
+		)
 		return if decision then selection else nil, decision
 	end
 
@@ -1029,6 +1062,7 @@ function Input.Start()
 			return
 		end
 		ShieldSlide.Clear(character)
+		discardBufferedInput()
 		Knockback.Apply(
 			character,
 			payload.launchVelocity,
@@ -1045,8 +1079,9 @@ function Input.Start()
 				Equipment.presentationDefaults.landingRecoverySeconds
 			),
 			canInfluence,
-			function()
-				PresentationBus.Fire("Landed", character, nil, payload.hitId)
+			discardBufferedInput,
+			function(hard: boolean)
+				PresentationBus.Fire("Landed", character, nil, payload.hitId, hard)
 			end
 		)
 	end
@@ -1123,6 +1158,7 @@ function Input.Start()
 			elseif
 				mounted
 				and mounted.character == character
+				and Knockback.Phase(character) ~= "Flight"
 				and hasGuardStamina(mounted.item.profile)
 				and GuardBuffer.InWindow(os.clock(), attackLockedUntil)
 			then
@@ -1170,9 +1206,7 @@ function Input.Start()
 
 	lifecycleTrove:Connect(UserInputService.InputEnded, releaseGuard)
 	local function cancelActions()
-		opener = nil
-		queuedOpener = nil
-		releasedGuardAt = nil
+		discardBufferedInput()
 		endGuard(getCharacter(), true)
 	end
 	lifecycleTrove:Connect(UserInputService.WindowFocusReleased, cancelActions)

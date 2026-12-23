@@ -11,8 +11,14 @@ function AttackRecovery.Decide(
 	now: number,
 	nextStartAt: number,
 	ready: boolean,
-	releasedAt: number?
+	releasedAt: number?,
+	landing: boolean?
 ): ("Start" | "Queue")?
+	-- A single late tap may span both recovery clocks. The normal deadline
+	-- and equipment/Stamina checks still have to pass at dispatch.
+	if landing then
+		return if nextStartAt < now + tuning.maxWaitSeconds then "Queue" else nil
+	end
 	if now < nextStartAt - tuning.bufferSeconds then
 		return nil
 	end

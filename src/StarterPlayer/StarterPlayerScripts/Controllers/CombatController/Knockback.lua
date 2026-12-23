@@ -9,6 +9,7 @@ local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local landing = runtime.landing
 local influenceSeconds = runtime.directionalInfluence.durationSeconds
 local LaunchMotion = require(script.Parent.LaunchMotion)
+local LandingRecovery = require(script.Parent.LandingRecovery)
 
 local Knockback = {}
 
@@ -23,9 +24,16 @@ type ReactionState = {
 	attachment: Attachment?,
 	force: VectorForce?,
 	tasks: Trove.Trove,
+	recovery: LandingRecovery.State,
+	cancelInput: () -> (),
 }
 
 local activeStates: { [Model]: ReactionState } = {}
+
+function Knockback.Phase(character: Model): LandingRecovery.Phase?
+	local state = activeStates[character]
+	return if state then state.recovery.phase else nil
+end
 
 local MAX_LAUNCH_SPEED = 140
 local MAX_VELOCITY_CORRECTION = 180
@@ -71,11 +79,13 @@ end
 local function fixedFloor(
 	state: ReactionState,
 	params: RaycastParams,
-	extra: number
+	extra: number,
+	offset: Vector3?
 ): RaycastResult?
 	local root = state.root
 	local reach = state.humanoid.HipHeight + root.Size.Y * 0.5 + landing.supportAllowanceStuds
-	local hit = workspace:Raycast(root.Position, -Vector3.yAxis * (reach + extra), params)
+	local origin = if offset then root.Position + offset else root.Position
+	local hit = workspace:Raycast(origin, -Vector3.yAxis * (reach + extra), params)
 	if hit and hit.Normal.Y > landing.minimumGroundNormalY and hit.Instance.Anchored then
 		return hit
 	end
@@ -104,15 +114,20 @@ local function recover(state: ReactionState, shouldSettle: boolean)
 	if activeStates[state.character] == state then
 		activeStates[state.character] = nil
 	end
+	if not shouldSettle then
+		state.cancelInput()
+	end
 	if not (state.root.Parent and state.humanoid.Parent and state.humanoid.Health > 0) then
 		return
 	end
 	state.root.AssemblyAngularVelocity = Vector3.zero
+	local grounded = false
 	if shouldSettle then
 		-- The skid can carry a player off a ledge during recovery. Never snap
 		-- to a lower floor, the top of a nearby player, or an overhead obstacle.
 		local floor = fixedFloor(state, groundParams(state.character, state.root), 0)
 		if floor then
+			grounded = true
 			local look =
 				Vector3.new(state.root.CFrame.LookVector.X, 0, state.root.CFrame.LookVector.Z)
 			look = if look.Magnitude > 0.001 then look.Unit else Vector3.new(0, 0, -1)
@@ -134,7 +149,11 @@ local function recover(state: ReactionState, shouldSettle: boolean)
 		state.humanoid.PlatformStand = state.wasPlatformStand
 	end
 	if ownsPlatformStand and not state.wasPlatformStand then
-		state.humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		-- Standard controls already hold the latest thumbstick direction. Hand
+		-- it back to the character motor without a second get-up delay or boost.
+		state.humanoid:ChangeState(
+			if grounded then Enum.HumanoidStateType.Running else Enum.HumanoidStateType.GettingUp
+		)
 	end
 end
 
@@ -146,7 +165,8 @@ function Knockback.Apply(
 	maximumReactionSeconds: number,
 	landingRecoverySeconds: number,
 	canInfluence: (Model) -> boolean,
-	onLanded: (() -> ())?
+	cancelInput: () -> (),
+	onLanded: (boolean) -> ()
 ): boolean
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -176,6 +196,8 @@ function Knockback.Apply(
 		attachment = nil,
 		force = nil,
 		tasks = Trove.new(),
+		recovery = LandingRecovery.New(landingRecoverySeconds),
+		cancelInput = cancelInput,
 	}
 	activeStates[character] = state
 
@@ -274,7 +296,8 @@ function Knockback.Apply(
 		local startedAt = os.clock()
 		local tookOff = false
 		local braking = false
-		local contactTime: number? = nil
+		local recovery = state.recovery
+		local notified = false
 		while activeStates[character] == state and not state.isCleaned do
 			-- An inverted avatar can strike the floor and rebound in one
 			-- physics step. Slow the descent before that step, preserving XZ.
@@ -283,7 +306,7 @@ function Knockback.Apply(
 			if
 				tookOff
 				and not state.force
-				and not contactTime
+				and not recovery.contactTime
 				and before.Y <= -landing.hardDescentSpeed
 			then
 				local drop = -before.Y * step + 0.5 * workspace.Gravity * step * step
@@ -300,7 +323,7 @@ function Knockback.Apply(
 				if
 					not tookOff
 					or braking
-					or contactTime
+					or recovery.contactTime
 					or (before.Y <= 0 and hasGroundSupport(state, params))
 				then
 					influenceElapsed = influenceSeconds
@@ -325,30 +348,52 @@ function Knockback.Apply(
 			if not tookOff then
 				tookOff = velocity.Y >= TAKEOFF_SPEED or not hasGroundSupport(state, params)
 			end
-			local settled = false
 			if tookOff and not state.force then
-				if braking and fixedFloor(state, params, 0) then
+				local floor = fixedFloor(state, params, 0)
+				if braking and floor then
 					local spin = root.AssemblyAngularVelocity
 					if spin.Magnitude > landing.maximumGroundSpin then
 						root.AssemblyAngularVelocity = spin.Unit * landing.maximumGroundSpin
 					end
-					contactTime = if contactTime then contactTime + dt else 0
-					settled = contactTime >= landing.settleSeconds and velocity.Y <= TAKEOFF_SPEED
-				else
-					contactTime = nil
-					settled = velocity.Y <= 0
+				end
+				-- During a skid the tumbling root can change vertical direction
+				-- several times against the same floor. Only loss of support
+				-- interrupts the timer. Check for a rebound before standing up.
+				local descending = velocity.Y <= TAKEOFF_SPEED
+				local supported = if floor
+					then descending or braking or recovery.contactTime ~= nil
+					else not braking
+						and descending
 						and velocity.Y >= -MAX_LANDING_VERTICAL_SPEED
 						and hasGroundSupport(state, params)
+				local drop = LandingRecovery.LookAhead(velocity.Y, workspace.Gravity)
+				-- The defender may be moving onto a higher platform. Look ahead
+				-- along the flight path for input only, never for braking or settling.
+				local approaching = false
+				if not supported and drop > 0 then
+					local travel = Vector3.new(velocity.X, 0, velocity.Z) * landing.bufferSeconds
+					approaching = fixedFloor(state, params, drop, travel) ~= nil
+						or fixedFloor(state, params, drop) ~= nil
 				end
-			end
-			if settled then
-				local callback = onLanded
-				if callback then
-					callback()
+				local wasLanding = recovery.phase == "Landing"
+				local done = LandingRecovery.Step(
+					recovery,
+					dt,
+					math.min(before.Y, velocity.Y),
+					approaching,
+					supported
+				)
+				if wasLanding and recovery.phase == "Flight" then
+					cancelInput()
 				end
-				task.wait(math.max(0, landingRecoverySeconds))
-				recover(state, true)
-				return
+				if supported and not notified then
+					notified = true
+					onLanded(recovery.hard)
+				end
+				if done and velocity.Y <= TAKEOFF_SPEED then
+					recover(state, true)
+					return
+				end
 			end
 			if os.clock() - startedAt >= math.max(0.1, maximumReactionSeconds) then
 				recover(state, false)

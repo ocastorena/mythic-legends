@@ -45,6 +45,12 @@ afterEach(function()
 end)
 
 describe("Shield input buffer", function()
+	it("allows one bounded round trip for a completed raise to be confirmed", function()
+		expect(GuardBuffer.ConfirmationTimeout(0.8, 0)).toBe(0.8)
+		expect(GuardBuffer.ConfirmationTimeout(0.8, 0.4)).toBeCloseTo(1.2, 5)
+		expect(GuardBuffer.ConfirmationTimeout(0.8, 5)).toBe(1.6)
+	end)
+
 	it("accepts a held press from the start of the recovery window", function()
 		local unlockAt = 10
 		local opensAt = unlockAt - guard.bufferSeconds

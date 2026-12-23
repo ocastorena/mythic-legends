@@ -61,7 +61,10 @@ function CombatAudio.Bind(lifetime: Trove.Trove)
 		if not camera or (camera.CFrame.Position - position).Magnitude >= mix.maxDistanceStuds then
 			return
 		end
-		local group = if cue == "block" or cue == "exhausted" then "hit" else cue
+		local group = if cue == "block" or cue == "exhausted"
+			then "hit"
+			elseif cue == "softLand" then "land"
+			else cue
 		local lane = if involved then group else "observer_" .. group
 		local count = counts[lane] or 0
 		local level, pitch = CombatAudio.Mix(involved, count, hitId)

@@ -383,6 +383,10 @@ The server publishes character `GuardPhase` (`Lowered`, `Raising`, `Guarding`, `
 records a processed Begin request; `GuardRejectedSequence` identifies a rejected press in one
 attribute, avoiding a split sequence/boolean acknowledgment. Client prediction grants no protection.
 The client reflects insufficient Stamina and requires a fresh press after rejection or guard break.
+Once the raise marker has been sent, the client allows one extra measured round trip for
+confirmation, capped at the configured raise timeout. This keeps a held Shield from lowering
+on a slow connection. Release, cancellation and explicit rejection still take effect immediately.
+The server keeps the original timing and remains the sole authority for protection.
 
 ### Combat Loadout presentation
 
@@ -845,11 +849,23 @@ connected-player/tumbling behavior still needs multiplayer verification with app
 - The defender's [Knockback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Knockback.lua)
   checks for a fixed floor within one step of a hard descent so it can soften the impact
   before an inverted avatar rebounds. Horizontal motion and collisions continue through the
-  skid. Only observed support after simulation starts settling. After recovery, the client
-  checks fixed ground at standing height again before setting the avatar upright and stopping
-  its motion. A timeout releases control without moving the avatar to a lower floor.
-  [CombatRuntime](../src/ReplicatedStorage/Shared/Configurations/CombatRuntime.lua)
-  owns the contact thresholds and settling interval.
+  skid. [LandingRecovery](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LandingRecovery.lua)
+  uses vertical speed and gravity to predict up to 160 ms of descent. A fixed floor within
+  that range opens a local input window. Only observed support after simulation starts
+  recovery. The pre-brake descent speed distinguishes hard impacts from short drops.
+  Small rebounds against the same floor keep the timer running. A 120 ms settling interval
+  fits inside the hard landing's 200 ms recovery. Short drops initially recover in 100 ms.
+  Recheck support before standing the avatar upright and returning held movement to the
+  Humanoid. Loss of support, replacement and timeout discard buffered intent. Never move the
+  character onto a lower floor. `CombatRuntime.landing` owns the thresholds and input window.
+- During launch the local controller defers one fresh opener or a held guard until recovery
+  finishes. The existing input paths recheck the same mounted equipment, Stamina, action
+  locks and Arena membership. The held Shield wins over a queued opener. Releasing it before
+  recovery sends no guard request. The queue neither spends Stamina nor grants protection.
+  Preserve any already paid swing and its contact window. Server action validation, ordinary
+  jumps and Shield slides are unchanged. The matching local landing signal includes impact
+  severity. Observers use visible descent. A new action or resumed walking releases the
+  temporary landing pose without waiting for a replicated action lock.
 - Visual and audio presentation is cosmetic. Failure to render an effect must not change hit
   validation, capture progress, temporary knockback immunity, or server-owned elemental effect state.
 

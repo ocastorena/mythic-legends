@@ -212,7 +212,8 @@ function LaunchDust.Land(
 	floor: RaycastResult,
 	direction: Vector3,
 	involved: boolean,
-	reduced: boolean
+	reduced: boolean,
+	hard: boolean
 )
 	if not visible(floor.Position) then
 		return
@@ -224,8 +225,23 @@ function LaunchDust.Land(
 	local side = normal:Cross(forward)
 	for _, sign in { -1, 1 } do
 		local flank = side * sign
-		if reduced then
-			puff(group, origin + flank * 0.8, Vector3.zero, 0.86, CREAM, FAN_SECONDS, 0.53)
+		if reduced or not hard then
+			-- A short drop only kicks out a puff at each foot. Keep the skid
+			-- streaks and wide fan for a fast descent.
+			local drift = if reduced then Vector3.zero else flank * 1.15 + normal * 0.25
+			local size = if reduced
+				then (if hard then 0.86 else 0.58)
+				elseif involved then 1.15
+				else 0.76
+			puff(
+				group,
+				origin + flank * 0.8,
+				drift,
+				size,
+				CREAM,
+				FAN_SECONDS,
+				if reduced then 0.53 else 0.28
+			)
 			continue
 		end
 

@@ -15,6 +15,7 @@ local GuardAnimation = require(script.Parent.GuardAnimation)
 local GuardShell = require(script.Parent.GuardShell)
 local ImmunityFeedback = require(script.Parent.ImmunityFeedback)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
+local PresentationBus = require(script.Parent.PresentationBus)
 local SwingAnimation = require(script.Parent.SwingAnimation)
 local SwordSweep = require(script.Parent.SwordSweep)
 
@@ -355,6 +356,9 @@ local function observeCharacter(owner: Trove.Trove, character: Model)
 				return
 			end
 			local horizontal = clip == "Swing" and SwordSweep.IsSweep(track)
+			if clip == "Swing" or clip == "Raise" then
+				PresentationBus.Fire("ActionStarted", character)
+			end
 			play(track, clip, horizontal)
 			if clip == "Swing" and character ~= Players.LocalPlayer.Character then
 				swing:Clean()
