@@ -705,7 +705,13 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   scales in `CombatRuntime.observerImpact`. A final block keeps its true fracture radius for
   everyone, with the collapsing shell, expanding white ring and flying shards reserved
   for participants.
-  Observers follow the mounted wooden sword's replicated swing markers for the blade trail.
+- [BladeTrail](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/BladeTrail.lua)
+  samples the mounted sword after joint updates on each client. Its curved bands follow the
+  grip from `TrailStart` (frame 6) through `HitEnd` (frame 10), interpolating the last partial
+  frame just like contact. The bright edge traces the tip. Once the cut ends, the arc fades
+  in world space even during hit-stop. Observers see a lighter sweep without the inner streak.
+  Reduce Motion keeps a short, narrow edge only. Tune the arc in `CombatRuntime.bladeTrail`.
+  The trail can play on a miss and never reports contact.
 - The attacker's `HitStop` listens for confirmed unblocked impacts on its own live swing and
   matching reported characters. After the end marker only, a swing with pending reports plays
   its follow-through at 40% speed for up to 220 ms or until the first outcome arrives. It then
@@ -743,7 +749,10 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   During grounded movement, each arm holding drawn Equipment keeps a small fraction of its
   normal stride. Empty arms, sheathed Equipment and jumping retain the avatar's normal motion.
   The carry pose yields to guard and fades with the sword animation outside the contact window.
-  The wind-up clears before the blade trail begins and the follow-through waits for `HitEnd`.
+  [SwingAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwingAnimation.lua)
+  leads the wind-up with the torso and clears its offsets before the trail begins. The
+  cross-body finish starts after the sample that crosses `HitEnd`, holds with the clip during
+  hit-stop and settles back to idle. Reduce Motion halves the added rotations.
   [GuardAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardAnimation.lua)
   supplies full-body R15 keys for the lift, extension, planted brace and breathing loop.
   One joint writer spans guard transitions. Release blends from the last visible pose into

@@ -86,6 +86,13 @@ return FreezeUtil.DeepFreeze({
 	maxContactStepStuds = 4,
 	-- Keep nearby fights readable without masking the local player's swing.
 	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },
+	-- TrailStart on the wooden clip. The final sample uses its HitEnd time.
+	bladeTrail = {
+		startSeconds = 6 / 30,
+		segments = 7,
+		fadeSeconds = 0.17,
+		reducedFadeSeconds = 0.085,
+	},
 	-- The pose follows replicated flight. These times never delay the actual hit.
 	launchAnimation = {
 		takeoffTimeoutSeconds = 2,

@@ -569,7 +569,6 @@ function Input.Start()
 			+ (profile.swingDurationSeconds or Equipment.presentationDefaults.swingDurationSeconds)
 		clearActiveAttack()
 		activeAttackSelection = selection
-		local setWeaponTrail = BladeTrail.Bind(activeAttackTrove, weapon)
 		local currentToken = attackToken
 		nextSwingSequence += 1
 		local sequence = nextSwingSequence
@@ -633,6 +632,7 @@ function Input.Start()
 			return
 		end
 		track.Looped = false
+		BladeTrail.Watch(activeAttackTrove, character, track, selection)
 		local contact = activeAttackTrove:Extend()
 		local markers = profile.hitMarkers
 		local startTime = if markers
@@ -665,19 +665,10 @@ function Input.Start()
 
 		local function closeContactWindow()
 			contact:Clean()
-			setWeaponTrail(false)
 		end
 
 		contact:Connect(track.Stopped, closeContactWindow)
 		contact:Connect(track:GetMarkerReachedSignal("SwingSound"), playSwingSound)
-		contact:Connect(track:GetMarkerReachedSignal("TrailStart"), function()
-			if isCurrentAttack() then
-				setWeaponTrail(true)
-			end
-		end)
-		contact:Connect(track:GetMarkerReachedSignal("TrailEnd"), function()
-			setWeaponTrail(false)
-		end)
 		if markers then
 			contact:Connect(track:GetMarkerReachedSignal("HitStart"), function()
 				started = true
@@ -699,7 +690,6 @@ function Input.Start()
 			if not markers and currentTime >= startTime and not started then
 				started = true
 				playSwingSound()
-				setWeaponTrail(true)
 			end
 			if started then
 				local startGrip, endGrip, firstAlpha, lastAlpha = MeleeHitbox.ClipSweep(

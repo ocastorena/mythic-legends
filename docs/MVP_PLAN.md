@@ -235,6 +235,12 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   widened on observed takeoff. A three-target swing produced one bounded zoom. Observers,
   misses, rejected hits, locked cameras and Reduce Motion received no added movement.
   The view recovered after interruptions and preserved a field of view changed mid-launch.
+- [x] **Check sword swings and trails in Studio.** Two clients at 75 ms each way and four
+  with simulated mobile delay, jitter and packet loss saw the edge follow the blade tip
+  through the last contact sample. Running into range, jumping targets, mixed blocks
+  and hits, and simultaneous swings left no stray trails. A three-target cut drew one arc
+  through three pauses on the attacker. Interrupting a swing cleared the arc on both clients.
+  Reduce Motion kept only a thin edge.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.

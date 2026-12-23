@@ -1,96 +1,250 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/BladeTrail
--- Client-only ribbons use the mounted blade's authored guard and tip.
+-- Sample the mounted blade after the welds move. Only Input can report contact.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local EquipmentSelection = require(script.Parent.EquipmentSelection)
+local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).presentationDefaults
+local tuning = CombatRuntime.bladeTrail
 
 local BladeTrail = {}
-local IVORY = Color3.fromRGB(255, 255, 232)
-local HONEY = Color3.fromRGB(255, 187, 58)
-local TAPER = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 1),
-	NumberSequenceKeypoint.new(0.35, 0.82),
-	NumberSequenceKeypoint.new(1, 0),
-})
+local IVORY = Color3.fromRGB(255, 255, 234)
+local GOLD = Color3.fromRGB(255, 196, 42)
+local AMBER = Color3.fromRGB(255, 110, 16)
 
-function BladeTrail.Bind(owner: Trove.Trove, weapon: Model): (boolean) -> ()
-	local source = weapon:FindFirstChild("Trail", true)
-	if not source or not source:IsA("Trail") then
-		return function() end
+export type Sample = { time: number, grip: CFrame }
+
+-- Bound the number of spans independently of frame rate. While crossing
+-- a span its moving endpoint is replaced, then fixed at the exact clip time.
+function BladeTrail.Sample(
+	samples: { Sample },
+	startTime: number,
+	endTime: number,
+	before: number,
+	after: number,
+	from: CFrame,
+	to: CFrame
+)
+	if after <= before or after < startTime or before >= endTime then
+		return
 	end
-	local guard, tip = source.Attachment0, source.Attachment1
-	if weapon:GetAttribute("EquipmentId") ~= "wooden_sword" or not guard or not tip then
-		owner:Add(function()
-			source.Enabled = false
-		end)
-		return function(enabled: boolean)
-			source.Enabled = enabled
+	for i = 0, tuning.segments do
+		local t = math.min(after, startTime + (endTime - startTime) * (i / tuning.segments))
+		if t >= before then
+			local alpha = (t - before) / (after - before)
+			samples[i + 1] = { time = t, grip = from:Lerp(to, alpha) }
 		end
-	end
-
-	local function ribbon(from: number, duration: number, opacity: number, endColor: Color3): Trail
-		local inner = owner:Add(Instance.new("Attachment"))
-		inner.Name = "SlashAnchor"
-		inner.Position = guard.Position:Lerp(tip.Position, from)
-		inner.Parent = guard.Parent
-
-		local trail = owner:Add(Instance.new("Trail"))
-		trail.Name = "WoodenSlash"
-		trail.Enabled = false
-		trail.Attachment0 = inner
-		trail.Attachment1 = tip
-		trail.MinLength = 0.04
-		trail.Lifetime = duration
-		trail.WidthScale = TAPER
-		trail.Color = ColorSequence.new(IVORY, endColor)
-		trail.LightEmission = 0.35
-		trail.LightInfluence = 0
-		trail.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1 - opacity),
-			NumberSequenceKeypoint.new(0.4, 1 - opacity * 0.78),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		trail.Parent = source.Parent
-		return trail
-	end
-
-	local sweep = ribbon(0.18, 0.14, 0.68, HONEY)
-	local edge = ribbon(0.915, 0.175, 1, IVORY)
-	return function(enabled: boolean)
-		sweep.Enabled = enabled
-		edge.Enabled = enabled
+		if t >= after then
+			break
+		end
 	end
 end
 
--- Local swings use the input controller's contact window. Observers only
--- replay the visual markers and never run blade queries or send hits.
-function BladeTrail.WatchMarkers(
-	swing: Trove.Trove,
+-- Both endpoints are expressed in grip space, even if the attachments
+-- live on different parts. The outline runs through the actual tip samples.
+local function band(
+	root: Attachment,
+	guard: Vector3,
+	tip: Vector3,
+	fraction: number,
+	width: number,
+	opacity: number,
+	color: Color3,
+	faceCamera: boolean
+): ({ Sample }, number, number, number) -> ()
+	local nodes: { Attachment } = {}
+	local beams: { Beam } = {}
+	local at = guard:Lerp(tip, fraction)
+	local blade = (tip - guard).Unit
+	local function extend(i: number)
+		local node = Instance.new("Attachment")
+		node.Parent = root
+		nodes[i] = node
+		if i == 1 then
+			return
+		end
+		local beam = Instance.new("Beam")
+		beam.Name = if faceCamera then "SlashEdge" else "SlashSweep"
+		beam.Attachment0 = nodes[i - 1]
+		beam.Attachment1 = node
+		beam.FaceCamera = faceCamera
+		beam.LightEmission = 0.32
+		beam.LightInfluence = 0
+		beam.Segments = 4
+		beam.Transparency = NumberSequence.new(1 - opacity)
+		local a = (i - 2) / tuning.segments
+		local b = (i - 1) / tuning.segments
+		beam.Color = ColorSequence.new(color:Lerp(IVORY, a * a), color:Lerp(IVORY, b * b))
+		beam.Parent = root
+		beams[i - 1] = beam
+	end
+
+	return function(samples, time, fade, firstChanged)
+		-- Only the new head and its neighboring tangent change. During the
+		-- fade all the points stay put and only the widths need updating.
+		for i = firstChanged, #samples do
+			local sample = samples[i]
+			if not nodes[i] then
+				extend(i)
+			end
+			local location = sample.grip * at
+			local prev = samples[i - 1] or sample
+			local nextSample = samples[i + 1] or sample
+			local tangent = nextSample.grip * at - prev.grip * at
+			local direction = sample.grip:VectorToWorldSpace(blade)
+			local normal = tangent:Cross(direction)
+			if normal.Magnitude > 0.001 then
+				local axis = tangent.Unit
+				nodes[i].WorldCFrame =
+					CFrame.fromMatrix(location, axis, normal.Unit:Cross(axis), normal.Unit)
+			else
+				nodes[i].WorldPosition = location
+			end
+			if i > 1 then
+				local curve = (location - prev.grip * at).Magnitude / 3
+				beams[i - 1].CurveSize0 = curve
+				beams[i - 1].CurveSize1 = curve
+			end
+		end
+		local tail = 0
+		for i, beam in beams do
+			local life = math.clamp(1 - (time - samples[i + 1].time) / fade, 0, 1)
+			beam.Width0 = tail
+			tail = width * life * life * (3 - 2 * life)
+			beam.Width1 = tail
+		end
+	end
+end
+
+function BladeTrail.Watch(
+	owner: Trove.Trove,
 	character: Model,
 	track: AnimationTrack,
 	selection: EquipmentSelection.Selection
 )
-	local setEnabled = BladeTrail.Bind(swing, selection.model)
-	local function open()
+	local source = selection.model:FindFirstChild("Trail", true)
+	if not source or not source:IsA("Trail") then
+		return
+	end
+	local profile = selection.item.profile
+	local guard, tip = source.Attachment0, source.Attachment1
+	local markers = profile.hitMarkers
+	local body = character:FindFirstChild("HumanoidRootPart")
+	if not body or not body:IsA("BasePart") then
+		return
+	end
+	local scope = owner:Extend()
+	local function finish()
+		owner:Remove(scope)
+	end
+	scope:Connect(track.Stopped, finish)
+	scope:Connect(character:GetAttributeChangedSignal("CombatReady"), finish)
+	if not markers or not guard or not tip then
+		-- Unmarked models retain their authored ribbon and fallback window.
+		local start = if markers
+			then tuning.startSeconds
+			else profile.hitStartFallbackSeconds or defaults.hitStartFallbackSeconds
+		local stop = if markers
+			then markers.endSeconds
+			else start + (profile.contactWindowSeconds or defaults.contactWindowSeconds)
+		scope:Add(function()
+			source.Enabled = false
+		end)
+		scope:Connect(RunService.PostSimulation, function()
+			if
+				track.TimePosition >= stop or not EquipmentSelection.IsCurrent(character, selection)
+			then
+				finish()
+			elseif track.TimePosition >= start then
+				source.Enabled = true
+			end
+		end)
+		return
+	end
+
+	local grip = selection.primaryPart
+	local previous = grip.CFrame
+	local inner = previous:PointToObjectSpace(guard.WorldPosition)
+	local outer = previous:PointToObjectSpace(tip.WorldPosition)
+	local length = (outer - inner).Magnitude
+	local previousTime = track.TimePosition
+	local start = math.max(tuning.startSeconds, previousTime)
+	local stop = markers.endSeconds
+	if length < 0.01 or start >= stop then
+		finish()
+		return
+	end
+	local reduced = require(script.Parent.Parent.Parent.UI.Motion).IsReduced()
+	local fade = if reduced then tuning.reducedFadeSeconds else tuning.fadeSeconds
+	local root = scope:Add(Instance.new("Attachment"))
+	root.Name = "WoodenSlash"
+	local localSwing = character == Players.LocalPlayer.Character
+	local sweep = if reduced
+		then nil
+		else band(
+			root,
+			inner,
+			outer,
+			0.64,
+			length * 0.68,
+			if localSwing then 0.68 else 0.5,
+			GOLD,
+			false
+		)
+	local edge = band(root, inner, outer, 1, if reduced then 0.1 else 0.2, 0.98, IVORY, true)
+	local streak = if reduced or not localSwing
+		then nil
+		else band(root, inner, outer, 0.745, 0.07, 0.87, AMBER, true)
+	local samples: { Sample } = {}
+	local elapsed = 0
+	local lastPosition = body.Position
+	scope:Connect(RunService.PostSimulation, function(dt: number)
 		if
-			character:GetAttribute("CombatReady") == true
-			and EquipmentSelection.IsCurrent(character, selection)
+			not track.IsPlaying
+			or not character:IsDescendantOf(workspace)
+			or character:GetAttribute("CombatReady") ~= true
+			or not EquipmentSelection.IsCurrent(character, selection)
+			or (body.Position - lastPosition).Magnitude > CombatRuntime.maxContactStepStuds
 		then
-			setEnabled(true)
+			finish()
+			return
 		end
-	end
-	local function close()
-		setEnabled(false)
-	end
-	swing:Connect(track:GetMarkerReachedSignal("TrailStart"), open)
-	swing:Connect(track:GetMarkerReachedSignal("HitStart"), open)
-	swing:Connect(track:GetMarkerReachedSignal("HitEnd"), close)
-	swing:Connect(track:GetMarkerReachedSignal("TrailEnd"), close)
-	swing:Connect(track.Stopped, close)
-	swing:Connect(character:GetAttributeChangedSignal("CombatReady"), close)
+		lastPosition = body.Position
+		local current = grip.CFrame
+		local time = track.TimePosition
+		local firstChanged = #samples + 1
+		if previousTime < stop then
+			firstChanged = math.max(1, #samples - 1)
+			BladeTrail.Sample(samples, start, stop, previousTime, time, previous, current)
+			previousTime, previous = time, current
+		else
+			-- Let the arc dissipate in world space during hit-stop. A moving
+			-- attacker cannot draw a second stroke with the frozen blade.
+			elapsed += dt
+		end
+		if elapsed >= fade then
+			finish()
+			return
+		end
+		if #samples < 2 then
+			return
+		end
+		local clock = math.min(time, stop) + elapsed
+		if sweep then
+			sweep(samples, clock, fade, firstChanged)
+		end
+		if streak then
+			streak(samples, clock, fade, firstChanged)
+		end
+		edge(samples, clock, fade, firstChanged)
+		if not root.Parent then
+			root.Parent = workspace.Terrain
+		end
+	end)
 end
 
 return table.freeze(BladeTrail)

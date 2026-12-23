@@ -12,6 +12,8 @@ local BladeTrail = require(script.Parent.BladeTrail)
 local EquipmentSelection = require(script.Parent.EquipmentSelection)
 local GuardAnimation = require(script.Parent.GuardAnimation)
 local GuardShell = require(script.Parent.GuardShell)
+local Motion = require(script.Parent.Parent.Parent.UI.Motion)
+local SwingAnimation = require(script.Parent.SwingAnimation)
 
 type Clip = "Swing" | "Raise" | "Hold" | "Lower"
 type Pose = { [string]: CFrame }
@@ -32,27 +34,6 @@ local function turn(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
 end
 
--- Lead with the shoulders, counterbalance with the free arm and keep looking ahead.
-local WIND: Pose = {
-	Waist = turn(5, -24, -8),
-	Neck = turn(-3, 19, 6),
-	RightShoulder = turn(-10, -7, 19),
-	RightElbow = turn(14, 0, 0),
-	RightWrist = turn(9, 0, -7),
-	LeftShoulder = turn(28, 0, -18),
-	LeftElbow = turn(20, 0, 0),
-}
-local FOLLOW: Pose = {
-	Waist = turn(-10, 19, 5),
-	Neck = turn(7, -15, -4),
-	RightShoulder = turn(6, 10, -9),
-	RightElbow = turn(8, 0, 0),
-	RightWrist = turn(-13, 1, 5),
-	LeftShoulder = turn(-16, -4, -27),
-	LeftElbow = turn(9, 0, 0),
-}
-local REST: Pose = {}
-
 -- Keep a little of the avatar's own stride, including the timing of each footfall.
 local CARRY: Pose = {
 	RightShoulder = turn(7, 0, 12),
@@ -70,17 +51,6 @@ local GUARD_LEGS =
 local function smooth(t: number): number
 	local x = math.clamp(t, 0, 1)
 	return x * x * (3 - 2 * x)
-end
-
-local function sampleSwing(t: number, age: number, closed: boolean): (Pose, Pose, number)
-	-- Return completely to the authored path before TrailStart (0.20).
-	-- Wall time also gates a cold track that trails the fallback contact window.
-	if t < 0.19 and age < 0.20 and not closed then
-		return REST, WIND, smooth(t / 0.105) * (1 - smooth((t - 0.105) / 0.085))
-	elseif closed and t > 0.342 then
-		return REST, FOLLOW, smooth((t - 0.342) / 0.075) * (1 - smooth((t - 0.417) / 0.11))
-	end
-	return REST, REST, 0
 end
 
 local function bindChannels(owner: Trove.Trove, character: Model, names: { string }): { Channel }
@@ -217,7 +187,6 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 	local current: AnimationTrack? = nil
 	local clip: Clip = "Swing"
 	local started = 0
-	local closed = false
 	local waiting = false
 
 	local function play(nextTrack: AnimationTrack, nextClip: Clip)
@@ -248,12 +217,9 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 			"LeftElbow",
 			"LeftWrist",
 		}
-		if nextClip == "Swing" then
-			closed = false
-			active:Connect(nextTrack:GetMarkerReachedSignal("HitEnd"), function()
-				closed = true
-			end)
-		else
+		local swing: SwingAnimation.State = {}
+		local reduced = nextClip == "Swing" and Motion.IsReduced()
+		if nextClip ~= "Swing" then
 			for _, name in GUARD_LEGS do
 				table.insert(names, name)
 			end
@@ -277,8 +243,8 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 			if animator.EvaluationThrottled or humanoid.PlatformStand then
 				return
 			end
-			local age = os.clock() - started
 			if clip ~= "Swing" then
+				local age = os.clock() - started
 				local a, b, alpha = GuardAnimation.Sample(clip, track.TimePosition, age, from)
 				-- Cover one frame if the outgoing track stopped before AnimationPlayed.
 				waiting = not track.IsPlaying
@@ -300,13 +266,16 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 				end
 				return
 			end
-			local a, b, alpha = sampleSwing(track.TimePosition, age, closed)
+			local a, b, alpha = SwingAnimation.Sample(swing, track.TimePosition)
 			for _, ch in channels do
 				local start, finish = a[ch.name], b[ch.name]
 				local joint = ch.joint
 				if joint.Parent and (start or finish) then
 					local base = joint.Transform
 					local offset = (start or CFrame.identity):Lerp(finish or CFrame.identity, alpha)
+					if reduced then
+						offset = CFrame.new():Lerp(offset, 0.5)
+					end
 					ch.base = base
 					joint.Transform = CFrame.new(base.Position) * offset * base.Rotation
 					ch.applied = joint.Transform
@@ -349,7 +318,7 @@ local function observeCharacter(owner: Trove.Trove, character: Model)
 			play(track, clip)
 			if clip == "Swing" and character ~= Players.LocalPlayer.Character then
 				swing:Clean()
-				BladeTrail.WatchMarkers(swing, character, track, selection)
+				BladeTrail.Watch(swing, character, track, selection)
 			end
 		end
 		local connection = owner:Connect(animator.AnimationPlayed, observeTrack)
