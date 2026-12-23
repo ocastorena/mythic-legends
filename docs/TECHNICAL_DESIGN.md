@@ -720,8 +720,16 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   `exhaustedBubbleSize`. The client replaces the normal ripple with a
   nonqueryable fracture and a deeper recoil on the visual rig. The server still clears the real
   bubble immediately. Replayed hit IDs and impacts for a replaced character are ignored.
-  Camera movement is local to the participants, with a landing impulse only for the defender.
   Reduce Motion uses a stationary fracture and suppresses camera movement and impact flashes.
+- [ImpactCamera](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ImpactCamera.lua)
+  adds a brief directional recoil and tighter field of view for participants after confirmation.
+  A normal block has the smallest response, a final block a heavier one. Overlapping contacts
+  keep the strongest kick. The view widens once when this client sees takeoff, leading a
+  departing opponent or trailing the local defender. Only the defender gets a vertical dip
+  on a hard landing. Tune these responses in `CombatRuntime.impactCamera`.
+  The controller leaves camera rotation, subject and controls to Roblox. It restores only
+  the position and field of view it still owns before each follow update and on cleanup.
+  First person, VR, Scriptable cameras and Reduce Motion skip these effects.
 - The Stamina meter changes color at the equipped profiles' swing cost and guard minimum.
   The icon-only touch buttons dim when unavailable and highlight held guard. The meter remains visible
   during a continuing Fire effect outside the Arena without enabling new actions there.

@@ -5,6 +5,9 @@
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 
 export type ImpactCue = "contact" | "hit" | "block" | "exhausted" | "launch" | "land"
+export type CameraKick = "hit" | "block" | "exhausted" | "land"
+type KickProfile =
+	{ read durationSeconds: number, read kickStuds: number, read zoomDegrees: number }
 type Layer = {
 	read asset: string?,
 	read startSeconds: number,
@@ -99,6 +102,23 @@ return FreezeUtil.DeepFreeze({
 		followThroughSpeed = 0.4,
 		maxWaitSeconds = 0.22,
 		recoverySpeed = 1.25,
+	},
+	-- A short close-up on contact, then room to read the actual launch.
+	impactCamera = {
+		kicks = {
+			hit = { durationSeconds = 0.18, kickStuds = 0.23, zoomDegrees = 4 },
+			block = { durationSeconds = 0.11, kickStuds = 0.09, zoomDegrees = 0.8 },
+			exhausted = { durationSeconds = 0.16, kickStuds = 0.18, zoomDegrees = 2.2 },
+			land = { durationSeconds = 0.16, kickStuds = 0.15, zoomDegrees = 0 },
+		} :: { [CameraKick]: KickProfile },
+		launch = {
+			riseSeconds = 0.2,
+			durationSeconds = 0.58,
+			widenDegrees = 6.5,
+			leadStuds = 0.65,
+			liftStuds = 0.35,
+			defenderScale = 0.7,
+		},
 	},
 	combatMix = {
 		fullVolumeStuds = 14,

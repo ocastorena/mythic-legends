@@ -48,7 +48,7 @@ function VFX.Start()
 	if not isRunning or generation ~= currentGeneration then
 		return
 	end
-	local kick = ImpactCamera.Bind(lifetime)
+	local cameraCue = ImpactCamera.Bind(lifetime)
 	local play = CombatAudio.Bind(lifetime)
 	local function schedule(seconds: number, callback: () -> ()): thread
 		local scheduled = task.delay(seconds, function()
@@ -175,7 +175,8 @@ function VFX.Start()
 		ReactionPose.Bind(scope, character, humanoid, root, nil, false, flight)
 		local elapsed, fastestDescent = 0, 0
 		local previous = root.Position
-		local localTarget = character == localPlayer.Character
+		local participant = if involved then localPlayer.Character else nil
+		local localTarget = character == participant
 		local landedAt: number? = nil
 		local trail: ((Vector3) -> ())? = nil
 		local stopTrail: (() -> ())? = nil
@@ -231,6 +232,9 @@ function VFX.Start()
 				trail, stopTrail =
 					LaunchDust.Start(scope, root.Position, planar.Unit, involved, flight.reduced)
 				play(scope, "launch", root, involved, hitId, nil)
+				if participant and participant == localPlayer.Character then
+					cameraCue("launch", planar.Unit, localTarget)
+				end
 			end
 			local height = humanoid.HipHeight + root.Size.Y * 0.5
 			local floor: RaycastResult? = nil
@@ -277,7 +281,7 @@ function VFX.Start()
 					character == localPlayer.Character
 					and fastestDescent >= landing.hardDescentSpeed
 				then
-					kick(0.09, 0.16)
+					cameraCue("land", planar.Unit, true)
 				end
 			elseif trail and not state.landed then
 				trail(root.Position)
@@ -357,9 +361,10 @@ function VFX.Start()
 			)
 		end
 		if involved then
-			kick(
-				if exhausted then 0.14 elseif blocked then 0.065 else 0.11,
-				if exhausted then 0.2 else 0.14
+			cameraCue(
+				if exhausted then "exhausted" elseif blocked then "block" else "hit",
+				planar.Unit,
+				target == localPlayer
 			)
 		end
 		if blocked then

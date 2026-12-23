@@ -224,6 +224,11 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   mobile delay, jitter and packet loss heard distinct strikes, blocks, final blocks, launches
   and landings. Playback checks found one full impact per confirmed target on each client,
   including a three-target swing. Misses and immunity rejections produced no full impact.
+- [x] **Check combat camera effects in Studio.** With two clients at 75 ms each way and four
+  under simulated mobile latency, jitter and loss, the camera tightened on confirmation and
+  widened on observed takeoff. A three-target swing produced one bounded zoom. Observers,
+  misses, rejected hits, locked cameras and Reduce Motion received no added movement.
+  The view recovered after interruptions and preserved a field of view changed mid-launch.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.
