@@ -14,6 +14,7 @@ local Inventory = require(ReplicatedStorage.Shared.Configurations.Inventory)
 local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local BaseState = require(ServerScriptService.Shared.BaseState)
+local EquipmentMigration = require(ServerScriptService.Shared.EquipmentMigration)
 local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
 local GoldCreditUtil = require(ServerScriptService.Shared.GoldCreditUtil)
 
@@ -350,11 +351,13 @@ local function complete(draft: Types.PlayerDoc, job: Types.CraftingJob, now: num
 			return "InstanceIdConflict"
 		end
 	end
-	-- Already-paid promises survive recipe edits and capacity reductions. Grant only recorded IDs;
-	-- current metadata is not a substitute for the agreed result and no loadout is changed.
+	-- Keep the paid receipt and promised IDs intact. Old component jobs deliver the same
+	-- matching set they would have become if completed before the equipment migration.
+	local definitionId =
+		EquipmentMigration.DefinitionId(receipt.result.definitionId, receipt.result.finishId)
 	for _, instanceId in receipt.result.instanceIds do
 		draft.equipment[instanceId] = {
-			definitionId = receipt.result.definitionId,
+			definitionId = definitionId,
 			finishId = receipt.result.finishId,
 		}
 	end
@@ -451,7 +454,10 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 				completesAt = receipt.completesAt,
 				remainingSeconds = math.max(0, receipt.completesAt - now),
 				completionPending = due,
-				resultDefinitionId = receipt.result.definitionId,
+				resultDefinitionId = EquipmentMigration.DefinitionId(
+					receipt.result.definitionId,
+					receipt.result.finishId
+				),
 				resultFinishId = receipt.result.finishId,
 				quantity = receipt.result.quantity,
 				canCancel = not due,

@@ -18,103 +18,61 @@ local Shop = {
 	rotation = {
 		{
 			element = "Fire",
-			sword = {
-				definitionId = "elemental_sword",
+			featured = {
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
-				recipeId = "elemental_sword_fire",
-				unitGold = 150,
-				stockLimit = 1,
-			},
-			shield = {
-				definitionId = "elemental_shield",
-				finishId = "fire",
-				recipeId = "elemental_shield_fire",
-				unitGold = 150,
+				recipeId = "elemental_sword_shield_fire",
+				unitGold = 300,
 				stockLimit = 1,
 			},
 		},
 		{
 			element = "Water",
-			sword = {
-				definitionId = "elemental_sword",
+			featured = {
+				definitionId = "elemental_sword_shield",
 				finishId = "water",
-				recipeId = "elemental_sword_water",
-				unitGold = 150,
-				stockLimit = 1,
-			},
-			shield = {
-				definitionId = "elemental_shield",
-				finishId = "water",
-				recipeId = "elemental_shield_water",
-				unitGold = 150,
+				recipeId = "elemental_sword_shield_water",
+				unitGold = 300,
 				stockLimit = 1,
 			},
 		},
 		{
 			element = "Earth",
-			sword = {
-				definitionId = "elemental_sword",
+			featured = {
+				definitionId = "elemental_sword_shield",
 				finishId = "earth",
-				recipeId = "elemental_sword_earth",
-				unitGold = 150,
-				stockLimit = 1,
-			},
-			shield = {
-				definitionId = "elemental_shield",
-				finishId = "earth",
-				recipeId = "elemental_shield_earth",
-				unitGold = 150,
+				recipeId = "elemental_sword_shield_earth",
+				unitGold = 300,
 				stockLimit = 1,
 			},
 		},
 		{
 			element = "Air",
-			sword = {
-				definitionId = "elemental_sword",
+			featured = {
+				definitionId = "elemental_sword_shield",
 				finishId = "air",
-				recipeId = "elemental_sword_air",
-				unitGold = 150,
-				stockLimit = 1,
-			},
-			shield = {
-				definitionId = "elemental_shield",
-				finishId = "air",
-				recipeId = "elemental_shield_air",
-				unitGold = 150,
+				recipeId = "elemental_sword_shield_air",
+				unitGold = 300,
 				stockLimit = 1,
 			},
 		},
 		{
 			element = "Light",
-			sword = {
-				definitionId = "elemental_sword",
+			featured = {
+				definitionId = "elemental_sword_shield",
 				finishId = "light",
-				recipeId = "elemental_sword_light",
-				unitGold = 150,
-				stockLimit = 1,
-			},
-			shield = {
-				definitionId = "elemental_shield",
-				finishId = "light",
-				recipeId = "elemental_shield_light",
-				unitGold = 150,
+				recipeId = "elemental_sword_shield_light",
+				unitGold = 300,
 				stockLimit = 1,
 			},
 		},
 		{
 			element = "Dark",
-			sword = {
-				definitionId = "elemental_sword",
+			featured = {
+				definitionId = "elemental_sword_shield",
 				finishId = "dark",
-				recipeId = "elemental_sword_dark",
-				unitGold = 150,
-				stockLimit = 1,
-			},
-			shield = {
-				definitionId = "elemental_shield",
-				finishId = "dark",
-				recipeId = "elemental_shield_dark",
-				unitGold = 150,
+				recipeId = "elemental_sword_shield_dark",
+				unitGold = 300,
 				stockLimit = 1,
 			},
 		},

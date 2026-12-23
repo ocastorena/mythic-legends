@@ -137,7 +137,6 @@ end
 
 local function featured(
 	raw: unknown,
-	role: string,
 	element: Types.Element,
 	materialId: string,
 	material: Record,
@@ -160,7 +159,6 @@ local function featured(
 	local resolvedOk, resolved = pcall(Resolve, definitionId, finishId)
 	local item = if resolvedOk then record(resolved) else nil
 	local profile = if item then record(item.profile) else nil
-	local isSword = role == "sword"
 	if
 		not item
 		or not profile
@@ -169,9 +167,9 @@ local function featured(
 		or item.element ~= element
 		or item.rarity ~= "Rare"
 		or profile.stage ~= 1
-		or profile.equipmentType ~= (if isSword then "Sword" else "Shield")
-		or profile.kind ~= (if isSword then "PrimaryWeapon" else "Shield")
-		or profile.handsRequired ~= (if isSword then 1 else nil)
+		or profile.equipmentType ~= "Sword & Shield"
+		or profile.kind ~= "PrimaryWeapon"
+		or profile.handsRequired ~= 1
 		or not positiveWhole(item.sellGold)
 	then
 		return nil, nil, "InvalidFeaturedEquipment"
@@ -223,7 +221,7 @@ local function featured(
 		return nil, nil, "InvalidShopEconomy"
 	end
 	local result = makeOffer(
-		`featured_{role}`,
+		"featured_sword_shield",
 		"Equipment",
 		definitionId,
 		finishId,
@@ -321,44 +319,34 @@ local function compile(options: Options?): (Prepared?, string?)
 		local entry = record(raw)
 		if
 			not entry
-			or not closed(entry, { element = true, sword = true, shield = true })
+			or not closed(entry, { element = true, featured = true })
 			or entry.element ~= ELEMENTS[index]
 		then
 			return nil, "InvalidShopRotation"
 		end
-		local offers = table.clone(materialOffers)
-		local required = 0
-		for _, role in { "sword", "shield" } do
-			local offer, inputs, code = featured(
-				entry[role],
-				role,
-				ELEMENTS[index],
-				materialOffers[index].materialId :: string,
-				materialDefinitions[index],
-				recipes,
-				Resolve
-			)
-			if not offer or not inputs then
-				return nil, code
-			end
-			local reference = entry[role] :: Record
-			local recipeId = reference.recipeId :: string
-			local resultId =
-				`{encode(offer.definitionId :: string)}|{encode(offer.finishId :: string)}`
-			if
-				knownRecipes[recipeId]
-				or knownResults[resultId]
-				or inputs > MAX_SAFE_INTEGER - required
-			then
-				return nil, "InvalidFeaturedRecipe"
-			end
-			knownRecipes[recipeId], knownResults[resultId] = true, true
-			required += inputs
-			table.insert(offers, offer)
+		local offer, inputs, code = featured(
+			entry.featured,
+			ELEMENTS[index],
+			materialOffers[index].materialId :: string,
+			materialDefinitions[index],
+			recipes,
+			Resolve
+		)
+		if not offer or not inputs then
+			return nil, code
 		end
-		if required > materialOffers[index].stockLimit then
+		local reference = entry.featured :: Record
+		local recipeId = reference.recipeId :: string
+		local resultId = `{encode(offer.definitionId :: string)}|{encode(offer.finishId :: string)}`
+		if knownRecipes[recipeId] or knownResults[resultId] then
+			return nil, "InvalidFeaturedRecipe"
+		end
+		if inputs > materialOffers[index].stockLimit then
 			return nil, "InsufficientMaterialAllowance"
 		end
+		knownRecipes[recipeId], knownResults[resultId] = true, true
+		local offers = table.clone(materialOffers)
+		table.insert(offers, offer)
 		table.insert(prepared.rotation, { element = ELEMENTS[index], offers = offers })
 	end
 	for id in recipes do

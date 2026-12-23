@@ -34,21 +34,21 @@ end
 local function activeJob(): Types.CraftingJob
 	return {
 		status = "Active",
-		reservations = { equipment = 1, materials = { fire_material = 5 } },
+		reservations = { equipment = 1, materials = { fire_material = 10 } },
 		receipt = {
 			version = 1,
-			recipeId = "elemental_sword_fire",
+			recipeId = "elemental_sword_shield_fire",
 			stationId = "sale_station",
 			craftingStationId = "basic_crafting_station",
 			startedAt = 0,
 			completesAt = 60,
 			result = {
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 				quantity = 1,
 				instanceIds = { "promised_output" },
 			},
-			paid = { gold = 50, materials = { fire_material = 5 } },
+			paid = { gold = 100, materials = { fire_material = 10 } },
 		},
 	}
 end
@@ -59,8 +59,8 @@ local function profile(): Types.PlayerDoc
 		return "sale_station"
 	end, 0)
 	assert(prepared, `[EquipmentSaleCommand.spec] Fixture preparation failed: {tostring(problem)}`)
-	data.equipment.selected = { definitionId = "elemental_sword", finishId = "fire" }
-	data.equipment.other = { definitionId = "elemental_shield", finishId = "water" }
+	data.equipment.selected = { definitionId = "elemental_sword_shield", finishId = "fire" }
+	data.equipment.other = { definitionId = "elemental_sword_shield", finishId = "water" }
 	data.materials.fire_material = { total = 15 }
 	data.mythlings.worker = {
 		typeId = "mythling_0001",
@@ -91,9 +91,9 @@ local function selection(revision: number, token: string): any
 		requestId = `{revision}:{token}`,
 		expectedRevision = revision,
 		instanceId = "selected",
-		expectedDefinitionId = "elemental_sword",
+		expectedDefinitionId = "elemental_sword_shield",
 		expectedFinishId = "fire",
-		expectedGold = 25,
+		expectedGold = 50,
 	}
 end
 
@@ -141,44 +141,43 @@ end
 
 describe("EquipmentSaleCommand", function()
 	it(
-		"sells all twelve named variants for 25 Gold without per-copy stat or acquisition bonuses",
+		"sells all six matching sets for 50 Gold without per-copy stat or acquisition bonuses",
 		function()
-			for _, definitionId in { "elemental_sword", "elemental_shield" } do
-				for _, finishId in FINISHES do
-					for _, route in { "crafted", "featured" } do
-						local f = fixture()
-						-- Retained unknown saved fields must not override catalogue economics.
-						local entry: any = {
+			local definitionId = "elemental_sword_shield"
+			for _, finishId in FINISHES do
+				for _, route in { "crafted", "featured" } do
+					local f = fixture()
+					-- Retained unknown saved fields must not override catalogue economics.
+					local entry: any = {
+						definitionId = definitionId,
+						finishId = finishId,
+						isStarterGrant = false,
+						rarity = "Mythical",
+						level = 100,
+						xp = 999,
+						sellGold = 9999,
+						acquisitionRoute = route,
+					}
+					f.data.equipment.selected = entry
+					local before = gameplay(f.data)
+					local request = selection(0, "variant")
+					request.expectedDefinitionId = definitionId
+					request.expectedFinishId = finishId
+					expect(f.api.Sell(f.player, request)).toEqual({
+						ok = true,
+						revision = 1,
+						values = {
+							instanceId = "selected",
 							definitionId = definitionId,
 							finishId = finishId,
-							isStarterGrant = false,
-							rarity = "Mythical",
-							level = 100,
-							xp = 999,
-							sellGold = 9999,
-							acquisitionRoute = route,
-						}
-						f.data.equipment.selected = entry
-						local before = gameplay(f.data)
-						local request = selection(0, "variant")
-						request.expectedDefinitionId = definitionId
-						request.expectedFinishId = finishId
-						expect(f.api.Sell(f.player, request)).toEqual({
-							ok = true,
-							revision = 1,
-							values = {
-								instanceId = "selected",
-								definitionId = definitionId,
-								finishId = finishId,
-								goldGranted = 25,
-								goldBalance = before.currency.gold + 25,
-							},
-						})
-						before.equipment.selected = nil
-						before.currency.gold += 25
-						expect(gameplay(f.data)).toEqual(before)
-						expect(f.state.operations).toEqual({ "Inventory.SellEquipment" })
-					end
+							goldGranted = 50,
+							goldBalance = before.currency.gold + 50,
+						},
+					})
+					before.equipment.selected = nil
+					before.currency.gold += 50
+					expect(gameplay(f.data)).toEqual(before)
+					expect(f.state.operations).toEqual({ "Inventory.SellEquipment" })
 				end
 			end
 		end
@@ -187,7 +186,7 @@ describe("EquipmentSaleCommand", function()
 	it(
 		"protects the original starter pair and starter-marked sellable items before stale quotes",
 		function()
-			for _, instanceId in { "starter_wooden_sword", "starter_wooden_shield", "selected" } do
+			for _, instanceId in { "starter_wooden_sword", "selected" } do
 				local f = fixture()
 				f.data.equipment[instanceId].isStarterGrant = true
 				local request = selection(0, "starter")
@@ -218,10 +217,13 @@ describe("EquipmentSaleCommand", function()
 	it("leaves unsellable wooden and unknown legacy metadata untouched", function()
 		for _, pair in
 			{
+				{ "wooden_sword_shield" },
+				{ "elemental_sword", "fire" },
+				{ "elemental_shield", "water" },
 				{ "wooden_sword" },
 				{ "wooden_shield" },
 				{ "legacy_weapon", "retained_finish" },
-				{ "elemental_sword", "unreleased_finish" },
+				{ "elemental_sword_shield", "unreleased_finish" },
 			}
 		do
 			local f = fixture()
@@ -444,7 +446,7 @@ describe("EquipmentSaleCommand", function()
 			local before = gameplay(f.data)
 			expect(f.api.Sell(f.player, selection(0, "sell-down")).ok).toBe(true)
 			before.equipment.selected = nil
-			before.currency.gold += 25
+			before.currency.gold += 50
 			expect(gameplay(f.data)).toEqual(before)
 		end
 	)
@@ -453,13 +455,13 @@ describe("EquipmentSaleCommand", function()
 		for _, fits in { false, true } do
 			local f = fixture()
 			f.data.craftingJobs = { pending = activeJob() }
-			f.data.currency.gold = MAX_SAFE_INTEGER - (if fits then 75 else 74)
+			f.data.currency.gold = MAX_SAFE_INTEGER - (if fits then 150 else 149)
 			local before = gameplay(f.data)
 			local result = f.api.Sell(f.player, selection(0, "headroom"))
 			if fits then
 				expect(result.ok).toBe(true)
-				expect(f.data.currency.gold).toBe(MAX_SAFE_INTEGER - 50)
-				before.currency.gold += 25
+				expect(f.data.currency.gold).toBe(MAX_SAFE_INTEGER - 100)
+				before.currency.gold += 50
 				before.equipment.selected = nil
 			else
 				expect(result.code).toBe("ArithmeticOverflow")
@@ -538,7 +540,7 @@ describe("EquipmentSaleCommand", function()
 			expect(sold.ok).toBe(true)
 			local second = selection(1, "second")
 			second.instanceId = "other"
-			second.expectedDefinitionId = "elemental_shield"
+			second.expectedDefinitionId = "elemental_sword_shield"
 			second.expectedFinishId = "water"
 			expect(f.api.Sell(f.player, second).ok).toBe(true)
 			local after = copy(f.data)
@@ -595,7 +597,7 @@ describe("EquipmentSaleCommand", function()
 			expect(sold.ok).toBe(true)
 			local restored = fixture(copy(f.data))
 			restored.data.equipment.selected =
-				{ definitionId = "elemental_sword", finishId = "dark" }
+				{ definitionId = "elemental_sword_shield", finishId = "dark" }
 			local before = gameplay(restored.data)
 			expect(restored.api.Sell(restored.player, request)).toEqual({
 				ok = true,

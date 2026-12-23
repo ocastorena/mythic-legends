@@ -200,7 +200,8 @@ export type EquipmentFinishDef = {
 }
 
 export type EquipmentDefinition = EquipmentProfile & {
-	equipmentType: "Sword" | "Shield",
+	equipmentType: "Sword" | "Shield" | "Sword & Shield",
+	components: { sword: string, shield: string }?,
 	stage: number?,
 	handsRequired: number?,
 	sale: { gold: number }?,
@@ -570,9 +571,7 @@ export type CombatLoadout = {
 	shieldInstanceId: string?,
 }
 export type EquipmentSlot = "PrimaryWeapon" | "SecondaryWeapon" | "Shield"
-export type EquipmentHand = "Left" | "Right"
 export type EquipEquipmentRequest = {
-	replaceHand: EquipmentHand?,
 	requestId: string,
 	expectedRevision: number,
 	instanceId: string,

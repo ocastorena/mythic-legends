@@ -76,14 +76,14 @@ describe("MVP ProfileSchema", function()
 		local view = Projection.Build(data)
 		expect(view.inventoryCapacity).toEqual({
 			materials = { used = 3, limit = 24 },
-			equipment = { used = 3, limit = 12 },
+			equipment = { used = 2, limit = 12 },
 			mythlings = { used = 0, limit = 48 },
 		})
 		expect(view.craftingJobs).toBeNil()
 		data.craftingJobs = {}
 		local released = Projection.Build(data).inventoryCapacity
 		expect(released.materials.used).toBe(2)
-		expect(released.equipment.used).toBe(2)
+		expect(released.equipment.used).toBe(1)
 	end)
 
 	it("reports matching room at the Material limit after reserving crafting refunds", function()
@@ -134,7 +134,7 @@ describe("MVP ProfileSchema", function()
 	end)
 
 	it(
-		"grants one protected starter pair in place only after fresh preparation succeeds",
+		"grants one protected Sword & Shield in place only after fresh preparation succeeds",
 		function()
 			local data = freshData()
 			local equipment, loadout = data.equipment, data.combatLoadout
@@ -143,24 +143,18 @@ describe("MVP ProfileSchema", function()
 			expect(data.combatLoadout).toBe(loadout)
 			expect(data.equipment).toEqual({
 				starter_wooden_sword = {
-					definitionId = Configuration.starterSwordId,
-					isStarterGrant = true,
-				},
-				starter_wooden_shield = {
-					definitionId = Configuration.starterShieldId,
+					definitionId = Configuration.starterEquipmentId,
 					isStarterGrant = true,
 				},
 			})
 			expect(data.combatLoadout).toEqual({
 				primaryWeaponInstanceId = "starter_wooden_sword",
-				shieldInstanceId = "starter_wooden_shield",
 			})
-			local sword, shield = equipment.starter_wooden_sword, equipment.starter_wooden_shield
+			local starter = equipment.starter_wooden_sword
 			local before = snapshot(data)
 			expect((ProfileSchema.Prepare(data, neverGenerate, 100))).toBe(true)
 			expect(snapshot(data)).toEqual(before)
-			expect(equipment.starter_wooden_sword).toBe(sword)
-			expect(equipment.starter_wooden_shield).toBe(shield)
+			expect(equipment.starter_wooden_sword).toBe(starter)
 			expect(PlayerDataTemplate.equipment).toEqual({})
 			expect(PlayerDataTemplate.combatLoadout).toEqual({})
 		end
@@ -183,60 +177,100 @@ describe("MVP ProfileSchema", function()
 			expect(data.base.craftingStation).toBe(station)
 			expect(data.productionClock).toBe(clock)
 			expect(data.equipment.starter_wooden_sword.isStarterGrant).toBe(true)
-			expect(data.equipment.starter_wooden_shield.isStarterGrant).toBe(true)
 		end
 	)
 
-	it(
-		"does not refill old starter data or empty slots before profile metadata is initialized",
-		function()
-			for _, removeSword in { false, true } do
-				local data = freshData()
-				data.equipment.starter_wooden_shield = {
-					definitionId = Configuration.starterShieldId,
+	it("merges the old starter pair once and preserves an intentionally empty loadout", function()
+		for _, equipped in { "None", "Pair", "Shield" } do
+			local data = initializedData(Configuration.schemaVersion)
+			local equipment, loadout = data.equipment, data.combatLoadout
+			equipment.starter_wooden_sword =
+				{ definitionId = "wooden_sword", isStarterGrant = true }
+			equipment.starter_wooden_shield =
+				{ definitionId = "wooden_shield", isStarterGrant = true }
+			local starter = equipment.starter_wooden_sword
+			if equipped == "Pair" then
+				loadout.primaryWeaponInstanceId = "starter_wooden_sword"
+			end
+			if equipped ~= "None" then
+				loadout.shieldInstanceId = "starter_wooden_shield"
+			end
+			expect((ProfileSchema.Prepare(data, neverGenerate, 1_100))).toBe(true)
+			expect(data.equipment).toBe(equipment)
+			expect(data.combatLoadout).toBe(loadout)
+			expect(equipment).toEqual({
+				starter_wooden_sword = {
+					definitionId = "wooden_sword_shield",
 					isStarterGrant = true,
-				}
-				if not removeSword then
-					data.equipment.starter_wooden_sword = {
-						definitionId = Configuration.starterSwordId,
-						isStarterGrant = true,
-					}
-				end
-				local expectedEquipment = snapshot(data.equipment)
-				expect((ProfileSchema.Prepare(data, stationId, 0))).toBe(true)
-				expect(data.equipment).toEqual(expectedEquipment)
-				expect(data.combatLoadout).toEqual({})
-				local before = snapshot(data)
-				expect((ProfileSchema.Prepare(data, neverGenerate, 50))).toBe(true)
-				expect(snapshot(data)).toEqual(before)
-			end
+				},
+			})
+			expect(equipment.starter_wooden_sword).toBe(starter)
+			expect(loadout).toEqual(
+				if equipped == "None"
+					then {}
+					else { primaryWeaponInstanceId = "starter_wooden_sword" }
+			)
+			local before = snapshot(data)
+			local reloaded = (snapshot(data) :: unknown) :: Types.PlayerDoc
+			expect((ProfileSchema.Prepare(reloaded, neverGenerate, 1_200))).toBe(true)
+			expect(snapshot(reloaded)).toEqual(before)
 		end
-	)
+	end)
 
-	it(
-		"never reconstructs missing Equipment or a chosen empty slot for an established profile",
-		function()
-			for _, keepShield in { false, true } do
-				local data = initializedData(Configuration.schemaVersion)
-				if keepShield then
-					data.equipment.starter_wooden_shield = {
-						definitionId = Configuration.starterShieldId,
-						isStarterGrant = true,
-					}
-					data.combatLoadout.shieldInstanceId = "starter_wooden_shield"
-				end
-				local equipment, loadout = data.equipment, data.combatLoadout
-				local before = snapshot(data)
-				expect((ProfileSchema.Prepare(data, neverGenerate, 1_100))).toBe(true)
-				expect(snapshot(data)).toEqual(before)
-				expect(data.equipment).toBe(equipment)
-				expect(data.combatLoadout).toBe(loadout)
-				local reloaded = (snapshot(data) :: unknown) :: Types.PlayerDoc
-				expect((ProfileSchema.Prepare(reloaded, neverGenerate, 1_200))).toBe(true)
-				expect(snapshot(reloaded)).toEqual(before)
-			end
+	it("leaves separate ownership untouched if profile validation fails", function()
+		local data = initializedData(Configuration.schemaVersion)
+		data.equipment.sword = { definitionId = "wooden_sword", isStarterGrant = true }
+		data.equipment.shield = { definitionId = "wooden_shield", isStarterGrant = true }
+		data.combatLoadout = { primaryWeaponInstanceId = "sword", shieldInstanceId = "shield" }
+		data.productionClock = nil
+		local before = snapshot(data)
+		expect((ProfileSchema.Prepare(data, neverGenerate, 1_100))).toBe(false)
+		expect(snapshot(data)).toEqual(before)
+	end)
+
+	it("preserves a lone starter component's identity without granting an extra copy", function()
+		for _, original in { "wooden_sword", "wooden_shield" } do
+			local data = freshData()
+			local id = `starter_{original}`
+			data.equipment[id] = { definitionId = original, isStarterGrant = true }
+			expect((ProfileSchema.Prepare(data, stationId, 0))).toBe(true)
+			expect(data.equipment).toEqual({
+				[id] = { definitionId = Configuration.starterEquipmentId, isStarterGrant = true },
+			})
+			expect(data.combatLoadout).toEqual({})
+			local before = snapshot(data)
+			expect((ProfileSchema.Prepare(data, neverGenerate, 50))).toBe(true)
+			expect(snapshot(data)).toEqual(before)
 		end
-	)
+	end)
+
+	it("never reconstructs missing Equipment for an established profile", function()
+		local data = initializedData(Configuration.schemaVersion)
+		local before = snapshot(data)
+		expect((ProfileSchema.Prepare(data, neverGenerate, 1_100))).toBe(true)
+		expect(snapshot(data)).toEqual(before)
+	end)
+
+	it("pairs matching finishes one to one and preserves the selected weapon", function()
+		local data = initializedData(Configuration.schemaVersion)
+		data.equipment = {
+			first = { definitionId = "elemental_sword", finishId = "fire" },
+			second = { definitionId = "elemental_sword", finishId = "fire" },
+			oldShield = { definitionId = "elemental_shield", finishId = "fire" },
+			other = { definitionId = "elemental_shield", finishId = "water" },
+			unchanged = { definitionId = "future_item", finishId = "fire" },
+		}
+		data.combatLoadout.primaryWeaponInstanceId = "second"
+		data.combatLoadout.secondaryWeaponInstanceId = "first"
+		expect((ProfileSchema.Prepare(data, neverGenerate, 1_100))).toBe(true)
+		expect(data.combatLoadout).toEqual({ primaryWeaponInstanceId = "second" })
+		expect(data.equipment).toEqual({
+			first = { definitionId = "elemental_sword_shield", finishId = "fire" },
+			second = { definitionId = "elemental_sword_shield", finishId = "fire" },
+			other = { definitionId = "elemental_sword_shield", finishId = "water" },
+			unchanged = { definitionId = "future_item", finishId = "fire" },
+		})
+	end)
 
 	it(
 		"preserves ambiguous zero-sentinel state instead of interpreting it as a starter grant",

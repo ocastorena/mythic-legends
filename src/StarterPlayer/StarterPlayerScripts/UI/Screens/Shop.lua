@@ -139,7 +139,7 @@ local function Shop(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 			"rbxassetid://15909461117",
 			Theme.tabIcon.featured,
 			"No Featured offers yet",
-			"Check back later for new Shop offers.",
+			"Check back later for a featured Sword & Shield.",
 			"Purchase",
 			"PurchaseOffer"
 		),

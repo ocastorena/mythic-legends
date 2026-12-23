@@ -5,9 +5,6 @@ local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
-local Hands = require(ReplicatedStorage.Shared.EquipmentHands)
-local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
-local Replacement = require(script.Parent.EquipmentReplacement)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
@@ -28,7 +25,6 @@ function Actions.Create(
 	},
 	click: (GuiButton, () -> ()) -> ()
 )
-	local replacement = Replacement.Create(gui, click, details.Primary)
 	local modal = Panel.CreateModal({
 		parent = gui,
 		root = Theme.Root(gui.AbsoluteSize),
@@ -52,7 +48,7 @@ function Actions.Create(
 	ConfirmationLayout.BindConfirmation(gui, modal)
 	local selected: string? = nil
 	local item: Shared.ResolvedEquipment? = nil
-	local equipped: Shared.EquipmentSlot? = nil
+	local equipped = false
 	local quote: Shared.SellEquipmentRequest? = nil
 	local restore: TextButton? = nil
 	local returnToPrimary = false
@@ -82,7 +78,6 @@ function Actions.Create(
 		end
 	end)
 	local function close()
-		replacement.Close()
 		quote = nil
 		modal:Close()
 	end
@@ -120,7 +115,7 @@ function Actions.Create(
 	end
 	click(details.Primary, function()
 		local id, gear, version = selected, item, revision()
-		if not id or not gear or not version or modal.Root.Visible or replacement.Root.Visible then
+		if not id or not gear or not version or modal.Root.Visible then
 			return
 		end
 		if equipped then
@@ -129,51 +124,22 @@ function Actions.Create(
 				request = {
 					requestId = `{version}:{HttpService:GenerateGUID(false)}`,
 					expectedRevision = version,
-					slot = equipped,
+					slot = "PrimaryWeapon",
 					expectedInstanceId = id,
 				},
 			})
 			return
 		end
-		local loadout: Shared.CombatLoadout = data.Peek("combatLoadout") or {}
-		local owned = data.Peek("equipment")
-		local function resolve(key: string?): Shared.ResolvedEquipment?
-			local entry = key and owned and owned[key]
-			return if entry then Catalog.Resolve(entry.definitionId, entry.finishId) else nil
-		end
-		local right = resolve(loadout.primaryWeaponInstanceId)
-		local choice =
-			Hands.Replacement(loadout, gear.profile, if right then right.profile else nil)
-		if choice == "Blocked" then
-			return
-		end
-		local function submit(hand: Shared.EquipmentHand?)
-			if selected ~= id or version ~= data.Peek("transactionRevision") then
-				Toast.Show("Equipment changed. Review your hands and try again.")
-				return
-			end
-			session.Submit({
-				name = "EquipEquipment",
-				request = {
-					requestId = `{version}:{HttpService:GenerateGUID(false)}`,
-					expectedRevision = version,
-					instanceId = id,
-					expectedDefinitionId = gear.definitionId,
-					expectedFinishId = gear.finishId,
-					replaceHand = hand,
-				},
-			})
-		end
-		if choice == "Free" then
-			submit(nil)
-			return
-		end
-		local left = resolve(loadout.secondaryWeaponInstanceId or loadout.shieldInstanceId)
-		if not left or (choice == "Either" and not right) then
-			Toast.Show("Unable to identify equipped items. Check your inventory.")
-			return
-		end
-		replacement.Open(gear, left, if choice == "Either" then right else nil, submit)
+		session.Submit({
+			name = "EquipEquipment",
+			request = {
+				requestId = `{version}:{HttpService:GenerateGUID(false)}`,
+				expectedRevision = version,
+				instanceId = id,
+				expectedDefinitionId = gear.definitionId,
+				expectedFinishId = gear.finishId,
+			},
+		})
 	end)
 	local function sell()
 		local id, gear, version = selected, item, revision()
@@ -196,8 +162,8 @@ function Actions.Create(
 			expectedFinishId = gear.finishId,
 			expectedGold = gold,
 		}
-		modal.TitleLabel.Text = `Sell {gear.displayName}?`
-		body.Text = `Permanently remove this copy for {gold} Gold? This cannot be undone.`
+		modal.TitleLabel.Text = "Sell equipment?"
+		body.Text = `Sell {gear.displayName} for {gold} Gold? This cannot be undone.`
 		confirm.Text = `Sell for {gold} Gold`
 		Panel.SetButtonEnabled(confirm, true, Theme.accent.red)
 		openSale(gear)
@@ -221,11 +187,7 @@ function Actions.Create(
 	end)
 	return {
 		Sell = sell,
-		Select = function(
-			id: string?,
-			gear: Shared.ResolvedEquipment?,
-			wearing: Shared.EquipmentSlot?
-		)
+		Select = function(id: string?, gear: Shared.ResolvedEquipment?, wearing: boolean)
 			if selected ~= id or equipped ~= wearing then
 				restore = nil
 				close()
@@ -234,7 +196,7 @@ function Actions.Create(
 			session.Select(id)
 		end,
 		IsOpen = function()
-			return modal.Root.Visible or replacement.Root.Visible
+			return modal.Root.Visible
 		end,
 		Close = close,
 		Destroy = session.Destroy,

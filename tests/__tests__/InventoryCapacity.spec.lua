@@ -75,20 +75,15 @@ describe("Inventory capacity", function()
 		local data = fixture()
 		data.mythlings.assigned = ownedMythling(1)
 		data.mythlings.unassigned = ownedMythling(nil)
-		data.equipment.starter_sword = {
-			definitionId = "wooden_sword",
+		data.equipment.starter = {
+			definitionId = "wooden_sword_shield",
 			isStarterGrant = true,
 		}
-		data.equipment.starter_shield = {
-			definitionId = "wooden_shield",
-			isStarterGrant = true,
-		}
-		data.equipment.crafted_sword = { definitionId = "vulcan_sword" }
-		data.combatLoadout.primaryWeaponInstanceId = "crafted_sword"
-		data.combatLoadout.shieldInstanceId = "starter_shield"
+		data.equipment.crafted = { definitionId = "elemental_sword_shield", finishId = "fire" }
+		data.combatLoadout.primaryWeaponInstanceId = "crafted"
 
 		expect(InventoryCapacity.GetUsage(data, "mythlings")).toEqual({ used = 2, limit = 24 })
-		expect(InventoryCapacity.GetUsage(data, "equipment")).toEqual({ used = 3, limit = 12 })
+		expect(InventoryCapacity.GetUsage(data, "equipment")).toEqual({ used = 2, limit = 12 })
 	end)
 
 	it("fills a compatible partial stack before consuming empty Material slots", function()
@@ -105,12 +100,8 @@ describe("Inventory capacity", function()
 	it("reserves outstanding Equipment output and Material refunds for Active jobs", function()
 		local data = fixture()
 		data.materials.fire = { total = 40 }
-		data.equipment.starter_sword = {
-			definitionId = "wooden_sword",
-			isStarterGrant = true,
-		}
-		data.equipment.starter_shield = {
-			definitionId = "wooden_shield",
+		data.equipment.starter = {
+			definitionId = "wooden_sword_shield",
 			isStarterGrant = true,
 		}
 		data.craftingJobs = {
@@ -128,7 +119,7 @@ describe("Inventory capacity", function()
 			},
 		}
 
-		expect(InventoryCapacity.GetUsage(data, "equipment")).toEqual({ used = 3, limit = 12 })
+		expect(InventoryCapacity.GetUsage(data, "equipment")).toEqual({ used = 2, limit = 12 })
 		expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 3, limit = 12 })
 		expect(InventoryCapacity.GetMaterialRoom(data, "fire")).toBe(985)
 		expect(InventoryCapacity.ValidateMaterialState(data)).toBeNil()

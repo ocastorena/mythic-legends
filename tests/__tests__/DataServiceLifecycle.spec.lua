@@ -346,7 +346,6 @@ describe("DataService profile lifecycle", function()
 				expect(data.combatLoadout.primaryWeaponInstanceId).toBe("starter_wooden_sword")
 				expect(f.api.Update(f.player, "Test.EmptyLoadout", function(draft)
 					draft.combatLoadout.primaryWeaponInstanceId = nil
-					draft.combatLoadout.shieldInstanceId = nil
 					return { ok = true }
 				end).ok).toBe(true)
 				f.api.Release(f.player)
@@ -402,7 +401,7 @@ describe("DataService profile lifecycle", function()
 			expect(savedJobs.retained.status).toBe("Completed")
 			expect(savedJobs.retained.reservations.equipment).toBe(0)
 			expect(data.equipment.promised_sword).toEqual({
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 			})
 			expect(data.currency.gold).toBe(100)

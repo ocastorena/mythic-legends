@@ -11,8 +11,8 @@ unless a feature-specific design explicitly overrides these conventions.
 - Launch Inventory tabs are Materials, Mythlings, and Equipment. The Consumables tab and six-slot
   Hotbar are introduced with the future Consumables update; do not show empty or disabled
   placeholders for these deferred systems in the launch UI.
-- Launch Equipment types are swords and separate Shields. Show no additional-archetype catalogue
-  entries, filters, controls, or placeholders; two-handed Equipment arrives in future updates.
+- **Sword & Shield** is the launch Equipment archetype. Present the matching sword and shield
+  as one item throughout Inventory, crafting and Shop. Keep future archetypes out of launch menus.
 - Luck, Lucky Yield, and Passive Traits are deferred. Show no launch Luck or Trait statistics,
   acquisition rolls, bonus indicators, filters, controls, or locked placeholders. Mythling production
   follows its named form and XP level, with the same rate online and offline.
@@ -20,14 +20,14 @@ unless a feature-specific design explicitly overrides these conventions.
   them as badges, filters, or numbered suffixes in item/form names. Show actual names, rarity,
   elements, and relevant statistics. Evolution and future Equipment-upgrade previews identify the
   named result and its changes. Mythling XP levels and Shrine levels remain visible.
-- Launch Equipment includes the wooden starter pair and first crafted element variants. Show no
+- Launch Equipment includes the wooden starter set and first crafted element variants. Show no
   Equipment Upgrade action, later-upgrade recipes, or locked upgrade placeholders; Equipment
   upgrades arrive in future updates.
 - Equipment rarity is included in the launch UI. Show the item's confirmed rarity as a labeled value
   alongside its name, type, and element, keeping rarity distinct from element color.
-  Each named item has one fixed rarity; resolve it from that item's metadata in recipe previews,
-  Shop offers, active jobs, completion feedback, and Inventory. Identify the wooden starter pair as
-  plain starter gear with Common rarity; all first-crafted elemental swords and Shields have Rare rarity. Use the
+  Each named item has one fixed rarity. Resolve it from that item's metadata in recipe previews,
+  Shop offers, active jobs, completion feedback, and Inventory. Show **Wooden Sword & Shield**
+  as Common starter gear and all six elemental sets as Rare. Use the
   same rarity names as Mythlings. Epic, Legendary, and Mythical Equipment have no launch catalogue entries
   or placeholders. Show no random
   rarity outcome or separate rarity choice when crafting, and do not derive rarity from stage.
@@ -57,10 +57,9 @@ unless a feature-specific design explicitly overrides these conventions.
   Evolution previews show the target form's sell value alongside its other changes. If
   the selected form or quoted value becomes stale, refresh the details before another Sell action;
   never silently sell a replacement instance or show an unconfirmed payout as earned.
-- The originally granted sword and shield allow Equip/Unequip but show no Sell or Discard action.
-  Clearly identify them as retained starter gear. Unequip puts the item away without removing
-  ownership or freeing an Equipment slot. Launch uses the existing Equipment inventory; do not show
-  a storage-box interface or placeholder before its future update.
+- Mark the original **Wooden Sword & Shield** as protected starter gear. Allow Equip and Unequip
+  and hide Sell and Discard. Unequipping a set clears both hands. The player still owns the set
+  and it continues to use one Equipment slot. Keep future storage features out of launch menus.
 - Crafting Station menus show recipes and one active Equipment job. Jobs are not a separate
   Inventory tab. Waiting queues and station upgrades arrive in future updates.
 - The Base menu builds only Shrines and shows Gold plus fixed Material-mix costs for additional build slots. Count
@@ -84,12 +83,12 @@ unless a feature-specific design explicitly overrides these conventions.
   own Gold and Material requirements; an included Station does not waive crafting costs.
   Read recipe duration from configuration (initially one minute); an active job's countdown follows
   its recorded server deadline, including after reconnect or a later recipe change.
-- Group launch craftable Equipment variants under **Swords** and **Shields**. Each entry's details
-  show six labeled element choices. Selecting one updates the variant name, fixed rarity, preview, matching
-  Material requirement, owned quantity, Gold cost, and craft time. Use the approved name for each
-  element's Sword and Shield: **Vulcan** (Fire), **Triton** (Water), **Atlas** (Earth), **Aura** (Air),
-  **Sol** (Light), and **Nyx** (Dark). The plain starter pair remains **Wooden Sword** and
-  **Wooden Shield**.
+- Show one **Sword & Shield** crafting group with six labeled element choices. Selecting an element
+  updates the full item name, fixed rarity, combined preview, matching Material requirement,
+  owned quantity, Gold cost, and craft time. Use **Vulcan** (Fire), **Triton** (Water),
+  **Atlas** (Earth), **Aura** (Air), **Sol** (Light), and **Nyx** (Dark), each followed by
+  **Sword & Shield**. Show one recipe price and one timer for the complete item. Initially
+  each recipe costs 100 Gold and 10 matching Materials and takes one minute.
 - Show that all launch swords share the wooden sword's base statistics, with each crafted sword
   adding its element's automatic effect. Crafting, Shop, and Inventory previews briefly describe
   that effect, following the [GDD effect definitions](GDD.md#elemental-sword-effects): Fire drains
@@ -104,9 +103,8 @@ unless a feature-specific design explicitly overrides these conventions.
   must not silently select another variant or substitute its Materials.
 - Use element names alongside variant colors, retain the Equipment category's action color, and
   show the item's name, element, and fixed rarity in Inventory, active jobs, and completion feedback.
-  Grouping the crafting catalogue does not merge owned Equipment copies or their capacity use.
-  Plain starter gear has no element selector; an owned item's element cannot be changed through its
-  detail view.
+  Each completed set adds one owned copy and uses one Equipment slot. Identical copies retain
+  their own cards. Only recipe previews allow element selection.
 - Show job completion as a confirmed grant to Equipment, with the station ready for another recipe.
   Do not add a Claim button or an awaiting-claim slot.
 - Where capacity is shown or blocks collection, distinguish owned items from space reserved for the
@@ -219,8 +217,8 @@ unless a feature-specific design explicitly overrides these conventions.
 ## Shop presentation
 
 - Show **Materials**, **Featured**, and **Upgrades**. Materials lists all six normal elemental
-  Materials; Featured rotates existing first-crafted swords and Shields; Upgrades retains eligible
-  Inventory-capacity purchases. Keep Shrine construction and structure upgrades in their world menus.
+  Materials. Featured rotates through the six craftable Sword & Shield variants. Upgrades offers
+  eligible Inventory-capacity purchases. Keep Shrine construction and structure upgrades in their world menus.
 - Inventory upgrade details show capacity before/after, Gold cost, and all six normal Materials in
   the fixed recipe with individual owned/needed quantities. Explain specific shortages and protect
   crafting reservations;
@@ -234,15 +232,14 @@ unless a feature-specific design explicitly overrides these conventions.
   Limit the quantity selector to current stock, affordability, and unreserved Inventory capacity;
   server validation still decides the purchase. Never silently reduce a submitted quantity. The
   initial allowance is 10 of each Material per player per refresh, independent of Base size.
-- Featured details identify the exact named Equipment, element, fixed rarity, statistics, sword
-  effect where applicable, Gold price, and personal stock. Make clear that it is a finished item
-  delivered to Equipment Inventory. Retain the same item identity, statistics, and effect as its
-  crafting entry; buying does not auto-equip it or start a Crafting Job. Do not show later Equipment
-  tiers or deferred archetypes.
+- Show a single Featured offer with the full set name, element, fixed rarity, attack and block
+  statistics, sword effect, Gold price, and personal stock. Use the same preview and metadata as
+  the matching recipe. The initial price is 300 Gold for the complete set. Buying adds one item
+  directly to Equipment Inventory and leaves the player's loadout and Crafting Station unchanged.
 - Show one server-derived **Refreshes in** countdown for Materials and Featured. At zero, request
   the current authoritative view; the timer alone cannot replenish displayed purchasable stock.
   The initial interval is one hour (60 minutes), resolved from server configuration. Featured
-  rotates one matching sword-and-Shield pair through **Fire → Water → Earth → Air → Light → Dark**,
+  rotates one Sword & Shield offer through **Fire → Water → Earth → Air → Light → Dark**,
   then repeats after six hours. All servers follow the same hourly period and Featured element;
   rejoining, resetting, or changing servers cannot restart the countdown, cycle, or personal
   allowance. Unused stock and missed refreshes do not accumulate. Upgrades have no restock countdown
@@ -253,19 +250,18 @@ unless a feature-specific design explicitly overrides these conventions.
   reason, including space held by an active Crafting Job.
   Exhausting an allowance is a normal waiting state: use **Restocks at the next refresh** and keep
   the countdown visible. The player can close the Shop and return later; staying online is not
-  required for restocking. Initially, Featured shows one matching sword and Shield with one copy
-  of each per player.
+  required for restocking. The initial Featured allowance is one set per player per refresh.
 - Buy uses the selected offer, quantity, and displayed price. Show pending feedback and confirm
   delivery, Gold, and stock from the server result. If an offer expires or changes while selected,
   update the view and require a fresh Buy action; do not apply the previous action to its replacement.
   Loading or synchronization failure uses the existing distinct states, without implying empty stock.
 
-## Equipment cards and hand selection
+## Equipment cards and actions
 
 Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
 - Show all owned copies in each gallery without sort or filter buttons. List Mythlings newest
-  first and Equipment with the starter pair first.
+  first and Equipment with the starter set first.
 - Use the Mythlings card template and responsive grid for every Inventory gallery. Keep card
   dimensions, spacing, corner radius and selection treatment consistent at the same viewport
   and input mode. Measure the available gallery after reserving the details column. Use
@@ -283,13 +279,14 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 - Center the art inside the rarity ring. Use an element ring for Materials. The lower-left
   badge shows the Mythling level, Equipment element or Starter label, or stack quantity.
   Keep the Equipment name, type and full rarity label in the selected item's details.
-- Keep hand indicators on the cards without separate Sword Slot and Shield Slot panels.
-  Only equipped cards carry
-  a letter-only badge showing **L** or **R**. Show **L R** on one badge for a two-handed item.
-  Hand badges follow confirmed ownership and loadout data, independent of card selection.
+- Show both pieces in a single preview on each Sword & Shield card and in the selected item's
+  details. Use the authored models when available and element-colored icons where art is missing.
+  Only the equipped copy carries a green check mark. Update it from the confirmed loadout.
+  Selecting another card changes the preview alone.
 - Match the Mythlings preview, information button, headline, two stat tiles and action row.
-  Swords show Elemental Effect, Stamina Cost and Attack Interval. Shields show Blocks at Full
-  Stamina, Stamina per Block and Minimum Guard Stamina. Keep brief effect text on elemental swords.
+  Show the sword's Elemental Effect with a brief description, or **None** on starter gear.
+  The attack tile shows Stamina cost and attack interval. The block tile shows Stamina cost per
+  block and the block count from full Stamina. Include minimum guard Stamina in **Info**.
   Keep the preview above the stats and actions on phones, as on larger screens.
 - On short landscape phones, fit details inside the safe area by tightening gaps and reducing
   artwork first. Reserve about 38% of the content width for the details column, normally
@@ -302,18 +299,13 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Make the gray fill more opaque while the description is visible. Press it again to restore
   the stats and normal opacity. Start with stats when opening details or selecting a different item. Keep the
   next-level Yield preview and starter protection note in the relevant descriptions.
-- Use blue **Equip** or **Unequip**. Show the sale action through the neutral overflow control
-  only for eligible unequipped items. Never offer Sell or Discard for the protected wooden pair.
-- When an item needs an occupied hand, name the incoming item and ask which item to put away.
-  Show the current item art and name beside each legal left or right hand choice. When replacing
-  a Shield with a Shield, offer only the current Shield. Explain how replacing a sword with a
-  Shield leaves the other sword on the right.
-- Keep the dialog in safe bounds, with large touch targets and controller focus contained inside.
-  Focus Cancel initially. Cancel, Back or tapping the backdrop leaves the loadout unchanged.
-  Restore focus and wait for server confirmation before changing hand indicators.
-- Future two-handed entries explain that equipping one puts both held items away. Disable Shield
-  Equip with the reason while both hands hold one weapon. Keep the guard control unavailable.
-  No future archetype entries or attack controls appear in the launch catalogue.
+- Use one blue **Equip** or **Unequip** action. Equipping a new set replaces the current set in
+  one request. The sword goes in the right hand and the shield in the left. Omit the hand picker
+  and separate slot panels. Wait for server confirmation before changing the badge or action.
+- Show **Sell** through the neutral overflow control only for eligible unequipped sets. Confirm
+  the full item name and the configured payout for the complete set, initially 50 Gold. Keep
+  the confirmation in safe bounds, with large touch targets and controller focus inside.
+  Focus Cancel initially. Cancel, Back or tapping the backdrop keeps the item.
 
 ## Accessibility and feedback
 

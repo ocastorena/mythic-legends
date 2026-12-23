@@ -204,4 +204,45 @@ Equipment.definitions.wooden_shield = woodenShield
 Equipment.definitions.elemental_sword = elementalSword
 Equipment.definitions.elemental_shield = elementalShield
 
+-- One inventory identity points to both existing combat profiles. The finish selects
+-- the matching sword and shield together, without introducing another combat tuning table.
+local function swordAndShield(
+	swordId: string,
+	shieldId: string,
+	description: string
+): Types.EquipmentDefinition
+	local sword = Equipment.definitions[swordId]
+	local shield = Equipment.definitions[shieldId]
+	local set = table.clone(sword)
+	set.equipmentType = "Sword & Shield"
+	set.components = { sword = swordId, shield = shieldId }
+	set.displayName = sword.displayName .. " & Shield"
+	set.description = description
+	set.modelName = ""
+	if sword.sale and shield.sale then
+		set.sale = { gold = sword.sale.gold + shield.sale.gold }
+	end
+	if sword.finishes then
+		local finishes: { [string]: Types.EquipmentFinishDef } = {}
+		for id, finish in sword.finishes do
+			local variant = table.clone(finish)
+			variant.displayName = finish.displayName .. " & Shield"
+			finishes[id] = variant
+		end
+		set.finishes = finishes
+	end
+	return set
+end
+
+Equipment.definitions.wooden_sword_shield = swordAndShield(
+	"wooden_sword",
+	"wooden_shield",
+	"A dependable starter sword and shield for attacking and guarding in the Arena."
+)
+Equipment.definitions.elemental_sword_shield = swordAndShield(
+	"elemental_sword",
+	"elemental_shield",
+	"An elemental sword and a matching shield that uses less Stamina to block."
+)
+
 return FreezeUtil.DeepFreeze(Equipment)

@@ -87,7 +87,7 @@ end
 describe("Equipment catalogue", function()
 	it("keeps only the unchanged wooden pair in active combat profiles", function()
 		expect(count(Equipment.profiles)).toBe(2)
-		expect(count(Equipment.definitions)).toBe(4)
+		expect(count(Equipment.definitions)).toBe(6)
 		for _, id in { "wooden_sword", "wooden_shield" } do
 			local resolved =
 				assert(EquipmentCatalog.Resolve(id), "[EquipmentCatalog.spec] Missing starter")
@@ -110,77 +110,102 @@ describe("Equipment catalogue", function()
 		expect(Equipment.profiles.elemental_shield).toBeNil()
 	end)
 
-	it(
-		"resolves all twelve fixed Rare variants by IDs to one shared profile per equipment type",
-		function()
-			for _, variant in VARIANTS do
-				for _, kind in { "sword", "shield" } do
-					local definitionId = `elemental_{kind}`
-					local definition = Equipment.definitions[definitionId]
-					local resolved = assert(
-						EquipmentCatalog.Resolve(definitionId, variant.id),
-						"[EquipmentCatalog.spec] Missing variant"
-					)
-					expect(resolved.definitionId).toBe(definitionId)
-					expect(resolved.finishId).toBe(variant.id)
-					expect(resolved.displayName).toBe(
-						`{variant.name} {if kind == "sword" then "Sword" else "Shield"}`
-					)
-					expect(resolved.rarity).toBe("Rare")
-					expect(resolved.element).toBe(variant.element)
-					expect(resolved.profile).toBe(definition)
-					expect(resolved.sellGold).toBe(25)
-					expect(resolved.effectId).toBe(if kind == "sword" then variant.effect else nil)
-					expect(#resolved.description > 0).toBe(true)
-					expect(definition.stage).toBe(1)
-					expect(definition.modelName).toBe("")
-				end
-			end
-			local sword = Equipment.definitions.elemental_sword
-			local shield = Equipment.definitions.elemental_shield
-			expect(sword.handsRequired).toBe(1)
-			expect(sword.hitMarkers).toEqual(Equipment.profiles.wooden_sword.hitMarkers)
-			for _, field in
-				{
-					"staminaCost",
-					"cooldownSeconds",
-					"swingDurationSeconds",
-					"hitStartFallbackSeconds",
-					"contactWindowSeconds",
-					"hitStopSeconds",
-					"reachStuds",
-					"serverToleranceStuds",
-					"requireLineOfSight",
-					"planarKnockback",
-					"verticalKnockback",
-					"tumbleAngularSpeed",
-					"launchControlSeconds",
-					"maximumReactionSeconds",
-					"landingRecoverySeconds",
-				}
-			do
-				expect((sword :: any)[field]).toBe((Equipment.profiles.wooden_sword :: any)[field])
-			end
-			expect(shield.impactStaminaCost).toBe(25)
-			expect(shield.minimumGuardStamina).toBe(25)
-		end
-	)
-
-	it("gives every named variant one matching fixed sixty-second Equipment recipe", function()
-		expect(count(Recipes)).toBe(12)
+	it("keeps the six pairs of Rare combat components on their existing profiles", function()
 		for _, variant in VARIANTS do
 			for _, kind in { "sword", "shield" } do
 				local definitionId = `elemental_{kind}`
-				expect(Recipes[`{definitionId}_{variant.id}`]).toEqual({
-					craftingStationId = "basic_crafting_station",
-					goldCost = 50,
-					materials = { [`{variant.id}_material`] = 5 },
-					resultDefinitionId = definitionId,
-					resultFinishId = variant.id,
-					quantity = 1,
-					durationSeconds = 60,
-				})
+				local definition = Equipment.definitions[definitionId]
+				local resolved = assert(
+					EquipmentCatalog.Resolve(definitionId, variant.id),
+					"[EquipmentCatalog.spec] Missing variant"
+				)
+				expect(resolved.definitionId).toBe(definitionId)
+				expect(resolved.finishId).toBe(variant.id)
+				expect(resolved.displayName).toBe(
+					`{variant.name} {if kind == "sword" then "Sword" else "Shield"}`
+				)
+				expect(resolved.rarity).toBe("Rare")
+				expect(resolved.element).toBe(variant.element)
+				expect(resolved.profile).toBe(definition)
+				expect(resolved.sellGold).toBe(25)
+				expect(resolved.effectId).toBe(if kind == "sword" then variant.effect else nil)
+				expect(#resolved.description > 0).toBe(true)
+				expect(definition.stage).toBe(1)
+				expect(definition.modelName).toBe("")
 			end
+		end
+		local sword = Equipment.definitions.elemental_sword
+		local shield = Equipment.definitions.elemental_shield
+		expect(sword.handsRequired).toBe(1)
+		expect(sword.hitMarkers).toEqual(Equipment.profiles.wooden_sword.hitMarkers)
+		for _, field in
+			{
+				"staminaCost",
+				"cooldownSeconds",
+				"swingDurationSeconds",
+				"hitStartFallbackSeconds",
+				"contactWindowSeconds",
+				"hitStopSeconds",
+				"reachStuds",
+				"serverToleranceStuds",
+				"requireLineOfSight",
+				"planarKnockback",
+				"verticalKnockback",
+				"tumbleAngularSpeed",
+				"launchControlSeconds",
+				"maximumReactionSeconds",
+				"landingRecoverySeconds",
+			}
+		do
+			expect((sword :: any)[field]).toBe((Equipment.profiles.wooden_sword :: any)[field])
+		end
+		expect(shield.impactStaminaCost).toBe(25)
+		expect(shield.minimumGuardStamina).toBe(25)
+	end)
+
+	it("resolves the starter as one protected item with both original combat profiles", function()
+		local set = assert(EquipmentCatalog.Resolve("wooden_sword_shield"), "Missing starter set")
+		expect(set.displayName).toBe("Wooden Sword & Shield")
+		expect(set.profile.equipmentType).toBe("Sword & Shield")
+		expect(set.rarity).toBe("Common")
+		expect(set.sellGold).toBeNil()
+		expect(EquipmentCatalog.Component(set, "PrimaryWeapon")).toEqual(
+			EquipmentCatalog.Resolve("wooden_sword")
+		)
+		expect(EquipmentCatalog.Component(set, "Shield")).toEqual(
+			EquipmentCatalog.Resolve("wooden_shield")
+		)
+		expect(EquipmentCatalog.Component(set, "SecondaryWeapon")).toBeNil()
+	end)
+
+	it("grants one matching Sword & Shield per fixed sixty-second recipe", function()
+		expect(count(Recipes)).toBe(6)
+		for _, variant in VARIANTS do
+			local set = assert(
+				EquipmentCatalog.Resolve("elemental_sword_shield", variant.id),
+				"Missing set"
+			)
+			expect(set.displayName).toBe(`{variant.name} Sword & Shield`)
+			expect(set.profile.equipmentType).toBe("Sword & Shield")
+			expect(set.rarity).toBe("Rare")
+			expect(set.element).toBe(variant.element)
+			expect(set.sellGold).toBe(50)
+			expect(set.effectId).toBe(variant.effect)
+			expect(EquipmentCatalog.Component(set, "PrimaryWeapon")).toEqual(
+				EquipmentCatalog.Resolve("elemental_sword", variant.id)
+			)
+			expect(EquipmentCatalog.Component(set, "Shield")).toEqual(
+				EquipmentCatalog.Resolve("elemental_shield", variant.id)
+			)
+			expect(Recipes[`elemental_sword_shield_{variant.id}`]).toEqual({
+				craftingStationId = "basic_crafting_station",
+				goldCost = 100,
+				materials = { [`{variant.id}_material`] = 10 },
+				resultDefinitionId = set.definitionId,
+				resultFinishId = variant.id,
+				quantity = 1,
+				durationSeconds = 60,
+			})
 		end
 	end)
 
@@ -257,7 +282,7 @@ describe("Equipment catalogue", function()
 				expect(EquipmentCatalog.Resolve(id)).toBeNil()
 			end
 			expect(EquipmentCatalog.Resolve(nil)).toBeNil()
-			for _, id in { "elemental_sword", "elemental_shield" } do
+			for _, id in { "elemental_sword", "elemental_shield", "elemental_sword_shield" } do
 				expect(EquipmentCatalog.Resolve(id)).toBeNil()
 				for _, finish in
 					{
@@ -275,7 +300,7 @@ describe("Equipment catalogue", function()
 					expect(EquipmentCatalog.Resolve(id, finish)).toBeNil()
 				end
 			end
-			for _, id in { "wooden_sword", "wooden_shield" } do
+			for _, id in { "wooden_sword", "wooden_shield", "wooden_sword_shield" } do
 				for _, finish in { "", "regular", "fire", false, 1, {} } do
 					expect(EquipmentCatalog.Resolve(id, finish)).toBeNil()
 				end
@@ -290,6 +315,8 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 		local swords = {
 			c.equipment.profiles.wooden_sword,
 			c.equipment.definitions.wooden_sword,
+			c.equipment.definitions.wooden_sword_shield,
+			c.equipment.definitions.elemental_sword_shield,
 			c.equipment.definitions.elemental_sword,
 		}
 		for _, sword in swords do
@@ -336,7 +363,7 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 		expectValid(c)
 		expect(c).toEqual(before)
 		expect(table.isfrozen(c.equipment.definitions.elemental_sword)).toBe(false)
-		expect(table.isfrozen(c.recipes.elemental_sword_fire.materials)).toBe(false)
+		expect(table.isfrozen(c.recipes.elemental_sword_shield_fire.materials)).toBe(false)
 	end)
 
 	it(
@@ -347,6 +374,8 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 				{
 					c.equipment.profiles.wooden_sword,
 					c.equipment.definitions.wooden_sword,
+					c.equipment.definitions.wooden_sword_shield,
+					c.equipment.definitions.elemental_sword_shield,
 					c.equipment.definitions.elemental_sword,
 				}
 			do
@@ -362,6 +391,7 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 			c.effects.dark_refund.stamina = 4
 			c.equipment.definitions.elemental_sword.sale.gold = 30
 			c.equipment.definitions.elemental_shield.sale.gold = 30
+			c.equipment.definitions.elemental_sword_shield.sale.gold = 60
 			for _, recipe in c.recipes do
 				recipe.goldCost = 60
 				recipe.durationSeconds = 75
@@ -410,8 +440,8 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 					finishes = c.equipment.definitions.elemental_sword.finishes,
 					finish = c.equipment.definitions.elemental_sword.finishes.fire,
 					effect = c.effects.fire_burn,
-					recipe = c.recipes.elemental_sword_fire,
-					ingredients = c.recipes.elemental_sword_fire.materials,
+					recipe = c.recipes.elemental_sword_shield_fire,
+					ingredients = c.recipes.elemental_sword_shield_fire.materials,
 					station = c.stations.basic_crafting_station,
 				}
 				setmetatable(targets[location], {})
@@ -573,93 +603,117 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 			end,
 		},
 		{
+			label = "the set is missing its shield",
+			change = function(c)
+				c.equipment.definitions.wooden_sword_shield.components.shield = nil
+			end,
+		},
+		{
+			label = "the crafted set uses the wooden shield",
+			change = function(c)
+				c.equipment.definitions.elemental_sword_shield.components.shield = "wooden_shield"
+			end,
+		},
+		{
+			label = "the crafted set mismatches its sword's effect",
+			change = function(c)
+				c.equipment.definitions.elemental_sword_shield.finishes.water.effectId = "fire_burn"
+			end,
+		},
+		{
+			label = "a recipe grants a standalone component",
+			change = function(c)
+				c.recipes.elemental_sword_shield_fire.resultDefinitionId = "elemental_sword"
+			end,
+		},
+		{
 			label = "a required recipe is absent",
 			change = function(c)
-				c.recipes.elemental_shield_earth = nil
+				c.recipes.elemental_sword_shield_earth = nil
 			end,
 		},
 		{
 			label = "two recipes grant the same result",
 			change = function(c)
-				c.recipes.duplicate = copy(c.recipes.elemental_sword_fire)
+				c.recipes.duplicate = copy(c.recipes.elemental_sword_shield_fire)
 			end,
 		},
 		{
 			label = "recipe output omits its variant",
 			change = function(c)
-				c.recipes.elemental_sword_fire.resultFinishId = nil
+				c.recipes.elemental_sword_shield_fire.resultFinishId = nil
 			end,
 		},
 		{
 			label = "recipe output references an unknown variant",
 			change = function(c)
-				c.recipes.elemental_sword_fire.resultFinishId = "unknown"
+				c.recipes.elemental_sword_shield_fire.resultFinishId = "unknown"
 			end,
 		},
 		{
 			label = "recipe output references starter gear",
 			change = function(c)
-				c.recipes.elemental_sword_fire.resultDefinitionId = "wooden_sword"
+				c.recipes.elemental_sword_shield_fire.resultDefinitionId = "wooden_sword"
 			end,
 		},
 		{
 			label = "recipe substitutes another element",
 			change = function(c)
-				c.recipes.elemental_sword_fire.materials = { water_material = 5 }
+				c.recipes.elemental_sword_shield_fire.materials = { water_material = 5 }
 			end,
 		},
 		{
 			label = "recipe mixes Material elements",
 			change = function(c)
-				c.recipes.elemental_sword_fire.materials.water_material = 1
+				c.recipes.elemental_sword_shield_fire.materials.water_material = 1
 			end,
 		},
 		{
 			label = "recipe activates legacy Materials",
 			change = function(c)
-				c.recipes.elemental_sword_fire.materials = { essence = 5 }
+				c.recipes.elemental_sword_shield_fire.materials = { essence = 5 }
 			end,
 		},
 		{
 			label = "recipe has fractional ingredient quantity",
 			change = function(c)
-				c.recipes.elemental_sword_fire.materials.fire_material = 0.5
+				c.recipes.elemental_sword_shield_fire.materials.fire_material = 0.5
 			end,
 		},
 		{
 			label = "recipe has no Gold cost",
 			change = function(c)
-				c.recipes.elemental_sword_fire.goldCost = 0
+				c.recipes.elemental_sword_shield_fire.goldCost = 0
 			end,
 		},
 		{
 			label = "recipe has invalid output quantity",
 			change = function(c)
-				c.recipes.elemental_sword_fire.quantity = 0
+				c.recipes.elemental_sword_shield_fire.quantity = 0
 			end,
 		},
 		{
 			label = "recipe has no completion duration",
 			change = function(c)
-				c.recipes.elemental_sword_fire.durationSeconds = 0
+				c.recipes.elemental_sword_shield_fire.durationSeconds = 0
 			end,
 		},
 		{
 			label = "recipe references an unknown Station",
 			change = function(c)
-				c.recipes.elemental_sword_fire.craftingStationId = "missing_station"
+				c.recipes.elemental_sword_shield_fire.craftingStationId = "missing_station"
 			end,
 		},
 		{
 			label = "Equipment resale breaks even with bought-input crafting",
 			change = function(c)
-				c.equipment.definitions.elemental_sword.sale.gold = 100
+				c.equipment.definitions.elemental_sword_shield.sale.gold = 200
 			end,
 		},
 		{
 			label = "Equipment resale is profitable",
 			change = function(c)
-				c.equipment.definitions.elemental_shield.sale.gold = 101
+				c.equipment.definitions.elemental_sword_shield.sale.gold = 201
 			end,
 		},
 		{

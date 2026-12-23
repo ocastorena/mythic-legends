@@ -45,7 +45,7 @@ describe("Studio sample profiles", function()
 			expect(data.materials).toEqual({})
 			expect(data.consumables).toBeNil()
 			expect(data.mythlings).toEqual({})
-			expect(Capacity.GetUsage(data, "equipment").used).toBe(2)
+			expect(Capacity.GetUsage(data, "equipment").used).toBe(1)
 		end
 	end)
 
@@ -78,9 +78,10 @@ describe("Studio sample profiles", function()
 		expect(Production.Settle(data, 1000, "Ready")).toEqual({ ok = true })
 		expect(data.currency.gold > PlayerData.startingGold).toBe(true)
 		expect(data.equipment.starter_wooden_sword.isStarterGrant).toBe(true)
-		expect(data.equipment.starter_wooden_shield.isStarterGrant).toBe(true)
+		expect(data.equipment.starter_wooden_sword.definitionId).toBe(PlayerData.starterEquipmentId)
+		expect(Capacity.GetUsage(data, "equipment").used).toBe(7)
 		expect(data.combatLoadout.primaryWeaponInstanceId).toBe("starter_wooden_sword")
-		expect(data.combatLoadout.shieldInstanceId).toBe("starter_wooden_shield")
+		expect(data.combatLoadout.shieldInstanceId).toBeNil()
 		for _, entry in data.equipment do
 			expect(Catalog.Resolve(entry.definitionId, entry.finishId) ~= nil).toBe(true)
 		end
@@ -96,15 +97,15 @@ describe("Studio sample profiles", function()
 		prepare(b, true)
 		a.currency.gold = 1
 		a.materials.fire_material.total = 0
-		a.equipment.studio_elemental_sword_fire = nil
+		a.equipment.studio_elemental_sword_shield_fire = nil
 		a.mythlings.studio_mythling_0001 = nil
 		prepare(a, true)
 		expect(a.currency.gold).toBe(1)
 		expect(a.materials.fire_material.total).toBe(0)
-		expect(a.equipment.studio_elemental_sword_fire).toBeNil()
+		expect(a.equipment.studio_elemental_sword_shield_fire).toBeNil()
 		expect(a.mythlings.studio_mythling_0001).toBeNil()
 		expect(b.materials.fire_material.total > 0).toBe(true)
-		expect(b.equipment.studio_elemental_sword_fire.finishId).toBe("fire")
+		expect(b.equipment.studio_elemental_sword_shield_fire.finishId).toBe("fire")
 		expect(b.mythlings.studio_mythling_0001.typeId).toBe("mythling_0001")
 		expect(Template.materials).toEqual({})
 	end)

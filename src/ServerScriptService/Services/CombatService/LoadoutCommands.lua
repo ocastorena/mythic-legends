@@ -8,7 +8,6 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Types = require(ReplicatedStorage.Shared.Types)
 local ServerTypes = require(ServerScriptService.Shared.Types)
 local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
-local Hands = require(ReplicatedStorage.Shared.EquipmentHands)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 
 export type DataSource = {
@@ -28,7 +27,6 @@ type Slot = Types.EquipmentSlot
 
 local LoadoutCommands = {}
 local EQUIP_FIELDS = {
-	replaceHand = true,
 	requestId = true,
 	expectedRevision = true,
 	instanceId = true,
@@ -92,7 +90,6 @@ local function parseEquip(value: unknown): Types.EquipEquipmentRequest?
 	if
 		not isId(fields.requestId)
 		or not whole(fields.expectedRevision)
-		or (fields.replaceHand ~= nil and fields.replaceHand ~= "Right" and fields.replaceHand ~= "Left")
 		or not isId(fields.instanceId)
 		or not isId(fields.expectedDefinitionId)
 		or (fields.expectedFinishId ~= nil and not isId(fields.expectedFinishId))
@@ -103,7 +100,6 @@ local function parseEquip(value: unknown): Types.EquipEquipmentRequest?
 		requestId = fields.requestId :: string,
 		expectedRevision = fields.expectedRevision :: number,
 		instanceId = fields.instanceId :: string,
-		replaceHand = fields.replaceHand :: Types.EquipmentHand?,
 		expectedDefinitionId = fields.expectedDefinitionId :: string,
 		expectedFinishId = fields.expectedFinishId :: string?,
 	}
@@ -164,10 +160,16 @@ local function validMetadata(resolved: Types.ResolvedEquipment?): boolean
 		return false
 	end
 	local profile = resolved.profile
-	if profile.kind == "PrimaryWeapon" then
-		return profile.handsRequired == 1 or profile.handsRequired == 2
+	if profile.kind ~= "PrimaryWeapon" then
+		return false
 	end
-	return profile.kind == "Shield" and profile.handsRequired == nil
+	-- Component definitions describe individual mounted Models, never equippable copies.
+	return profile.handsRequired == 2
+		or (
+			profile.handsRequired == 1
+			and EquipmentCatalog.Component(resolved, "PrimaryWeapon") ~= nil
+			and EquipmentCatalog.Component(resolved, "Shield") ~= nil
+		)
 end
 
 local function idPart(value: string): string
@@ -217,9 +219,6 @@ function LoadoutCommands.new(DataService: DataSource, resolver: Resolver?): Load
 		local signature = `instance={idPart(request.instanceId)};definition={idPart(
 			request.expectedDefinitionId
 		)};finish={finish}`
-		if request.replaceHand then
-			signature ..= `;replace={request.replaceHand}`
-		end
 		return DataService.Transact(player, {
 			id = request.requestId,
 			expectedRevision = request.expectedRevision,
@@ -248,102 +247,18 @@ function LoadoutCommands.new(DataService: DataSource, resolver: Resolver?): Load
 				return { ok = false, code = "NotEquippable" }
 			end
 			local loadout = draft.combatLoadout
-			local right = loadout.primaryWeaponInstanceId
-			local left = loadout.secondaryWeaponInstanceId
-			local shield = loadout.shieldInstanceId
-			local id = request.instanceId
-			local replacement = request.replaceHand
-			local existing = Hands.Slot(loadout, id)
-			local slot: Slot = existing or resolved.profile.kind
-
-			if resolved.profile.handsRequired == 2 then
-				if replacement then
-					return { ok = false, code = "SlotChanged" }
-				end
-				-- This also repairs a retained incompatible pair without removing ownership.
-				loadout.primaryWeaponInstanceId = id
-				loadout.secondaryWeaponInstanceId = nil
-				loadout.shieldInstanceId = nil
-				slot = "PrimaryWeapon"
-			else
-				local function weapon(key: string): Types.EquipmentDefinition?
-					local owned = draft.equipment[key]
-					if not validEntry(owned) then
-						return nil
-					end
-					local gear = resolveEntry(owned)
-					return if gear and gear.profile.kind == "PrimaryWeapon"
-						then gear.profile
-						else nil
-				end
-				local primary = if right then weapon(right) else nil
-				if right and not primary then
-					return { ok = false, code = "InvalidLoadoutState" }
-				end
-				local choice = Hands.Replacement(loadout, resolved.profile, primary)
-				if choice == "Blocked" then
-					return { ok = false, code = "ShieldIncompatible" }
-				end
-				if left then
-					local secondary = weapon(left)
-					if
-						not secondary
-						or secondary.handsRequired ~= 1
-						or not primary
-						or primary.handsRequired ~= 1
-						or shield
-						or right == left
-					then
-						return { ok = false, code = "InvalidLoadoutState" }
-					end
-				end
-				if shield then
-					local owned = draft.equipment[shield]
-					local guard = if validEntry(owned) then resolveEntry(owned) else nil
-					if not guard or guard.profile.kind ~= "Shield" then
-						return { ok = false, code = "InvalidLoadoutState" }
-					end
-				end
-				if existing then
-					if replacement then
-						return { ok = false, code = "SlotChanged" }
-					end
-				else
-					if choice == "Either" and not replacement then
-						return { ok = false, code = "ReplacementRequired" }
-					end
-					if
-						(choice == "Free" and replacement)
-						or (choice == "Left" and replacement == "Right")
-					then
-						return { ok = false, code = "SlotChanged" }
-					end
-					if resolved.profile.kind == "Shield" then
-						if replacement == "Right" then
-							loadout.primaryWeaponInstanceId = left
-						end
-						loadout.secondaryWeaponInstanceId = nil
-						loadout.shieldInstanceId = id
-					elseif
-						replacement == "Left"
-						or (not replacement and primary and primary.handsRequired == 1)
-					then
-						slot = "SecondaryWeapon"
-						loadout.secondaryWeaponInstanceId = id
-						loadout.shieldInstanceId = nil
-					else
-						loadout.primaryWeaponInstanceId = id
-					end
-				end
-			end
-			local changed = right ~= loadout.primaryWeaponInstanceId
-				or left ~= loadout.secondaryWeaponInstanceId
-				or shield ~= loadout.shieldInstanceId
-			local shieldUnequipped = shield ~= nil and loadout.shieldInstanceId == nil
+			local changed = loadout.primaryWeaponInstanceId ~= request.instanceId
+				or loadout.secondaryWeaponInstanceId ~= nil
+				or loadout.shieldInstanceId ~= nil
+			local shieldUnequipped = loadout.shieldInstanceId ~= nil
+			-- Both hand models follow this one reference. Clear retired selections atomically.
+			loadout.primaryWeaponInstanceId = request.instanceId
+			loadout.secondaryWeaponInstanceId = nil
+			loadout.shieldInstanceId = nil
 			local values: Types.TransactionValues = {
 				instanceId = request.instanceId,
 				definitionId = entry.definitionId,
-				slot = slot,
+				slot = "PrimaryWeapon",
 				changed = changed,
 				shieldUnequipped = shieldUnequipped,
 			}
@@ -377,15 +292,17 @@ function LoadoutCommands.new(DataService: DataSource, resolver: Resolver?): Load
 				return { ok = false, code = problem }
 			end
 			local loadout = draft.combatLoadout
-			local previous = Hands.Occupant(loadout, request.slot)
+			local previous = if request.slot == "PrimaryWeapon"
+				then loadout.primaryWeaponInstanceId
+				elseif request.slot == "Shield" then loadout.shieldInstanceId
+				else loadout.secondaryWeaponInstanceId
 			if previous ~= request.expectedInstanceId then
 				return { ok = false, code = "SlotChanged" }
 			end
 			-- Do not resolve the former occupant: explicit removal must recover dangling or
 			-- unsupported saved references without deleting or reinterpreting retained ownership.
 			if request.slot == "PrimaryWeapon" then
-				loadout.primaryWeaponInstanceId = loadout.secondaryWeaponInstanceId
-				loadout.secondaryWeaponInstanceId = nil
+				loadout.primaryWeaponInstanceId = nil
 			elseif request.slot == "SecondaryWeapon" then
 				loadout.secondaryWeaponInstanceId = nil
 			else

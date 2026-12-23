@@ -23,14 +23,12 @@ end
 local function profile(): Types.PlayerDoc
 	local data = copy(PlayerDataTemplate)
 	data.equipment = {
-		starter_wooden_sword = { definitionId = "wooden_sword", isStarterGrant = true },
-		starter_wooden_shield = { definitionId = "wooden_shield", isStarterGrant = true },
-		selected = { definitionId = "elemental_sword", finishId = "fire" },
-		other_copy = { definitionId = "elemental_sword", finishId = "fire" },
+		starter_wooden_sword = { definitionId = "wooden_sword_shield", isStarterGrant = true },
+		selected = { definitionId = "elemental_sword_shield", finishId = "fire" },
+		other_copy = { definitionId = "elemental_sword_shield", finishId = "fire" },
 	}
 	data.combatLoadout = {
 		primaryWeaponInstanceId = "selected",
-		shieldInstanceId = "starter_wooden_shield",
 	}
 	return data
 end
@@ -114,22 +112,21 @@ describe("LoadoutUtil", function()
 		function()
 			local data = profile()
 			data.equipment = {}
-			for _, kind in { "sword", "shield" } do
-				for _, finish in { "fire", "water", "earth", "air", "light", "dark" } do
-					local id = `{kind}_{finish}`
-					data.equipment[id] = {
-						definitionId = `elemental_{kind}`,
-						finishId = finish,
-						isStarterGrant = false,
-					}
-					local raw = data.equipment[id] :: any
-					raw.privatePrice = 99
-				end
+			local kind = "sword_shield"
+			for _, finish in { "fire", "water", "earth", "air", "light", "dark" } do
+				local id = `{kind}_{finish}`
+				data.equipment[id] = {
+					definitionId = `elemental_{kind}`,
+					finishId = finish,
+					isStarterGrant = false,
+				}
+				local raw = data.equipment[id] :: any
+				raw.privatePrice = 99
 			end
 			data.equipment.legacy = { definitionId = "unknown_legacy", finishId = "retained" }
 			local before = copy(data)
 			local snapshot = LoadoutUtil.Snapshot(data)
-			expect(#snapshot.equipment).toBe(12)
+			expect(#snapshot.equipment).toBe(6)
 			for index, entry in snapshot.equipment do
 				local owned = data.equipment[entry.instanceId]
 				expect(entry).toEqual({
@@ -171,48 +168,57 @@ describe("LoadoutUtil", function()
 		end
 	)
 
+	it("resolves Shield only from the selected set, preserving incompatible references", function()
+		local data = profile()
+		data.equipment.future = { definitionId = "future_two_hand" }
+		local base =
+			assert(EquipmentCatalog.Resolve("wooden_sword"), "[LoadoutUtil.spec] Expected starter")
+		local future = table.clone(base)
+		future.definitionId = "future_two_hand"
+		future.profile = table.clone(base.profile)
+		future.profile.handsRequired = 2
+		local function resolve(id: unknown, finish: unknown?): Types.ResolvedEquipment?
+			return if id == "future_two_hand" then future else EquipmentCatalog.Resolve(id, finish)
+		end
+		data.combatLoadout.primaryWeaponInstanceId = "future"
+		local before = copy(data)
+		expect(LoadoutUtil.Resolve(data, "Shield", resolve)).toBeNil()
+		expect(data).toEqual(before)
+		data.combatLoadout.primaryWeaponInstanceId = "missing"
+		expect(LoadoutUtil.Resolve(data, "Shield", resolve)).toBeNil()
+		data.combatLoadout.primaryWeaponInstanceId = nil
+		expect(LoadoutUtil.Resolve(data, "Shield", resolve)).toBeNil()
+		data.combatLoadout.primaryWeaponInstanceId = "starter_wooden_sword"
+		expect(LoadoutUtil.Resolve(data, "Shield", resolve) ~= nil).toBe(true)
+	end)
+
 	it(
-		"resolves Shield only with an empty or valid one-handed primary without repairing incompatible state",
+		"derives both combat profiles from a single finish and ignores stale offhand selections",
 		function()
 			local data = profile()
-			data.equipment.future = { definitionId = "future_two_hand" }
-			local base = assert(
-				EquipmentCatalog.Resolve("wooden_sword"),
-				"[LoadoutUtil.spec] Expected starter"
-			)
-			local future = table.clone(base)
-			future.definitionId = "future_two_hand"
-			future.profile = table.clone(base.profile)
-			future.profile.handsRequired = 2
-			local function resolve(id: unknown, finish: unknown?): Types.ResolvedEquipment?
-				return if id == "future_two_hand"
-					then future
-					else EquipmentCatalog.Resolve(id, finish)
+			data.combatLoadout.secondaryWeaponInstanceId = "other_copy"
+			data.combatLoadout.shieldInstanceId = "starter_wooden_sword"
+			for _, finish in { "fire", "water", "earth", "air", "light", "dark" } do
+				data.equipment.selected.finishId = finish
+				local sword = assert(LoadoutUtil.Resolve(data, "PrimaryWeapon"))
+				local shield = assert(LoadoutUtil.Resolve(data, "Shield"))
+				expect(sword.instanceId).toBe("selected")
+				expect(shield.instanceId).toBe(sword.instanceId)
+				expect(sword.item).toEqual(EquipmentCatalog.Resolve("elemental_sword", finish))
+				expect(shield.item).toEqual(EquipmentCatalog.Resolve("elemental_shield", finish))
+				expect(LoadoutUtil.Resolve(data, "SecondaryWeapon")).toBeNil()
 			end
-			data.combatLoadout.primaryWeaponInstanceId = "future"
-			local before = copy(data)
-			expect(LoadoutUtil.Resolve(data, "Shield", resolve)).toBeNil()
-			expect(data).toEqual(before)
-			data.combatLoadout.primaryWeaponInstanceId = "missing"
-			expect(LoadoutUtil.Resolve(data, "Shield", resolve)).toBeNil()
-			data.combatLoadout.primaryWeaponInstanceId = nil
-			expect(LoadoutUtil.Resolve(data, "Shield", resolve) ~= nil).toBe(true)
-			data.combatLoadout.primaryWeaponInstanceId = "starter_wooden_sword"
-			expect(LoadoutUtil.Resolve(data, "Shield", resolve) ~= nil).toBe(true)
 		end
 	)
 
-	it("replicates the exact second sword on the left without granting guard", function()
-		local data, model = profile(), character()
-		data.combatLoadout =
-			{ primaryWeaponInstanceId = "selected", secondaryWeaponInstanceId = "other_copy" }
-		LoadoutUtil.WriteAttributes(model, data)
-		expect(model:GetAttribute("LeftEquipmentInstanceId")).toBe("other_copy")
-		expect(model:GetAttribute("LeftEquipmentFinishId")).toBe("fire")
-		expect(LoadoutUtil.Snapshot(data).secondaryWeaponInstanceId).toBe("other_copy")
-		expect(LoadoutUtil.Resolve(data, "Shield")).toBeNil()
-		data.combatLoadout.secondaryWeaponInstanceId = "selected"
-		expect(LoadoutUtil.Resolve(data, "SecondaryWeapon")).toBeNil()
+	it("keeps starter attack and guard profiles intact under a shared owned ID", function()
+		local data = profile()
+		data.combatLoadout.primaryWeaponInstanceId = "starter_wooden_sword"
+		local sword = assert(LoadoutUtil.Resolve(data, "PrimaryWeapon"))
+		local shield = assert(LoadoutUtil.Resolve(data, "Shield"))
+		expect(sword.instanceId).toBe(shield.instanceId)
+		expect(sword.item).toEqual(EquipmentCatalog.Resolve("wooden_sword"))
+		expect(shield.item).toEqual(EquipmentCatalog.Resolve("wooden_shield"))
 	end)
 
 	it(
@@ -224,9 +230,9 @@ describe("LoadoutUtil", function()
 			expect(model:GetAttribute("RightEquipped")).toBe("elemental_sword")
 			expect(model:GetAttribute("RightEquipmentInstanceId")).toBe("selected")
 			expect(model:GetAttribute("RightEquipmentFinishId")).toBe("fire")
-			expect(model:GetAttribute("LeftEquipped")).toBe("wooden_shield")
-			expect(model:GetAttribute("LeftEquipmentInstanceId")).toBe("starter_wooden_shield")
-			expect(model:GetAttribute("LeftEquipmentFinishId")).toBe("")
+			expect(model:GetAttribute("LeftEquipped")).toBe("elemental_shield")
+			expect(model:GetAttribute("LeftEquipmentInstanceId")).toBe("selected")
+			expect(model:GetAttribute("LeftEquipmentFinishId")).toBe("fire")
 			expect(data).toEqual(before)
 			data.combatLoadout = {}
 			LoadoutUtil.WriteAttributes(model, data)

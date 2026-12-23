@@ -4,7 +4,6 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage.Shared.Types)
-local Hands = require(ReplicatedStorage.Shared.EquipmentHands)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local LoadoutRequests = require(script.Parent.LoadoutRequests)
 
@@ -22,11 +21,11 @@ local function validId(value: unknown): boolean
 	return type(value) == "string" and #value > 0 and #value <= 128
 end
 
-local function selected(data: Types.PlayerDoc, slot: Slot, resolve: Resolver): Selection?
-	if not plain(data.equipment) or not plain(data.combatLoadout) then
+function LoadoutUtil.Resolve(data: Types.PlayerDoc, slot: Slot, resolver: Resolver?): Selection?
+	if slot == "SecondaryWeapon" or not plain(data.equipment) or not plain(data.combatLoadout) then
 		return nil
 	end
-	local id = Hands.Occupant(data.combatLoadout, slot)
+	local id = data.combatLoadout.primaryWeaponInstanceId
 	if not validId(id) then
 		return nil
 	end
@@ -34,44 +33,19 @@ local function selected(data: Types.PlayerDoc, slot: Slot, resolve: Resolver): S
 	if not plain(entry) then
 		return nil
 	end
-	local item = resolve(entry.definitionId, entry.finishId)
-	if
-		not item
-		or item.profile.kind ~= (if slot == "SecondaryWeapon" then "PrimaryWeapon" else slot)
-	then
-		return nil
-	end
-	return { instanceId = id :: string, item = item }
-end
-
-function LoadoutUtil.Resolve(data: Types.PlayerDoc, slot: Slot, resolver: Resolver?): Selection?
 	local resolve = resolver or EquipmentCatalog.Resolve
-	local result = selected(data, slot, resolve)
-	if not result then
+	local item = resolve(entry.definitionId, entry.finishId)
+	if not item or item.profile.kind ~= "PrimaryWeapon" then
 		return nil
 	end
-	local loadout = data.combatLoadout
-	if
-		slot == "SecondaryWeapon"
-		and (
-			loadout.shieldInstanceId
-			or result.item.profile.handsRequired ~= 1
-			or not loadout.primaryWeaponInstanceId
-			or result.instanceId == loadout.primaryWeaponInstanceId
-		)
-	then
+	if item.profile.handsRequired == 2 then
+		return if slot == "PrimaryWeapon" then { instanceId = id :: string, item = item } else nil
+	end
+	local component = EquipmentCatalog.Component(item, slot)
+	if not component then
 		return nil
 	end
-	if slot == "Shield" and loadout.secondaryWeaponInstanceId then
-		return nil
-	end
-	if slot ~= "PrimaryWeapon" and loadout.primaryWeaponInstanceId ~= nil then
-		local primary = selected(data, "PrimaryWeapon", resolve)
-		if not primary or primary.item.profile.handsRequired ~= 1 then
-			return nil
-		end
-	end
-	return result
+	return { instanceId = id :: string, item = component }
 end
 
 function LoadoutUtil.Same(left: Selection, right: Selection): boolean
@@ -83,9 +57,6 @@ end
 function LoadoutUtil.WriteAttributes(character: Model, data: Types.PlayerDoc)
 	for _, slot in { "PrimaryWeapon", "Shield" } do
 		local selection = LoadoutUtil.Resolve(data, slot :: Slot)
-		if slot == "Shield" and not selection then
-			selection = LoadoutUtil.Resolve(data, "SecondaryWeapon")
-		end
 		local hand = if slot == "PrimaryWeapon" then "Right" else "Left"
 		character:SetAttribute(
 			`{hand}Equipped`,
@@ -145,7 +116,7 @@ function LoadoutUtil.Snapshot(data: Types.PlayerDoc): LoadoutRequests.Snapshot
 		for instanceId, entry in data.equipment do
 			if validId(instanceId) and plain(entry) then
 				local item = EquipmentCatalog.Resolve(entry.definitionId, entry.finishId)
-				if item then
+				if item and (item.profile.components or item.profile.handsRequired == 2) then
 					table.insert(entries, {
 						instanceId = instanceId,
 						definitionId = item.definitionId,

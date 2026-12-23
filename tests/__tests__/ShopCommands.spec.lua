@@ -54,21 +54,21 @@ end
 local function job(): Types.CraftingJob
 	return {
 		status = "Active",
-		reservations = { equipment = 1, materials = { fire_material = 5 } },
+		reservations = { equipment = 1, materials = { fire_material = 10 } },
 		receipt = {
 			version = 1,
-			recipeId = "elemental_sword_fire",
+			recipeId = "elemental_sword_shield_fire",
 			stationId = "shop_station",
 			craftingStationId = "basic_crafting_station",
 			startedAt = 0,
 			completesAt = 60,
 			result = {
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 				quantity = 1,
 				instanceIds = { "promised_output" },
 			},
-			paid = { gold = 50, materials = { fire_material = 5 } },
+			paid = { gold = 100, materials = { fire_material = 10 } },
 		},
 	}
 end
@@ -253,7 +253,7 @@ describe("ShopCommands read-only view", function()
 	)
 
 	it(
-		"lists all six Materials and one matching Featured pair without creating stock or transactions",
+		"lists all six Materials and one Featured Sword & Shield without creating stock or transactions",
 		function()
 			for index, element in ELEMENTS do
 				local f = fixture()
@@ -263,7 +263,7 @@ describe("ShopCommands read-only view", function()
 				expect(result.ok).toBe(true)
 				expect(result.revision).toBe(0)
 				local view = assert(result.view, "[ShopCommands.spec] Expected view")
-				expect(#view.offers).toBe(8)
+				expect(#view.offers).toBe(7)
 				expect(view.sampledAt).toBe(f.state.viewNow)
 				expect(view.refreshAt - view.startsAt).toBe(3_600)
 				local materials, equipment = 0, 0
@@ -276,13 +276,13 @@ describe("ShopCommands read-only view", function()
 					else
 						equipment += 1
 						expect(offer.finishId).toBe(element)
-						expect(offer.unitGold).toBe(150)
+						expect(offer.unitGold).toBe(300)
 						expect(offer.remainingStock).toBe(1)
 						expect(offer.maxPurchasable).toBe(1)
 					end
 				end
 				expect(materials).toBe(6)
-				expect(equipment).toBe(2)
+				expect(equipment).toBe(1)
 				expect(f.data).toEqual(before)
 				expect(f.state.transactionCalls).toBe(0)
 				expect(f.state.idCalls).toBe(0)
@@ -303,7 +303,7 @@ describe("ShopCommands read-only view", function()
 			local before = copy(restored.data)
 			local exhausted =
 				assert(restored.api.Get(restored.player).view, "[ShopCommands.spec] Expected view")
-			expect(#exhausted.offers).toBe(8)
+			expect(#exhausted.offers).toBe(7)
 			expect(viewOffer(exhausted, selected.offerId).remainingStock).toBe(0)
 			expect(viewOffer(exhausted, selected.offerId).maxPurchasable).toBe(0)
 			for _, timestamp in { 3_600, 21_600, 3_600_000 } do
@@ -386,45 +386,60 @@ describe("ShopCommands atomic delivery", function()
 		end
 	)
 
-	it(
-		"grants all twelve fixed Featured variants without equipping, XP, jobs, or copied metadata",
-		function()
-			for index, finish in ELEMENTS do
-				for _, definition in { "elemental_sword", "elemental_shield" } do
-					local f = fixture()
-					f.state.now = (index - 1) * 3_600
-					local before = gameplay(f.data)
-					local selected = currentOffer(f.state.now, "Equipment", definition)
-					local result = f.api.Buy(
-						f.player,
-						request(0, "featured", f.state.now, "Equipment", definition)
-					)
-					expect(result.ok).toBe(true)
-					expect(result.revision).toBe(1)
-					expect(result.values).toEqual({
-						offerId = selected.offerId,
-						offerRevision = selected.offerRevision,
-						periodId = index - 1,
-						quantity = 1,
-						unitGold = 150,
-						goldSpent = 150,
-						goldBalance = 9_850,
-						remainingStock = 0,
-						instanceId = "bought_1",
-						definitionId = definition,
-						finishId = finish,
-					})
-					before.currency.gold = 9_850
-					before.shop = { periodId = index - 1, purchased = { [selected.stockKey] = 1 } }
-					before.equipment.bought_1 =
-						{ definitionId = definition, finishId = finish, isStarterGrant = false }
-					expect(gameplay(f.data)).toEqual(before)
-					expect(f.state.idCalls).toBe(1)
-					expect(f.state.clockCalls).toBe(0)
-				end
-			end
+	it("grants all six Featured sets without equipping, XP, jobs, or copied metadata", function()
+		for index, finish in ELEMENTS do
+			local definition = "elemental_sword_shield"
+			local f = fixture()
+			f.state.now = (index - 1) * 3_600
+			local before = gameplay(f.data)
+			local selected = currentOffer(f.state.now, "Equipment", definition)
+			local result =
+				f.api.Buy(f.player, request(0, "featured", f.state.now, "Equipment", definition))
+			expect(result.ok).toBe(true)
+			expect(result.revision).toBe(1)
+			expect(result.values).toEqual({
+				offerId = selected.offerId,
+				offerRevision = selected.offerRevision,
+				periodId = index - 1,
+				quantity = 1,
+				unitGold = 300,
+				goldSpent = 300,
+				goldBalance = 9_700,
+				remainingStock = 0,
+				instanceId = "bought_1",
+				definitionId = definition,
+				finishId = finish,
+			})
+			before.currency.gold = 9_700
+			before.shop = { periodId = index - 1, purchased = { [selected.stockKey] = 1 } }
+			before.equipment.bought_1 =
+				{ definitionId = definition, finishId = finish, isStarterGrant = false }
+			expect(gameplay(f.data)).toEqual(before)
+			expect(f.state.idCalls).toBe(1)
+			expect(f.state.clockCalls).toBe(0)
 		end
-	)
+	end)
+
+	it("honors either former Featured purchase until the shared refresh", function()
+		for _, key in { "featured_sword", "featured_shield", "featured_sword_shield" } do
+			local f = fixture()
+			f.data.shop = { periodId = 0, purchased = { [key] = 1 } }
+			local before = gameplay(f.data)
+			local view = assert(f.api.Get(f.player).view, "Expected Shop view")
+			local featured = viewOffer(view, "featured_sword_shield")
+			expect(featured.remainingStock).toBe(0)
+			expect(featured.maxPurchasable).toBe(0)
+			expect(f.api.Buy(f.player, request(0, "used", 0, "Equipment")).code).toBe(
+				"InsufficientStock"
+			)
+			expect(gameplay(f.data)).toEqual(before)
+			f.state.now = 3_600
+			expect(f.api.Buy(f.player, request(1, "refreshed", f.state.now, "Equipment")).ok).toBe(
+				true
+			)
+			expect(f.data.shop).toEqual({ periodId = 1, purchased = { featured_sword_shield = 1 } })
+		end
+	end)
 
 	it(
 		"replaces old personal usage only on a committed new-period purchase without resetting upgrades",
@@ -482,10 +497,10 @@ describe("ShopCommands capacity and rejection", function()
 	end)
 
 	it(
-		"counts protected equipped starters and promised outputs against Equipment capacity",
+		"counts the protected starter set and promised outputs against Equipment capacity",
 		function()
 			local f = fixture()
-			for index = 1, 9 do
+			for index = 1, 10 do
 				f.data.equipment[`retained_{index}`] = { definitionId = "legacy" }
 			end
 			f.data.craftingJobs = { active = job() }
@@ -874,7 +889,7 @@ describe("ShopCommands retries and rollback", function()
 			local loadout = copy(f.data.combatLoadout)
 			expect(f.api.Buy(f.player, request(1, "accepted-due")).ok).toBe(true)
 			expect(f.data.equipment.promised_output).toEqual({
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 			})
 			expect(

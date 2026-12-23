@@ -180,7 +180,9 @@ function EquipmentSaleCommand.new(DataService: DataSource): EquipmentSaleCommand
 				return { ok = false, code = "EquipmentChanged" }
 			end
 			local resolved = EquipmentCatalog.Resolve(entry.definitionId, entry.finishId)
-			local price = if resolved then resolved.sellGold else nil
+			local price = if resolved and resolved.profile.components
+				then resolved.sellGold
+				else nil
 			if not whole(price) or (price :: number) <= 0 then
 				return { ok = false, code = "NotSellable" }
 			end

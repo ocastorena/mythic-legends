@@ -36,7 +36,7 @@ local function profile(): Types.PlayerDoc
 		return "loadout_station"
 	end, 0)
 	assert(prepared, `[LoadoutCommands.spec] Fixture preparation failed: {tostring(problem)}`)
-	data.equipment.selected = { definitionId = "elemental_sword", finishId = "fire" }
+	data.equipment.selected = { definitionId = "elemental_sword_shield", finishId = "fire" }
 	data.equipment.shield = { definitionId = "elemental_shield", finishId = "water" }
 	data.materials.fire_material = { total = 15 }
 	data.mythlings.worker = {
@@ -69,13 +69,12 @@ local function profile(): Types.PlayerDoc
 end
 
 -- Forged payload cases are confined to this untrusted input boundary.
-local function equip(revision: number, token: string, replaceHand: string?): any
+local function equip(revision: number, token: string): any
 	return {
-		replaceHand = replaceHand,
 		requestId = `{revision}:{token}`,
 		expectedRevision = revision,
 		instanceId = "selected",
-		expectedDefinitionId = "elemental_sword",
+		expectedDefinitionId = "elemental_sword_shield",
 		expectedFinishId = "fire",
 	}
 end
@@ -155,178 +154,84 @@ local function futureSelection(revision: number, token: string): any
 	return request
 end
 
-local function shieldSelection(revision: number, token: string): any
-	local request = equip(revision, token)
-	request.instanceId = "shield"
-	request.expectedDefinitionId = "elemental_shield"
-	request.expectedFinishId = "water"
-	return request
-end
-
 describe("LoadoutCommands", function()
-	it("requires an explicit, revision-bound choice when both hands are occupied", function()
+	it("swaps both hands with one selection and retains both owned copies", function()
 		local f = fixture()
-		local before = gameplay(f.data)
-		expect(f.api.Equip(f.player, equip(0, "ambiguous")).code).toBe("ReplacementRequired")
-		expect(gameplay(f.data)).toEqual(before)
-		expect(f.api.Equip(f.player, equip(1, "forged", "Both")).code).toBe("InvalidRequest")
-		expect(f.api.Equip(f.player, equip(1, "swap", "Left")).ok).toBe(true)
-		expect(f.api.Equip(f.player, equip(1, "swap", "Right")).code).toBe("RequestConflict")
-		expect(f.api.Equip(f.player, equip(1, "stale", "Right")).code).toBe("StaleRevision")
-		expect(f.data.combatLoadout).toEqual({
-			primaryWeaponInstanceId = "starter_wooden_sword",
-			secondaryWeaponInstanceId = "selected",
-		})
-		expect(f.data.equipment).toEqual(before.equipment)
-	end)
-
-	it(
-		"fills the free hand with a separate copy, promotes the surviving sword and keeps both owned",
-		function()
-			local f = fixture()
-			f.data.combatLoadout = { primaryWeaponInstanceId = "copy" }
-			f.data.equipment.copy = copy(f.data.equipment.selected)
-			local owned = copy(f.data.equipment)
-			local result = f.api.Equip(f.player, equip(0, "second"))
-			expect(result.values and result.values.slot).toBe("SecondaryWeapon")
-			expect(f.data.combatLoadout.secondaryWeaponInstanceId).toBe("selected")
-			local g = fixture(copy(f.data))
-			expect(g.api.Equip(g.player, equip(1, "repeat")).values).toEqual({
-				instanceId = "selected",
-				definitionId = "elemental_sword",
-				finishId = "fire",
-				slot = "SecondaryWeapon",
-				changed = false,
-				shieldUnequipped = false,
-			})
-			local remove = unequip(2, "primary")
-			remove.expectedInstanceId = "copy"
-			expect(g.api.Unequip(g.player, remove).ok).toBe(true)
-			expect(g.data.combatLoadout).toEqual({ primaryWeaponInstanceId = "selected" })
-			expect(g.data.equipment).toEqual(owned)
-			local off = unequip(1, "secondary")
-			off.slot = "SecondaryWeapon"
-			off.expectedInstanceId = "selected"
-			expect(f.api.Unequip(f.player, off).ok).toBe(true)
-			expect(f.data.combatLoadout).toEqual({ primaryWeaponInstanceId = "copy" })
-		end
-	)
-
-	it("allows a shield to replace either sword but never pairs two shields", function()
-		for _, hand in { "Left", "Right" } do
-			local f = fixture()
-			expect(f.api.Equip(f.player, equip(0, "second", "Left")).ok).toBe(true)
-			local guard = shieldSelection(1, "guard")
-			guard.replaceHand = hand
-			expect(f.api.Equip(f.player, guard).ok).toBe(true)
-			expect(f.data.combatLoadout).toEqual({
-				primaryWeaponInstanceId = if hand == "Right"
-					then "selected"
-					else "starter_wooden_sword",
-				shieldInstanceId = "shield",
-			})
-			local invalid = shieldSelection(2, "invalid")
-			invalid.instanceId = "starter_wooden_shield"
-			invalid.expectedDefinitionId = "wooden_shield"
-			invalid.expectedFinishId = nil
-			invalid.replaceHand = "Right"
-			expect(f.api.Equip(f.player, invalid).code).toBe("SlotChanged")
-			expect(f.data.combatLoadout.shieldInstanceId).toBe("shield")
-		end
-	end)
-
-	it("puts both swords away for a two-handed weapon and prevents guard", function()
-		local f = fixture(nil, resolveFuture)
-		f.data.equipment.future = { definitionId = "future_two_hand" }
 		local owned = copy(f.data.equipment)
-		expect(f.api.Equip(f.player, equip(0, "dual", "Left")).ok).toBe(true)
-		expect(f.api.Equip(f.player, futureSelection(1, "hammer")).ok).toBe(true)
-		expect(f.data.combatLoadout).toEqual({ primaryWeaponInstanceId = "future" })
-		expect(f.api.Equip(f.player, shieldSelection(2, "guard")).code).toBe("ShieldIncompatible")
-		expect(f.api.Equip(f.player, equip(3, "back")).ok).toBe(true)
+		expect(f.api.Equip(f.player, equip(0, "swap")).ok).toBe(true)
 		expect(f.data.combatLoadout).toEqual({ primaryWeaponInstanceId = "selected" })
+		local remove = unequip(1, "put-away")
+		remove.expectedInstanceId = "selected"
+		expect(f.api.Unequip(f.player, remove).ok).toBe(true)
+		expect(f.data.combatLoadout).toEqual({})
+		local starter = equip(2, "starter")
+		starter.instanceId = "starter_wooden_sword"
+		starter.expectedDefinitionId = "wooden_sword_shield"
+		starter.expectedFinishId = nil
+		expect(f.api.Equip(f.player, starter).ok).toBe(true)
+		expect(f.data.combatLoadout).toEqual({ primaryWeaponInstanceId = starter.instanceId })
 		expect(f.data.equipment).toEqual(owned)
 	end)
 
-	it(
-		"equips all twelve named variants without touching ownership, economics, or progression",
-		function()
-			for _, definitionId in { "elemental_sword", "elemental_shield" } do
-				for _, finishId in FINISHES do
-					local f = fixture()
-					f.data.equipment.selected = { definitionId = definitionId, finishId = finishId }
-					local before = gameplay(f.data)
-					local request = equip(0, "variant")
-					request.expectedDefinitionId = definitionId
-					request.expectedFinishId = finishId
-					local isSword = definitionId == "elemental_sword"
-					request.replaceHand = if isSword then "Right" else "Left"
-					expect(f.api.Equip(f.player, request)).toEqual({
-						ok = true,
-						revision = 1,
-						values = {
-							instanceId = "selected",
-							definitionId = definitionId,
-							finishId = finishId,
-							slot = if isSword then "PrimaryWeapon" else "Shield",
-							changed = true,
-							shieldUnequipped = false,
-						},
-					})
-					if isSword then
-						before.combatLoadout.primaryWeaponInstanceId = "selected"
-					else
-						before.combatLoadout.shieldInstanceId = "selected"
-					end
-					expect(gameplay(f.data)).toEqual(before)
-					expect(f.state.operations).toEqual({ "Combat.EquipEquipment" })
-				end
-			end
-		end
-	)
-
-	it(
-		"permits protected starter selections without requiring finishes or changing starter flags",
-		function()
-			for _, kind in { "sword", "shield" } do
-				local f = fixture()
-				f.data.combatLoadout = {}
-				local before = gameplay(f.data)
-				local request = equip(0, "starter")
-				request.instanceId = `starter_wooden_{kind}`
-				request.expectedDefinitionId = `wooden_{kind}`
-				request.expectedFinishId = nil
-				expect(f.api.Equip(f.player, request).ok).toBe(true)
-				if kind == "sword" then
-					before.combatLoadout.primaryWeaponInstanceId = request.instanceId
-				else
-					before.combatLoadout.shieldInstanceId = request.instanceId
-				end
-				expect(gameplay(f.data)).toEqual(before)
-			end
-		end
-	)
-
-	it(
-		"allows independent empty slots and a Shield with no primary without automatic restoration",
-		function()
+	it("rejects per-hand choices, individual components and partial unequip", function()
+		for _, hand in { "Right", "Left" } do
 			local f = fixture()
 			local before = gameplay(f.data)
-			expect(f.api.Unequip(f.player, unequip(0, "empty-primary")).ok).toBe(true)
-			expect(f.data.combatLoadout).toEqual({ shieldInstanceId = "starter_wooden_shield" })
-			expect(f.api.Equip(f.player, shieldSelection(1, "shield-only")).ok).toBe(true)
-			local removeShield = unequip(2, "empty-shield")
-			removeShield.slot = "Shield"
-			removeShield.expectedInstanceId = "shield"
-			expect(f.api.Unequip(f.player, removeShield).ok).toBe(true)
-			expect(f.data.combatLoadout).toEqual({})
-			before.combatLoadout = {}
+			local request = equip(0, "split")
+			request.replaceHand = hand
+			expect(f.api.Equip(f.player, request).code).toBe("InvalidRequest")
 			expect(gameplay(f.data)).toEqual(before)
-			expect(f.state.operations).toEqual({
-				"Combat.UnequipEquipment",
-				"Combat.EquipEquipment",
-				"Combat.UnequipEquipment",
+		end
+		for _, definitionId in { "elemental_sword", "elemental_shield" } do
+			local f = fixture()
+			f.data.equipment.selected.definitionId = definitionId
+			local before = gameplay(f.data)
+			local request = equip(0, "single")
+			request.expectedDefinitionId = definitionId
+			expect(f.api.Equip(f.player, request).code).toBe("NotEquippable")
+			local remove = unequip(1, "partial")
+			remove.slot = "Shield"
+			expect(f.api.Unequip(f.player, remove).code).toBe("SlotChanged")
+			expect(gameplay(f.data)).toEqual(before)
+		end
+	end)
+
+	it("equips all six sets without changing ownership, economics, or progression", function()
+		for _, finishId in FINISHES do
+			local f = fixture()
+			f.data.equipment.selected.finishId = finishId
+			local before = gameplay(f.data)
+			local request = equip(0, "variant")
+			request.expectedFinishId = finishId
+			expect(f.api.Equip(f.player, request)).toEqual({
+				ok = true,
+				revision = 1,
+				values = {
+					instanceId = "selected",
+					definitionId = "elemental_sword_shield",
+					finishId = finishId,
+					slot = "PrimaryWeapon",
+					changed = true,
+					shieldUnequipped = false,
+				},
 			})
+			before.combatLoadout = { primaryWeaponInstanceId = "selected" }
+			expect(gameplay(f.data)).toEqual(before)
+			expect(f.state.operations).toEqual({ "Combat.EquipEquipment" })
+		end
+	end)
+
+	it(
+		"clears retired slot references when selecting a new set, even for an identical finish",
+		function()
+			local f = fixture()
+			f.data.equipment.copy = copy(f.data.equipment.selected)
+			f.data.combatLoadout = { primaryWeaponInstanceId = "copy", shieldInstanceId = "shield" }
+			local before = copy(f.data.equipment)
+			local result = f.api.Equip(f.player, equip(0, "other-copy"))
+			expect(result.values and result.values.changed).toBe(true)
+			expect(f.data.combatLoadout).toEqual({ primaryWeaponInstanceId = "selected" })
+			expect(f.data.equipment).toEqual(before)
 		end
 	)
 
@@ -339,7 +244,7 @@ describe("LoadoutCommands", function()
 			revision = 1,
 			values = {
 				instanceId = "selected",
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 				slot = "PrimaryWeapon",
 				changed = false,
@@ -349,68 +254,22 @@ describe("LoadoutCommands", function()
 		expect(gameplay(f.data)).toEqual(before)
 	end)
 
-	it(
-		"clears only the Shield reference for future two-hand weapons and never restores it automatically",
-		function()
-			for _, returnByUnequip in { false, true } do
-				local f = fixture(nil, resolveFuture)
-				f.data.equipment.future = { definitionId = "future_two_hand" }
-				local owned = copy(f.data.equipment)
-				local result = f.api.Equip(f.player, futureSelection(0, "two-hand"))
-				expect(result.ok).toBe(true)
-				expect(result.values).toEqual({
-					instanceId = "future",
-					definitionId = "future_two_hand",
-					slot = "PrimaryWeapon",
-					changed = true,
-					shieldUnequipped = true,
-				})
-				expect(f.data.combatLoadout).toEqual({ primaryWeaponInstanceId = "future" })
-				if returnByUnequip then
-					local request = unequip(1, "remove-two-hand")
-					request.expectedInstanceId = "future"
-					expect(f.api.Unequip(f.player, request).ok).toBe(true)
-				else
-					expect(f.api.Equip(f.player, equip(1, "one-hand")).ok).toBe(true)
-				end
-				expect(f.data.combatLoadout.shieldInstanceId).toBeNil()
-				expect(f.data.equipment).toEqual(owned)
-				expect(f.api.Equip(f.player, shieldSelection(2, "manual-shield")).ok).toBe(true)
-			end
-		end
-	)
-
-	it(
-		"repairs same two-hand selection compatibility and rejects even the already-selected Shield",
-		function()
-			local f = fixture(nil, resolveFuture)
-			f.data.equipment.future = { definitionId = "future_two_hand" }
-			f.data.combatLoadout =
-				{ primaryWeaponInstanceId = "future", shieldInstanceId = "shield" }
-			local before = gameplay(f.data)
-			expect(f.api.Equip(f.player, shieldSelection(0, "blocked")).code).toBe(
-				"ShieldIncompatible"
-			)
-			expect(gameplay(f.data)).toEqual(before)
-			local repaired = f.api.Equip(f.player, futureSelection(1, "repair"))
-			expect(repaired.ok).toBe(true)
-			expect(repaired.values).toEqual({
-				instanceId = "future",
-				definitionId = "future_two_hand",
-				slot = "PrimaryWeapon",
-				changed = true,
-				shieldUnequipped = true,
-			})
-			local same = f.api.Equip(f.player, futureSelection(2, "same-two-hand"))
-			expect(same.values).toEqual({
-				instanceId = "future",
-				definitionId = "future_two_hand",
-				slot = "PrimaryWeapon",
-				changed = false,
-				shieldUnequipped = false,
-			})
-		end
-	)
+	it("retains two-handed compatibility without restoring previous hand selections", function()
+		local f = fixture(nil, resolveFuture)
+		f.data.equipment.future = { definitionId = "future_two_hand" }
+		f.data.combatLoadout.shieldInstanceId = "shield"
+		local before = copy(f.data.equipment)
+		local result = f.api.Equip(f.player, futureSelection(0, "two-hand"))
+		expect(result.values and result.values.shieldUnequipped).toBe(true)
+		expect(f.data.combatLoadout).toEqual({ primaryWeaponInstanceId = "future" })
+		local remove = unequip(1, "put-away")
+		remove.expectedInstanceId = "future"
+		expect(f.api.Unequip(f.player, remove).ok).toBe(true)
+		expect(f.data.combatLoadout).toEqual({})
+		expect(f.api.Equip(f.player, equip(2, "both")).ok).toBe(true)
+		expect(f.data.combatLoadout).toEqual({ primaryWeaponInstanceId = "selected" })
+		expect(f.data.equipment).toEqual(before)
+	end)
 
 	it(
 		"rejects stale owned identity and unsupported metadata without using display names or fallback items",
@@ -474,17 +333,14 @@ describe("LoadoutCommands", function()
 				f.data.equipment.legacy = { definitionId = "legacy_weapon" }
 				f.data.combatLoadout.primaryWeaponInstanceId = instanceId
 				local before = gameplay(f.data)
-				expect(f.api.Equip(f.player, shieldSelection(0, "cannot-resolve")).code).toBe(
-					"InvalidLoadoutState"
-				)
-				expect(f.api.Unequip(f.player, unequip(1, "stale")).code).toBe("SlotChanged")
+				expect(f.api.Unequip(f.player, unequip(0, "stale")).code).toBe("SlotChanged")
 				expect(gameplay(f.data)).toEqual(before)
-				local request = unequip(2, "recover")
+				local request = unequip(1, "recover")
 				request.expectedInstanceId = instanceId
 				expect(f.api.Unequip(f.player, request).ok).toBe(true)
 				before.combatLoadout.primaryWeaponInstanceId = nil
 				expect(gameplay(f.data)).toEqual(before)
-				expect(f.api.Unequip(f.player, unequip(3, "already-empty")).code).toBe(
+				expect(f.api.Unequip(f.player, unequip(2, "already-empty")).code).toBe(
 					"SlotChanged"
 				)
 			end
@@ -655,58 +511,23 @@ describe("LoadoutCommands", function()
 		end
 	end)
 
-	it(
-		"rejects malformed selected equipment and incompatible primary metadata on Shield equip",
-		function()
-			local cases: { { code: string, shield: boolean, mutate: (any) -> () } } = {
-				{
-					code = "InvalidInventoryState",
-					shield = false,
-					mutate = function(data)
-						data.equipment.selected = false
-					end,
-				},
-				{
-					code = "InvalidInventoryState",
-					shield = false,
-					mutate = function(data)
-						data.equipment.selected.definitionId = ""
-					end,
-				},
-				{
-					code = "InvalidInventoryState",
-					shield = false,
-					mutate = function(data)
-						data.equipment.selected.finishId = false
-					end,
-				},
-				{
-					code = "InvalidLoadoutState",
-					shield = true,
-					mutate = function(data)
-						data.equipment.starter_wooden_sword = false
-					end,
-				},
-				{
-					code = "InvalidLoadoutState",
-					shield = true,
-					mutate = function(data)
-						data.combatLoadout.primaryWeaponInstanceId = "shield"
-					end,
-				},
+	it("rejects malformed selected equipment", function()
+		for _, malformed in
+			{
+				false,
+				{ definitionId = "" },
+				{ definitionId = "elemental_sword_shield", finishId = false },
+				{ definitionId = "elemental_sword_shield", isStarterGrant = 1 },
 			}
-			for _, case in cases do
-				local f = fixture()
-				case.mutate(f.data)
-				local before = gameplay(f.data)
-				local request = if case.shield
-					then shieldSelection(0, "bad-primary")
-					else equip(0, "bad-owned")
-				expect(f.api.Equip(f.player, request).code).toBe(case.code)
-				expect(gameplay(f.data)).toEqual(before)
-			end
+		do
+			local f = fixture()
+			local equipment: any = f.data.equipment
+			equipment.selected = malformed
+			local before = gameplay(f.data)
+			expect(f.api.Equip(f.player, equip(0, "bad-owned")).code).toBe("InvalidInventoryState")
+			expect(gameplay(f.data)).toEqual(before)
 		end
-	)
+	end)
 
 	it(
 		"rolls back either slot mutation and its receipt when the session ends after the callback",
@@ -716,7 +537,7 @@ describe("LoadoutCommands", function()
 				f.state.loseSessionAfterCallback = true
 				local before = copy(f.data)
 				local result = if equipping
-					then f.api.Equip(f.player, equip(0, "session-loss", "Right"))
+					then f.api.Equip(f.player, equip(0, "session-loss"))
 					else f.api.Unequip(f.player, unequip(0, "session-loss"))
 				expect(result.code).toBe("DataUnavailable")
 				expect(f.state.callbackCalls).toBe(1)
@@ -729,7 +550,7 @@ describe("LoadoutCommands", function()
 		"replays original outcomes after later slot changes without toggling or restoring either item",
 		function()
 			local f = fixture()
-			local first = equip(0, "first", "Right")
+			local first = equip(0, "first")
 			local equipped = f.api.Equip(f.player, first)
 			local second = unequip(1, "second")
 			second.expectedInstanceId = "selected"
@@ -759,18 +580,18 @@ describe("LoadoutCommands", function()
 		"binds the operation and complete selection identity in retained request receipts",
 		function()
 			local f = fixture()
-			expect(f.api.Equip(f.player, equip(0, "binding", "Right")).ok).toBe(true)
+			expect(f.api.Equip(f.player, equip(0, "binding")).ok).toBe(true)
 			local changes: { [string]: string } = {
 				instanceId = "shield",
 				expectedDefinitionId = "elemental_shield",
 				expectedFinishId = "water",
 			}
 			for field, value in changes do
-				local request = equip(0, "binding", "Right")
+				local request = equip(0, "binding")
 				request[field] = value
 				expect(f.api.Equip(f.player, request).code).toBe("RequestConflict")
 			end
-			local noFinish = equip(0, "binding", "Right")
+			local noFinish = equip(0, "binding")
 			noFinish.expectedFinishId = nil
 			expect(f.api.Equip(f.player, noFinish).code).toBe("RequestConflict")
 			expect(f.api.Unequip(f.player, unequip(0, "binding")).code).toBe("RequestConflict")
@@ -792,7 +613,7 @@ describe("LoadoutCommands", function()
 		"retains successful and rejected decisions through reconnect and rejects stale replacement selections",
 		function()
 			local f = fixture()
-			local request = equip(0, "persisted", "Right")
+			local request = equip(0, "persisted")
 			local result = f.api.Equip(f.player, request)
 			expect(result.ok).toBe(true)
 			local rejected = unequip(1, "wrong-slot")

@@ -153,7 +153,7 @@ end
 
 describe("Crafting station view", function()
 	it(
-		"quotes all twelve sorted recipes with the exact start envelope and no read-side work",
+		"quotes all six sorted recipes with the exact start envelope and no read-side work",
 		function()
 			local recipes = copy(Recipes)
 			for _, recipe in recipes do
@@ -182,7 +182,7 @@ describe("Crafting station view", function()
 			expect(view.busy).toBe(false)
 			expect(view.blockingCode).toBeNil()
 			expect(view.activeJob).toBeNil()
-			expect(#view.recipes).toBe(12)
+			expect(#view.recipes).toBe(6)
 			for index, entry in view.recipes do
 				local expected = startRequest(entry.recipeId)
 				expected.requestId = "0:quoted"
@@ -227,7 +227,7 @@ describe("Crafting station view", function()
 		"reports the paid promise and exact cancel boundary without completing or allocating",
 		function()
 			local f = fixture()
-			expect(f.jobs.StartToDraft(f.data, 10, startRequest("elemental_sword_fire")).ok).toBe(
+			expect(f.jobs.StartToDraft(f.data, 10, startRequest("elemental_sword_shield_fire")).ok).toBe(
 				true
 			)
 			local saved = assert(f.data.craftingJobs, "Expected active job")
@@ -257,19 +257,19 @@ describe("Crafting station view", function()
 				expect(view.blockingCode).toBe("StationBusy")
 				expect(active).toEqual({
 					jobId = jobId,
-					recipeId = "elemental_sword_fire",
+					recipeId = "elemental_sword_shield_fire",
 					stationInstanceId = "craft_station",
 					status = "Active",
 					startedAt = 10,
 					completesAt = 70,
 					remainingSeconds = math.max(0, 70 - now),
 					completionPending = due,
-					resultDefinitionId = "elemental_sword",
+					resultDefinitionId = "elemental_sword_shield",
 					resultFinishId = "fire",
 					quantity = 1,
 					canCancel = not due,
-					cancelRefundGold = if due then 0 else 50,
-					cancelRefundMaterials = if due then {} else { fire_material = 5 },
+					cancelRefundGold = if due then 0 else 100,
+					cancelRefundMaterials = if due then {} else { fire_material = 10 },
 				})
 				for _, entry in view.recipes do
 					expect(entry.canStart).toBe(false)
@@ -292,7 +292,7 @@ describe("Crafting station view", function()
 			f.data.craftingJobs = nil
 			expect(read(f.jobs, f.data, 20).busy).toBe(false)
 			expect(f.data.craftingJobs).toBeNil()
-			expect(f.jobs.StartToDraft(f.data, 10, startRequest("elemental_sword_fire")).ok).toBe(
+			expect(f.jobs.StartToDraft(f.data, 10, startRequest("elemental_sword_shield_fire")).ok).toBe(
 				true
 			)
 			local saved = assert(f.data.craftingJobs, "Expected canonical job")
@@ -333,19 +333,19 @@ describe("Crafting station view", function()
 				{
 					code = "InsufficientGold",
 					change = function(data)
-						data.currency.gold = 49
+						data.currency.gold = 99
 					end,
 				},
 				{
 					code = "InsufficientMaterials",
 					change = function(data)
-						data.materials.fire_material.total = 4
+						data.materials.fire_material.total = 9
 					end,
 				},
 				{
 					code = "InventoryFull",
 					change = function(data)
-						for index = 1, 10 do
+						for index = 1, 11 do
 							data.equipment[`retained_{index}`] =
 								{ definitionId = "retained_legacy_item" }
 						end
@@ -367,7 +367,7 @@ describe("Crafting station view", function()
 				local view = read(f.jobs, f.data, now)
 				local found = false
 				for _, entry in view.recipes do
-					if entry.recipeId == "elemental_sword_fire" then
+					if entry.recipeId == "elemental_sword_shield_fire" then
 						found = true
 						expect(entry.canStart).toBe(false)
 						expect(entry.startCode).toBe(case.code)
@@ -387,21 +387,21 @@ describe("Crafting station view", function()
 		function()
 			local recipes = copy(Recipes)
 			local f = fixture(recipes)
-			expect(f.jobs.StartToDraft(f.data, 10, startRequest("elemental_sword_fire")).ok).toBe(
+			expect(f.jobs.StartToDraft(f.data, 10, startRequest("elemental_sword_shield_fire")).ok).toBe(
 				true
 			)
-			local edited = recipes.elemental_sword_fire
+			local edited = recipes.elemental_sword_shield_fire
 			edited.goldCost, edited.durationSeconds = 75, 120
 			edited.materials.fire_material = 7
 			local before, configured = copy(f.data), copy(recipes)
 			local view = read(f.jobs, f.data, 20)
 			local originalView = copy(view)
 			local active = assert(view.activeJob, "Expected recorded promise")
-			expect(active.cancelRefundGold).toBe(50)
-			expect(active.cancelRefundMaterials).toEqual({ fire_material = 5 })
+			expect(active.cancelRefundGold).toBe(100)
+			expect(active.cancelRefundMaterials).toEqual({ fire_material = 10 })
 			expect(active.completesAt).toBe(70)
 			for _, entry in view.recipes do
-				if entry.recipeId == "elemental_sword_fire" then
+				if entry.recipeId == "elemental_sword_shield_fire" then
 					expect(entry.goldCost).toBe(75)
 					expect(entry.materialQuantity).toBe(7)
 					expect(entry.durationSeconds).toBe(120)
@@ -420,9 +420,9 @@ describe("Crafting station view", function()
 			expect(f.data).toEqual(before)
 			expect(recipes).toEqual(configured)
 			expect(read(f.jobs, f.data, 20)).toEqual(originalView)
-			recipes.elemental_sword_fire = nil
+			recipes.elemental_sword_shield_fire = nil
 			local removed = read(f.jobs, f.data, 20)
-			expect(#removed.recipes).toBe(11)
+			expect(#removed.recipes).toBe(5)
 			expect(removed.activeJob).toEqual(originalView.activeJob)
 			noPrivateFields(removed)
 			expect(f.state.ids).toBe(2)
@@ -440,7 +440,7 @@ describe("Crafting station view", function()
 			)
 			expect(promise.resultDefinitionId).toBe("retired_definition")
 			expect(promise.resultFinishId).toBe("retired_finish")
-			expect(promise.cancelRefundGold).toBe(50)
+			expect(promise.cancelRefundGold).toBe(100)
 		end
 	)
 
@@ -448,9 +448,9 @@ describe("Crafting station view", function()
 		"preserves a fractional-time promise and its reservations even alongside opaque or overfull state",
 		function()
 			local f = fixture()
-			expect(f.jobs.StartToDraft(f.data, 10.75, startRequest("elemental_sword_fire")).ok).toBe(
-				true
-			)
+			expect(
+				f.jobs.StartToDraft(f.data, 10.75, startRequest("elemental_sword_shield_fire")).ok
+			).toBe(true)
 			local justStarted = read(f.jobs, f.data, 10.75)
 			local active = assert(justStarted.activeJob, "Expected fractional promise")
 			expect(active.startedAt).toBe(10.75)
@@ -570,7 +570,7 @@ describe("Crafting station view", function()
 				expect(code).toBe("InvalidTimestamp")
 			end
 			local recipes = copy(Recipes)
-			recipes.elemental_sword_fire.materials = { water_material = 5 }
+			recipes.elemental_sword_shield_fire.materials = { water_material = 5 }
 			local invalidRecipe = fixture(recipes)
 			local view, code =
 				invalidRecipe.jobs.ReadStation(invalidRecipe.data, 20, "craft_station")
@@ -578,7 +578,11 @@ describe("Crafting station view", function()
 			expect(code).toBe("InvalidRecipe")
 			local active = fixture()
 			expect(
-				active.jobs.StartToDraft(active.data, 10, startRequest("elemental_sword_fire")).ok
+				active.jobs.StartToDraft(
+					active.data,
+					10,
+					startRequest("elemental_sword_shield_fire")
+				).ok
 			).toBe(true)
 			local saved = assert(active.data.craftingJobs, "Expected job")
 			local _, job = next(saved)

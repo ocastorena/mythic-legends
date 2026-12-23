@@ -181,10 +181,10 @@ defaults to samples. The switch takes effect when the next Studio server starts.
 
 | StudioSampleData | Gold | Mythlings | Materials | Equipment |
 | --- | ---: | --- | --- | --- |
-| On (default) | 25,000 | Six at levels 1–40 | 235 Fire, 75 of each other normal type | Wooden pair, six elemental swords, Vulcan and Triton Shields |
-| Off | 100 | None | None | Wooden pair |
+| On (default) | 25,000 | Six at levels 1–40 | 235 Fire, 75 of each other normal type | Wooden Sword & Shield and six elemental sets |
+| Off | 100 | None | None | Wooden Sword & Shield |
 
-Both modes equip the protected wooden pair. Each test player has an independent temporary
+Both modes equip the protected wooden set. Each test player has an independent temporary
 profile. Resetting a character keeps changes. Stop and start Play to reset the inventory.
 Edit [StudioPlaytest](src/ReplicatedStorage/Shared/Configurations/StudioPlaytest.lua) to adjust
 the sample contents. The sample items use the normal gameplay and Inventory paths, including
@@ -196,11 +196,10 @@ The preview has no HUD bindings, combat effects, crafting or sale actions. Fresh
 starts with no potions.
 
 To check controller navigation, use the Xbox preset and open Inventory with samples enabled.
-Cycle tabs with the bumpers. Move from the wooden sword to the Light sword without pressing A.
-The details should show Sol Sword and Equip. Move down to the Fire Shield and check that its
-entire rounded outline is visible. Open Equip and check that the dialog names Vulcan Shield.
-Press B, switch tabs and return. The same Shield should have focus and the starter pair should
-still have the hand badges. Repeat with a Mythling, potion and Material, checking that the
+Cycle tabs with the bumpers. Move from the wooden set to Sol Sword & Shield without pressing A.
+The details should show the Light effect, attack and block costs, and Equip. Select Vulcan Sword
+& Shield and verify that one press moves the check mark to that card. Switch tabs and return,
+then equip the protected wooden set again. Repeat with a Mythling, potion and Material, checking that the
 preview follows focus and canceling each dialog leaves inventory and assignments unchanged.
 
 Studio uses ProfileStore's isolated mock. Published servers ignore this switch. The automated
@@ -315,8 +314,8 @@ Catalogue validation adds no save-schema change, UI, Shop, or crafting integrati
 
 ### Launch Equipment catalogue review
 
-`Equipment.definitions` and `EquipmentRecipes` describe the wooden pair and twelve named elemental
-items without granting or equipping them. `EquipmentCatalog.Resolve(definitionId, finishId)` returns
+`Equipment.definitions` and `EquipmentRecipes` describe the wooden set and six named elemental
+sets without granting or equipping them. `EquipmentCatalog.Resolve(definitionId, finishId)` returns
 their fixed rarity, name, element, sword-effect reference, sell value, and shared base profile.
 Crafted definitions require a valid finish; plain wooden items reject one. Names are not lookup keys.
 
@@ -327,7 +326,7 @@ and non-GUI client attack/guard input use canonical definition/finish metadata. 
 and VFX consumers retain the wooden-only compatibility map.
 
 Crafted model bindings and thumbnails are explicitly empty while assets remain undecided. There is
-no wooden-model fallback, GUI change, or saved-stat copy. Server elemental-effect logic is implemented
+no wooden-model fallback or saved-stat copy. Server elemental-effect logic is implemented
 below, but crafted combat still needs approved assets and live verification.
 Headless crafting, Shop delivery, and atomic loadout commands consume this catalogue, but unbound crafted items
 cannot pass the server's mounted-Equipment action checks. See the
@@ -336,14 +335,13 @@ cannot pass the server's mounted-Equipment action checks. See the
 ### Starter initialization and atomic loadout review
 
 The recurring player template has empty Equipment and loadout tables. Schema preparation grants the
-protected wooden pair and initial slot references only for clearly untouched initialization state;
-it does not refill chosen empty slots, replace missing items, or reinterpret ambiguous retained
-progress as a new player. Reconnect/reset preserves the saved selection. See the
+protected wooden set with one primary reference for untouched profiles. Existing starter pairs
+merge under the original sword ID. An empty loadout stays empty on reconnect. See the
 [initialization contract](docs/TECHNICAL_DESIGN.md#one-time-starter-equipment-initialization).
 
 Canonical `CombatService.EquipEquipment` and `UnequipEquipment` use revision-bound transactions
-and exact owned identities. Equip derives legal choices from metadata. Pass `replaceHand` for
-a choice between two occupied hands. Unequip requires the expected hand occupant. The existing `Combat.Equip` endpoint now adapts its instance-only request to that
+and exact owned identities. Equip selects one set for both hands. Unequip requires the primary
+reference and its expected occupant. The legacy `Combat.Equip` endpoint adapts its request to that
 atomic command, while `Combat.GetLoadout` is read-only and never selects a replacement automatically.
 The matching `Combat.EquipEquipment`/`UnequipEquipment` RemoteFunctions preserve caller-owned retry
 envelopes and return `TransactionResult`. All four loadout endpoints share request admission; legacy
@@ -363,11 +361,10 @@ the original profile when the old selection disappears. Crafted assets
 remain unbound, with no wooden fallback. Existing effects survive loadout changes under the
 accounting rules below.
 
-In Inventory, check that a new player sees R on the wooden sword and L on the Shield. With a
-second owned sword, cancel the replacement dialog, then replace the Shield. Verify two distinct
-swords, no guard, unchanged ownership and no sale option for either equipped item. Replace either
-sword with a Shield. Check promotion, reconnect and controller focus between the tab and cards.
-Exercise two-handed exclusion with isolated test definitions until authored content exists.
+In Inventory, check that a new player has one protected Wooden Sword & Shield card and uses one
+of 12 Equipment slots. Tap Unequip to clear both mounts. Tap Equip to restore both. With sample
+items, switch between sets and verify one check mark, no hand picker, and no sale action on the
+equipped set. Selling a spare set should release one slot and pay its combined price once.
 
 Run the verification commands above for one-time defaults, retained/ambiguous saves, empty-slot
 reconnects, stale/replayed commands, compatibility, mount identity, rollback, and cross-endpoint
@@ -1000,8 +997,8 @@ timer, profile auto-load, or explicit save request.
 `InventoryService.SellEquipment(player, request)` is a server-only, revision-bound command.
 Select an owned instance with its exact definition/optional finish and quoted Gold value. The
 command requires it to be unequipped, protects original starter grants, resolves the fixed sale
-value from metadata, and removes the item and credits Gold in one transaction. All twelve crafted
-variants initially sell for 25 Gold, independently of their acquisition route. Crafting refund
+value from metadata, and removes the item and credits Gold in one transaction. All six crafted
+sets initially sell for 50 Gold, independently of their acquisition route. Crafting refund
 headroom remains protected, and retries cannot sell twice. The sale itself never changes loadout,
 jobs, reservations, or Shrine work; shared transaction preparation may complete a due job first.
 
@@ -1016,8 +1013,8 @@ remain separate.
 `CraftingService.StartJob(player, request)` and `CancelJob(player, request)` are
 revision-bound commands for connected players with loaded profiles. Start validates the permanent
 Station and exact recipe quote, charges Gold/owned Materials, and reserves Equipment output plus
-Material refund space. One active job is allowed. The twelve launch recipes initially cost 50 Gold
-and five matching Materials, produce one named elemental item, and take 60 seconds.
+Material refund space. One active job is allowed. The six launch recipes initially cost 100 Gold
+and ten matching Materials, produce one named Sword & Shield, and take 60 seconds.
 
 Versioned receipts retain actual payments, exact definition/finish and generated output IDs, and the
 server deadline. Due jobs grant that recorded output automatically without equipping it; unfinished
@@ -1061,7 +1058,7 @@ An active legacy job blocks new starts without gaining invented deadlines or ref
 promises remain independent of later recipe edits. See the
 [read-view contract](docs/TECHNICAL_DESIGN.md#crafting-station-read-view).
 
-Run the verification commands above for read/Start eligibility parity, all twelve recipes,
+Run the verification commands above for read/Start eligibility parity, all six recipes,
 deadline boundaries, malformed state, unavailable profiles, projection isolation, and unchanged
 state/ID counts. The projection adds no menus; the transport and proximity boundary are below.
 
@@ -1112,7 +1109,7 @@ and personal usage commit together. The request quotes the period and lossless o
 a client-selected result or price. All six Materials remain listed after selling out.
 
 The initial schedule uses Unix epoch zero and hourly boundaries. Featured rotates Fire, Water,
-Earth, Air, Light, Dark, with a matching sword/Shield pair at 150 Gold each and one of each per player.
+Earth, Air, Light, Dark, with one matching Sword & Shield at 300 Gold per player per hour.
 Each normal Material has ten personal units per hour at its configured buy price. Reconnects,
 server changes, catalogue revisions, Base size, and Inventory upgrades do not replenish stock;
 missed allowances never accumulate. Publish future catalogue changes at a shared period boundary.

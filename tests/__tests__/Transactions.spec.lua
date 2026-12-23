@@ -87,20 +87,13 @@ describe("fresh player data", function()
 		)
 		expect(upgrades).toEqual({ materials = 0, mythlings = 0, equipment = 0 })
 
-		local sword = assert(
+		local starter = assert(
 			prepared.equipment.starter_wooden_sword,
 			"[Transactions.spec] Expected prepared.equipment.starter_wooden_sword"
 		)
-		local shield = assert(
-			prepared.equipment.starter_wooden_shield,
-			"[Transactions.spec] Expected prepared.equipment.starter_wooden_shield"
-		)
-		expect(sword.definitionId).toBe(Configuration.starterSwordId)
-		expect(shield.definitionId).toBe(Configuration.starterShieldId)
-		expect(sword.isStarterGrant).toBe(true)
-		expect(shield.isStarterGrant).toBe(true)
+		expect(starter.definitionId).toBe(Configuration.starterEquipmentId)
+		expect(starter.isStarterGrant).toBe(true)
 		expect(prepared.combatLoadout.primaryWeaponInstanceId).toBe("starter_wooden_sword")
-		expect(prepared.combatLoadout.shieldInstanceId).toBe("starter_wooden_shield")
 
 		local transactions = assert(
 			PlayerDataTemplate.transactions,
@@ -145,7 +138,7 @@ describe("Projection.Build", function()
 			expect(projection.receipts).toBeNil()
 			expect(projection.craftingJobs).toBeNil()
 			expect(projection.equipment.starter_wooden_sword.isStarterGrant).toBeNil()
-			expect(projection.equipment.starter_wooden_shield.isStarterGrant).toBeNil()
+			expect(projection.equipment.starter_wooden_shield).toBeNil()
 
 			projection.currency.gold = 999
 			projection.materials.fire.total = 999
@@ -154,7 +147,7 @@ describe("Projection.Build", function()
 			expect(data.currency.gold).toBe(100)
 			expect(data.materials.fire.total).toBe(5)
 			expect(data.equipment.starter_wooden_sword.definitionId).toBe(
-				Configuration.starterSwordId
+				Configuration.starterEquipmentId
 			)
 			expect(data.base.stands.fake).toBeNil()
 
@@ -615,13 +608,9 @@ describe("Transactions.Run receipts and commit isolation", function()
 		local currency = data.currency
 		local materials = data.materials
 		local equipment = data.equipment
-		local sword = assert(
+		local starter = assert(
 			equipment.starter_wooden_sword,
 			"[Transactions.spec] Expected equipment.starter_wooden_sword"
-		)
-		local shield = assert(
-			equipment.starter_wooden_shield,
-			"[Transactions.spec] Expected equipment.starter_wooden_shield"
 		)
 		local base = data.base
 		local stands = base.stands
@@ -638,8 +627,7 @@ describe("Transactions.Run receipts and commit isolation", function()
 		expect(data.currency).toBe(currency)
 		expect(data.materials).toBe(materials)
 		expect(data.equipment).toBe(equipment)
-		expect(data.equipment.starter_wooden_sword).toBe(sword)
-		expect(data.equipment.starter_wooden_shield).toBe(shield)
+		expect(data.equipment.starter_wooden_sword).toBe(starter)
 		expect(data.base).toBe(base)
 		expect(data.base.stands).toBe(stands)
 		expect(data.currency.gold).toBe(150)

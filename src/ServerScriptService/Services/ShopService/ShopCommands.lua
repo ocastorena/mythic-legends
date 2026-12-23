@@ -189,6 +189,13 @@ local function inventoryRoom(data: Types.PlayerDoc, offer: Types.ShopOffer): (nu
 end
 
 local function stockRemaining(purchased: { [string]: number }, offer: Types.ShopOffer): number
+	-- A purchase of either former component used this period's Featured allowance.
+	if
+		offer.stockKey == "featured_sword_shield"
+		and ((purchased.featured_sword or 0) > 0 or (purchased.featured_shield or 0) > 0)
+	then
+		return 0
+	end
 	return math.max(0, offer.stockLimit - (purchased[offer.stockKey] or 0))
 end
 

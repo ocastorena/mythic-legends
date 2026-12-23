@@ -56,4 +56,21 @@ function EquipmentCatalog.Resolve(
 	return resolved :: Types.ResolvedEquipment?
 end
 
+-- Combat and stat previews share the exact same finish and component definitions.
+function EquipmentCatalog.Component(
+	item: Types.ResolvedEquipment,
+	slot: Types.EquipmentSlot
+): Types.ResolvedEquipment?
+	local components = item.profile.components
+	if not components or slot == "SecondaryWeapon" then
+		return nil
+	end
+	local id = if slot == "PrimaryWeapon" then components.sword else components.shield
+	local component = EquipmentCatalog.Resolve(id, item.finishId)
+	if not component or component.profile.kind ~= slot or component.element ~= item.element then
+		return nil
+	end
+	return component
+end
+
 return table.freeze(EquipmentCatalog)

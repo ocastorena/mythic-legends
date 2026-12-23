@@ -33,7 +33,7 @@ end
 
 describe("ShopCatalog", function()
 	it(
-		"pins the approved hourly six-element cycle and eight ordered offers without per-player state",
+		"pins the approved hourly six-element cycle and seven ordered offers without per-player state",
 		function()
 			expect((ShopCatalog.ValidateLaunch())).toBe(true)
 			expect(Shop.epochSeconds).toBe(0)
@@ -46,7 +46,7 @@ describe("ShopCatalog", function()
 				expect(period.featuredElement).toBe(element)
 				expect(period.startsAt).toBe(periodId * 3600)
 				expect(period.refreshAt).toBe((periodId + 1) * 3600)
-				expect(#period.offers).toBe(8)
+				expect(#period.offers).toBe(7)
 				for index = 1, 6 do
 					local offer = period.offers[index]
 					expect(offer.kind).toBe("Material")
@@ -57,23 +57,20 @@ describe("ShopCatalog", function()
 					expect(offer.offerId).toBe(offer.materialId)
 					expect(offer.stockKey).toBe(offer.materialId)
 				end
-				for index = 7, 8 do
-					local offer = period.offers[index]
-					local item = assert(
-						EquipmentCatalog.Resolve(offer.definitionId, offer.finishId),
-						"[ShopCatalog.spec] Expected named item"
-					)
-					expect(offer.kind).toBe("Equipment")
-					expect(offer.unitGold).toBe(150)
-					expect(offer.stockLimit).toBe(1)
-					expect(offer.offerId).toBe(
-						if index == 7 then "featured_sword" else "featured_shield"
-					)
-					expect(offer.stockKey).toBe(offer.offerId)
-					expect(item.element).toBe(element)
-					expect(item.rarity).toBe("Rare")
-					expect(item.sellGold).toBe(25)
-				end
+				local offer = period.offers[7]
+				local item = assert(
+					EquipmentCatalog.Resolve(offer.definitionId, offer.finishId),
+					"[ShopCatalog.spec] Expected named item"
+				)
+				expect(offer.kind).toBe("Equipment")
+				expect(offer.unitGold).toBe(300)
+				expect(offer.stockLimit).toBe(1)
+				expect(offer.offerId).toBe("featured_sword_shield")
+				expect(item.definitionId).toBe("elemental_sword_shield")
+				expect(offer.stockKey).toBe(offer.offerId)
+				expect(item.element).toBe(element)
+				expect(item.rarity).toBe("Rare")
+				expect(item.sellGold).toBe(50)
 			end
 		end
 	)
@@ -123,12 +120,12 @@ describe("ShopCatalog", function()
 			local api = ShopCatalog.new(f)
 			local before = resolve(api, 0)
 			f.config.refreshSeconds = 1
-			f.config.rotation[1].sword.unitGold = 900
+			f.config.rotation[1].featured.unitGold = 900
 			f.materials.fire_material.buyGold = 900
-			f.recipes.elemental_sword_fire.materials.fire_material = 999
+			f.recipes.elemental_sword_shield_fire.materials.fire_material = 999
 			expect(resolve(api, 0)).toEqual(before)
 			expect(table.isfrozen(Shop)).toBe(true)
-			expect(table.isfrozen(Shop.rotation[1].sword)).toBe(true)
+			expect(table.isfrozen(Shop.rotation[1].featured)).toBe(true)
 			expect(table.isfrozen(before)).toBe(true)
 			expect(table.isfrozen(before.offers)).toBe(true)
 			for _, offer in before.offers do
@@ -147,7 +144,7 @@ describe("ShopCatalog", function()
 		local f = fixture()
 		f.materials.fire_material.buyGold = 11
 		f.config.materials[1].stockLimit = 12
-		f.config.rotation[1].sword.unitGold = 170
+		f.config.rotation[1].featured.unitGold = 340
 		local tuned = resolve(ShopCatalog.new(f), 0)
 		for _, index in { 1, 7 } do
 			expect(tuned.offers[index].stockKey).toBe(base.offers[index].stockKey)
@@ -162,7 +159,7 @@ describe("ShopCatalog", function()
 		expect(water.offers[7].offerRevision == base.offers[7].offerRevision).toBe(false)
 		for _, price in { MAX_SAFE_INTEGER - 1, MAX_SAFE_INTEGER } do
 			local large = fixture()
-			large.config.rotation[1].sword.unitGold = price
+			large.config.rotation[1].featured.unitGold = price
 			local quote = resolve(ShopCatalog.new(large), 0).offers[7].offerRevision
 			expect(string.find(quote, string.format("%.0f", price), 1, true) ~= nil).toBe(true)
 			expect(#quote <= 128).toBe(true)
@@ -221,25 +218,25 @@ describe("ShopCatalog", function()
 					f.config.rotation[1].element = "Dark"
 				end,
 				function(f)
-					f.config.rotation[1].sword.definitionId = "wooden_sword"
+					f.config.rotation[1].featured.definitionId = "wooden_sword"
 				end,
 				function(f)
-					f.config.rotation[1].sword.finishId = "water"
+					f.config.rotation[1].featured.finishId = "water"
 				end,
 				function(f)
-					f.config.rotation[1].shield = f.config.rotation[1].sword
+					f.config.rotation[1].shield = f.config.rotation[1].featured
 				end,
 				function(f)
-					f.config.rotation[1].sword.stockLimit = 2
+					f.config.rotation[1].featured.stockLimit = 2
 				end,
 				function(f)
-					f.config.rotation[1].sword.unitGold = 0 / 0
+					f.config.rotation[1].featured.unitGold = 0 / 0
 				end,
 				function(f)
-					f.config.rotation[1].sword.recipeId = "missing_recipe"
+					f.config.rotation[1].featured.recipeId = "missing_recipe"
 				end,
 				function(f)
-					f.config.rotation[1].sword.ownedRarity = "Mythical"
+					f.config.rotation[1].featured.ownedRarity = "Mythical"
 				end,
 				function(f)
 					f.config = setmetatable(f.config, {})
@@ -251,19 +248,19 @@ describe("ShopCatalog", function()
 					f.materials.fire_material.stackLimit = 1
 				end,
 				function(f)
-					f.recipes.elemental_sword_fire.resultFinishId = "dark"
+					f.recipes.elemental_sword_shield_fire.resultFinishId = "dark"
 				end,
 				function(f)
-					f.recipes.elemental_sword_fire.materials = { water_material = 5 }
+					f.recipes.elemental_sword_shield_fire.materials = { water_material = 5 }
 				end,
 				function(f)
-					f.recipes.elemental_sword_fire.durationSeconds = 0 / 0
+					f.recipes.elemental_sword_shield_fire.durationSeconds = 0 / 0
 				end,
 				function(f)
-					f.recipes.elemental_sword_fire.quantity = 2
+					f.recipes.elemental_sword_shield_fire.quantity = 2
 				end,
 				function(f)
-					f.recipes.unreferenced = f.recipes.elemental_sword_fire
+					f.recipes.unreferenced = f.recipes.elemental_sword_shield_fire
 				end,
 			}
 			for _, change in changes do
@@ -288,16 +285,16 @@ describe("ShopCatalog", function()
 					f.materials.fire_material.buyGold = 2
 				end,
 				function(f)
-					f.config.rotation[1].sword.unitGold = 100
+					f.config.rotation[1].featured.unitGold = 200
 				end,
 				function(f)
 					f.config.materials[1].stockLimit = 9
 				end,
 				function(f)
-					f.recipes.elemental_sword_fire.quantity = 4
+					f.recipes.elemental_sword_shield_fire.quantity = 4
 				end,
 				function(f)
-					f.recipes.elemental_sword_fire.goldCost = MAX_SAFE_INTEGER
+					f.recipes.elemental_sword_shield_fire.goldCost = MAX_SAFE_INTEGER
 				end,
 				function(f)
 					f.materials.fire_material.buyGold = MAX_SAFE_INTEGER
@@ -312,7 +309,7 @@ describe("ShopCatalog", function()
 				local item = EquipmentCatalog.Resolve(id, finish)
 				if item then
 					item = table.clone(item)
-					item.sellGold = 150
+					item.sellGold = 200
 				end
 				return item
 			end

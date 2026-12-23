@@ -303,9 +303,9 @@ local function validateRecipes(
 			not recipe
 			or not closed(recipe, RECIPE_FIELDS)
 			or not whole(recipe.goldCost)
-			or not whole(recipe.quantity)
+			or recipe.quantity ~= 1
 			or not positive(recipe.durationSeconds)
-			or (recipe.resultDefinitionId ~= "elemental_sword" and recipe.resultDefinitionId ~= "elemental_shield")
+			or recipe.resultDefinitionId ~= "elemental_sword_shield"
 			or not isId(recipe.resultFinishId)
 			or not ELEMENTS[recipe.resultFinishId :: string]
 			or recipe.craftingStationId ~= "basic_crafting_station"
@@ -355,11 +355,9 @@ local function validateRecipes(
 		end
 		covered[resultId] = true
 	end
-	for _, definitionId in { "elemental_sword", "elemental_shield" } do
-		for finishId in ELEMENTS do
-			if not covered[`{definitionId}:{finishId}`] then
-				return `MissingRecipe:{definitionId}:{finishId}`
-			end
+	for finishId in ELEMENTS do
+		if not covered[`elemental_sword_shield:{finishId}`] then
+			return `MissingRecipe:elemental_sword_shield:{finishId}`
 		end
 	end
 	return nil
@@ -395,10 +393,22 @@ function EquipmentCatalogUtil.ValidateLaunch(
 		return false, "InvalidCatalog"
 	end
 	local known: { [string]: boolean } = {}
-	for _, id in { "wooden_sword", "wooden_shield", "elemental_sword", "elemental_shield" } do
+	for _, id in
+		{
+			"wooden_sword",
+			"wooden_shield",
+			"elemental_sword",
+			"elemental_shield",
+			"wooden_sword_shield",
+			"elemental_sword_shield",
+		}
+	do
 		local definition = record(definitions[id])
-		local isSword = id == "wooden_sword" or id == "elemental_sword"
-		local isCrafted = id == "elemental_sword" or id == "elemental_shield"
+		local isSet = id == "wooden_sword_shield" or id == "elemental_sword_shield"
+		local isSword = isSet or id == "wooden_sword" or id == "elemental_sword"
+		local isCrafted = id == "elemental_sword"
+			or id == "elemental_shield"
+			or id == "elemental_sword_shield"
 		if
 			not definition
 			or not text(definition.displayName)
@@ -406,7 +416,10 @@ function EquipmentCatalogUtil.ValidateLaunch(
 			or type(definition.modelName) ~= "string"
 			or type(definition.thumbnail) ~= "string"
 			or definition.kind ~= (if isSword then "PrimaryWeapon" else "Shield")
-			or definition.equipmentType ~= (if isSword then "Sword" else "Shield")
+			or definition.equipmentType ~= (if isSet
+				then "Sword & Shield"
+				elseif isSword then "Sword"
+				else "Shield")
 			or definition.handsRequired ~= (if isSword then 1 else nil)
 			or definition.stage ~= (if isCrafted then 1 else nil)
 			or definition.rarity ~= (if isCrafted then "Rare" else "Common")
@@ -414,6 +427,20 @@ function EquipmentCatalogUtil.ValidateLaunch(
 			or definition.element ~= nil
 		then
 			return false, `InvalidEquipmentDefinition:{id}`
+		end
+		if isSet then
+			local components = record(definition.components)
+			if
+				not components
+				or not closed(components, { sword = true, shield = true })
+				or components.sword ~= (if isCrafted then "elemental_sword" else "wooden_sword")
+				or components.shield
+					~= (if isCrafted then "elemental_shield" else "wooden_shield")
+			then
+				return false, `InvalidEquipmentComponents:{id}`
+			end
+		elseif definition.components ~= nil then
+			return false, `InvalidEquipmentComponents:{id}`
 		end
 		if not gameplay(definition, isSword, combat.staminaMaximum :: number) then
 			return false, `InvalidGameplay:{id}`
@@ -426,6 +453,10 @@ function EquipmentCatalogUtil.ValidateLaunch(
 			local problem = validateFinishes(definition, id, isSword)
 			if problem then
 				return false, problem
+			end
+		elseif isSet then
+			if definition.finishes ~= nil or definition.sale ~= nil then
+				return false, `InvalidEquipmentDefinition:{id}`
 			end
 		else
 			local profile = record(profiles[id])
@@ -470,13 +501,16 @@ function EquipmentCatalogUtil.ValidateLaunch(
 	end
 	local sword = record(definitions.elemental_sword) :: Record
 	local wooden = record(definitions.wooden_sword) :: Record
-	if
-		not fieldsMatch(sword, wooden, SWORD_POSITIVE)
-		or not fieldsMatch(sword, wooden, SWORD_NONNEGATIVE)
-		or not hitMarkersMatch(sword, wooden)
-		or sword.requireLineOfSight ~= wooden.requireLineOfSight
-	then
-		return false, "MismatchedSwordGameplay"
+	for _, id in { "elemental_sword", "wooden_sword_shield", "elemental_sword_shield" } do
+		local profile = definitions[id] :: Record
+		if
+			not fieldsMatch(profile, wooden, SWORD_POSITIVE)
+			or not fieldsMatch(profile, wooden, SWORD_NONNEGATIVE)
+			or not hitMarkersMatch(profile, wooden)
+			or profile.requireLineOfSight ~= wooden.requireLineOfSight
+		then
+			return false, "MismatchedSwordGameplay"
+		end
 	end
 	local problem = validateEffects(effects, sword, combat)
 		or validateRecipes(recipes, definitions, materials, stations)

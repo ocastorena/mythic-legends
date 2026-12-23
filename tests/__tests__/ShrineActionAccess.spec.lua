@@ -276,7 +276,7 @@ describe("Shrine action access boundary", function()
 				expect(f.state.clocks).toBe(1)
 				expect(f.state.preparations).toBe(1)
 				expect(f.state.ids).toBe(0)
-				expect(f.data.equipment.promised_output.definitionId).toBe("elemental_sword")
+				expect(f.data.equipment.promised_output.definitionId).toBe("elemental_sword_shield")
 				local shrines = assert(f.data.base.shrines, "Expected retained Shrine ownership")
 				if action == "Assign" then
 					expect(shrines.selected.workerIdsBySlot).toEqual({ ["1"] = "worker" })

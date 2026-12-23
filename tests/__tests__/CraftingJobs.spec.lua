@@ -23,7 +23,7 @@ local function copy<T>(value: T): T
 end
 
 local function request(recipeId: string?): Types.StartCraftingRequest
-	local id = recipeId or "elemental_sword_fire"
+	local id = recipeId or "elemental_sword_shield_fire"
 	local recipe = Recipes[id]
 	local materialId, quantity = next(recipe.materials)
 	assert(materialId and quantity, "[CraftingJobs.spec] Expected recipe input")
@@ -90,7 +90,7 @@ describe("CraftingJobs", function()
 					resultFinishId = recipe.resultFinishId,
 					quantity = 1,
 					stationInstanceId = "craft_station",
-					goldSpent = 50,
+					goldSpent = 100,
 				})
 				expect(job.status).toBe("Active")
 				expect(job.reservations).toEqual({ equipment = 1, materials = recipe.materials })
@@ -100,13 +100,13 @@ describe("CraftingJobs", function()
 				expect(receipt.craftingStationId).toBe("basic_crafting_station")
 				expect(receipt.startedAt).toBe(10)
 				expect(receipt.completesAt).toBe(70)
-				expect(receipt.paid).toEqual({ gold = 50, materials = recipe.materials })
+				expect(receipt.paid).toEqual({ gold = 100, materials = recipe.materials })
 				expect(receipt.result.definitionId).toBe(recipe.resultDefinitionId)
 				expect(receipt.result.finishId).toBe(recipe.resultFinishId)
 				expect(#receipt.result.instanceIds).toBe(1)
-				expect(f.data.currency.gold).toBe(950)
+				expect(f.data.currency.gold).toBe(900)
 				for materialId in recipe.materials do
-					expect(f.data.materials[materialId].total).toBe(95)
+					expect(f.data.materials[materialId].total).toBe(90)
 				end
 				expect(f.data.equipment).toEqual(before.equipment)
 				expect(f.data.combatLoadout).toEqual(before.combatLoadout)
@@ -114,7 +114,7 @@ describe("CraftingJobs", function()
 				expect(f.data.productionClock).toEqual(before.productionClock)
 				expect(f.data.base).toEqual(before.base)
 				expect(InventoryCapacity.GetUsage(f.data, "equipment")).toEqual({
-					used = 3,
+					used = 2,
 					limit = 12,
 				})
 				expect(InventoryCapacity.GetUsage(f.data, "materials").used).toBe(6)
@@ -140,11 +140,11 @@ describe("CraftingJobs", function()
 				expect(completed.status).toBe("Completed")
 				expect(completed.reservations).toEqual({ equipment = 0, materials = {} })
 				expect(f.data.equipment[outputId]).toEqual({
-					definitionId = "elemental_sword",
+					definitionId = "elemental_sword_shield",
 					finishId = "fire",
 				})
-				expect(f.data.currency.gold).toBe(950)
-				expect(f.data.materials.fire_material.total).toBe(95)
+				expect(f.data.currency.gold).toBe(900)
+				expect(f.data.materials.fire_material.total).toBe(90)
 				expect(f.data.combatLoadout).toEqual(before.combatLoadout)
 				local after = copy(f.data)
 				expect(f.jobs.SettleDueToDraft(f.data, now + 1).ok).toBe(true)
@@ -171,10 +171,10 @@ describe("CraftingJobs", function()
 				expect(f.jobs.CancelToDraft(f.data, now, id).values).toEqual({
 					jobId = id,
 					status = if cancelled then "Cancelled" else "Completed",
-					goldRefunded = if cancelled then 50 else 0,
+					goldRefunded = if cancelled then 100 else 0,
 				})
-				expect(f.data.currency.gold).toBe(if cancelled then 1_000 else 950)
-				expect(f.data.materials.fire_material.total).toBe(if cancelled then 100 else 95)
+				expect(f.data.currency.gold).toBe(if cancelled then 1_000 else 900)
+				expect(f.data.materials.fire_material.total).toBe(if cancelled then 100 else 90)
 				expect(f.data.equipment[outputId] == nil).toBe(cancelled)
 				expect(job.reservations).toEqual({ equipment = 0, materials = {} })
 				local after = copy(f.data)
@@ -200,15 +200,69 @@ describe("CraftingJobs", function()
 			expect(receipt.paid).toEqual(beforeReceipt.paid)
 			expect(receipt.result).toEqual(beforeReceipt.result)
 			expect(receipt.completesAt).toBe(70)
-			expect(f.data.currency.gold).toBe(if cancel then 1_000 else 950)
+			expect(f.data.currency.gold).toBe(if cancel then 1_000 else 900)
 		end
 	end)
+
+	it(
+		"shows an old Shield job as a set while honoring its original refund and deadline",
+		function()
+			for _, now in { 69, 70 } do
+				local f = fixture()
+				f.data.craftingJobs = {
+					old = {
+						status = "Active",
+						reservations = { equipment = 1, materials = { fire_material = 5 } },
+						receipt = {
+							version = 1,
+							recipeId = "elemental_shield_fire",
+							stationId = "craft_station",
+							craftingStationId = "basic_crafting_station",
+							startedAt = 10,
+							completesAt = 70,
+							result = {
+								definitionId = "elemental_shield",
+								finishId = "fire",
+								quantity = 1,
+								instanceIds = { "promised" },
+							},
+							paid = { gold = 50, materials = { fire_material = 5 } },
+						},
+					},
+				}
+				local view = assert(f.jobs.ReadStation(f.data, 60, "craft_station"))
+				local active = assert(view.activeJob, "[CraftingJobs.spec] Expected active job")
+				expect(active.resultDefinitionId).toBe("elemental_sword_shield")
+				expect(active.resultFinishId).toBe("fire")
+				expect(active.remainingSeconds).toBe(10)
+				expect(active.cancelRefundGold).toBe(50)
+				expect(active.cancelRefundMaterials).toEqual({ fire_material = 5 })
+				expect(f.jobs.CancelToDraft(f.data, now, "old").ok).toBe(true)
+				local _, job = onlyJob(f.data)
+				local receipt = assert(job.receipt, "[CraftingJobs.spec] Expected receipt")
+				expect(receipt.result.definitionId).toBe("elemental_shield")
+				expect(job.reservations).toEqual({ equipment = 0, materials = {} })
+				if now == 69 then
+					expect(f.data.equipment.promised).toBeNil()
+					expect(f.data.currency.gold).toBe(1_050)
+					expect(f.data.materials.fire_material.total).toBe(105)
+				else
+					expect(f.data.equipment.promised).toEqual({
+						definitionId = "elemental_sword_shield",
+						finishId = "fire",
+					})
+					expect(f.data.currency.gold).toBe(1_000)
+					expect(f.data.materials.fire_material.total).toBe(100)
+				end
+			end
+		end
+	)
 
 	it(
 		"reserves and delivers each configured output copy with a distinct retained instance ID",
 		function()
 			local recipes = copy(Recipes)
-			recipes.elemental_sword_fire.quantity = 2
+			recipes.elemental_sword_shield_fire.quantity = 2
 			local f = fixture(recipes)
 			local selected = request()
 			selected.expectedQuantity = 2
@@ -221,7 +275,7 @@ describe("CraftingJobs", function()
 			expect(f.jobs.SettleDueToDraft(f.data, 60).ok).toBe(true)
 			for _, id in receipt.result.instanceIds do
 				expect(f.data.equipment[id]).toEqual({
-					definitionId = "elemental_sword",
+					definitionId = "elemental_sword_shield",
 					finishId = "fire",
 				})
 			end
@@ -229,24 +283,24 @@ describe("CraftingJobs", function()
 	)
 
 	it(
-		"counts equipped starters and rejects starting without output or existing Material room",
+		"counts one equipped starter and rejects starting without output or existing Material room",
 		function()
 			for _, reason in { "equipment", "materials", "gold", "ingredients", "station", "quote" } do
 				local f = fixture()
 				local selected = request()
 				local code = "InventoryFull"
 				if reason == "equipment" then
-					for index = 1, 10 do
+					for index = 1, 11 do
 						f.data.equipment[`old_{index}`] = { definitionId = "retained_gear" }
 					end
 				elseif reason == "materials" then
 					f.data.materials.legacy = { total = 7_000 }
 					code = "MaterialCapacityTooSmall"
 				elseif reason == "gold" then
-					f.data.currency.gold = 49
+					f.data.currency.gold = 99
 					code = "InsufficientGold"
 				elseif reason == "ingredients" then
-					f.data.materials.fire_material.total = 4
+					f.data.materials.fire_material.total = 9
 					code = "InsufficientMaterials"
 				elseif reason == "station" then
 					selected.stationInstanceId = "other_station"
@@ -260,7 +314,7 @@ describe("CraftingJobs", function()
 				expect(f.data).toEqual(before)
 			end
 			local f = fixture()
-			for index = 1, 9 do
+			for index = 1, 10 do
 				f.data.equipment[`old_{index}`] = { definitionId = "retained_gear" }
 			end
 			expect(f.jobs.StartToDraft(f.data, 0, request()).ok).toBe(true)
@@ -310,13 +364,13 @@ describe("CraftingJobs", function()
 			expect(f.jobs.SettleDueToDraft(f.data, 60).ok).toBe(true)
 			expect(saved[id].status).toBe("Completed")
 			expect(f.data.equipment[receipt.result.instanceIds[1]]).toEqual({
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 			})
 			expect(saved.legacy_first).toEqual(first)
 			expect(saved.legacy_second).toEqual(second)
-			expect(f.data.currency.gold).toBe(950)
-			expect(f.data.materials.fire_material.total).toBe(95)
+			expect(f.data.currency.gold).toBe(900)
+			expect(f.data.materials.fire_material.total).toBe(90)
 			expect(f.data.materials.water_material.total).toBe(100)
 			expect(f.jobs.StartToDraft(f.data, 60, request()).code).toBe("StationBusy")
 		end
@@ -367,7 +421,7 @@ describe("CraftingJobs", function()
 		"checks every promised output ID before granting any part of a due multi-copy job",
 		function()
 			local recipes = copy(Recipes)
-			recipes.elemental_sword_fire.quantity = 2
+			recipes.elemental_sword_shield_fire.quantity = 2
 			local f = fixture(recipes)
 			local selected = request()
 			selected.expectedQuantity = 2
@@ -385,7 +439,7 @@ describe("CraftingJobs", function()
 		local f = fixture()
 		expect(f.jobs.StartToDraft(f.data, 0, request()).ok).toBe(true)
 		local id = onlyJob(f.data)
-		f.data.currency.gold = 2 ^ 53 - 1 - 50
+		f.data.currency.gold = 2 ^ 53 - 1 - 100
 		expect(f.jobs.CancelToDraft(f.data, 1, id).ok).toBe(true)
 		expect(f.data.currency.gold).toBe(2 ^ 53 - 1)
 	end)

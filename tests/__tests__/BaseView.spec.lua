@@ -455,7 +455,7 @@ describe("BaseView", function()
 				true
 			)
 			expect(transaction.data.equipment.due_output).toEqual({
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 			})
 			local jobs = assert(transaction.data.craftingJobs, "Expected settled receipt")

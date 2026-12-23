@@ -333,7 +333,7 @@ describe("LoadoutRequests", function()
 			assert(ProfileSchema.Prepare(data, function()
 				return "request_station"
 			end, 0))
-			data.equipment.selected = { definitionId = "elemental_sword", finishId = "fire" }
+			data.equipment.selected = { definitionId = "elemental_sword_shield", finishId = "fire" }
 			data.combatLoadout = {}
 			local owned = data.equipment.selected
 			local player = (table.freeze({}) :: unknown) :: Player
@@ -384,7 +384,7 @@ describe("LoadoutRequests", function()
 				requestId = "0:equip",
 				expectedRevision = 0,
 				instanceId = "selected",
-				expectedDefinitionId = "elemental_sword",
+				expectedDefinitionId = "elemental_sword_shield",
 				expectedFinishId = "fire",
 			}
 			local equipped = requests.EquipEquipment(player, equip)

@@ -10,9 +10,8 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local StarterEquipment = {}
 
 export type Grant = {
-	equipment: { [string]: Types.EquipmentEntry },
-	primaryWeaponInstanceId: string,
-	shieldInstanceId: string,
+	instanceId: string,
+	entry: Types.EquipmentEntry,
 }
 
 local function onlyFields(value: unknown, allowed: { [string]: boolean }): boolean
@@ -107,18 +106,8 @@ function StarterEquipment.Stage(data: Types.PlayerDoc): Grant?
 	end
 
 	return {
-		equipment = {
-			starter_wooden_sword = {
-				definitionId = Configuration.starterSwordId,
-				isStarterGrant = true,
-			},
-			starter_wooden_shield = {
-				definitionId = Configuration.starterShieldId,
-				isStarterGrant = true,
-			},
-		},
-		primaryWeaponInstanceId = "starter_wooden_sword",
-		shieldInstanceId = "starter_wooden_shield",
+		instanceId = "starter_wooden_sword",
+		entry = { definitionId = Configuration.starterEquipmentId, isStarterGrant = true },
 	}
 end
 

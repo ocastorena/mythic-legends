@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = ReplicatedStorage.Shared.Configurations
 local Equipment = require(Config.Equipment)
+local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local Effects = require(Config.ElementalSwordEffects)
 local Starter = require(Config.PlayerData)
 local Shared = require(ReplicatedStorage.Shared.Types)
@@ -21,8 +22,7 @@ local Details = {}
 type Item = Shared.ResolvedEquipment
 
 function Details.IsStarter(item: Item): boolean
-	return item.definitionId == Starter.starterSwordId
-		or item.definitionId == Starter.starterShieldId
+	return item.definitionId == Starter.starterEquipmentId
 end
 
 function Details.Label(parent: Instance, name: string, text: string, size: number, color: Color3?)
@@ -46,17 +46,6 @@ function Details.Button(parent: Instance, name: string, text: string): TextButto
 	Theme.Corner(control, 10)
 	control.Parent = parent
 	return control
-end
-
-function Details.Background(parent: GuiObject, item: Item)
-	local color = if item.element then Theme.ElementColor(item.element) else blue
-	parent.BackgroundColor3 = Color3.new(1, 1, 1)
-	parent.BackgroundTransparency = 0
-	local gradient = parent:FindFirstChildOfClass("UIGradient") or Instance.new("UIGradient")
-	gradient.Rotation = 42
-	gradient.Color =
-		ColorSequence.new(Color3.fromHex("222e46"):Lerp(color, 0.32), Color3.fromHex("1e2638"))
-	gradient.Parent = parent
 end
 
 -- An element-tinted type icon is used only when the catalogue has no bound art.
@@ -94,18 +83,18 @@ local function symbol(art: GuiObject, item: Item)
 	end
 end
 
-function Details.Art(parent: GuiObject, item: Item)
+local function componentArt(parent: GuiObject, item: Item, starter: boolean)
 	local art = Instance.new("ImageLabel")
-	art.Name = "Preview"
+	art.Name = item.profile.equipmentType
 	art.BackgroundTransparency = 1
 	art.ScaleType = Enum.ScaleType.Fit
 	art.Image = item.thumbnail
 	art.Parent = parent
 	local modelName = item.profile.modelName
-	local model = if modelName ~= ""
-		then ReplicatedStorage.Assets.Equipment:FindFirstChild(modelName)
-		else nil
-	local pose = if not Details.IsStarter(item)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local models = assets and assets:FindFirstChild("Equipment")
+	local model = if models and modelName ~= "" then models:FindFirstChild(modelName) else nil
+	local pose = if not starter
 		then nil
 		elseif item.profile.kind == "Shield" then CFrame.Angles(
 			math.rad(-6),
@@ -117,6 +106,26 @@ function Details.Art(parent: GuiObject, item: Item)
 		symbol(art, item)
 	end
 	return art
+end
+
+-- Both hand models share one square preview. Keep the blade clear of the corner badges.
+function Details.Art(parent: GuiObject, item: Item)
+	local preview = frame("Preview", parent)
+	preview.AnchorPoint = Vector2.new(0.5, 0.5)
+	preview.Position = UDim2.fromScale(0.5, 0.5)
+	preview.Size = UDim2.fromScale(1, 1)
+	Instance.new("UIAspectRatioConstraint").Parent = preview
+	local starter = Details.IsStarter(item)
+	local weapon = assert(Catalog.Component(item, "PrimaryWeapon"), "Missing set sword")
+	local guard = assert(Catalog.Component(item, "Shield"), "Missing set shield")
+	local sword = componentArt(preview, weapon, starter)
+	sword.Position = UDim2.fromScale(0.08, 0.04)
+	sword.Size = UDim2.fromScale(0.9, 0.9)
+	sword.Rotation = -80
+	local shield = componentArt(preview, guard, starter)
+	shield.Position = UDim2.fromScale(0.01, 0.20)
+	shield.Size = UDim2.fromScale(0.62, 0.62)
+	return preview, weapon.profile, guard.profile
 end
 
 local function effectText(effect: Shared.ElementalSwordEffect): string
@@ -168,10 +177,9 @@ function Details.Create(parent: GuiObject)
 	local portrait = frame("Portrait", hero)
 	local title = label(hero, "ItemName", "", 24, nil)
 	title.FontFace = Theme.font.heavy
+	title.TextWrapped = true
 	local element = label(hero, "Element", "", 17, nil)
 	local rarity = label(hero, "Rarity", "", 15, nil)
-	local protected = label(hero, "Protected", "Protected", 14, Theme.accent.gold)
-	protected.Size = UDim2.fromOffset(94, 24)
 	local info = Details.Button(hero, "InfoButton", "i")
 	info.Size = UDim2.fromOffset(44, 44)
 	Theme.Pill(info)
@@ -198,17 +206,15 @@ function Details.Create(parent: GuiObject)
 	local stats = frame("Stats", section)
 	local firstCaption, firstValue = statTile(stats, 1)
 	local secondCaption, secondValue = statTile(stats, 2)
-	local captions = { firstCaption, secondCaption, mainCaption }
-	local values = { firstValue, secondValue, mainValue }
+	mainCaption.Text = "Elemental Effect"
 	local primary = Details.Button(body, "Equip", "Equip")
 	primary.Position = UDim2.new(0, 0, 1, -48)
 	local more = Panel.MoreButton(body)
 	more.Position = UDim2.new(1, -48, 1, -48)
 	more.Size = UDim2.fromOffset(48, 48)
-	local art: ImageLabel? = nil
+	local art: Frame? = nil
 	local current: Item? = nil
 	local equipped = false
-	local blocked = false
 	local pending = false
 	local function actions()
 		local item = current
@@ -220,13 +226,8 @@ function Details.Create(parent: GuiObject)
 		more.Active = not pending
 		more.Selectable = canSell and not pending
 		primary.Size = UDim2.new(1, if canSell then -58 else 0, 0, 48)
-		primary.Text = if pending
-			then "Working…"
-			elseif equipped then "Unequip"
-			elseif blocked then "Requires a free hand"
-			elseif item and item.profile.handsRequired == 2 then "Equip • Uses both hands"
-			else "Equip"
-		Panel.SetButtonEnabled(primary, not pending and not blocked, blue)
+		primary.Text = if pending then "Working…" elseif equipped then "Unequip" else "Equip"
+		Panel.SetButtonEnabled(primary, not pending, blue)
 		primary.NextSelectionRight = if canSell then more else primary
 		more.NextSelectionLeft = primary
 	end
@@ -248,19 +249,18 @@ function Details.Create(parent: GuiObject)
 		)
 		local short = phone and size.Y < 225
 		local compact = phone or size.X * 0.39 - 8 < 335
-		if not phone then
-			portrait.Position = UDim2.new(0.29, 0, 0, 22)
-			portrait.Size = UDim2.new(0.71, -10, 1, -31)
-			element.Size = UDim2.new(1, -20, 0, 24)
-			element.TextSize = if compact then 15 else 17
+		-- Reserve two lines for the full name and a single row for rarity and element.
+		if phone then
+			title.Size = UDim2.new(title.Size.X, UDim.new(0, if short then 36 else 42))
 		else
-			element.Size = UDim2.new(1, -110, 0, if short then 17 else 21)
+			portrait.Position = UDim2.fromOffset(160, 6)
+			portrait.Size = UDim2.new(1, -214, 1, -12)
+			title.Position = UDim2.fromOffset(14, 6)
+			title.Size = UDim2.fromOffset(154, 50)
 		end
-		protected.Position = if phone
-			then UDim2.new(0, 83, 1, if short then -19 else -25)
-			else UDim2.new(0, 16, 1, -59)
-		protected.Size = UDim2.fromOffset(94, if short then 17 elseif phone then 21 else 24)
-		protected.TextSize = if short then 13 else 14
+		element.Position = rarity.Position + UDim2.fromOffset(if phone then 70 else 80, 0)
+		element.Size = UDim2.new(0, 84, rarity.Size.Y.Scale, rarity.Size.Y.Offset)
+		element.TextSize = rarity.TextSize
 		local offset = if note
 			then (if phone then 48 else 68)
 			else (if short then 27 elseif phone then 34 else 50)
@@ -285,64 +285,43 @@ function Details.Create(parent: GuiObject)
 		description.TextSize = if phone then 12 elseif compact then 13 else 14
 		headline.Size = UDim2.new(1, 0, 0, if phone then 19 else 24)
 		mainCaption.TextSize = if compact then 16 else 18
-		title.TextSize = if phone then 17 elseif compact then 21 else 24
-		if current and current.profile.kind == "Shield" then
-			firstCaption.Text = if phone then "Block Cost" else "Stamina per Block"
-			secondCaption.Text = if phone then "Guard Minimum" else "Minimum Guard Stamina"
-		end
+		title.TextSize = if short then 15 elseif phone then 17 else 19
 	end
-	local function show(instanceId: string, item: Item, isEquipped: boolean, incompatible: boolean)
+	local function show(instanceId: string, item: Item, isEquipped: boolean)
 		current = item
 		equipped = isEquipped
-		blocked = incompatible
 		local tint = if item.element then Theme.ElementColor(item.element) else blue
 		local base = Color3.fromHex("161d2c")
 		gradient.Color = ColorSequence.new(base, base:Lerp(tint, 0.49))
 		if art then
 			art:Destroy()
 		end
-		local preview = Details.Art(portrait, item)
-		preview.Size = UDim2.fromScale(1, 1)
+		local preview, sword, shield = Details.Art(portrait, item)
 		art = preview
 		title.Text = item.displayName
-		element.Text = `{item.profile.equipmentType} • {item.element or "No element"}`
-		element.TextColor3 = tint:Lerp(Color3.new(1, 1, 1), 0.38)
+		local starter = Details.IsStarter(item)
+		element.Text = if starter then "Protected" else item.element or "No element"
+		element.TextColor3 = if starter
+			then Theme.accent.gold
+			else tint:Lerp(Color3.new(1, 1, 1), 0.38)
 		rarity.Text = item.rarity
 		rarity.TextColor3 = Theme.RarityColor(item.rarity)
-		protected.Visible = Details.IsStarter(item)
+		local cost = assert(shield.impactStaminaCost, "Missing impactStaminaCost")
+		local minimum = assert(shield.minimumGuardStamina, "Missing minimumGuardStamina")
+		local blocks =
+			math.max(0, 1 + math.floor((Equipment.combat.staminaMaximum - minimum) / cost))
 		information.Set(
 			instanceId,
-			item.description,
-			if protected.Visible then "Kept when unequipped. No sale or discard." else nil
+			`{item.description} Guard requires {minimum} Stamina.`,
+			if starter then "Kept when unequipped. No sale or discard." else nil
 		)
-		local profile = item.profile
-		description.Text = if profile.handsRequired == 2
-			then "Equipping this weapon puts both held items away."
-			elseif blocked then "Unequip your two-handed weapon to use a shield."
-			else ""
-		if profile.kind == "Shield" then
-			local cost = assert(profile.impactStaminaCost, "Missing impactStaminaCost")
-			local minimum = assert(profile.minimumGuardStamina, "Missing minimumGuardStamina")
-			local blocks =
-				math.max(0, 1 + math.floor((Equipment.combat.staminaMaximum - minimum) / cost))
-			captions[1].Text = "Stamina per Block"
-			captions[2].Text = "Minimum Guard Stamina"
-			captions[3].Text = "Blocks at Full Stamina"
-			values[1].Text = tostring(cost)
-			values[2].Text = tostring(minimum)
-			values[3].Text = tostring(blocks)
-		else
-			local effect = item.effectId and Effects[item.effectId]
-			captions[1].Text = "Stamina Cost"
-			captions[2].Text = "Attack Interval"
-			captions[3].Text = "Elemental Effect"
-			values[1].Text = tostring(profile.staminaCost)
-			values[2].Text = `{profile.cooldownSeconds}s`
-			values[3].Text = if effect then effect.kind else "None"
-			if effect then
-				description.Text = effectText(effect)
-			end
-		end
+		local effect = item.effectId and Effects[item.effectId]
+		mainValue.Text = if effect then effect.kind else "None"
+		description.Text = if effect then effectText(effect) else ""
+		firstCaption.Text = `Attack every {sword.cooldownSeconds}s`
+		firstValue.Text = `{sword.staminaCost} Stamina`
+		secondCaption.Text = `Block ({blocks} at full)`
+		secondValue.Text = `{cost} Stamina`
 		actions()
 	end
 	return {

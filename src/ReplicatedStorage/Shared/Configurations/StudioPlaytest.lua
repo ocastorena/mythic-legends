@@ -20,13 +20,11 @@ return FreezeUtil.DeepFreeze({
 	},
 	-- Reuse recipe results without spending ingredients or starting jobs.
 	recipes = {
-		"elemental_sword_fire",
-		"elemental_sword_water",
-		"elemental_sword_earth",
-		"elemental_sword_air",
-		"elemental_sword_light",
-		"elemental_sword_dark",
-		"elemental_shield_fire",
-		"elemental_shield_water",
+		"elemental_sword_shield_fire",
+		"elemental_sword_shield_water",
+		"elemental_sword_shield_earth",
+		"elemental_sword_shield_air",
+		"elemental_sword_shield_light",
+		"elemental_sword_shield_dark",
 	},
 })

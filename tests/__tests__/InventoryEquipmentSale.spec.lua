@@ -84,10 +84,10 @@ describe("InventoryService SellEquipment facade", function()
 			local request: Types.SellEquipmentRequest = {
 				requestId = "0:sell",
 				expectedRevision = 0,
-				instanceId = "owned_sword",
-				expectedDefinitionId = "elemental_sword",
+				instanceId = "owned_set",
+				expectedDefinitionId = "elemental_sword_shield",
 				expectedFinishId = "fire",
-				expectedGold = 25,
+				expectedGold = 50,
 			}
 			local function expectUnavailable()
 				for _, value in { { UserId = 1001, Parent = Players }, nonPlayer, false } do

@@ -17,8 +17,8 @@ depend on it.
 Ragdoll requires explicit post-launch approval. The GDD's six [elemental sword
 effects](GDD.md#elemental-sword-effects) are approved for launch: first-crafted swords share the
 wooden sword's base statistics and each adds its configured effect. All first-crafted Shield
-variants share gameplay values and have no elemental ability. Launch Equipment types are
-one-handed swords and separate Shields, progressing from the plain wooden starter pair to Stage 1.
+variants share gameplay values and have no elemental ability. Sword & Shield is the launch archetype.
+The wooden starter and each crafted variant occupy one Equipment slot apiece.
 Additional archetypes and Stage 2 or later upgrades are future updates. Higher-stage stat divergence
 still needs its detailed design and implementation contract; launch needs no Equipment-upgrade
 endpoint or transaction.
@@ -386,12 +386,12 @@ The client reflects insufficient Stamina and requires a fresh press after reject
 
 ### Combat Loadout presentation
 
-Swords and Shields use character-mounted Models.
-The right hand holds the primary sword. The left holds a second one-handed sword or a Shield.
-Equipment mounts on the matching R15 hand in the Arena and returns to sheath attachments outside.
-Mirror a second sword's sheath so the two copies remain distinct. The attack resolver uses only
-the primary weapon. Guard resolves only a Shield. A left-hand sword authorizes neither a second
-attack nor a block. Changing equipment or crossing the boundary preserves active elemental timers.
+One owned Sword & Shield supplies both character-mounted Models. The saved
+`combatLoadout.primaryWeaponInstanceId` points to the set. `EquipmentCatalog.Component` uses the
+same finish for the right-hand sword and left-hand shield. Both mounts carry the set's instance
+ID and their own component definition IDs. Keep the same hand attachments in the Arena and
+sheath attachments outside. Attack resolves the sword and guard resolves the shield. Changing
+equipment or crossing the boundary preserves active elemental timers.
 
 #### Atomic loadout implementation
 
@@ -401,8 +401,10 @@ uses the existing `DataService.Transact` path, including shared mutation prepara
 operations `Combat.EquipEquipment` and `Combat.UnequipEquipment`.
 
 Equip accepts only `requestId`, `expectedRevision`, `instanceId`, `expectedDefinitionId`, and
-optional `expectedFinishId` and optional `replaceHand` (`Left` or `Right`). Unequip accepts only `requestId`, `expectedRevision`, `slot`
-(`PrimaryWeapon`, `SecondaryWeapon` or `Shield`), and `expectedInstanceId`. IDs are nonempty and bounded to 128 bytes;
+optional `expectedFinishId`. Hand choices are invalid. Unequip accepts only `requestId`,
+`expectedRevision`, `slot`, and `expectedInstanceId`. Inventory uses `PrimaryWeapon` for the whole
+set. The server accepts `SecondaryWeapon` and `Shield` only to clear matching legacy references.
+IDs are nonempty and bounded to 128 bytes and
 revisions are nonnegative safe whole numbers. Signatures bind the exact selection, with absent
 finish distinct from any finish ID. Validate the schema, owned entry, saved slot references, and
 canonical definition/finish pair inside the transaction. Equip derives its slot and compatibility
@@ -415,27 +417,18 @@ Equip success values are `instanceId`, `definitionId`, optional `finishId`, `slo
 `shieldUnequipped`. Unequip returns `instanceId`, `slot`, and `changed = true`. Selecting the already
 equipped compatible item succeeds with `changed = false`; selecting a different saved occupant
 for unequip rejects with `SlotChanged`. Stale definition/finish quotes reject with `EquipmentChanged`.
-`EquipmentHands` supplies the same compatibility rules to the preview and the server. The
-server validates against the revision-bound draft. The optional replacement hand identifies
-the occupant to remove at that revision and participates in the transaction signature. Keep
-the original signature when absent so earlier receipts replay. An ambiguous replacement without
-a choice returns `ReplacementRequired`. A stale revision or illegal hand cannot swap an item.
-
-- Keep existing save keys. Optional `secondaryWeaponInstanceId` is absent for old profiles.
-  Only a distinct one-handed owned sword alongside another one-handed sword may occupy it.
-  It is mutually exclusive with `shieldInstanceId`. Snapshot and replicate all three references.
-  Reject a sale matching any of them. No extra item, capacity, save migration or starter grant.
-- Fill a free hand first. A second Shield replaces the left Shield only. A Shield replacing
-  the right sword promotes the other sword to primary. Unequipping the right sword in a pair
-  also promotes the other copy. Explicit secondary unequip leaves the primary alone.
-- A two-handed weapon occupies the primary reference once and clears both left-hand references.
-  A Shield cannot be equipped until the two-handed weapon is replaced or put away.
+A launch selection must resolve both components from the same set. Reject standalone components.
+Equip replaces the primary reference and clears both legacy offhand references in the same
+transaction. Unequip removes the selected reference. Neither action promotes a different item.
+The `shieldUnequipped` result records removal of a legacy shield reference. Confirmed Inventory
+updates put one check mark on the selected copy. Reject sales of that set or any retained equipped
+reference. A future two-handed primary still excludes a shield.
 
 `Combat.GetLoadout` only snapshots confirmed owned IDs/finishes and bounded saved slot references;
 it never repairs or auto-selects an empty/unsupported slot. The existing rate-limited `Combat.Equip`
 RemoteFunction remains an instance-only compatibility adapter. It resolves the owned selection and
 uses a fresh server-generated revision-bound request ID for the canonical command. It does not
-supply client-controlled retry identity or choose between two occupied hands. New callers use the canonical request envelope.
+supply client-controlled retry identity or a hand choice. New callers use the canonical request envelope.
 
 `Combat.EquipEquipment` and `UnequipEquipment` are the Rojo-declared retryable RemoteFunctions.
 `LoadoutRequests` binds their raw envelopes to those same public CombatService methods and returns
@@ -476,8 +469,8 @@ Unbound items cannot mount or authorize combat and never borrow wooden assets.
 
 The loadout rules already use the definition's `handsRequired` value. Two-handed weapon content,
 its authored grip and its attacks are future work. Validate compatibility even while sheathed.
-A two-handed primary excludes left-hand actions. Never recreate a previous Shield or second sword
-automatically when a weapon changes. Preserve existing Stamina and timing rules.
+A two-handed primary excludes left-hand actions. Keep previously owned sets in Inventory until explicitly
+selected again. Preserve existing Stamina and timing rules.
 
 ### Attacking client
 
@@ -2295,7 +2288,7 @@ Inside the transaction, validate the schema, owned entry, starter-grant flag, an
 Reject any equipped copy until explicitly unequipped, protect original starter instances even
 when their metadata would permit a sale, and reject changed definition/finish or price selections.
 Resolve eligibility and price through `EquipmentCatalog`; crafted/Featured copies have the same
-configured value (initially 25 Gold). There is no per-copy price or rarity multiplier.
+configured set value (initially 50 Gold). There is no per-copy price or rarity multiplier.
 
 Remove exactly one owned instance and credit its fixed value through `GoldCreditUtil` in the same
 draft. This preserves safe-integer headroom for active crafting refunds. Retained over-capacity
@@ -2418,7 +2411,7 @@ one server-authoritative transaction path while the profile session is active.
 - **Start:** validate that the recipe and result are enabled for the launch scope, then validate
   its unlocks, the player's permanent Station, idle status, affordability, and Inventory capacity.
   The Station itself has no purchase or unlock requirement.
-  All launch sword and Shield recipes initially use a configured 60-second duration. Resolve the
+  All launch Sword & Shield recipes initially use a configured 60-second duration. Resolve the
   completion timestamp from the server start time and snapshot that deadline in the receipt.
   Resolve the result definition and optional finish from the selected recipe on the server. Finish
   recipes have fixed matching-Material inputs; reject conflicting client-supplied result/finish
@@ -2614,7 +2607,7 @@ transaction path. The launch catalogue contains all six normal Materials, rotati
 Equipment, and eligible Inventory upgrades; purchases do not require the corresponding Shrine.
 Initialize configurable schedule, stock, and pricing from the GDD's [Shop tuning](GDD.md#shop).
 The initial refresh interval is one hour (60 minutes), shared by Materials and Featured. Featured
-offers one matching sword and Shield pair per period, rotating Fire → Water → Earth → Air → Light
+offers one Sword & Shield per period, rotating Fire → Water → Earth → Air → Light
 → Dark → repeat over six hours. Clients display the server's schedule rather than hard-coding it.
 Exhausted allowances remain unavailable until their scheduled restock.
 
@@ -2674,7 +2667,7 @@ Server-only `ShopService.GetShop(player)` and `BuyOffer(player, request)` requir
 a connected Player, and an already-loaded profile. `Init` validates the complete launch catalogue;
 there is no refresh task, lifecycle stock mutation, or GUI binding. The transport endpoints below
 delegate to these same public service methods. Private `ShopCatalog`
-derives one period and eight offers from `Configurations/Shop`: six Materials and one Featured pair.
+derives one period with six Material offers and one Featured set from `Configurations/Shop`.
 The launch epoch is Unix zero, with 3,600-second periods; period zero is Fire and the rotation is
 Fire → Water → Earth → Air → Light → Dark. Material prices come from their owning definitions;
 Featured references name the exact definition, finish, and matching recipe. Startup validation checks
@@ -2704,8 +2697,9 @@ Headless rejection returns its code; the remote adapter pairs expired/changed-of
 with a fresh `GetShop` result rather than embedding mutable catalogue data in the persisted receipt.
 
 The optional saved shape is `shop = { periodId, purchased = { [stockKey] = quantity } }`. Absence
-means no purchases yet. Stable keys are the Material IDs and `featured_sword`/`featured_shield`, not
-variant IDs or catalogue revisions. `ShopStock.Read` returns detached effective usage: same-period
+means no purchases yet. Stable keys are the Material IDs and `featured_sword_shield`.
+A purchase under either retired key (`featured_sword` or `featured_shield`) consumes the set
+allowance for that period. `ShopStock.Read` returns detached effective usage. In the same period,
 valid unknown keys and over-limit historical counts survive; a newer period has an empty virtual
 allowance ledger. Only a successful purchase installs that newer period. A saved future period
 rejects with `ShopClockBehind`; partial, malformed, or unknown-root records reject with
@@ -2857,7 +2851,7 @@ defines:
   quantity, duration, eligible Crafting Station, and unlocks. Each Stage 1 variant has a fixed
   recipe; its Material input comes from the matching element's normal Shrine output. The UI groups
   these recipes by base Equipment definition rather than requiring six separate catalogue entries.
-  Initial duration is 60 seconds for every launch sword/Shield variant; active jobs retain the
+  Initial duration is 60 seconds for every launch Sword & Shield variant; active jobs retain the
   deadline recorded at start when configuration changes.
 - Inventory upgrade: tab affected, slot increase, Gold cost, fixed mix of multiple normal Material
   IDs/quantities, eligibility, and prerequisite upgrade. Configure two sequential +12-slot upgrades for each
@@ -2947,8 +2941,8 @@ reconnect, character reset, evolution, and migrations must not reinitialize exis
 Captured launch Stage 2 forms use their own next-evolution requirement, while launch Stage 3 forms continue
 earning levels under the normal cap without another evolution target.
 
-Validate that enabled launch Equipment is limited to plain wooden gear and Stage 1 swords and
-Shields. Enabled launch recipes produce Stage 1 sword or Shield variants. New crafting, Shop offers,
+Validate that enabled launch Equipment is limited to the wooden Sword & Shield and six matching
+elemental sets. Enabled recipes produce one Stage 1 set. New crafting, Shop offers,
 and rewards must not introduce Stage 2 or later Equipment or depend on Equipment upgrades. Apply
 these acquisition restrictions to new requests; preserve existing owned Equipment records and
 resolve recorded Crafting Jobs under their original receipts.
@@ -2968,7 +2962,7 @@ there is no separate rarity selection or roll. Existing plain Equipment and lega
 the finish ID for compatibility; this does not enable additional plain recipes for launch.
 
 Validate Shop offers against the same launch catalogue: all six normal Materials remain listed and
-every Featured item is an existing craftable Stage 1 sword or Shield variant with its fixed recipe.
+every Featured item is an existing craftable Stage 1 Sword & Shield variant with its fixed recipe.
 Validate a positive refresh interval, coherent period/offer references, and positive finite whole
 stock quantities and Gold prices. Each Material's unit buy price must exceed its unit sell price.
 For every enabled Equipment recipe, total output resale value must be below the cost of buying its
@@ -2977,13 +2971,10 @@ cost for the same output quantity, and exceed the output's resale value. Validat
 together when changing recipes, buy prices, or sell values; a stock limit is not a substitute for valid prices.
 Check the configured Material allowances and prices make buying missing inputs a usable alternative,
 while preserving the GDD's first-craft route through any one Shrine without Shop purchases.
-For the initial tuning, validate each Material allowance against the inputs for one matching sword
-and one matching Shield. Configure exactly one Featured sword and one Featured Shield of the same
-element per hourly period, with one copy of each per player. Validate the shared Fire → Water →
-Earth → Air → Light → Dark cycle, its six-hour repeat, and unchanged offers/stock after server changes.
-Use the GDD's initial economy prices and validate their ratios
-and every resale inequality. The initial recipe produces one Equipment copy, uses five matching
-normal Materials, and requires a 10-Material allowance for a matching sword-and-Shield pair.
+Each hourly Material allowance covers one matching set. Rotate one Featured set per player
+through Fire → Water → Earth → Air → Light → Dark over six hours. Verify that offers and stock
+survive server changes. A recipe costs 100 Gold plus 10 matching Materials, giving a total cost of
+200 Gold with purchased inputs. The Featured price is 300 Gold and the resale value is 50 Gold.
 Changing recipe quantities requires rechecking the corresponding allowance and Equipment price.
 
 Reference validation is insufficient for progression. Check cost/unlock dependencies against the
@@ -3193,11 +3184,11 @@ consume these references. Player-facing endpoints and menus remain separate inte
 
 ### Launch Equipment catalogue
 
-`Shared.Configurations.Equipment.definitions` contains `wooden_sword`, `wooden_shield`,
-`elemental_sword`, and `elemental_shield`. The compatibility `profiles` map still exposes only the
-same two wooden objects to existing preview/VFX consumers. Server loadout/combat resolution and
-non-GUI client input use canonical definitions and exact mounted identities; unbound items do not
-gain combat eligibility.
+The two inventory definitions in `Shared.Configurations.Equipment.definitions` are
+`wooden_sword_shield` and `elemental_sword_shield`. Each links to a sword and shield in
+`components`. Keep `wooden_sword`, `wooden_shield`, `elemental_sword`, and `elemental_shield` as
+combat and preview definitions. The compatibility `profiles` map still exposes only the wooden
+components. Server resolution and client input use exact mounted identities.
 The crafted definitions share base gameplay by type, with swords retaining
 the wooden sword's values and crafted Shields owning their configured impact cost/guard minimum.
 
@@ -3213,8 +3204,8 @@ with its shared definition as `profile`, or nil for an unknown/invalid pair. Cra
 require a valid finish; plain definitions reject unexpected finishes. The owning definition supplies
 `sellGold` when sellable, while original starter protection remains an owned-instance rule.
 
-`Configurations.EquipmentRecipes` contains twelve fixed matching-Material recipes, keyed by base
-definition plus finish (for example `elemental_sword_fire`). Each references the included Station,
+`Configurations.EquipmentRecipes` contains six fixed matching-Material recipes, keyed by base
+definition plus finish (for example `elemental_sword_shield_fire`). Each references the included Station,
 Gold/Material costs, exact result IDs, quantity, and duration. `ElementalSwordEffects` owns the six
 approved effect roles, descriptions, and tuning. The headless crafting lifecycle consumes recipes
 and snapshots agreed promises; Shop grants retain the same definition/finish identity. CombatService
@@ -3245,7 +3236,7 @@ materials[materialId]   -- whole quantity only; stack rules come from Material m
 inventoryUpgrades[tabId] -- purchased upgrade IDs/levels; derive capacity from configuration
 shop                    -- current refresh period ID and purchased quantities by stable stock key
 equipment[instanceId]   -- definitionId, optional finishId, isStarterGrant, unique mutable state
-combatLoadout           -- optional primaryWeaponInstanceId, secondaryWeaponInstanceId, shieldInstanceId
+combatLoadout           -- optional primaryWeaponInstanceId for the whole set
 mythlings[instanceId]   -- owned Mythling schema below
 base                    -- build-slot upgrades, constructed Shrines, permanent Station record
 productionClock         -- common lastAccruedAt/nextBatchAt; future recovery metadata below
@@ -3341,20 +3332,19 @@ Materials, Mythlings, jobs, stands, and Shrines are explicitly empty; purchased 
 revision are zero with no receipts. Missing bookkeeping or unknown retained fields makes this grant
 ineligible, not grounds for erasing state or failing otherwise-valid schema preparation. A valid
 pre-created permanent Station and zero-work clock may survive an interrupted initialization.
-Existing Equipment, including old or partially missing starter kits, is always left unchanged.
-No empty slot is filled as a reconnect repair, and established profiles receive no replacement items.
+Existing profiles receive no repeat grant. Keep intentionally empty selections empty.
 
-The grant creates `starter_wooden_sword` and `starter_wooden_shield` using the configured definition
-IDs, marks both `isStarterGrant = true`, and sets both initial loadout references together. Failed
-preparation installs none of it; a repeat before profile metadata initialization sees the existing
-pair and grants nothing. ProfileStore session counters/timestamps are not new-player authority.
-There is no additional saved marker, schema version, namespace, vendor change, or alternate template.
+The grant creates `starter_wooden_sword` with definition `wooden_sword_shield`, marks it
+`isStarterGrant = true`, and sets the primary reference to its instance ID. Retain server-owned
+starter protection after unequip and reconnect. Character resets rebuild the saved selection.
 
-The originally granted sword and shield carry server-owned `isStarterGrant` identity in their
-Equipment records. Retain it through migrations and reject sales or destructive removals of those
-instances even after unequip or reconnect. Clients cannot set or clear this flag. Other instances
-of the same definitions follow normal metadata eligibility. Character resets rebuild the saved
-loadout presentation and never issue a new starter grant.
+After validation, [EquipmentMigration](../src/ServerScriptService/Shared/EquipmentMigration.lua)
+converts recognized older component records once. Match finishes and starter status, retain
+the sword ID for each pair, and keep unmatched or extended shield records as individual sets.
+Favor the previous primary selection, then the shield or secondary selection. Translate absorbed
+shield IDs to their surviving set ID. Unrecognized ownership remains intact. Existing paid jobs
+preview and deliver the equivalent set while retaining their original receipt, instance IDs,
+payment, reservations, and deadline. This conversion needs no new grant flag or storage namespace.
 
 ### Shrine assignments and retained ownership
 
@@ -3373,8 +3363,8 @@ someone else. Slot identities remain stable when another slot is emptied; do not
 Each owned Mythling occupies one Mythling slot whether assigned or unassigned. The initial 24-slot
 capacity therefore supports 18 Shrine workers and six spares; assignment grants no extra capacity.
 All launch Equipment remains in `equipment[instanceId]` and counts toward Equipment capacity whether
-equipped or unequipped, including both protected starter instances. Each copy uses one slot, so the
-starter pair occupies two of the initial 12 Equipment slots. The deferred storage box adds no launch
+equipped or unequipped, including the protected starter set. Each copy occupies one of
+the initial 12 Equipment slots. The deferred storage box adds no launch
 container schema or transfer path.
 
 For the Stage 1 contract, `finishId` is the saved element-variant reference; the player-facing term
@@ -3738,8 +3728,8 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Mythling evolution | `InventoryService.EvolveMythling` and its admitted Inventory endpoint delegate to private [MythlingEvolutionCommand](../src/ServerScriptService/Services/InventoryService/MythlingEvolutionCommand.lua). It composes [MythlingEvolution](../src/ServerScriptService/Services/InventoryService/MythlingEvolution.lua) with the shared form-change bridge and canonical launch links inside one revision-bound `DataService.Transact`. Old-form settlement, eligibility, selected `typeId`, and identity/form/target-bound receipts commit together. Assigned and consecutive eligible evolutions retain work, progression, inactive legacy fields, and batch timing. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. No menu, acquisition grant, schema migration, or automatic lifecycle is added. Prototype capture/stand paths remain unchanged; pending XP stays private. |
 | Mythling sales | `InventoryService.SellMythling` and its admitted Inventory endpoint delegate to private [MythlingSaleCommand](../src/ServerScriptService/Services/InventoryService/MythlingSaleCommand.lua). It composes [MythlingSales](../src/ServerScriptService/Services/InventoryService/MythlingSales.lua) and the shared worker-removal bridge with canonical sale definitions inside one revision-bound `DataService.Transact`. Unassignment and stale form/price checks protect the selected deletion and Gold grant; final-copy sales remain allowed. All earned Shrine work and surviving workers' XP are retained, while the sold instance's pending XP retires. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. The legacy `DeleteMythling` endpoint returns nonmutating `UnsupportedAction` after admission, without unassignment or ownership access; it is not a sale API. Materials and crafting reservations remain unchanged. No menu, acquisition grant, or schema migration is added. |
 | Equipment sales | `InventoryService.SellEquipment` and its admitted Inventory endpoint delegate to private [EquipmentSaleCommand](../src/ServerScriptService/Services/InventoryService/EquipmentSaleCommand.lua). One revision-bound transaction checks ownership, exact definition/finish/price, starter protection, and all hand references before removing the selected item and crediting configured Gold while preserving refund headroom. | Equipment asks for confirmation before selling an eligible unequipped item. Verify connected-player dispatch and durable retention separately. |
-| Equipment catalogue | [Equipment](../src/ReplicatedStorage/Shared/Configurations/Equipment.lua) defines the wooden pair and twelve named elemental items through shared bases and explicit finishes. [EquipmentCatalog](../src/ReplicatedStorage/Shared/EquipmentCatalog.lua) resolves fixed item metadata by IDs; recipes/effects have separate static owners and startup validation. Headless crafting, Shop grants, server combat, and client attack/guard input use canonical definitions. Private [EquipmentSelection](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/EquipmentSelection.lua) binds predicted actions to exact replicated identities and mounted objects; preview/VFX consumers retain the compatibility map. | Bind approved assets separately; empty crafted model names cannot authorize combat and never select a wooden fallback. Live multiplayer and animation/replication behavior remain unverified. Inventory reads stats from the catalogue. |
-| Atomic loadout | [LoadoutCommands](../src/ServerScriptService/Services/CombatService/LoadoutCommands.lua) implements revision-bound EquipEquipment/UnequipEquipment through the public CombatService API and matching canonical remotes. [LoadoutRequests](../src/ServerScriptService/Services/CombatService/LoadoutRequests.lua) shares admission across these routes, read-only GetLoadout, and legacy Equip; all three mutation routes share the configured cooldown. The legacy endpoint retains its snapshot response and server-generated request identity. [LoadoutUtil](../src/ServerScriptService/Services/CombatService/LoadoutUtil.lua) binds saved, mounted, guard, and swing identities to instance/definition/finish. Fresh changed commits retain Stamina, action deadlines, and elemental effects; replay/no-op results skip runtime reconciliation. | Inventory uses [EquipmentHands](../src/ReplicatedStorage/Shared/EquipmentHands.lua) for card badges and replacement choices. The server rechecks each choice. Verify live multiplayer transitions, resets and durable selections separately. Unbound crafted models remain unavailable for combat. |
+| Equipment catalogue | [Equipment](../src/ReplicatedStorage/Shared/Configurations/Equipment.lua) defines the wooden set and six named elemental sets through shared bases and explicit finishes. [EquipmentCatalog](../src/ReplicatedStorage/Shared/EquipmentCatalog.lua) resolves fixed item metadata by IDs; recipes/effects have separate static owners and startup validation. Headless crafting, Shop grants, server combat, and client attack/guard input use canonical definitions. Private [EquipmentSelection](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/EquipmentSelection.lua) binds predicted actions to exact replicated identities and mounted objects; preview/VFX consumers retain the compatibility map. | Bind approved assets separately; empty crafted model names cannot authorize combat and never select a wooden fallback. Live multiplayer and animation/replication behavior remain unverified. Inventory reads stats from the catalogue. |
+| Atomic loadout | [LoadoutCommands](../src/ServerScriptService/Services/CombatService/LoadoutCommands.lua) implements revision-bound EquipEquipment/UnequipEquipment through the public CombatService API and matching canonical remotes. [LoadoutRequests](../src/ServerScriptService/Services/CombatService/LoadoutRequests.lua) shares admission across these routes, read-only GetLoadout, and legacy Equip; all three mutation routes share the configured cooldown. The legacy endpoint retains its snapshot response and server-generated request identity. [LoadoutUtil](../src/ServerScriptService/Services/CombatService/LoadoutUtil.lua) binds saved, mounted, guard, and swing identities to instance/definition/finish. Fresh changed commits retain Stamina, action deadlines, and elemental effects; replay/no-op results skip runtime reconciliation. | Inventory equips one owned set and derives both mounts from the same ID. Verify live multiplayer transitions, resets and durable selections separately. Unbound crafted models remain unavailable for combat. |
 | Crafting Jobs | [CraftingService](../src/ServerScriptService/Services/CraftingService/init.lua) supplies admitted GetStation/StartJob/CancelJob remotes through [CraftingRequests](../src/ServerScriptService/Services/CraftingService/CraftingRequests.lua). Commands retain revision-bound receipt replay; BaseService checks fresh actions against the caller's live Base and configured Station anchor. [CraftingJobs](../src/ServerScriptService/Services/CraftingService/CraftingJobs.lua) owns detached views, recorded promises, capacity reservations, and exactly-once resolution. Automatic settlement never requires proximity. | Place the explicit authored Station anchor and add its prompt/menu integration separately. Legacy reservation-only jobs remain opaque and block starts when active; no refund history is invented. No GUI, model fallback, or auto-equip is added. Verify connected-player interactions and durable retention independently of session-atomic tests. |
 | Stamina and Shield | [CombatService](../src/ServerScriptService/Services/CombatService/init.lua) uses server-owned guard phases and swing deadlines, lowered-only recovery, full-cost blocks, minimum guard Stamina, and immediate protection loss. [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua) accounts for Fire drain alongside recovery and guard transitions. Marker sequences and transition timeouts bound cleanup; loadout changes retain these accounting deadlines and never refill Stamina. Client input resolves canonical variants and preserves release/lowering cleanup after a selection changes. | Tune authored animations and transition timing in multiplayer/touch playtests. Approved crafted asset bindings and live effect/guard interaction validation remain outstanding. |
 | Elemental combat | [ElementalHits](../src/ServerScriptService/Services/CombatService/ElementalHits.lua) integrates the six configured effects after accepted-hit and block decisions. CombatState owns snapshotted deadlines, first-effect-wins occupancy, Earth landing/recovery state, and immediate Air/Light/Dark arithmetic. [EarthLanding](../src/ServerScriptService/Services/CombatService/EarthLanding.lua) supplies bounded server support observations; [MovementRestrictions](../src/ServerScriptService/Services/CombatService/MovementRestrictions.lua) composes current voluntary movement rules without changing forced motion or collisions. | Verify server-observed takeoff/landing, effect persistence, movement composition, and force/Stamina behavior in live multiplayer. Client effect presentation and approved crafted bindings remain separate; this implementation adds no GUI or asset activation. |

@@ -7,8 +7,6 @@ local OverflowMenu = require(script.Parent.OverflowMenu)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
-local Hands = require(ReplicatedStorage.Shared.EquipmentHands)
-local Replacement = require(script.Parent.EquipmentReplacement)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
@@ -22,33 +20,27 @@ local Equipment = {}
 type Item = Shared.ResolvedEquipment
 local gamepad = Gallery.Gamepad
 
-local function cardView(template: ImageButton, id: string, item: Item, slot: Shared.EquipmentSlot?)
+local function cardView(template: ImageButton, id: string, item: Item, equipped: boolean)
 	local card = template:Clone()
 	card.Name = id
 	card.Visible = true
 	card:SetAttribute("Rarity", item.rarity)
 	Gallery.Highlight(card, false)
 	local preview = card:FindFirstChild("2dPreview") :: ImageLabel
-	local art = Details.Art(preview, item)
-	-- Angle blades away from both corner badges. Leave room for the shield label.
-	if item.profile.kind == "Shield" then
-		art.Position = UDim2.fromScale(0.07, 0.025)
-		art.Size = UDim2.fromScale(0.86, 0.86)
-	else
-		art.Size = UDim2.fromScale(1, 1)
-		art.Rotation = -80
-	end
+	Details.Art(preview, item)
 	local badge = card:FindFirstChild("Badge") :: TextLabel
 	badge.Text = if Details.IsStarter(item) then "Starter" else item.element or ""
 	badge.Visible = badge.Text ~= ""
-	if slot then
-		Replacement.Badge(
-			card,
-			if item.profile.handsRequired == 2
-				then "Both"
-				elseif slot == "PrimaryWeapon" then "Right"
-				else "Left"
-		)
+	if equipped then
+		local check = label(card, "Equipped", "✓", 16, Theme.ink.onGreen)
+		check.FontFace = Theme.font.heavy
+		check.TextXAlignment = Enum.TextXAlignment.Center
+		check.BackgroundTransparency = 0
+		check.BackgroundColor3 = Theme.accent.green
+		check.Size = UDim2.fromOffset(22, 22)
+		check.AnchorPoint = Vector2.new(1, 0)
+		check.Position = UDim2.new(1, -5, 0, 5)
+		Theme.Pill(check)
 	end
 	card.Parent = template.Parent
 	return card
@@ -89,11 +81,6 @@ function Equipment.Create(
 	local selectedCard: GuiButton? = nil
 	local active = false
 	local empty = false
-	local function blocked(item: Item): boolean
-		local primary = loadout.primaryWeaponInstanceId and items[loadout.primaryWeaponInstanceId]
-		return Hands.Replacement(loadout, item.profile, if primary then primary.profile else nil)
-			== "Blocked"
-	end
 	local function focus(target: GuiObject?)
 		if
 			active
@@ -136,9 +123,10 @@ function Equipment.Create(
 		selected = id
 		selectedCard = card
 		Gallery.Highlight(card, true)
-		details.Show(id, item, Hands.Slot(loadout, id) ~= nil, blocked(item))
+		local equipped = loadout.primaryWeaponInstanceId == id
+		details.Show(id, item, equipped)
 		if active then
-			actions.Select(id, item, Hands.Slot(loadout, id))
+			actions.Select(id, item, equipped)
 		end
 		arrange()
 	end
@@ -165,7 +153,7 @@ function Equipment.Create(
 		for id, entry in owned or {} do
 			count += 1
 			local item = Catalog.Resolve(entry.definitionId, entry.finishId)
-			if item then
+			if item and item.profile.components then
 				items[id] = item
 				table.insert(ids, id)
 			end
@@ -175,9 +163,6 @@ function Equipment.Create(
 			local left, right = items[a], items[b]
 			if Details.IsStarter(left) ~= Details.IsStarter(right) then
 				return Details.IsStarter(left)
-			end
-			if left.profile.kind ~= right.profile.kind then
-				return left.profile.kind == "PrimaryWeapon"
 			end
 			if left.displayName ~= right.displayName then
 				return left.displayName < right.displayName
@@ -189,7 +174,8 @@ function Equipment.Create(
 		local target: GuiButton? = nil
 		local refocus: GuiButton? = nil
 		for index, id in ids do
-			local card = cardView(gallery.Template, id, items[id], Hands.Slot(loadout, id))
+			local card =
+				cardView(gallery.Template, id, items[id], loadout.primaryWeaponInstanceId == id)
 			cards[index] = card
 			card.LayoutOrder = index
 			if id == previous then
@@ -216,7 +202,7 @@ function Equipment.Create(
 		if first then
 			choose(first)
 		else
-			actions.Select(nil, nil, nil)
+			actions.Select(nil, nil, false)
 			arrange()
 		end
 		scroll.CanvasPosition = pos
@@ -271,11 +257,15 @@ function Equipment.Create(
 		if not enabled then
 			tab.NextSelectionDown = defaultDown
 			details.Information.Reset()
-			actions.Select(nil, nil, nil)
+			actions.Select(nil, nil, false)
 			actions.Close()
 		else
 			if selected then
-				actions.Select(selected, items[selected], Hands.Slot(loadout, selected))
+				actions.Select(
+					selected,
+					items[selected],
+					loadout.primaryWeaponInstanceId == selected
+				)
 			end
 			arrange()
 			if not transitioning and gamepad() then

@@ -52,21 +52,21 @@ local function profile(): Types.PlayerDoc
 	data.craftingJobs = {
 		job = {
 			status = "Active",
-			reservations = { equipment = 1, materials = { fire_material = 5 } },
+			reservations = { equipment = 1, materials = { fire_material = 10 } },
 			receipt = {
 				version = 1,
-				recipeId = "elemental_sword_fire",
+				recipeId = "elemental_sword_shield_fire",
 				stationId = "craft_station",
 				craftingStationId = "basic_crafting_station",
 				startedAt = 0,
 				completesAt = 60,
 				result = {
-					definitionId = "elemental_sword",
+					definitionId = "elemental_sword_shield",
 					finishId = "fire",
 					quantity = 1,
 					instanceIds = { "promised_output" },
 				},
-				paid = { gold = 50, materials = { fire_material = 5 } },
+				paid = { gold = 100, materials = { fire_material = 10 } },
 			},
 		},
 	}
@@ -282,7 +282,7 @@ describe("CraftingService", function()
 			expect(jobs.job.status).toBe("Completed")
 			expect(jobs.job.reservations).toEqual({ equipment = 0, materials = {} })
 			expect(data.equipment.promised_output).toEqual({
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 			})
 			expect(data.currency.gold).toBe(50)

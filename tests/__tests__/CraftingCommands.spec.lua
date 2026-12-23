@@ -33,11 +33,11 @@ local function start(revision: number, token: string): Types.StartCraftingReques
 		requestId = `{revision}:{token}`,
 		expectedRevision = revision,
 		stationInstanceId = "craft_station",
-		recipeId = "elemental_sword_fire",
-		expectedGoldCost = 50,
+		recipeId = "elemental_sword_shield_fire",
+		expectedGoldCost = 100,
 		expectedMaterialId = "fire_material",
-		expectedMaterialQuantity = 5,
-		expectedDefinitionId = "elemental_sword",
+		expectedMaterialQuantity = 10,
+		expectedDefinitionId = "elemental_sword_shield",
 		expectedFinishId = "fire",
 		expectedQuantity = 1,
 		expectedDurationSeconds = 60,
@@ -140,7 +140,7 @@ describe("CraftingCommands", function()
 			expect(cancelled).toEqual({
 				ok = true,
 				revision = 2,
-				values = { jobId = id, status = "Cancelled", goldRefunded = 50 },
+				values = { jobId = id, status = "Cancelled", goldRefunded = 100 },
 			})
 			expect(f.data.currency.gold).toBe(1_000)
 			expect(f.data.materials.fire_material.total).toBe(100)
@@ -164,13 +164,13 @@ describe("CraftingCommands", function()
 				revision = 2,
 				values = { jobId = id, status = "Completed", goldRefunded = 0 },
 			})
-			expect(f.data.currency.gold).toBe(950)
-			expect(f.data.materials.fire_material.total).toBe(95)
+			expect(f.data.currency.gold).toBe(900)
+			expect(f.data.materials.fire_material.total).toBe(90)
 			local job = assert(f.data.craftingJobs, "[CraftingCommands.spec] Expected jobs")[id]
 			local receipt = assert(job.receipt, "[CraftingCommands.spec] Expected receipt")
 			expect(receipt.resolvedAt).toBe(70)
 			expect(f.data.equipment[receipt.result.instanceIds[1]]).toEqual({
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 			})
 		end
@@ -206,11 +206,11 @@ describe("CraftingCommands", function()
 			})
 			expect(jobs[id].status).toBe("Completed")
 			expect(f.data.equipment[receipt.result.instanceIds[1]]).toEqual({
-				definitionId = "elemental_sword",
+				definitionId = "elemental_sword_shield",
 				finishId = "fire",
 			})
-			expect(f.data.currency.gold).toBe(950)
-			expect(f.data.materials.fire_material.total).toBe(95)
+			expect(f.data.currency.gold).toBe(900)
+			expect(f.data.materials.fire_material.total).toBe(90)
 			local retained = 0
 			for _ in jobs do
 				retained += 1
@@ -226,7 +226,7 @@ describe("CraftingCommands", function()
 			local first = jobId(f.api.Start(f.player, start(0, "first")))
 			f.state.now = 70
 			local rejected = start(1, "bad-quote")
-			rejected.expectedGoldCost = 49
+			rejected.expectedGoldCost = 99
 			local before = gameplay(f.data)
 			expect(f.api.Start(f.player, rejected).code).toBe("RecipeChanged")
 			expect(gameplay(f.data)).toEqual(before)
@@ -236,8 +236,8 @@ describe("CraftingCommands", function()
 			local jobs = assert(f.data.craftingJobs, "[CraftingCommands.spec] Expected jobs")
 			expect(jobs[first].status).toBe("Completed")
 			expect(jobs[jobId(second)].status).toBe("Active")
-			expect(f.data.currency.gold).toBe(900)
-			expect(f.data.materials.fire_material.total).toBe(90)
+			expect(f.data.currency.gold).toBe(800)
+			expect(f.data.materials.fire_material.total).toBe(80)
 		end
 	)
 
@@ -268,9 +268,9 @@ describe("CraftingCommands", function()
 		local changes: { [string]: string | number } = {
 			stationInstanceId = "other_station",
 			recipeId = "elemental_shield_fire",
-			expectedGoldCost = 51,
+			expectedGoldCost = 101,
 			expectedMaterialId = "water_material",
-			expectedMaterialQuantity = 6,
+			expectedMaterialQuantity = 11,
 			expectedDefinitionId = "elemental_shield",
 			expectedFinishId = "water",
 			expectedQuantity = 2,
@@ -436,7 +436,7 @@ describe("CraftingCommands", function()
 		function()
 			local f = fixture()
 			local id = jobId(f.api.Start(f.player, start(0, "start")))
-			f.data.currency.gold = 2 ^ 53 - 1 - 49
+			f.data.currency.gold = 2 ^ 53 - 1 - 99
 			local before = gameplay(f.data)
 			expect(f.api.Cancel(f.player, cancel(1, "overflow", id)).code).toBe(
 				"ArithmeticOverflow"

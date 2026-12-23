@@ -25,11 +25,10 @@ the visual direction; it does not require every depicted creature or structure.
 
 - Arena capture: eight players maximum, with a target of six capturable Mythlings in both quiet
   and full servers; replace captured or despawned Mythlings within three seconds.
-- Non-lethal positional combat: one-handed swords, separate Shields, Stamina, knockback, and
-  temporary immunity. Swords and Shields are the only launch Equipment types; progression goes
-  from the plain wooden starter pair to Stage 1 element variants. Equipment also has rarity,
-  independent of its stage. Each first-crafted sword has one automatic elemental effect on an
-  accepted, unblocked hit.
+- Non-lethal positional combat uses Stamina, knockback, and temporary immunity. **Sword & Shield**
+  is the only launch weapon archetype. Each set is one Equipment item. Players progress from the
+  wooden starter set to six Stage 1 elemental variants. Rarity is independent of stage. Each
+  elemental sword applies one automatic effect on an accepted, unblocked hit.
 - Bases and upgradeable elemental Shrines with online/offline Material and XP production.
 - Inventory, Gold, selling, a restocking Material Shop with rotating Equipment offers, and upgrades.
 - Six Mythling chains, one per element, each with Stage 1, Stage 2, and Stage 3 forms: 18 forms total.
@@ -90,12 +89,13 @@ damage.
 | Evolution | Replacing a Mythling's current form with a new Mythling definition that has its own base statistics. |
 | Material | A crafting and upgrade input produced by a Shrine; collected surplus can be sold for Gold. |
 | Gold | The primary currency, earned principally from selling duplicate Mythlings and spent in shops and upgrades. |
-| Primary Weapon | Equipment used to apply positional knockback in the Arena. |
-| Shield | Equipment used to protect against or reduce positional knockback in the Arena. |
-| Equipment | The inventory category containing Primary Weapons and Shields. |
+| Sword & Shield | One Equipment item that equips a sword in the right hand and its matching Shield in the left. |
+| Primary Weapon | The attacking part of the equipped item. At launch this is the sword. |
+| Shield | The defensive part of Sword & Shield, used to reduce positional knockback in the Arena. |
+| Equipment | The Inventory category that holds owned weapons. Each Sword & Shield uses one slot. |
 | Consumable | A planned post-launch stackable Hotbar entry that grants a temporary Arena combat buff when consumed. |
 | Crafting Station | A permanent facility included with every Base that runs one time-based Equipment job at a time at launch; expanded queues are planned for a future update. |
-| Combat Loadout | The owned items held in the player's two hands. A two-handed item occupies both hands. |
+| Combat Loadout | The player's equipped item, which determines what they hold in both hands. |
 | Hotbar | A planned post-launch set of six Consumable slots; it does not hold Equipment and is not displayed in the MVP. |
 | Stamina | A player resource consumed by Arena weapon actions and Shield impacts; it recovers gradually only while the Shield is lowered. |
 
@@ -203,7 +203,7 @@ first-release player flow does not require a fixed tutorial sequence.
 Map boundaries prevent players from falling off the playable islands during normal movement and
 knockback. Resetting returns a player to their assigned spawn point at their Base, clears their
 active capture progress, and retains all owned possessions and progression. Resetting does not
-restart their profile, regrant starter items, or interrupt their Shrine and Crafting Job ownership.
+restart their profile, regrant the starter set, or interrupt their Shrine and Crafting Job ownership.
 
 Public prototype chat commands also allow `/admin teleport <element>` and `/admin teleport base`.
 They move only the requesting player to an authored island landing point or their own Base spawn.
@@ -231,8 +231,8 @@ who lose early contests; rare captures must not be required.
 | First Common capture | 1–3 minutes |
 | Matching Shrine built and working | 3–5 minutes |
 | First whole Material ready to collect | About 8–10 minutes |
-| Five Materials ready for the first Equipment recipe, if prioritized | About 28–30 minutes |
-| First crafted Equipment completed, if prioritized | About 29–31 minutes, with Gold ready and crafting started promptly |
+| Ten matching Materials ready for the first Sword & Shield | About 53–55 minutes at base Yield |
+| First Sword & Shield crafted | About 54–56 minutes at base Yield, with 100 Gold ready and crafting started promptly |
 
 These are progression goals, not a mandatory tutorial order or guaranteed contest outcomes.
 The first Shrine upgrade is a later saving goal measured in **days**, with subsequent upgrades
@@ -241,11 +241,11 @@ evolution provide the initial progression while players save. Additional workers
 evolution can shorten actual production times. Offline working time counts, so these goals can
 span visits; actual collection occurs when the player returns and uses Collect.
 
-A first craft takes **one minute** after its Materials and Gold are ready and the player starts
-the job. Shop Materials provide an earlier Gold-funded route: five inputs cost 50 Gold,
-equivalent to two Common sales, with another 50 Gold needed to craft. This shortcut does not change
-the independent first-craft route through each starting Shrine. Validate actual completion timing
-with the approved progression modifiers and ordinary return/collection behavior.
+The first craft takes **one minute** once started. After spending the starting Gold on a Shrine,
+selling four extra Commons covers the 100 Gold crafting cost. Buying all ten Materials from the
+Shop adds 100 Gold, bringing the total to eight Common sales. Each starting Shrine can produce
+all ten inputs without Shop purchases. Validate actual completion times with level gains,
+evolution, and ordinary return and collection behavior.
 
 The initial XP curve unlocks the first evolution at **level 6**, after **30 minutes of that
 Mythling's eligible Shrine work**. This can accumulate across sessions, including offline work;
@@ -265,16 +265,14 @@ available through its existing free action.
   the camera, including during guard. There are no launch Hotbar bindings.
 - **Gamepad (later):** right-trigger attack and left-trigger Shield hold are planned for a future
   update. D-pad Hotbar cycling belongs to the later Consumables update.
-- Players equip owned items from their Inventory cards. The card shows the occupied hand or
-  hands, following the [Equipment compatibility rules](#equipment-compatibility). Equipment never
-  occupies a Hotbar slot.
-- In the Arena, the right hand holds the attacking sword and the left may hold a second sword
-  or a Shield. Outside the Arena, both remain equipped and sheathed. Combat actions are unavailable.
-- Every new player receives a plain wooden sword and wooden shield in their Combat Loadout.
-- The originally granted starter sword and shield cannot be sold or discarded. Players may unequip
-  them and retain them in Equipment inventory; unequipped items are not displayed on the character.
-  Starting Equipment capacity includes the two protected items and room to craft another item.
-  Launch uses the existing Equipment inventory; the storage box is deferred to a later update.
+- Players equip or unequip the entire Sword & Shield from one Inventory card. See
+  [Equipment compatibility](#equipment-compatibility). Equipment never occupies a Hotbar slot.
+- In the Arena, the player attacks with the right-hand sword and guards with the left-hand Shield.
+  Outside the Arena, both remain equipped and sheathed. Combat actions are unavailable.
+- Every new player starts with **Wooden Sword & Shield** equipped. This protected item occupies
+  one of the 12 starting Equipment slots, leaving 11 free. Players can unequip it but cannot sell
+  or discard it. Unequipped items stay in Inventory and disappear from the character. The storage
+  box is deferred to a later update.
 - Gold and Inventory/Shop buttons are always visible. Base, Shrine, and Crafting Station menus use
   nearby Proximity Prompts. While these management menus are open, voluntary movement is locked,
   as with Inventory, until the menu closes. Production and started crafting continue normally.
@@ -290,36 +288,21 @@ available through its existing free action.
 
 ### Equipment compatibility
 
-Each player has two hands. The launch catalogue contains one-handed swords and Shields.
+Players can equip **one Sword & Shield at a time** or leave both hands empty.
 
-| Equipped items | Right hand | Left hand |
-| --- | --- | --- |
-| None | Empty | Empty |
-| One sword | Sword | Empty |
-| Shield only | Empty | Shield |
-| Sword and Shield | Sword | Shield |
-| Two swords | Primary sword | Second sword |
-| Two-handed weapon (future content) | Same weapon | Same weapon |
-
-- Two swords require two distinct owned copies, even if their names match. Never equip two
-  Shields. Fill a compatible free hand automatically. A second Shield replaces the first.
-- When both hands are occupied, choose the item to put away before equipping another one-handed
-  item. Show only legal choices. Cancel keeps both items equipped. A Shield stays on the left,
-  so replacing the right sword in a pair moves the other sword to the right. Removing the
-  right sword also moves the remaining sword to the right.
-- Dual wielding changes the loadout. Attack still uses the right-hand sword alone, with its
-  configured cost, interval, contact and effect. The second sword gives no extra hit, elemental
-  effect, Stamina modifier or guard. Guard requires a Shield.
-- Every copy keeps its ownership, Inventory capacity use and starter protection through swaps.
-  A player must unequip a sellable copy before selling it.
+- Equip puts the selected sword in the right hand and its matching Shield in the left in one
+  action. Equipping another copy replaces the entire set without a hand selection prompt.
+- Unequip clears both hands together. With empty hands, neither attack nor guard is available.
+  Players cannot equip either part alone, mix variants, or wield two swords.
+- Every copy keeps its ownership, Inventory capacity use, and starter protection through swaps.
+  A player must unequip a sellable set before selling it. Selling removes that entire copy.
 
 #### Two-handed weapons — future updates
 
-- A two-handed weapon such as a hammer uses both hands. Equipping it puts away both previous
-  items in one change. Show one card marked with both hands. Putting it away clears both hands.
-- Shield equip and guard remain unavailable while a two-handed weapon is equipped, including
-  when sheathed. Equipping a one-handed sword replaces the two-handed weapon. Nothing previously
-  held returns automatically.
+- A two-handed weapon such as a hammer uses both hands. Equipping it puts away the entire
+  Sword & Shield while keeping the set in Inventory. Putting the weapon away clears both hands.
+- Guard remains unavailable while a two-handed weapon is equipped, including when sheathed.
+  Players can equip a Sword & Shield to replace it. Nothing previously held returns automatically.
 - At the same Equipment stage, two-handed weapons offer stronger knockback in exchange for losing
   Shield access. Start with that tradeoff; slower attacks or higher attack Stamina costs are not
   automatic requirements and should be added only if testing shows they are needed.
@@ -448,15 +431,15 @@ still starts at level 1 with 0 XP.
 New attacks and Shield guard are Arena-only. Both attacker and target must be inside the Arena
 for a new hit to be accepted; already-applied effects follow their persistence rules below.
 Combat is non-lethal: knockback, Shields, and temporary immunity replace health damage. Attack and
-guard are mutually exclusive actions. A compatible weapon and Shield can remain equipped together,
-but only one can be used at a time.
-Players start with a plain wooden sword and Shield and craft **Stage 1** swords and Shields with
-[element variants](#stage-1-equipment-variants). Stage describes the upgrade position internally;
-names such as Atlas identify an element's version. All first-crafted swords share the wooden
+guard are mutually exclusive actions. Both parts of the equipped set stay in hand while the
+player uses one at a time.
+Players start with Wooden Sword & Shield and craft **Stage 1** sets in six
+[element variants](#stage-1-equipment-variants). Stage describes the upgrade position internally.
+Names such as Atlas identify an element's version. All first-crafted swords share the wooden
 sword's base statistics and differ through their [elemental effects](#elemental-sword-effects).
 The six first-crafted Shield variants share gameplay values and have no elemental abilities.
 
-Entering draws the equipped items; leaving sheathes them and disables weapon/Shield actions without
+Entering draws both parts of the set. Leaving sheathes them and disables attack and guard without
 changing the saved Loadout or clearing existing elemental effects. The approved [client-reported sword
 architecture](TECHNICAL_DESIGN.md#client-reported-sword-combat) prioritizes responsive visible
 contact and is not fully exploit-resistant. Preserve that exception; do not substitute a server hit
@@ -611,7 +594,7 @@ validation. The initial values do not establish that the six effects are equally
 
 #### Shield actions
 
-- Guard requires an equipped Shield and a [compatible Loadout](#equipment-compatibility).
+- Guard requires an [equipped Sword & Shield](#equipment-compatibility).
 - Hold to raise; release to lower. Guard cannot start during a swing; attacks cannot start during
   raising, holding, or lowering, even after protection has ended.
 - Holding Shield during the final 0.4 seconds of either sword action cancels any queued
@@ -773,12 +756,12 @@ Yield on each named form; these are catalogue values, not a runtime rarity multi
 | Rare | 18 | 3 minutes 20 seconds |
 | Epic | 32 | 1 minute 52.5 seconds |
 
-These rates are before level scaling. At an unchanged Common base rate, two Materials take 10
-working minutes and the five Materials for one first sword or Shield take 25.
-Combined worker output and progression change the time to the next item. Level scaling follows
-the [progression rules](#mythling-progression) below. The Epic trial rate preserves approximately
-daily developed-team collection after deferring Luck and Traits; Common and Rare rates retain
-their earlier crafting and progression baselines.
+These rates are before level scaling. At an unchanged Common base rate, ten Materials for a
+Sword & Shield take 50 working minutes. With the [initial XP and Yield rules](#mythling-progression),
+one level-1 Common produces ten in about 48 working minutes if it stays Common, or about 42 if
+the player evolves it to Rare as soon as it reaches level 6. Both estimates assume uninterrupted
+work from zero XP with empty storage. The Epic trial rate supports approximately daily collection
+for a developed team.
 
 Production uses configurable **one-second server accounting batches** initially to accumulate each
 worker's earned output and XP. This is not a save or network-update frequency. Add new
@@ -884,11 +867,12 @@ costs the recipe's Gold and Materials. Launch has no waiting queue, station upgr
 stations, or Jobs Inventory tab. Recipe fields and Equipment definitions belong in [Technical
 Design](TECHNICAL_DESIGN.md#content-configuration).
 
-Every launch sword and Shield recipe initially takes **60 seconds** once started, across all six
-elements. Ingredient production is a separate wait; retain the configured duration on each recipe.
+Each of the six recipes produces one complete Sword & Shield in **60 seconds** once started.
+Ingredient production is a separate wait. Keep the duration configurable for each recipe.
 
-- Start spends the listed Materials/Gold and reserves Equipment output space plus Material refund
-  space. Other acquisitions cannot use that space; the menu explains the reservation.
+- Start spends the listed Materials and Gold and reserves one Equipment slot for the set plus
+  space for a Material refund. Other acquisitions cannot use that space. The menu explains the
+  reservation.
 - Cancel before completion for exactly the costs paid. Once due, the job completes instead:
   Equipment is automatically granted and the station becomes idle, with no manual Claim step.
 - Jobs continue offline. Resolve due jobs on return before starting another. Reconnects and balance
@@ -900,47 +884,39 @@ Design](TECHNICAL_DESIGN.md#crafting-transactions).
 
 ### Stage 1 Equipment variants
 
-**Stage 1** is internal shorthand for the first crafted Equipment after the plain wooden starter
-pair. The launch types, swords and Shields, each have six element variants: **Fire, Water, Earth,
-Air, Light, and Dark**. Each variant has its own name and appearance. The launch names are:
+**Stage 1** is internal shorthand for the first crafted Equipment after **Wooden Sword & Shield**.
+Each elemental variant has its own name and appearance. Its name identifies the complete set.
 
-| Element | Sword | Shield |
-| --- | --- | --- |
-| Fire | Vulcan Sword | Vulcan Shield |
-| Water | Triton Sword | Triton Shield |
-| Earth | Atlas Sword | Atlas Shield |
-| Air | Aura Sword | Aura Shield |
-| Light | Sol Sword | Sol Shield |
-| Dark | Nyx Sword | Nyx Shield |
+| Element | Equipment item |
+| --- | --- |
+| Fire | Vulcan Sword & Shield |
+| Water | Triton Sword & Shield |
+| Earth | Atlas Sword & Shield |
+| Air | Aura Sword & Shield |
+| Light | Sol Sword & Shield |
+| Dark | Nyx Sword & Shield |
 
-These names identify the elemental variants, not shared Equipment stages. The plain starter pair
-remains **Wooden Sword** and **Wooden Shield**.
-
-First-crafted swords improve on the wooden sword through their elemental effects while retaining
-its base statistics. First-crafted Shields improve Stamina efficiency: four paid blocks from full
-Stamina instead of three under the baseline conditions in [Shield actions](#shield-actions).
+The sword in each crafted set adds an elemental effect while retaining the wooden sword's
+base statistics. From full Stamina, the Shield in a crafted set allows four paid blocks and
+the starter Shield allows three under the baseline conditions in [Shield actions](#shield-actions).
 Tune these advantages to retain the beginner capture route in the acceptance criteria.
 **Stage 1 is the MVP's highest Equipment stage.** Stage 2 and later upgrades arrive in future
 updates; launch crafting produces new Stage 1 items and has no Equipment-upgrade action.
 
 **Equipment rarity is included in the MVP** and shown alongside its name, type, and element.
-**Each named Equipment item has one fixed rarity.** Every copy of an Atlas Sword, for example,
-has that item's configured rarity; crafting does not roll different rarities for copies of the
-same named item. This applies to swords, Shields, their named element variants, and plain starter gear.
+**Each named Equipment item has one fixed rarity.** Every copy of Atlas Sword & Shield, for
+example, is Rare whether crafted or bought from Featured. Crafting never rolls rarity.
 
 Upgrade stage stays internal and is separate from rarity: an item can have a rarity even if it has
 no upgrade path, and five rarities do not require five upgrade stages. Equipment rarity describes
 the item's quality category. Statistics, recipe costs, and sell values come from the item's
 configuration, without an additional rarity-based multiplier.
-The wooden starter pair retains its plain appearance and starter protection while displaying rarity.
-
-Launch assignments are:
+The wooden starter set retains its plain appearance and starter protection while displaying rarity.
 
 | Equipment | Fixed rarity |
 | --- | --- |
-| Wooden starter sword and Shield | Common |
-| All six first-crafted elemental swords | Rare |
-| All six first-crafted elemental Shields | Rare |
+| Wooden Sword & Shield | Common |
+| All six elemental Sword & Shield variants | Rare |
 
 Epic, Legendary, and Mythical Equipment are future content. These are assignments for the launch items,
 not a universal formula linking upgrade position to rarity. Future upgrades need not increase rarity
@@ -949,7 +925,7 @@ at every step; their item definitions and rarity assignments require a separate 
 All six Stage 1 swords share the wooden sword's base statistics, timing, Stamina cost, and contact
 geometry. Each adds its element's [sword effect](#elemental-sword-effects). All six Stage 1 Shields
 share one set of gameplay values and behavior, with no elemental Shield abilities. Variants reuse
-their Equipment type's base model with recolors and relevant effect visuals. Future upgraded stages
+the base sword and Shield models with recolors and relevant effect visuals. Future upgraded stages
 are intended to develop element-specific base statistics; their detailed progression remains open.
 
 - Each variant has a fixed recipe using its matching Shrine's normal Material and the configured
@@ -957,12 +933,11 @@ are intended to develop element-specific base statistics; their detailed progres
   Shrine element must provide a reachable Stage 1 Equipment craft through its matching variant.
 - The element variant is chosen through its recipe and stays on the crafted item. Each crafted copy
   occupies an Equipment Inventory slot, including additional copies of the same item or variant.
-- The launch crafting catalogue groups variants under **Swords** and **Shields**. Choosing an element
-  shows that variant's name, fixed rarity, preview, and recipe requirements. Inventory and active
-  jobs identify the named item, its element variant, and the same configured rarity. Stage numbers
-  are not displayed; [UI Guidelines](UI_GUIDELINES.md) owns the presentation.
-- The originally granted wooden sword and shield remain plain and protected by the starter rules.
-  Equipment variants do not introduce cosmetic Mythling variants.
+- The launch crafting catalogue has one **Sword & Shield** group. Choosing an element shows the
+  complete item's name, fixed rarity, preview, sword effect, and recipe requirements. Inventory
+  and active jobs identify the same named item, element, and rarity. Stage numbers stay hidden.
+  [UI Guidelines](UI_GUIDELINES.md) owns the presentation.
+- Equipment variants do not introduce cosmetic Mythling variants.
 
 ### Consumables and expanded crafting — future updates
 
@@ -995,9 +970,8 @@ systems or their Inventory/Hotbar placeholders.
   remain the main early Gold source while surplus output stays useful after crafting and upgrades.
 - Sell from the selected Inventory entry. Shop handles purchases and Inventory-slot upgrades;
   structure purchases/upgrades use their world menus and configured Gold/Material costs.
-- Metadata determines sell eligibility/value. The original starter sword and shield are protected
-  even when other instances of their definitions are sellable. Mythlings have no final-copy
-  protection.
+- Metadata determines sell eligibility and value. The original Wooden Sword & Shield is protected
+  even if another copy becomes sellable. Mythlings have no final-copy protection.
 - Choose a quantity for stackable sales. Unequip Equipment or unassign Mythlings before selling;
   reservations are not owned items and cannot be sold or spent.
 - A valid sale removes the owned entry/quantity and grants Gold together. The first capture requires
@@ -1025,21 +999,21 @@ storage, and crafting values. Validate their combined pacing and capture through
 | Unlock the sixth Shrine build slot | 500,000 Gold + 200 of each of the six normal Materials |
 | First Inventory-capacity upgrade, per category | 20,000 Gold + 50 of each of the six normal Materials |
 | Final Inventory-capacity upgrade, per category | 300,000 Gold + 200 of each of the six normal Materials |
-| Craft one first sword or Shield | 50 Gold + 5 matching normal Materials |
+| Craft one elemental Sword & Shield | 100 Gold + 10 matching normal Materials |
 | Buy one normal Material | 10 Gold |
 | Sell one normal Material | 2 Gold |
-| Buy one finished Featured sword or Shield | 150 Gold |
-| Sell one first-crafted sword or Shield | 25 Gold |
+| Buy one Featured Sword & Shield | 300 Gold |
+| Sell one elemental Sword & Shield | 50 Gold |
 
-Each introductory recipe produces one Equipment copy. The same named Equipment has the same
-25-Gold sale value whether crafted or bought from Featured. The originally granted wooden starter
-pair retains its sale protection.
+One recipe or Featured purchase grants a single set. That set sells for 50 Gold regardless of
+how the player acquired it. The originally granted Wooden Sword & Shield remains protected.
 
-Starting Gold covers the first Shrine while the player keeps their first Mythling. Using produced
-Materials, a craft requires two extra Common sales for its Gold cost; buying all five inputs and
-crafting costs 100 Gold, while the Featured item costs 150 Gold. Shrine upgrades are separate
-multi-day saving goals. Filling an upgrade's new worker slot requires another retained
-matching Mythling; the upgrade itself does not increase worker production.
+Starting Gold covers the first Shrine while the player keeps their first Mythling. With ten
+Materials from the Shrine, four extra Common sales cover the 100 Gold recipe cost. Buying all
+ten inputs and crafting costs 200 Gold in total, or eight Common sales. Buying the finished set
+from Featured costs 300 Gold, or twelve Common sales. Shrine upgrades are separate multi-day
+saving goals. Filling an upgrade's new worker slot requires another retained matching Mythling.
+The upgrade itself does not increase worker production.
 
 Material resale is 20% of the buy price, and Featured costs 50% above purchased-input crafting.
 Selling bought Materials or reselling crafted/Featured Equipment loses Gold. Verify the ordinary
@@ -1115,12 +1089,12 @@ Inventory upgrades require **Gold plus their fixed elemental Material mix**.
 | Section | Launch offers | Availability |
 | --- | --- | --- |
 | Materials | All six normal elemental Materials | Always listed; limited personal quantities replenish each refresh |
-| Featured | One matching pair of existing first-crafted elemental sword and Shield offers | The element rotates and personal stock replenishes hourly |
+| Featured | One elemental Sword & Shield available as a single purchase | The element rotates and personal stock replenishes hourly |
 | Upgrades | Inventory-capacity upgrades paid with Gold and a fixed Material mix | Available according to their existing eligibility and progression rules |
 
 Buying Materials lets players craft a specific element's Equipment before owning that elemental
-Shrine. Keep all six craftable variants, including Earth's Atlas Sword and Atlas Shield; every first
-Shrine still supports its own matching first craft without depending on Shop stock. Shrines remain
+Shrine. Keep all six craftable variants, including Earth's Atlas Sword & Shield. Each starting
+Shrine supports its own matching first craft without depending on Shop stock. Shrines remain
 the ongoing production route and train their assigned Mythlings. Buying Materials or Equipment
 does not award Shrine-work XP.
 
@@ -1156,15 +1130,15 @@ Use these **initial tuning values**, keeping them configurable:
 | Setting | Starting value |
 | --- | --- |
 | Shared refresh interval | 1 hour (60 minutes), for both Materials and Featured |
-| Stock of each normal Material | 10 per player per refresh at every Base size, enough for one matching sword plus one matching Shield at the initial recipe costs |
-| Featured selection | One sword and one Shield of the same element, rotating together |
+| Stock of each normal Material | 10 per player per refresh at every Base size, enough for one matching Sword & Shield |
+| Featured selection | One Sword & Shield in the current element |
 | Featured rotation | Fire → Water → Earth → Air → Light → Dark → repeat; one element per hour, a six-hour full cycle |
-| Featured stock | One copy of each offer per player per refresh |
+| Featured stock | One set per player per refresh |
 | Featured price | About 50% above buying the recipe Materials plus paying the crafting Gold cost for the same output |
 | Material sell price | Around 20% of its unit Shop buy price |
 
 The Material allowance is based on actual recipe requirements; it lets a player buy inputs for
-one complete matching pair before that element's stock is exhausted. Further purchases may require
+one complete set before that element's stock is exhausted. Further purchases may require
 another refresh. [Initial economy tuning](#initial-economy-tuning) sets the starting quantities and
 Gold amounts. Every server follows the same Featured element for the current hourly period;
 joining or changing servers does not restart the cycle. Recheck stock and all resale routes when
@@ -1190,7 +1164,7 @@ to that category only. The first costs 20,000 Gold plus 50 of each normal Materi
 
 All six normal Materials stack to **100 per slot**, separately by Material type. Each owned
 Mythling and Equipment copy uses one slot in its category, including assigned Mythlings, equipped
-gear, and the protected wooden starter pair. Gold is uncapped and uses no slot. Acquisitions
+gear, and the protected Wooden Sword & Shield. Gold is uncapped and uses no slot. Acquisitions
 require unreserved slot or compatible stack space; otherwise show the blocked category and how to
 free space.
 
@@ -1245,6 +1219,10 @@ pending elemental effects and all capture progress. Crossing the Arena boundary 
 Equipment preserves existing elemental effects and their timers, as defined in
 [elemental sword effects](#elemental-sword-effects).
 
+Returning players keep their existing starter gear as one protected Wooden Sword & Shield.
+If the starter pair was equipped, both parts remain equipped together. An unequipped set stays
+in Inventory. Converting the pair does not grant another copy or charge the player.
+
 The server validates possessions, currency, eligibility, and rewards. Pending UI is allowed;
 unconfirmed grants cannot appear owned. Rejections do not spend costs or grant the requested result,
 though normal elapsed production/Stamina accounting may advance. Retries cannot duplicate rewards or
@@ -1268,8 +1246,8 @@ checks belong in Technical Design and README.
    The route charges no Station purchase cost; also check progression when the player
    builds a second Shrine in the other starting slot.
    Repeat the first-craft route for all six starting elements using their matching Stage 1 recipes.
-   Verify the [initial economy values](#initial-economy-tuning), including two extra Common sales
-   for the first craft's Gold cost while retaining the first worker and producing its five Materials.
+   Verify the [initial economy values](#initial-economy-tuning), including four extra Common sales
+   for the first craft's Gold cost while retaining the first worker and producing ten Materials.
    Check upgrade affordability from pre-upgrade production and realistic collection/Shop visits;
    fixed mixes and Inventory limits must not depend on capacity or slots granted by the purchase.
    Verify the 1,000-Gold/400-matching-Material first Shrine upgrade across all six elements and
@@ -1351,7 +1329,7 @@ checks belong in Technical Design and README.
    work and the normal XP award for the batch that fills storage; no overflow is banked. Earned XP
    remains with an owned Mythling when its former Shrine is dismantled.
    Check all six Common forms at the initial 12-Material/hour base Yield. With level scaling disabled,
-   verify one Material per five eligible working minutes and five in 25 minutes, resolved through
+   verify one Material per five eligible working minutes and ten in 50 minutes, resolved through
    the normal batch schedule. Check all six Rare forms at 18/hour and all six Epic forms at 32/hour:
    nominally one Material per 200 and 112.5 working seconds respectively, using that same schedule.
    Item completion must not introduce extra output or XP awards.
@@ -1382,8 +1360,9 @@ checks belong in Technical Design and README.
    automatic completion, and the completion/cancellation boundary. Repeat after reconnect and recipe
    changes. Exactly one output/refund is granted and the station becomes available afterward.
    All launch recipes start with a 60-second duration; existing jobs retain their recorded deadline.
-   Verify fixed variant recipes, matching Material costs, equal base sword statistics with the
-   correct elemental effect, equal Shield gameplay values across variants, and the promised variant
+   Check all six recipes. Each costs 100 Gold and ten matching Materials, reserves one Equipment
+   slot, and delivers one complete set. Verify equal base sword statistics with the correct
+   elemental effect, equal Shield gameplay values across variants, and the promised variant
    surviving completion, equip/unequip, reset, and reconnect.
    Repeated copies of the same named Equipment have the same configured rarity, consistent across
    recipe preview, active job, completion feedback, and Inventory.
@@ -1391,6 +1370,10 @@ checks belong in Technical Design and README.
 6. **Inventory and dismantling:** exercise allowed sales, final-copy Mythling sales, protected
    starter gear, partial collection, confirmed Material discard, and empty-Shrine removal. Invalid
    actions retain owned/stored items; unfinished production cannot strand an otherwise empty Shrine.
+   Verify one card and one slot per Sword & Shield, including the protected starter. Equip,
+   swap, and unequip both parts together. Reject attempts to change only one hand or mix
+   different copies. Selling an unequipped elemental set removes exactly that copy and grants
+   50 Gold once. Equipped or protected items cannot be sold.
    Mythlings of the same form sell for the same fixed amount across levels, inactive legacy data, and
    acquisition routes. Verify equal launch values within each rarity and increasing Common/Rare/Epic
    values. Evolution switches to the target form's value; stale form/price requests and sale retries
@@ -1411,7 +1394,7 @@ checks belong in Technical Design and README.
    after stock is exhausted. Restock personal quantities and rotate eligible Featured Equipment on
    the shared schedule; one player's purchase must not affect another's allowance. Reconnect, reset,
    and server changes preserve consumption until refresh; missed refreshes do not accumulate stock.
-   Check exact charges, named Equipment variants, immediate delivery, and no automatic equip or XP.
+   Verify that 300 Gold buys the displayed set, delivered immediately without automatic equip or XP.
    Insufficient Gold/stock, full or reserved Inventory, and expired offers consume no Gold or stock.
    Exercise concurrent purchases, retries, and a purchase crossing refresh without duplicate grants
    or a substituted item/price. Inventory upgrades retain their purchased state through refresh.
@@ -1421,18 +1404,20 @@ checks belong in Technical Design and README.
    Check the [Inventory limits](#inventory-capacity-and-overflow): two sequential +12-slot purchases
    per category, independent ownership, and rejection without spending at the maximum. Verify
    the 20,000-Gold/50-of-each and 300,000-Gold/200-of-each costs separately for every category,
-   100-per-type Material stacks, assigned/equipped ownership counting, and the protected starter pair.
+   100-per-type Material stacks, assigned/equipped ownership counting, and the protected starter set.
    Collect six different full level-3 Shrine stores into 24 free Material slots; repeat with existing
    stock and crafting reservations to verify partial collection without overflow or lost output.
    Check Material purchase/resale, purchased-input craft/resale, and Equipment purchase/resale prices
    together, alongside the existing first-craft route from every Shrine element.
-   Verify the hourly schedule for both Materials and Featured, one matching sword and Shield pair,
-   one-copy Featured limits, and Material allowances covering one matching pair. Check the shared
+   Verify the hourly schedule for both Materials and Featured, a limit of one Featured set per
+   player, and enough stock of each Material for one matching recipe. Check the shared
    Fire → Water → Earth → Air → Light → Dark rotation, its six-hour repeat, and consistent offers
    across servers without restarting the cycle on join. After exhausting stock, players can continue
    ordinary gameplay and return at refresh; assess return visits and whether the wait supports pacing.
 8. **Persistence and reset:** retain owned progress, jobs, and reservations across sessions. Reset
-   returns to Base, clears capture/old-character combat state, and never regrants starter items.
+   returns to Base, clears capture/old-character combat state, and never regrants the starter set.
+   Load an older profile with the original wooden pair twice. Verify one protected set, the
+   expected equipped state, and no duplicate grant or change to Gold.
    Recreating the Base preserves the same Station and job without duplicating either.
    Delayed requests and stale UI cannot duplicate or alter another operation's result.
 9. **Launch presentation:** inspect included menus, empty/full/loading/error states, touch controls,
@@ -1452,8 +1437,8 @@ checks belong in Technical Design and README.
   output is fixed independently of these presentation choices; temporary element-based names may
   be replaced without changing Material identity. Use the same named Material consistently in
   production, recipes, upgrades, Shop offers, and Inventory.
-- Equipment colors and assets for the approved [named sword and Shield pairs](#stage-1-equipment-variants).
-  The introductory craftable Equipment stage requires all six element variant routes; recipe
+- Equipment colors and assets for the approved [Sword & Shield variants](#stage-1-equipment-variants).
+  The introductory craftable Equipment stage requires all six element variant routes. Recipe
   quantities and Gold costs are set in [initial economy tuning](#initial-economy-tuning), with a
   60-second initial craft duration.
 - Ring spacing and boundary clearance under both full and quiet server conditions. Validate the
@@ -1475,8 +1460,8 @@ checks belong in Technical Design and README.
   and their timers.
 - Validate the starting Mythling payouts, Material prices, Equipment prices, and recipe quantities
   in [initial economy tuning](#initial-economy-tuning). The [Shop's initial tuning](#shop) fixes an
-  hourly shared refresh, 10 of each Material, and a matching sword and Shield pair with one copy of
-  each per player. The fixed Fire → Water → Earth → Air → Light → Dark rotation repeats every six
+  shared hourly refresh, 10 of each Material, and one Featured Sword & Shield per player.
+  The fixed Fire → Water → Earth → Air → Light → Dark rotation repeats every six
   hours. Revisit the starting values during pacing tests and recheck the purchase/craft/resale
   constraints together.
 - Tune actual costs, rates, and capacities against the
@@ -1493,8 +1478,8 @@ checks belong in Technical Design and README.
   rules and update timing remain to be designed. Any progression of elemental effects beyond the
   approved launch set needs its own design; an upgrade does not automatically require a rarity increase.
 - Additional weapon archetype selection, update order, movesets, and exact tuning. Launch uses
-  swords and separate Shields only; [two-handed weapons trading Shield access for stronger
-  knockback](#equipment-compatibility) is already decided for later updates.
+  Sword & Shield only. Future [two-handed weapons](#equipment-compatibility) trade Shield access
+  for stronger knockback.
 - Equipment storage box: whether it opens the existing inventory or introduces separate storage,
   including any additional capacity and transfer rules.
 - Combat Consumable catalogue, six-slot Hotbar activation bindings, stacking/refresh behavior,
