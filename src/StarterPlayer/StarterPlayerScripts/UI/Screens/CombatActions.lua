@@ -18,7 +18,7 @@ export type Props = {
 	combatController: Types.CombatControllerApi,
 }
 
-local function createShield(root: Frame): (ImageButton, (boolean, boolean) -> ())
+local function createShield(root: Frame): (ImageButton, (Types.GuardButtonState) -> ())
 	local button = Instance.new("ImageButton")
 	button.Name = "SecondaryShieldButton"
 	button.AnchorPoint = Vector2.new(0.5, 0.5)

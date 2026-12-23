@@ -155,9 +155,12 @@ at close and long range. The attacker waits to see the movement before tapping.
 Two more targets stand 4.5 studs ahead and 2.45 studs to either side. Each opener must
 turn toward its target and confirm one hit.
 
-A camera drag that returns to its starting point must produce no swing. The last trial places
-the target 3.6 studs to the left and 2.6 studs ahead. A second tap 75 ms after the first
-release must queue a horizontal swipe. The opener must miss and the swipe must hit once.
+A camera drag that returns to its starting point must produce no swing. During recovery,
+a Shield press must show the pending ring. An early release sends no guard request. Holding
+through recovery must replace a queued swipe with one confirmed guard and lower on release.
+The last trial places the target 3.6 studs to the left and 2.6 studs ahead. A second tap
+75 ms after the first release must queue a horizontal swipe. The opener must miss and the
+swipe must hit once.
 Output lists starting distances, swing requests, contact reports and confirmed hits.
 
 The runner removes its temporary `Workspace.Runtime.SwordTrial` script when the test returns.

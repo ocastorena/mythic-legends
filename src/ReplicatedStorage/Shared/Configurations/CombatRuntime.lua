@@ -161,6 +161,10 @@ return FreezeUtil.DeepFreeze({
 	},
 	impactAudio = impactAudio,
 	guard = {
+		-- A fresh hold can take priority over an unsent cut in late recovery.
+		bufferSeconds = 0.4,
+		-- Bound the wait for replicated unlocks and a previous guard's lowering.
+		bufferTimeoutSeconds = 1,
 		diameterStuds = 9,
 		contactExpansionSeconds = 0.18,
 		shellExpansionSeconds = 0.05,

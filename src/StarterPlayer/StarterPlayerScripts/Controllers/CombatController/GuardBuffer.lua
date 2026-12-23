@@ -1,0 +1,48 @@
+--!strict
+-- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardBuffer
+-- A held press can wait for recovery. It never authorizes protection.
+
+local guard =
+	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime).guard
+local EquipmentSelection = require(script.Parent.EquipmentSelection)
+
+local GuardBuffer = {}
+
+export type Pending = {
+	selection: EquipmentSelection.Selection,
+	expiresAt: number,
+}
+
+function GuardBuffer.InWindow(now: number, attackLockedUntil: number): boolean
+	return now >= attackLockedUntil - guard.bufferSeconds
+end
+
+function GuardBuffer.Queue(selection: EquipmentSelection.Selection, now: number): Pending
+	return { selection = selection, expiresAt = now + guard.bufferTimeoutSeconds }
+end
+
+function GuardBuffer.CanWait(
+	pending: Pending,
+	now: number,
+	current: EquipmentSelection.Selection?
+): boolean
+	return now < pending.expiresAt
+		and current ~= nil
+		and EquipmentSelection.Same(pending.selection, current)
+end
+
+-- Use the matching paid swing's server deadline when available. The replicated
+-- lock bit can stay true until the next periodic Stamina update.
+function GuardBuffer.Recovered(
+	localRemaining: number,
+	playing: boolean,
+	replicatedLock: boolean,
+	serverRemaining: number?
+): boolean
+	if playing or localRemaining > 0 then
+		return false
+	end
+	return if serverRemaining ~= nil then serverRemaining <= 0 else not replicatedLock
+end
+
+return table.freeze(GuardBuffer)

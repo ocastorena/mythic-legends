@@ -1,6 +1,9 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Components/CombatIcon
 
+local Types = require(script.Parent.Parent.Parent.Types)
+local Theme = require(script.Parent.Parent.Theme)
+
 local CombatIcon = {}
 
 -- The native touch sheet contains the arrow inside each 144px jump sprite.
@@ -105,9 +108,8 @@ local function shield(center: Frame)
 	end
 end
 
-function CombatIcon.MountShield(button: ImageButton)
+function CombatIcon.MountShield(button: ImageButton): (Types.GuardButtonState) -> ()
 	local outer = Instance.new("CanvasGroup")
-	outer.GroupTransparency = 0.5
 	outer.Name = "TouchArt"
 	outer.Size = UDim2.fromScale(1, 1)
 	outer.BackgroundTransparency = 1
@@ -121,6 +123,19 @@ function CombatIcon.MountShield(button: ImageButton)
 	center.BackgroundTransparency = 1
 	center.Parent = outer
 	local paint = shield(center)
+
+	-- A held input gets a rim until the server confirms protection.
+	local pending = Instance.new("Frame")
+	pending.Name = "Pending"
+	pending.BackgroundTransparency = 1
+	pending.AnchorPoint = Vector2.new(0.5, 0.5)
+	pending.Position = UDim2.fromScale(0.5, 0.5)
+	pending.Size = UDim2.new(1, -6, 1, -6)
+	pending.ZIndex = 2
+	pending.Visible = false
+	Theme.Pill(pending)
+	Theme.Ring(pending, Theme.accent.gold, 2)
+	pending.Parent = button
 
 	-- Round the shared edges once to avoid gaps at phone and tablet sizes.
 	local function resize()
@@ -140,30 +155,24 @@ function CombatIcon.MountShield(button: ImageButton)
 	button:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	resize()
 
-	local available, held = false, false
-	local lastPressed: boolean? = nil
-	local function refresh()
-		local pressed = held or (available and button.GuiState == Enum.GuiState.Press)
-		if pressed ~= lastPressed then
-			lastPressed = pressed
-			local origin = if pressed then PRESS else REST
-			top.ImageRectOffset = origin
-			bottom.ImageRectOffset = origin + Vector2.new(0, 96)
-			left.ImageRectOffset = origin + Vector2.new(0, 48)
-			right.ImageRectOffset = origin + Vector2.new(96, 48)
-			paint(pressed)
-		end
-	end
-	button:GetPropertyChangedSignal("GuiState"):Connect(refresh)
-	refresh()
-	return function(enabled: boolean, guarding: boolean)
-		if enabled == available and guarding == held then
+	local current: Types.GuardButtonState? = nil
+	local function show(state: Types.GuardButtonState)
+		if current == state then
 			return
 		end
-		available, held = enabled, guarding
-		outer.GroupTransparency = if enabled or guarding then 0 else 0.5
-		refresh()
+		current = state
+		pending.Visible = state == "Pending"
+		outer.GroupTransparency = if state == "Unavailable" then 0.5 else 0
+		local guarding = state == "Guarding"
+		local origin = if guarding then PRESS else REST
+		top.ImageRectOffset = origin
+		bottom.ImageRectOffset = origin + Vector2.new(0, 96)
+		left.ImageRectOffset = origin + Vector2.new(0, 48)
+		right.ImageRectOffset = origin + Vector2.new(96, 48)
+		paint(guarding)
 	end
+	show("Unavailable")
+	return show
 end
 
 return table.freeze(CombatIcon)

@@ -179,11 +179,34 @@ local function swing(target: Player, offset: Vector3, motion: string)
 		assert(moved, "Studio did not deliver the outward touch move. Retry the drag trial")
 	else
 		local first = tap()
-		if motion == "Chain" then
+		if motion == "Chain" or motion == "Guard" then
 			-- A second tap can start immediately after the first one lifts.
 			task.wait(0.075)
 			local elapsed = tap() - first
 			assert(elapsed < chain.followUpSeconds, "Second tap missed the input buffer. Retry")
+		end
+		if motion == "Guard" or motion == "Cancel" then
+			-- Send a real button press while the opener is locked. The queued swipe
+			-- must never start, and an early release must send no guard request.
+			local button = player.PlayerGui.CombatActionGui.CombatActions.SecondaryShieldButton
+			local center = button.AbsolutePosition + button.AbsoluteSize / 2
+			local character = assert(player.Character, "Missing guard character")
+			repeat
+				step:Wait()
+			until button.Interactable and os.clock() - first >= 0.4 or os.clock() - first >= 0.52
+			touch:SendTouch(2, Enum.UserInputState.Begin, center)
+			local queued = settled(function()
+				return button.Pending.Visible and character:GetAttribute("SwingLocked") == true
+			end, 0.23)
+			local protected = false
+			if motion == "Guard" and queued then
+				protected = settled(function()
+					return character:GetAttribute("ShieldGuarding") == true and not button.Pending.Visible
+				end, 1.6)
+			end
+			touch:SendTouch(2, Enum.UserInputState.End, center)
+			assert(queued, "Shield did not show a pending hold during recovery")
+			assert(motion == "Cancel" or protected, "Held Shield did not raise after recovery")
 		end
 	end
 	task.wait(1.5)
@@ -245,6 +268,13 @@ local function run()
 	until #ready == 2
 
 	local starts, reports = 0, 0
+	local guardStarts = 0
+	local guard = combat:WaitForChild("SetShieldGuard") :: RemoteEvent
+	guard.OnServerEvent:Connect(function(player, request)
+		if player == shooter and request.action == "Begin" then
+			guardStarts += 1
+		end
+	end)
 	local opener: number? = nil
 	local openerYaw = 0
 	local followUp: number? = nil
@@ -286,6 +316,8 @@ local function run()
 		{ motion = "Still", distance = 4.5, side = 2.45, hits = 1 },
 		{ motion = "Still", distance = 4.5, side = -2.45, hits = 1 },
 		{ motion = "Drag", distance = 4.5, hits = 0 },
+		{ motion = "Cancel", distance = 7, hits = 0 },
+		{ motion = "Guard", distance = 7, hits = 0 },
 		{ motion = "Chain", distance = 2.6, side = -3.6, hits = 1 },
 	}
 	for i, trial in trials do
@@ -310,6 +342,7 @@ local function run()
 		end
 		assert(stable, "Setup failed on server. No tap sent")
 		starts, reports, feedback, shooter = 0, 0, nil, attacker
+		guardStarts = 0
 		opener, followUp, reportedSequence = nil, nil, nil
 		local character = assert(attacker.Character, "Attacker left the trial")
 		local accepted = false
@@ -339,6 +372,8 @@ local function run()
 			feedback or 0
 		)
 		assert(accepted == (expectedStarts > 0), summary)
+		assert(guardStarts == (if trial.motion == "Guard" then 1 else 0), summary)
+		assert(character:GetAttribute("GuardPhase") == "Lowered", "Shield stayed up after release")
 		assert(starts == expectedStarts and reports == expected and feedback == expected, summary)
 		if trial.motion == "Chain" then
 			assert(openerYaw == 0, "Wide target pulled the opener outside its aim cone")
@@ -358,7 +393,7 @@ local function run()
 	return table.concat(results, "\n")
 end
 
-task.delay(75, function()
+task.delay(100, function()
 	test:EndTest("Timed out waiting for test clients")
 end)
 local ok, result = pcall(run)

@@ -518,7 +518,9 @@ local function handleMeleeSwing(
 		character:SetAttribute("SwordAimYaw", request.aimYaw)
 		character:SetAttribute("SwordAimAt", workspace:GetServerTimeNow())
 	end
-	startAttack:FireClient(player, character, request.sequence, previousSequence ~= nil)
+	-- The owner can time a held Shield without waiting for the periodic SwingLocked refresh.
+	local unlockAt = workspace:GetServerTimeNow() + (runtime.accounting.swingEndsAt - now)
+	startAttack:FireClient(player, character, request.sequence, previousSequence ~= nil, unlockAt)
 end
 
 local function sendImpact(

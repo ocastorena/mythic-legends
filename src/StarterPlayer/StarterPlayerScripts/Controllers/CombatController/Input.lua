@@ -9,6 +9,7 @@ local runtime = require(game:GetService("ReplicatedStorage").Shared.Configuratio
 local guard = runtime.guard
 local chain = runtime.swordChain
 local AttackTap = require(script.Parent.AttackTap)
+local GuardBuffer = require(script.Parent.GuardBuffer)
 local SwordAim = require(script.Parent.SwordAim)
 local SwordSweep = require(script.Parent.SwordSweep)
 local BladeTrail = require(script.Parent.BladeTrail)
@@ -42,6 +43,7 @@ function Input.Start()
 	-- Local R15 input, animation, blade contact, and target-owned launch presentation.
 
 	local Players = game:GetService("Players")
+	local GuiService = game:GetService("GuiService")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local RunService = game:GetService("RunService")
 	local UserInputService = game:GetService("UserInputService")
@@ -82,6 +84,7 @@ function Input.Start()
 	local animationCache: { [string]: Animation } = {}
 	local nextAttackAt = 0
 	local attackLockedUntil = 0
+	local serverUnlockAt: number? = nil
 	local nextSwingSequence = 0
 	local activeTransitionTrack: AnimationTrack? = nil
 	local activeAttackTrack: AnimationTrack? = nil
@@ -99,8 +102,10 @@ function Input.Start()
 	local guardPhase = "Lowered"
 	local nextGuardSequence = 0
 	local activeGuardSequence: number? = nil
+	local waitForLowerUntil = 0
 	local hasGuardAcknowledgement = false
-	local guardHolds: { [Enum.UserInputType]: boolean } = {}
+	local guardHolds: { [Enum.UserInputType]: InputObject } = {}
+	local pendingGuard: GuardBuffer.Pending? = nil
 	local guardToken = 0
 	local activeGuardRaiseTrack: AnimationTrack? = nil
 	local activeGuardHoldTrack: AnimationTrack? = nil
@@ -290,8 +295,13 @@ function Input.Start()
 		end)
 	end
 
-	local function endGuard(character: Model?, shouldPlayLower: boolean)
+	local function clearGuardIntent()
+		pendingGuard = nil
 		table.clear(guardHolds)
+	end
+
+	local function endGuard(character: Model?, shouldPlayLower: boolean)
+		clearGuardIntent()
 		if guardPhase == "Lowered" or guardPhase == "Lowering" then
 			return
 		end
@@ -324,6 +334,7 @@ function Input.Start()
 		local lowerSeconds = minimumSeconds or Equipment.presentationDefaults.lowerSeconds
 		local lowerTimeout = timeoutSeconds or Equipment.presentationDefaults.lowerTimeoutSeconds
 		local lowerStartedAt = os.clock()
+		waitForLowerUntil = lowerStartedAt + lowerTimeout
 		local hasLowered = false
 		local isFinishScheduled = false
 		local function finishLower()
@@ -434,8 +445,9 @@ function Input.Start()
 		end
 	end
 
-	local function releaseGuard(source: Enum.UserInputType)
-		if not guardHolds[source] then
+	local function releaseGuard(input: InputObject)
+		local source = input.UserInputType
+		if guardHolds[source] ~= input then
 			return
 		end
 		guardHolds[source] = nil
@@ -444,29 +456,50 @@ function Input.Start()
 		end
 	end
 
-	local function beginGuard(character: Model, source: Enum.UserInputType)
-		-- Overlapping holds share one guard. A rejected press cannot keep a later guard up.
-		if isGuardRequested then
-			guardHolds[source] = true
-			return
-		end
+	local function readyShield(character: Model): EquipmentSelection.Selection?
 		if
 			character:GetAttribute("CombatReady") ~= true
-			or not isFullyLowered(character)
-			or isSwingLocked(character)
+			or GuiService.MenuIsOpen
+			or UserInputService:GetFocusedTextBox()
+			or ModalState.AnyOpen()
+			or not GuardBuffer.InWindow(os.clock(), attackLockedUntil)
 		then
-			return
+			return nil
 		end
 		local selection = EquipmentSelection.Resolve(character, "Left")
 		if not selection or not hasGuardStamina(selection.item.profile) then
-			return
+			return nil
 		end
+		return selection
+	end
+
+	local function canRaise(character: Model): boolean
+		local deadline = serverUnlockAt
+		-- A quick release can finish locally before the first server phase arrives.
+		if
+			activeGuardSequence
+			and os.clock() < waitForLowerUntil
+			and character:GetAttribute("GuardSequence") ~= activeGuardSequence
+			and character:GetAttribute("GuardRejectedSequence") ~= activeGuardSequence
+		then
+			return false
+		end
+		return isFullyLowered(character)
+			and GuardBuffer.Recovered(
+				attackLockedUntil - os.clock(),
+				activeAttackTrack ~= nil and activeAttackTrack.IsPlaying,
+				character:GetAttribute("SwingLocked") == true,
+				if deadline then deadline - workspace:GetServerTimeNow() else nil
+			)
+	end
+
+	local function beginGuard(character: Model, selection: EquipmentSelection.Selection)
+		pendingGuard = nil
 		local profile = selection.item.profile
 
 		stopGuardTracks(0.04)
 		opener = nil
 		activeGuardSelection = selection
-		guardHolds[source] = true
 		isGuardRequested = true
 		guardPhase = "Raising"
 		hasGuardAcknowledgement = false
@@ -531,6 +564,50 @@ function Input.Start()
 		end
 	end
 
+	local function pressGuard(character: Model, input: InputObject)
+		local source = input.UserInputType
+		if guardHolds[source] then
+			return
+		end
+		if isGuardRequested or pendingGuard then
+			guardHolds[source] = input
+			return
+		end
+		local selection = readyShield(character)
+		if not selection then
+			return
+		end
+		-- Drop only an unsent second cut. Keep the paid swing, contacts and recovery intact.
+		opener = nil
+		guardHolds[source] = input
+		if canRaise(character) then
+			beginGuard(character, selection)
+		else
+			pendingGuard = GuardBuffer.Queue(selection, os.clock())
+		end
+	end
+
+	local function updateGuardInput(character: Model)
+		-- Cancellation and off-button releases must beat a queued raise on this frame.
+		for _, input in guardHolds do
+			if
+				input.UserInputState == Enum.UserInputState.End
+				or input.UserInputState == Enum.UserInputState.Cancel
+			then
+				releaseGuard(input)
+			end
+		end
+		local pending = pendingGuard
+		if not pending then
+			return
+		end
+		if not GuardBuffer.CanWait(pending, os.clock(), readyShield(character)) then
+			clearGuardIntent()
+		elseif canRaise(character) then
+			beginGuard(character, pending.selection)
+		end
+	end
+
 	local function playCombatTransition(character: Model, isBecomingReady: boolean)
 		if not isBecomingReady then
 			endGuard(character, true)
@@ -557,23 +634,37 @@ function Input.Start()
 	end
 
 	-- The reply only unlocks this exact opener. A late reply cannot start a new attack.
-	lifecycleTrove:Connect(startAttack.OnClientEvent, function(character, sequence, horizontal)
-		local first = opener
-		if
-			first
-			and not horizontal
-			and sequence == first.sequence
-			and first.selection.character == character
-		then
-			first.paid = true
+	lifecycleTrove:Connect(
+		startAttack.OnClientEvent,
+		function(character, sequence, horizontal, unlockAt)
+			if
+				character == getCharacter()
+				and sequence == nextSwingSequence
+				and type(unlockAt) == "number"
+			then
+				serverUnlockAt = unlockAt
+			end
+			local first = opener
+			if
+				first
+				and not horizontal
+				and sequence == first.sequence
+				and first.selection.character == character
+			then
+				first.paid = true
+			end
 		end
-	end)
+	)
 
 	local function getReadyWeapon(
 		character: Model,
 		buffered: boolean
 	): (EquipmentSelection.Selection?, boolean)
-		if character:GetAttribute("CombatReady") ~= true or not isFullyLowered(character) then
+		if
+			pendingGuard
+			or character:GetAttribute("CombatReady") ~= true
+			or not isFullyLowered(character)
+		then
 			return nil, false
 		end
 		local now = os.clock()
@@ -634,6 +725,7 @@ function Input.Start()
 			+ (profile.cooldownSeconds or Equipment.presentationDefaults.cooldownSeconds)
 		attackLockedUntil = now
 			+ (profile.swingDurationSeconds or Equipment.presentationDefaults.swingDurationSeconds)
+		serverUnlockAt = nil
 		clearActiveAttack()
 		activeAttackSelection = selection
 		local currentToken = attackToken
@@ -903,79 +995,61 @@ function Input.Start()
 		assert(view, "[CombatController.Input] Combat action view must be bound before Start")
 		local root = view.root :: Frame
 		local shieldButton = view.shieldButton :: ImageButton
-		local isShieldButtonHeld = false
-		local shieldPress: InputObject? = nil
-		local function getButtonAvailability(): (boolean, boolean)
-			local character = getCharacter()
-			if not character or character:GetAttribute("CombatReady") ~= true then
-				return false, false
-			end
-			local shield = EquipmentSelection.Resolve(character, "Left")
-			local canGuard = shield ~= nil
-				and isFullyLowered(character)
-				and not isSwingLocked(character)
-				and hasGuardStamina(shield.item.profile)
-				and not isShieldButtonHeld
-			return true, canGuard
-		end
-
-		local function isButtonPress(input: InputObject): boolean
-			return input.UserInputType == Enum.UserInputType.Touch
-				or input.UserInputType == Enum.UserInputType.MouseButton1
-		end
-
-		local function lowerShieldButton()
-			local press = shieldPress
-			if not press then
-				return
-			end
-			isShieldButtonHeld = false
-			shieldPress = nil
-			releaseGuard(press.UserInputType)
-		end
 		lifecycleTrove:Connect(shieldButton.InputBegan, function(input: InputObject)
-			if not isButtonPress(input) or isShieldButtonHeld or ModalState.AnyOpen() then
-				return
-			end
 			local character = getCharacter()
-			local _, canGuard = getButtonAvailability()
-			if character and canGuard then
-				isShieldButtonHeld = true
-				shieldPress = input
-				beginGuard(character, input.UserInputType)
+			if
+				character
+				and (
+					input.UserInputType == Enum.UserInputType.Touch
+					or input.UserInputType == Enum.UserInputType.MouseButton1
+				)
+			then
+				pressGuard(character, input)
 			end
 		end)
-		lifecycleTrove:Connect(UserInputService.InputEnded, function(input: InputObject)
-			if input == shieldPress then
-				lowerShieldButton()
-			end
-		end)
-		lifecycleTrove:Connect(UserInputService.WindowFocusReleased, lowerShieldButton)
-		local isModalOpen = ModalState.AnyOpen()
-		local disconnectModal = ModalState.OnChanged(function(isOpen: boolean)
-			isModalOpen = isOpen
-			if isOpen then
-				lowerShieldButton()
-			end
-		end)
-		lifecycleTrove:Add(function()
-			disconnectModal()
-		end)
-		local elapsed = 0
-		local wasCoolingDown = false
+
+		-- Observe holds each frame. Mount lookup and jump-button layout can run less often.
+		local elapsed = runtime.stateStepSeconds
+		local shield: EquipmentSelection.Selection? = nil
 		lifecycleTrove:Connect(RunService.Heartbeat, function(deltaTime: number)
+			local character = getCharacter()
 			elapsed += deltaTime
-			local coolingDown = os.clock() < nextAttackAt
-			if elapsed < 0.1 and coolingDown == wasCoolingDown then
+			if
+				not character
+				or character:GetAttribute("CombatReady") ~= true
+				or ModalState.AnyOpen()
+			then
+				root.Visible = false
+				shield = nil
 				return
 			end
-			elapsed = 0
-			wasCoolingDown = coolingDown
-			local isReady, canGuard = getButtonAvailability()
-			root.Visible = isReady and not isModalOpen
-			shieldButton.Interactable = (canGuard or isShieldButtonHeld) and not isModalOpen
-			view.setActionState(canGuard, isGuardRequested)
-			view.relayout()
+			if elapsed >= runtime.stateStepSeconds or not root.Visible then
+				elapsed = 0
+				shield = EquipmentSelection.Resolve(character, "Left")
+				view.relayout()
+			end
+			root.Visible = true
+			local state: Types.GuardButtonState = "Unavailable"
+			local mounted = shield
+			if
+				isGuardRequested
+				and guardPhase == "Guarding"
+				and character:GetAttribute("GuardSequence") == activeGuardSequence
+				and character:GetAttribute("ShieldGuarding") == true
+			then
+				state = "Guarding"
+			elseif pendingGuard or isGuardRequested then
+				state = "Pending"
+			elseif
+				mounted
+				and mounted.character == character
+				and hasGuardStamina(mounted.item.profile)
+				and GuardBuffer.InWindow(os.clock(), attackLockedUntil)
+			then
+				state = "Ready"
+			end
+			shieldButton.Interactable = state ~= "Unavailable"
+			view.setActionState(state)
 		end)
 		view.relayout()
 	end
@@ -1009,27 +1083,22 @@ function Input.Start()
 			if input.UserInputType == Enum.UserInputType.MouseButton1 then
 				attack(character, false)
 			elseif isDesktopGuard(input) then
-				beginGuard(character, input.UserInputType)
+				pressGuard(character, input)
 			end
 		end
 	)
 
-	lifecycleTrove:Connect(UserInputService.InputEnded, function(input: InputObject)
-		if isDesktopGuard(input) then
-			releaseGuard(input.UserInputType)
-		end
-	end)
-	lifecycleTrove:Connect(UserInputService.WindowFocusReleased, function()
+	lifecycleTrove:Connect(UserInputService.InputEnded, releaseGuard)
+	local function cancelActions()
 		opener = nil
 		endGuard(getCharacter(), true)
-	end)
-	lifecycleTrove:Connect(UserInputService.TextBoxFocused, function()
-		opener = nil
-	end)
+	end
+	lifecycleTrove:Connect(UserInputService.WindowFocusReleased, cancelActions)
+	lifecycleTrove:Connect(UserInputService.TextBoxFocused, cancelActions)
+	lifecycleTrove:Connect(GuiService.MenuOpened, cancelActions)
 	local disconnectGuardModal = ModalState.OnChanged(function(isOpen: boolean)
 		if isOpen then
-			opener = nil
-			endGuard(getCharacter(), true)
+			cancelActions()
 		end
 	end)
 	lifecycleTrove:Add(function()
@@ -1050,7 +1119,7 @@ function Input.Start()
 		activeGuardSequence = nil
 		activeGuardSelection = nil
 		hasGuardAcknowledgement = false
-		table.clear(guardHolds)
+		clearGuardIntent()
 		guardToken += 1
 		stopGuardTracks(0)
 		clearActiveAttack()
@@ -1060,6 +1129,7 @@ function Input.Start()
 		activeTransitionTrack = nil
 		nextAttackAt = 0
 		attackLockedUntil = 0
+		serverUnlockAt = nil
 		local wasCombatReady = character:GetAttribute("CombatReady") == true
 		characterTrove:Connect(character:GetAttributeChangedSignal("CombatReady"), function()
 			local isCombatReady = character:GetAttribute("CombatReady") == true
@@ -1068,21 +1138,15 @@ function Input.Start()
 				playCombatTransition(character, isCombatReady)
 			end
 		end)
-		local wasShieldGuarding = character:GetAttribute("ShieldGuarding") == true
-		characterTrove:Connect(character:GetAttributeChangedSignal("ShieldGuarding"), function()
-			local isShieldGuarding = character:GetAttribute("ShieldGuarding") == true
-			if wasShieldGuarding and not isShieldGuarding and isGuardRequested then
-				endGuard(character, true)
-			end
-			wasShieldGuarding = isShieldGuarding
-		end)
 		local function synchronizeGuard()
 			local sequence = activeGuardSequence
 			if not sequence or localPlayer.Character ~= character then
 				return
 			end
 			if character:GetAttribute("GuardRejectedSequence") == sequence then
-				endGuard(character, true)
+				if isGuardRequested then
+					endGuard(character, true)
+				end
 				return
 			end
 			if character:GetAttribute("GuardSequence") ~= sequence then
@@ -1096,9 +1160,14 @@ function Input.Start()
 				end
 			elseif serverPhase == "Lowering" then
 				hasGuardAcknowledgement = true
-				endGuard(character, true)
+				if isGuardRequested then
+					endGuard(character, true)
+				end
 			elseif serverPhase == "Lowered" and hasGuardAcknowledgement then
-				table.clear(guardHolds)
+				-- Finishing an older guard must not discard a fresh press during lowering.
+				if isGuardRequested then
+					clearGuardIntent()
+				end
 				isGuardRequested = false
 				guardPhase = "Lowered"
 				activeGuardSelection = nil
@@ -1128,6 +1197,7 @@ function Input.Start()
 		-- Mounts can be replaced/removed before their identity attributes replicate. Prediction
 		-- must not keep using the old objects; cleanup never resets action deadlines or sequences.
 		characterTrove:Connect(RunService.Heartbeat, function()
+			updateGuardInput(character)
 			local first = opener
 			if first then
 				local now = os.clock()

@@ -73,10 +73,11 @@ export type HotbarView = {
 }
 export type HotbarControllerApi = { BindView: (HotbarView) -> () -> () }
 export type StaminaView = { container: Frame, fill: Frame }
+export type GuardButtonState = "Unavailable" | "Ready" | "Pending" | "Guarding"
 export type CombatActionView = {
 	root: Frame,
 	shieldButton: ImageButton,
-	setActionState: (canGuard: boolean, guarding: boolean) -> (),
+	setActionState: (state: GuardButtonState) -> (),
 	relayout: () -> (),
 }
 export type CombatControllerApi = {

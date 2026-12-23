@@ -186,6 +186,8 @@ unless a feature-specific design explicitly overrides these conventions.
   server's contest state when removing the display.
 - The Shield control indicates when Stamina is below the configured guard minimum. A depleted Shield
   must lose its protective presentation immediately when the server removes protection.
+  Outline a queued or raising Shield with a thin gold ring. Reserve the pressed symbol
+  for confirmed guard. Keep the button in place through recovery and lowering.
 - Ordinary player-body collisions use Roblox's normal physics response. Do not present them as
   sword hits or Shield blocks, or show a contact Stamina cost or immunity activation.
 - Attack and Shield controls reflect mutually exclusive actions: raising, holding, and lowering the

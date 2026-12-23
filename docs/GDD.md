@@ -596,6 +596,10 @@ validation. The initial values do not establish that the six effects are equally
 - Guard requires an equipped Shield and a [compatible Loadout](#equipment-compatibility).
 - Hold to raise; release to lower. Guard cannot start during a swing; attacks cannot start during
   raising, holding, or lowering, even after protection has ended.
+- Holding Shield during the final 0.4 seconds of either sword action cancels any queued
+  swipe. Finish the current swing before raising. A fresh hold while lowering also waits
+  for that transition to finish. Releasing early cancels the hold without restoring the
+  swipe. A guard break requires a fresh press.
 - Guard requires a configured positive minimum Stamina, at least the full block cost. Below that
   threshold, the Shield cannot be raised or remain protective. No partial-cost or zero-Stamina
   block.

@@ -351,19 +351,29 @@ The logical names are explanatory labels, not additional remotes to create.
 
 `StartAttack` carries `{ sequence, character, previousSequence?, aimYaw? }`. Only an opener
 can supply a yaw in radians. It sends no target ID. Only a follow-up names the opener's
-sequence. The owner receives `(character, sequence, isFollowUp)`. `ReportHit` carries
+sequence. The owner receives `(character, sequence, isFollowUp, unlockAt)`. The last value is
+the paid swing's end time on the server clock. `ReportHit` carries
 `{ sequence, character, targetUserId, targetCharacter }`. Both character references must match the
 current characters when the server validates the request. `Reaction` includes the target character,
 and the receiving client rejects reactions for a replaced character.
 
 `SetShieldGuard` carries `{ action, sequence, character }`. `action` is `Begin`, `Raised`,
 `Release`, or `Lowered`; `sequence` increases for each new press, and `character` must match the
-sender's current character. Send `Begin` at press time and `Release` at release time, independently
-of animation loading. `Raised`/`Lowered` report animation markers for the same attempt. Old-character
-messages and stale markers cannot affect a later attempt. Release and lowering cleanup bypass the
+sender's current character. Send `Begin` when eligible and `Release` on the last release of
+a started guard, independently of animation loading. `Raised` and `Lowered` report animation
+markers for the same attempt. Messages from a previous character and stale markers cannot
+affect a later attempt. Release and lowering cleanup bypass the
 activation rate limit. Hold the right mouse button or `F` to guard. The client observes right
 mouse input without consuming camera drag. Overlapping holds share a guard sequence until the
 last release. Forced lowering clears held intent and requires a fresh press.
+
+During the final `CombatRuntime.guard.bufferSeconds` of a swing or while lowering, keep
+one eligible hold locally for at most `bufferTimeoutSeconds`. Cancel an unsent follow-up
+immediately. Wait for the local swing lock, playing track, matching server deadline
+(falling back to `SwingLocked`), and full lowering. Recheck the exact mounted Shield and
+Stamina before sending one `Begin`. Losing focus, opening a menu, leaving the Arena,
+changing Equipment or releasing the last input clears the queue. An unstarted hold sends
+no guard messages and leaves movement and Stamina recovery unchanged.
 
 The server publishes character `GuardPhase` (`Lowered`, `Raising`, `Guarding`, `Lowering`),
 `GuardSequence`, `ShieldGuarding` (actual protection), and `SwingLocked`. `GuardRequestSequence`
@@ -767,7 +777,8 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   the position and field of view it still owns before each follow update and on cleanup.
   First person, VR, Scriptable cameras and Reduce Motion skip these effects.
 - The Stamina meter changes color at the equipped profiles' swing cost and guard minimum.
-  The touch Shield highlights held guard. The meter remains visible
+  The touch Shield outlines queued and raising holds and highlights confirmed protection.
+  The meter remains visible
   during a continuing Fire effect outside the Arena without enabling new actions there.
 - [ActionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ActionPose.lua)
   drives the wooden pair's R15 poses for the local player and observers.
