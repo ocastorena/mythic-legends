@@ -124,7 +124,8 @@ function BladeTrail.Watch(
 	owner: Trove.Trove,
 	character: Model,
 	track: AnimationTrack,
-	selection: EquipmentSelection.Selection
+	selection: EquipmentSelection.Selection,
+	horizontal: boolean
 )
 	local source = selection.model:FindFirstChild("Trail", true)
 	if not source or not source:IsA("Trail") then
@@ -172,8 +173,10 @@ function BladeTrail.Watch(
 	local outer = previous:PointToObjectSpace(tip.WorldPosition)
 	local length = (outer - inner).Magnitude
 	local previousTime = track.TimePosition
-	local start = math.max(tuning.startSeconds, previousTime)
-	local stop = markers.endSeconds
+	local chain = CombatRuntime.swordChain
+	local start =
+		math.max(if horizontal then chain.sweepStartSeconds else tuning.startSeconds, previousTime)
+	local stop = if horizontal then chain.sweepEndSeconds else markers.endSeconds
 	if length < 0.01 or start >= stop then
 		finish()
 		return

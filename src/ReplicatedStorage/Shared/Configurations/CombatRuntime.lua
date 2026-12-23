@@ -84,6 +84,21 @@ return FreezeUtil.DeepFreeze({
 	stateStepSeconds = 0.1,
 	-- Do not sweep an avatar across a teleport or large replication correction.
 	maxContactStepStuds = 4,
+	attackTap = { maxSeconds = 0.25, maxTravelPixels = 12 },
+	-- Only a separate input after a paid opener may take the shorter route.
+	swordChain = {
+		followUpSeconds = 0.55,
+		expiresSeconds = 1.2,
+		bufferSeconds = 0.4,
+		-- Shorter than the wind-up. A request arriving early still has to
+		-- wait out the entire interval before the server can accept it.
+		earlyArrivalSeconds = 0.15,
+		arrivalGraceSeconds = 0.085,
+		-- The horizontal pose uses the existing swing track as its clock.
+		sweepStartSeconds = 5 / 30,
+		sweepEndSeconds = 11 / 30,
+		sweepDegrees = 140,
+	},
 	-- Keep nearby fights readable without masking the local player's swing.
 	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },
 	-- TrailStart on the wooden clip. The final sample uses its HitEnd time.

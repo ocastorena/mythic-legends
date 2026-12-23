@@ -258,8 +258,8 @@ available through its existing free action.
   climbing ability, or other movement action.
 - The game uses Roblox's default third-person follow camera. There is no camera lock or aim mode at
   launch.
-- **Mobile:** the left thumb controls movement; the right side controls camera drag, a dedicated
-  Attack button, and a dedicated Shield button.
+- **Mobile:** move with the thumbstick, drag to rotate the camera and tap the playfield to
+  attack. Keep the dedicated Shield hold beside Jump. A moving player can tap with a free finger.
 - **Keyboard/mouse:** Left click attacks with the equipped Primary Weapon. Hold the right mouse
   button or `F` to guard with the equipped Shield in the Arena. Right-drag still rotates
   the camera, including during guard. There are no launch Hotbar bindings.
@@ -464,8 +464,17 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
 
 #### Weapon actions
 
-- Left click and the mobile Attack button activate the same equipped weapon action on press.
-  Each eligible press starts one swing. Holding or releasing never starts another.
+- Left mouse down or a short mobile playfield tap starts one swing. Mobile waits for lift
+  to distinguish a tap from a camera drag. Holding, pinching, dragging and using UI controls
+  do not attack.
+- Open with the vertical cut. A second input can chain into a horizontal sweep across
+  roughly 140° in front of the player, including after a miss or a block. Players can
+  turn between cuts. Each swing costs 20 Stamina and resolves contact independently.
+  Keep normal immunity, so hitting someone once does not guarantee a second hit.
+- The follow-up can start from 0.55 through 1.20 seconds after the opener. Remember one
+  early second input from 0.15 seconds, waiting for the opener's animation and hit-stop
+  to finish. Guard, leaving the Arena or swapping Equipment ends the chain.
+  After the sweep, wait one second before starting a new opener.
 - A player needs enough Stamina, a ready weapon cooldown, and no active Shield action to attack. An
   activated swing consumes its full Stamina cost even when it misses; rejected actions do not
   consume Stamina.
@@ -628,7 +637,7 @@ elemental variants, including Featured copies:
 | Maximum Stamina | 100 |
 | Stamina on character spawn, including respawn after reset | 100 |
 | Sword attack cost | 20 |
-| Minimum interval between accepted sword attack starts | 1 second |
+| Minimum interval between sword starts | 1 second normally, 0.55 seconds for the linked sweep |
 | Recovery while the Shield is fully lowered | 10 Stamina per second |
 | Wooden Shield block cost and minimum guard Stamina | 30 each |
 | First-crafted Shield block cost and minimum guard Stamina | 25 each |
@@ -646,8 +655,8 @@ At one accepted swing each second from full Stamina, with continuous recovery an
 guard, other costs, or elemental Stamina changes, nine swings can start at seconds 0 through 8.
 The next request at second 9 lacks Stamina; another swing becomes affordable at second 10.
 This reference assumes the swing's
-action lock permits that cadence. The one-second interval is measured start to start, not added
-after the animation finishes, and never bypasses an unfinished action lock. Attacks at this
+action lock permits that cadence. The normal one-second interval is measured start to start.
+Only the second cut of a chain may shorten the opener's recovery. Attacks at this
 one-second cadence cannot continue indefinitely on recovery alone; slower, paced attacks can
 remain sustainable.
 

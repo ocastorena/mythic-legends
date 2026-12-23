@@ -341,6 +341,7 @@ The logical message names used below are mapped to the existing endpoints:
 | Logical message | Existing endpoint | Direction |
 | --- | --- | --- |
 | `MeleeSwing` | `Network.Combat.StartAttack` | Attacking client to server |
+| Paid swing acknowledgement | `Network.Combat.StartAttack` | Server to attacking client |
 | `HitReport` | `Network.Combat.ReportHit` | Attacking client to server |
 | Guard request/release | `Network.Combat.SetShieldGuard` | Owning client to server |
 | Accepted launch | `Network.Combat.Reaction` | Server to target client |
@@ -348,7 +349,8 @@ The logical message names used below are mapped to the existing endpoints:
 
 The logical names are explanatory labels, not additional remotes to create.
 
-`StartAttack` carries `{ sequence, character }`; `ReportHit` carries
+`StartAttack` carries `{ sequence, character, previousSequence? }`. Only a follow-up names
+the opener's sequence. The reply carries `(character, sequence, isFollowUp)`. `ReportHit` carries
 `{ sequence, character, targetUserId, targetCharacter }`. Both character references must match the
 current characters when the server validates the request. `Reaction` includes the target character,
 and the receiving client rejects reactions for a replaced character.
@@ -465,13 +467,20 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
 
 ### Attacking client
 
-1. Left mouse down and touch-down on the mobile Attack button call the same attack function.
-   Check readiness at press time independently of button dimming. Holding, dragging off, or
-   releasing never starts a swing. A press during cooldown does not queue an attack.
-2. The client sends one `MeleeSwing` activation with a monotonically increasing sequence,
+1. Left mouse down and a completed playfield tap call the same attack function.
+   [AttackTap](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/AttackTap.lua)
+   checks eligibility on touch-down and release. Reject processed input, UI controls, holds,
+   drags (even returning to the origin) and multi-finger camera gestures. A separate
+   thumbstick finger can stay down. Tune tap duration and travel in `CombatRuntime.attackTap`.
+2. The client sends one `StartAttack` activation with a monotonically increasing sequence,
    immediately plays the visible swing animation, and opens its contact window from animation
    markers, with a configured timing fallback when an animation lacks those markers. A player with
    insufficient Stamina or an active Shield guard cannot begin a weapon action.
+   After a vertical opener the player can request one horizontal sweep, even on a miss.
+   Keep a single second input during the 0.4 seconds before the earliest follow-up.
+   Wait for the opener's payment acknowledgement and the end of its track, including
+   hit-stop. Recheck eligibility before sending the linked request with `previousSequence`.
+   Expired inputs never turn into a new opener.
 3. During that window, the client sweeps the visible sword blade through interpolated grip poses
    between frames. The mounted box stays at its fixed offset from the grip as the sword rotates.
    For each blade sample, compare the defender's limbs at the same instant in the frame.
@@ -491,11 +500,12 @@ Before welding a sword, `CombatService.EquipmentPresentation` aligns the mounted
 Z axis from the authored Trail's guard to its tip. The narrowest authored box dimension supplies
 the cross-section. Swords without usable endpoints keep their authored box. Shields are unchanged.
 
-For a marked swing, `hitMarkers` on the sword profile records the clip times of
+For the marked opener, `hitMarkers` on the sword profile records the clip times of
 `HitStart` and `HitEnd` (frames 8 and 10 at 30 fps for the wooden clip). Keep these times in
 sync when replacing the animation. The start marker enables contact. After simulation, the
 client clips the swept segment to those times, including the last partial frame. Trail markers
-only affect presentation. Only unmarked clips use `hitStartFallbackSeconds` and
+only affect presentation. The horizontal cut uses its own contact interval and
+trail clock from `CombatRuntime.swordChain` (frames 5–11). Only unmarked clips use `hitStartFallbackSeconds` and
 `contactWindowSeconds` for contact, measured in clip time. A stopped or missing swing cannot hit.
 Only R15 body parts and the active Shield bubble can take contact. Accessory handles and
 the invisible character root do not count. Every report shares the same server deadline.
@@ -530,17 +540,21 @@ This integration does not change GUI rendering or bind provisional crafted asset
 ### Server validation and relay
 
 The server does not independently scan an arc, rewind player positions, replace the reported target,
-or manufacture an alternative hit. It first validates each `MeleeSwing`, including that the attacker
+or manufacture an alternative hit. It first validates each `StartAttack`, including that the attacker
 is not guarding, deducts its configured Stamina cost whether the swing later hits or misses, starts
 the weapon cooldown, and records a short-lived authorization for that sequence. It then either
 accepts a matching reported attacker-target pair or rejects it. The server rejects conflicting
 action requests so simultaneous Attack and Shield input cannot grant both a swing and protection;
 rejected swing requests do not consume Stamina.
 
-Initial wooden and first-crafted swords cost 20 Stamina per accepted activation and have a
-one-second cooldown between accepted start times. Settle eligible elapsed Stamina recovery before
-checking affordability. The cooldown starts on activation, not animation completion; a new swing
-must also respect any unfinished action lock. Hits and misses use the same activation cost.
+Initial wooden and first-crafted swords cost 20 Stamina per accepted activation, hit or miss.
+Settle recovery before checking affordability. The normal cooldown is one second from activation.
+Only the linked sweep can shorten the opener's recovery, between 0.55 and 1.2 seconds after
+payment. `SwingAuthorization` matches the sequence and mounted selection. Guard, unmount,
+Arena exit and character replacement invalidate the link. A sweep cannot open a third cut.
+For network jitter, hold one request arriving up to 150 ms early until its server deadline
+and revalidate it then. Allow 85 ms of grace at expiry. Each accepted start replies to its
+owner on `StartAttack` with the character, sequence and whether it was the follow-up.
 
 Before accepting a `HitReport`, the server verifies:
 
@@ -558,7 +572,7 @@ Before accepting a `HitReport`, the server verifies:
 After checking the characters, Arena, weapon, sequence and deadline, `SwingAuthorization`
 claims that target before the immunity, distance and sight checks. This prevents retries after
 immunity expires or a character respawns. Other targets on the same swing remain eligible.
-The report limiter supports seven opponents per second with a burst allowance of fourteen.
+The report limiter supports seven opponents per shortest swing interval with a burst of fourteen.
 
 For each accepted target, the server assigns its own hit ID without deducting the attack cost
 again, settles relevant combat accounting, and resolves whether the hit is
@@ -707,7 +721,8 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   for participants.
 - [BladeTrail](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/BladeTrail.lua)
   samples the mounted sword after joint updates on each client. Its curved bands follow the
-  grip from `TrailStart` (frame 6) through `HitEnd` (frame 10), interpolating the last partial
+  grip from `TrailStart` (frame 6) through `HitEnd` (frame 10) for the opener, or through
+  the horizontal sweep's own interval, interpolating the last partial
   frame just like contact. The bright edge traces the tip. Once the cut ends, the arc fades
   in world space even during hit-stop. Observers see a lighter sweep without the inner streak.
   Reduce Motion keeps a short, narrow edge only. Tune the arc in `CombatRuntime.bladeTrail`.
@@ -742,7 +757,7 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   the position and field of view it still owns before each follow update and on cleanup.
   First person, VR, Scriptable cameras and Reduce Motion skip these effects.
 - The Stamina meter changes color at the equipped profiles' swing cost and guard minimum.
-  The icon-only touch buttons dim when unavailable and highlight held guard. The meter remains visible
+  The touch Shield highlights held guard. The meter remains visible
   during a continuing Fire effect outside the Arena without enabling new actions there.
 - [ActionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ActionPose.lua)
   drives the wooden pair's R15 poses for the local player and observers.
@@ -753,6 +768,10 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   leads the wind-up with the torso and clears its offsets before the trail begins. The
   cross-body finish starts after the sample that crosses `HitEnd`, holds with the clip during
   hit-stop and settles back to idle. Reduce Motion halves the added rotations.
+  [SwordSweep](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordSweep.lua)
+  drives the R15 torso, arms and wrist through the horizontal cut. The existing swing
+  track at low weight carries clip time and pauses to observers. The mounted blade
+  follows the same path in Reduce Motion, which keeps the shorter edge trail.
   [GuardAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardAnimation.lua)
   supplies full-body R15 keys for the lift, extension, planted brace and breathing loop.
   One joint writer spans guard transitions. Release blends from the last visible pose into
@@ -2767,9 +2786,10 @@ defines:
 - Player combat: maximum Stamina, regeneration rate, immunity duration, swing/guard transition
   timing and fallbacks, configured spawn Stamina, and bounded validation tolerances.
   Initially set maximum/spawn Stamina to 100 and lowered-state recovery to 10 per second. Equipment
-  definitions own the initial 20-Stamina sword cost, one-second start-to-start sword cooldown,
+  definitions own the initial 20-Stamina sword cost, normal one-second sword cooldown,
   wooden Shield cost/minimum of 30, and crafted Shield cost/minimum of 25. Variant metadata and
-  acquisition routes cannot override these shared base gameplay values. Configured elemental effects
+  acquisition routes cannot override these shared base gameplay values. `CombatRuntime.swordChain`
+  sets the shared timing exception for a single linked sweep. Configured elemental effects
   are applied through the accepted-hit contract, not by changing an item's base Stamina cost.
 - Elemental sword effect: stable ID, role, magnitude, duration, and applicable landing/recovery
   timings. Initialize Fire/Water/Earth/Air/Light/Dark from the GDD's

@@ -796,7 +796,11 @@ export type CombatGuardRequest = {
 	character: Model,
 }
 
-export type CombatAttackRequest = { sequence: number, character: Model }
+export type CombatAttackRequest = {
+	sequence: number,
+	character: Model,
+	previousSequence: number?,
+}
 
 export type CombatHitReport = {
 	sequence: number,

@@ -446,9 +446,17 @@ function CombatState.GetEffect(state: State, now: number): NegativeEffect?
 	return if effect then table.clone(effect) else nil
 end
 
-function CombatState.TryAttack(state: State, now: number, tuning: AttackTuning): boolean
+function CombatState.TryAttack(
+	state: State,
+	now: number,
+	tuning: AttackTuning,
+	followUpAt: number?
+): boolean
 	CombatState.Advance(state, now)
 	local at = state.lastUpdatedAt
+	-- Only a validated second cut can cancel the opener's recovery. Guard
+	-- and ordinary attacks still use their original deadlines.
+	local readyAt = followUpAt or math.max(state.swingEndsAt, state.nextAttackAt)
 	if
 		not isFinite(now)
 		or not isFinite(tuning.cost)
@@ -458,8 +466,8 @@ function CombatState.TryAttack(state: State, now: number, tuning: AttackTuning):
 		or not isFinite(tuning.durationSeconds)
 		or tuning.durationSeconds < 0
 		or state.phase ~= "Lowered"
-		or at < state.swingEndsAt
-		or at < state.nextAttackAt
+		or not isFinite(readyAt)
+		or at < readyAt
 		or state.stamina < tuning.cost
 	then
 		return false

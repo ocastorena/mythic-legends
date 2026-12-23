@@ -77,44 +77,7 @@ local function quadrant(
 	end
 end
 
-function CombatIcon.Sword(center: Frame)
-	local left = quadrant(center, 0, 0, 45, 0.8, 1)
-	local blade = quadrant(center, 1, 0, 45, 0.3, 0.7)
-	local grip = quadrant(center, 0, 1, 45, 0.37, 0.63)
-	local right = quadrant(center, 1, 1, 45, 0, 0.2)
-	local guard = Instance.new("Frame")
-	guard.Name = "Crossguard"
-	guard.AnchorPoint = Vector2.new(0.5, 0.5)
-	guard.Position = UDim2.fromScale(0.28, 0.72)
-	guard.Size = UDim2.fromScale(0.7, 0.16)
-	guard.Rotation = 45
-	guard.BorderSizePixel = 0
-	guard.Parent = center
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.3, 0)
-	corner.Parent = guard
-	-- Leave the grip visible through the crossguard without adding opacity.
-	local gap = Instance.new("UIGradient")
-	gap.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.345, 0),
-		NumberSequenceKeypoint.new(0.39, 1),
-		NumberSequenceKeypoint.new(0.61, 1),
-		NumberSequenceKeypoint.new(0.655, 0),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	gap.Parent = guard
-	return function(pressed: boolean)
-		left(pressed)
-		blade(pressed)
-		grip(pressed)
-		right(pressed)
-		guard.BackgroundColor3 = if pressed then PRESSED_INK else WHITE
-		guard.BackgroundTransparency = if pressed then 0.5 else 0.44
-	end
-end
-
-function CombatIcon.Shield(center: Frame)
+local function shield(center: Frame)
 	local inset = 0.1
 	local sides = {}
 	for _, x in { 0, 1 - inset } do
@@ -142,7 +105,7 @@ function CombatIcon.Shield(center: Frame)
 	end
 end
 
-function CombatIcon.Mount(button: ImageButton, draw: (Frame) -> (boolean) -> ())
+function CombatIcon.MountShield(button: ImageButton)
 	local outer = Instance.new("CanvasGroup")
 	outer.GroupTransparency = 0.5
 	outer.Name = "TouchArt"
@@ -157,7 +120,7 @@ function CombatIcon.Mount(button: ImageButton, draw: (Frame) -> (boolean) -> ())
 	center.Name = "Symbol"
 	center.BackgroundTransparency = 1
 	center.Parent = outer
-	local paint = draw(center)
+	local paint = shield(center)
 
 	-- Round the shared edges once to avoid gaps at phone and tablet sizes.
 	local function resize()

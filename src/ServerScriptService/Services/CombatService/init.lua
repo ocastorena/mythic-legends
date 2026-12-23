@@ -69,8 +69,7 @@ type CombatRuntime = {
 	accounting: CombatState.State,
 	immunityUntil: number,
 	guardShield: LoadoutUtil.Selection?,
-	lastSwingSequence: number,
-	authorizedSwing: SwingAuthorization.Swing?,
+	attacks: SwingAuthorization.Attacks,
 	character: Model?,
 	movement: MovementRestrictions.MovementRestrictions?,
 }
@@ -89,8 +88,9 @@ local shieldTweens: { [Model]: Tween } = {}
 local loadoutLimiter: RateLimiter.RateLimiter?
 local guardLimiter = RateLimiter.new(16, 8)
 local startAttackLimiter = RateLimiter.new(8, 4)
--- Seven opponents per one-second swing, with room for two bursts arriving together.
-local reportHitLimiter = RateLimiter.new(14, 7)
+-- Seven opponents per cut, with room for both bursts arriving together.
+local reportHitLimiter =
+	RateLimiter.new(14, 7 / CombatRuntimeConfiguration.swordChain.followUpSeconds)
 
 local function getNumber(value: unknown, fallback: number, minimum: number, maximum: number): number
 	if type(value) ~= "number" or value ~= value then
@@ -143,8 +143,7 @@ local function getRuntime(player: Player): CombatRuntime
 		}),
 		immunityUntil = 0,
 		guardShield = nil,
-		lastSwingSequence = 0,
-		authorizedSwing = nil,
+		attacks = { lastSequence = 0 },
 		character = player.Character,
 		movement = nil,
 	}
@@ -316,9 +315,6 @@ local function refreshRuntime(player: Player, now: number): CombatRuntime
 	else
 		runtime.guardShield = nil
 	end
-	if runtime.authorizedSwing and now > runtime.authorizedSwing.expiresAt then
-		runtime.authorizedSwing = nil
-	end
 	publishRuntime(player, runtime, now)
 	return runtime
 end
@@ -351,7 +347,7 @@ local function forceLowerGuard(player: Player)
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
 	CombatState.ReleaseGuard(runtime.accounting, now, nil, true)
-	runtime.authorizedSwing = nil
+	SwingAuthorization.Clear(runtime.attacks)
 	publishRuntime(player, runtime, now)
 end
 
@@ -361,7 +357,7 @@ local function applyResolvedLoadout(player: Player, character: Model)
 		return
 	end
 	LoadoutUtil.WriteAttributes(character, data)
-	getRuntime(player).authorizedSwing = nil
+	SwingAuthorization.Clear(getRuntime(player).attacks)
 	presentation.Rebuild(character)
 end
 
@@ -399,7 +395,7 @@ local function handleGuardRequest(player: Player, input: unknown)
 		end
 		if accepted then
 			runtime.guardShield = shield
-			runtime.authorizedSwing = nil
+			SwingAuthorization.Clear(runtime.attacks)
 		end
 		if not accepted then
 			character:SetAttribute("GuardRejectedSequence", sequence)
@@ -423,8 +419,6 @@ local function updateArenaCombatState(player: Player)
 		return
 	end
 	forceLowerGuard(player)
-	local runtime = getRuntime(player)
-	runtime.authorizedSwing = nil
 	character:SetAttribute("CombatReady", shouldBeReady)
 	presentation.Rebuild(character)
 end
@@ -434,14 +428,26 @@ local function getEquippedPrimary(player: Player, character: Model): LoadoutUtil
 	return if data then LoadoutUtil.GetMounted(data, character, "PrimaryWeapon") else nil
 end
 
-local function handleMeleeSwing(player: Player, input: unknown)
+local function handleMeleeSwing(
+	player: Player,
+	input: unknown,
+	expectedSelection: LoadoutUtil.Selection?
+)
 	if type(input) ~= "table" then
 		return
 	end
 	local payload = input :: { [string]: unknown }
+	local previousSequence = payload.previousSequence
 	if
 		type(payload.sequence) ~= "number"
 		or not CombatMath.IsValidSequence(payload.sequence, MAX_SEQUENCE)
+		or (
+			previousSequence ~= nil
+			and (
+				type(previousSequence) ~= "number"
+				or not CombatMath.IsValidSequence(previousSequence, MAX_SEQUENCE)
+			)
+		)
 	then
 		return
 	end
@@ -455,15 +461,19 @@ local function handleMeleeSwing(player: Player, input: unknown)
 		return
 	end
 	local selection = getEquippedPrimary(player, character)
-	if not selection then
+	if
+		not selection or (expectedSelection and not LoadoutUtil.Same(expectedSelection, selection))
+	then
 		return
 	end
 	local profile = selection.item.profile
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
-	if payload.sequence <= runtime.lastSwingSequence then
-		return
-	end
+	local request: Types.CombatAttackRequest = {
+		sequence = payload.sequence,
+		previousSequence = previousSequence,
+		character = character,
+	}
 	local staminaCost = getNumber(profile.staminaCost, 0, 0, 1_000)
 	local cooldown = getNumber(
 		profile.cooldownSeconds,
@@ -477,20 +487,26 @@ local function handleMeleeSwing(player: Player, input: unknown)
 		0.05,
 		MAX_COOLDOWN
 	)
+	local window = getNumber(profile.contactWindowSeconds, 0.22, 0.05, 2)
 	if
-		not CombatState.TryAttack(runtime.accounting, now, {
-			cost = staminaCost,
-			cooldownSeconds = cooldown,
-			durationSeconds = duration,
-		})
+		not SwingAuthorization.TryStart(
+			runtime.attacks,
+			runtime.accounting,
+			now,
+			request,
+			selection,
+			{
+				cost = staminaCost,
+				cooldownSeconds = cooldown,
+				durationSeconds = duration,
+			},
+			window + 0.75
+		)
 	then
 		return
 	end
-	local window = getNumber(profile.contactWindowSeconds, 0.22, 0.05, 2)
-	runtime.lastSwingSequence = payload.sequence
-	runtime.authorizedSwing =
-		SwingAuthorization.new(payload.sequence, selection, now + window + 0.75)
 	publishRuntime(player, runtime, now)
+	startAttack:FireClient(player, character, request.sequence, previousSequence ~= nil)
 end
 
 local function sendImpact(
@@ -581,7 +597,7 @@ local function handleHitReport(player: Player, input: unknown)
 	local profile = selection.item.profile
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
-	local authorization = runtime.authorizedSwing
+	local authorization = runtime.attacks.current
 	if
 		not authorization
 		or not SwingAuthorization.ClaimTarget(
@@ -725,7 +741,7 @@ local function clearAffectedCharacter(player: Player, character: Model)
 		local now = os.clock()
 		CombatState.ClearEffects(runtime.accounting, now)
 		CombatState.ReleaseGuard(runtime.accounting, now, nil, true)
-		runtime.authorizedSwing = nil
+		SwingAuthorization.Clear(runtime.attacks)
 		restoreMovement(runtime)
 	end
 	clearEffectAttributes(character)
@@ -1020,6 +1036,10 @@ function CombatService.Start()
 		-- Its token and character identity remain fixed across subsequent hits/equipment/Arena changes.
 		for player, runtime in runtimes do
 			observeEarth(player, runtime, now)
+			local pending = SwingAuthorization.Advance(runtime.attacks, now)
+			if pending then
+				handleMeleeSwing(player, pending.request, pending.selection)
+			end
 			-- A marker can arrive just before its minimum. Publish on the first eligible
 			-- frame instead of waiting up to another full Stamina observation interval.
 			local state = runtime.accounting

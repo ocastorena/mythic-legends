@@ -145,12 +145,18 @@ While in Edit mode, run [StudioSwordContact.lua](tools/StudioSwordContact.lua) f
 Command Bar. Use the current network settings or select the Standard Mobile preset for a
 latency check. The script leaves those settings unchanged.
 
-The test starts two local clients and presses the real Attack button. Before each trial the
-server and attacking client independently verify three settled frames at the starting positions.
+The test starts two local clients and taps the playfield through simulated touch input.
+Before each trial the server and attacking client independently verify three settled frames
+at the starting positions. The attacker waits for loading to finish, the sword to be equipped,
+the guard and swing locks to clear, and enough Stamina for a swing.
 Each player's first swing at 4.5 studs must produce one report and one confirmed hit. A swing
 at 7 studs must start and produce neither. The next trials use a running opponent and jumps
-at close and long range. The attacker waits to see the movement before pressing. Output lists
-the starting distances, swing requests, contact reports and confirmed hits.
+at close and long range. The attacker waits to see the movement before tapping.
+
+A camera drag that returns to its starting point must produce no swing. The last trial places
+the target 3.6 studs to the left and 2.6 studs ahead. Two taps, the second during the input
+buffer, must produce a vertical miss and one confirmed hit from the linked horizontal swipe.
+Output lists starting distances, swing requests, contact reports and confirmed hits.
 
 The runner removes its temporary `Workspace.Runtime.SwordTrial` script when the test returns.
 Wait for cleanup before saving. If Studio was interrupted, check for that script before saving.

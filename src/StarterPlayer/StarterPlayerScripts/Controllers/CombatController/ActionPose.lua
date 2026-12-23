@@ -14,6 +14,7 @@ local GuardAnimation = require(script.Parent.GuardAnimation)
 local GuardShell = require(script.Parent.GuardShell)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 local SwingAnimation = require(script.Parent.SwingAnimation)
+local SwordSweep = require(script.Parent.SwordSweep)
 
 type Clip = "Swing" | "Raise" | "Hold" | "Lower"
 type Pose = { [string]: CFrame }
@@ -189,7 +190,7 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 	local started = 0
 	local waiting = false
 
-	local function play(nextTrack: AnimationTrack, nextClip: Clip)
+	local function play(nextTrack: AnimationTrack, nextClip: Clip, horizontal: boolean)
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
 			return
@@ -241,6 +242,20 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 				return
 			end
 			if animator.EvaluationThrottled or humanoid.PlatformStand then
+				return
+			end
+			if horizontal then
+				local cut, weight = SwordSweep.Sample(track.TimePosition)
+				for _, ch in channels do
+					local target = cut[ch.name]
+					local joint = ch.joint
+					if joint.Parent and target then
+						local base = joint.Transform
+						ch.base = base
+						joint.Transform = base:Lerp(CFrame.new(base.Position) * target, weight)
+						ch.applied = joint.Transform
+					end
+				end
 				return
 			end
 			if clip ~= "Swing" then
@@ -315,10 +330,11 @@ local function observeCharacter(owner: Trove.Trove, character: Model)
 			then
 				return
 			end
-			play(track, clip)
+			local horizontal = clip == "Swing" and SwordSweep.IsSweep(track)
+			play(track, clip, horizontal)
 			if clip == "Swing" and character ~= Players.LocalPlayer.Character then
 				swing:Clean()
-				BladeTrail.Watch(swing, character, track, selection)
+				BladeTrail.Watch(swing, character, track, selection, horizontal)
 			end
 		end
 		local connection = owner:Connect(animator.AnimationPlayed, observeTrack)

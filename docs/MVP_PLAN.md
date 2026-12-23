@@ -175,7 +175,8 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   and two blocks each generated one report and one confirmed impact. Side, rear, out-of-range
   and interrupted swings sent none. Hair and scarf contact alone did not consume a swing.
   Check physical devices and simulated latency separately.
-- [x] **Start mobile attacks on press.** Three scripted Studio sessions with the iPhone 16
+- [x] **Check the original mobile button on press (superseded by playfield taps).**
+  Three scripted Studio sessions with the iPhone 16
   Pro Max simulator and network simulation off recorded 26 swings before release. Holds,
   drags and simultaneous touches produced no extra swings. A second press at 934 ms was
   ignored through release. A fresh press at 1,034 ms worked. Guard, a modal and simulated
@@ -241,6 +242,12 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   and hits, and simultaneous swings left no stray trails. A three-target cut drew one arc
   through three pauses on the attacker. Interrupting a swing cleared the arc on both clients.
   Reduce Motion kept only a thin edge.
+- [x] **Tap the playfield and chain a second sword cut.** On the landscape iPhone 16 Pro Max
+  simulator, two clients at 75 ms each way verified that a camera drag never started a swing
+  and a buffered sweep hit an opponent missed by the opener. Four clients under mobile
+  delay, jitter and packet loss exercised simultaneous chains, moving targets, held movement,
+  repeated taps, blocks and multi-target cuts. A follow-up arriving 117 ms early waited for
+  the server deadline and hit once.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.

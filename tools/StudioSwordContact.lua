@@ -33,13 +33,13 @@ local function root(player: Player): BasePart?
 	return nil
 end
 
-local function aligned(attacker: Player, target: Player, distance: number): boolean
+local function aligned(attacker: Player, target: Player, expected: Vector3): boolean
 	local a, b = root(attacker), root(target)
 	if not a or not b then
 		return false
 	end
 	local offset = a.CFrame:PointToObjectSpace(b.Position)
-	return (offset + Vector3.zAxis * distance).Magnitude < 0.1
+	return (offset - expected).Magnitude < 0.1
 		and a.CFrame.LookVector:Dot(b.CFrame.LookVector) < -0.99
 		and a.AssemblyLinearVelocity.Magnitude < 0.4
 		and b.AssemblyLinearVelocity.Magnitude < 0.4
@@ -61,6 +61,8 @@ local input = game:GetService("UserInputService")
 local player = players.LocalPlayer
 local channel = storage:WaitForChild("SwordTrial") :: RemoteEvent
 local impact = combat:WaitForChild("Impact") :: RemoteEvent
+local chain = require(storage.Shared.Configurations.CombatRuntime).swordChain
+local sword = require(storage.Shared.Configurations.Equipment).profiles.wooden_sword
 
 -- The pinned offline API declarations still return Object from CreateVirtualInput.
 type TouchInput = {
@@ -89,43 +91,44 @@ local function moveTarget(motion: string)
 	end)
 end
 
-local function swing(target: Player, distance: number, motion: string)
+local function swing(target: Player, offset: Vector3, motion: string)
 	assert(input.TouchEnabled, "Select a phone in the device simulator")
 	local function ready()
-		local button = player.PlayerGui:FindFirstChild("PrimaryAttackButton", true)
-		if not button or not button:IsA("ImageButton") then
-			return false
-		end
-		local art = button:FindFirstChild("TouchArt")
-		local parent = button.Parent
-		return parent
-				and parent:IsA("Frame")
-				and parent.Visible
-				and art
-				and art:IsA("CanvasGroup")
-				and art.GroupTransparency == 0
-				and aligned(player, target, distance)
+		local character = player.Character
+		local stamina = player:GetAttribute("CombatStamina")
+		local camera = workspace.CurrentCamera
+		return game:IsLoaded()
+				and not player.PlayerGui:FindFirstChild("LoadingScreen")
+				and camera
+				and camera.ViewportSize.X > 1
+				and character
+				and character:GetAttribute("RightEquipped") == "wooden_sword"
+				and character:GetAttribute("GuardPhase") == "Lowered"
+				and character:GetAttribute("SwingLocked") ~= true
+				and type(stamina) == "number"
+				and stamina >= (sword.staminaCost or 0)
+				and aligned(player, target, offset)
 			or false
 	end
-	if not settled(ready, 6) then
+	if not settled(ready, 12) then
 		local a, b = root(player), root(target)
 		local view = if a and b then tostring(a.CFrame:Inverse() * b.Position) else "not ready"
-		error("No press sent. Attacker sees target at " .. view)
+		error("No tap sent. Attacker sees target at " .. view)
 	end
-	local button = player.PlayerGui:FindFirstChild("PrimaryAttackButton", true) :: ImageButton
 
-	if motion ~= "Still" then
+	if motion == "Run" or motion == "Jump" then
 		channel:FireServer(true, "Move", motion)
 		-- Base timing on the movement visible to the attacker, independent of ping.
 		local deadline = os.clock() + 4
 		repeat
 			step:Wait()
-			assert(os.clock() < deadline, "Target motion was not observed. No press sent")
+			assert(os.clock() < deadline, "Target motion was not observed. No tap sent")
 			local a, b = root(player), root(target)
 			if a and b then
-				local offset = a.CFrame:PointToObjectSpace(b.Position)
+				local current = a.CFrame:PointToObjectSpace(b.Position)
 				if
-					(motion == "Jump" and offset.Y >= 4) or (motion == "Run" and offset.Z >= -10.5)
+					(motion == "Jump" and current.Y >= 4)
+					or (motion == "Run" and current.Z >= -10.5)
 				then
 					break
 				end
@@ -145,21 +148,42 @@ local function swing(target: Player, distance: number, motion: string)
 	end)
 	local touch = (input:CreateVirtualInput() :: unknown) :: TouchInput
 	touch.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	local point = button.AbsolutePosition + button.AbsoluteSize * 0.5
-	touch:SendTouch(1, Enum.UserInputState.Begin, point)
-	task.wait(0.08)
-	touch:SendTouch(1, Enum.UserInputState.End, point)
+	local camera = assert(workspace.CurrentCamera, "Missing playfield camera")
+	local point = camera.ViewportSize * Vector2.new(0.6, 0.4)
+	local function tap()
+		touch:SendTouch(1, Enum.UserInputState.Begin, point)
+		task.wait(0.045)
+		touch:SendTouch(1, Enum.UserInputState.End, point)
+		return os.clock()
+	end
+	if motion == "Drag" then
+		-- Return to the origin to catch recognizers that check only the release point.
+		touch:SendTouch(1, Enum.UserInputState.Begin, point)
+		task.wait(0.04)
+		touch:SendTouch(1, Enum.UserInputState.Change, point + Vector2.new(60, 0))
+		task.wait(0.04)
+		touch:SendTouch(1, Enum.UserInputState.Change, point)
+		task.wait(0.04)
+		touch:SendTouch(1, Enum.UserInputState.End, point)
+	else
+		local first = tap()
+		if motion == "Chain" then
+			task.wait(chain.followUpSeconds - 0.75 * chain.bufferSeconds)
+			local elapsed = tap() - first
+			assert(elapsed < chain.followUpSeconds, "Second tap missed the input buffer. Retry")
+		end
+	end
 	task.wait(1.5)
 	connection:Disconnect()
 	return hits
 end
 
-channel.OnClientEvent:Connect(function(target: Player?, distance: number, motion: string)
+channel.OnClientEvent:Connect(function(target: Player?, offset: Vector3, motion: string)
 	if not target then
 		moveTarget(motion)
 		return
 	end
-	local ok, result = pcall(swing, target, distance, motion)
+	local ok, result = pcall(swing, target, offset, motion)
 	channel:FireServer(ok, result)
 end)
 channel:FireServer(true, "Ready")
@@ -185,7 +209,7 @@ local function run()
 			table.insert(ready, player)
 		elseif result == "Move" and player == shooter then
 			local target = if player == ready[1] then ready[2] else ready[1]
-			channel:FireClient(target, nil, 0, motion)
+			channel:FireClient(target, nil, Vector3.zero, motion)
 		elseif player == shooter then
 			if ok then
 				feedback = result
@@ -208,16 +232,25 @@ local function run()
 	until #ready == 2
 
 	local starts, reports = 0, 0
+	local opener: number? = nil
+	local followUp: number? = nil
+	local reportedSequence: number? = nil
 	local start = combat:WaitForChild("StartAttack") :: RemoteEvent
 	local report = combat:WaitForChild("ReportHit") :: RemoteEvent
-	start.OnServerEvent:Connect(function(player)
+	start.OnServerEvent:Connect(function(player, request)
 		if player == shooter then
 			starts += 1
+			if starts == 1 then
+				opener = request.sequence
+			elseif opener and request.previousSequence == opener then
+				followUp = request.sequence
+			end
 		end
 	end)
-	report.OnServerEvent:Connect(function(player)
+	report.OnServerEvent:Connect(function(player, contact)
 		if player == shooter then
 			reports += 1
+			reportedSequence = contact.sequence
 		end
 	end)
 	local function place(player: Player, pose: CFrame)
@@ -228,36 +261,39 @@ local function run()
 		character:PivotTo(pose)
 	end
 	local results = {}
-	local trials = {
+	local trials: { { motion: string, distance: number, hits: number, side: number? } } = {
 		{ motion = "Still", distance = 4.5, hits = 1 },
 		{ motion = "Still", distance = 4.5, hits = 1 },
 		{ motion = "Still", distance = 7, hits = 0 },
 		{ motion = "Run", distance = 16, hits = 1 },
 		{ motion = "Jump", distance = 3.5, hits = 1 },
 		{ motion = "Jump", distance = 8, hits = 0 },
+		{ motion = "Drag", distance = 4.5, hits = 0 },
+		{ motion = "Chain", distance = 2.6, side = -3.6, hits = 1 },
 	}
 	for i, trial in trials do
-		local distance = trial.distance
+		local offset = Vector3.new(trial.side or 0, 0, -trial.distance)
 		-- Both clients get a first swing. Change lanes to avoid colliding with
 		-- the other player's previous position while the new poses replicate.
 		local attacker, target = ready[1], ready[2]
 		if i == 2 then
 			attacker, target = target, attacker
 		end
-		local origin = CFrame.new((i - 1) * 12, -13, 0)
+		local origin = CFrame.new(((i - 1) % 4 - 1) * 12, -13, 0)
 		local stable = false
 		for _ = 1, 3 do
 			place(attacker, origin)
-			place(target, origin * CFrame.new(0, 0, -distance) * CFrame.Angles(0, math.pi, 0))
+			place(target, origin * CFrame.new(offset) * CFrame.Angles(0, math.pi, 0))
 			stable = settled(function()
-				return aligned(attacker, target, distance)
+				return aligned(attacker, target, offset)
 			end, 2)
 			if stable then
 				break
 			end
 		end
-		assert(stable, "Setup failed on server. No press sent")
+		assert(stable, "Setup failed on server. No tap sent")
 		starts, reports, feedback, shooter = 0, 0, nil, attacker
+		opener, followUp, reportedSequence = nil, nil, nil
 		local character = assert(attacker.Character, "Attacker left the trial")
 		local accepted = false
 		local lock = character:GetAttributeChangedSignal("SwingLocked"):Connect(function()
@@ -265,24 +301,34 @@ local function run()
 				accepted = true
 			end
 		end)
-		channel:FireClient(attacker, target, distance, trial.motion)
+		channel:FireClient(attacker, target, offset, trial.motion)
 		repeat
 			task.wait()
 		until feedback ~= nil or failure
 		lock:Disconnect()
 		assert(not failure, "Trial " .. tostring(i) .. " " .. tostring(failure))
-		assert(accepted, "No accepted swing in trial " .. tostring(i))
 		local expected = trial.hits
+		local expectedStarts = if trial.motion == "Drag"
+			then 0
+			elseif trial.motion == "Chain" then 2
+			else 1
 		local summary = string.format(
 			"Trial %d    %s from %.1f studs    Starts %d    Reports %d    Confirmed hits %d",
 			i,
 			trial.motion,
-			distance,
+			offset.Magnitude,
 			starts,
 			reports,
 			feedback or 0
 		)
-		assert(starts == 1 and reports == expected and feedback == expected, summary)
+		assert(accepted == (expectedStarts > 0), summary)
+		assert(starts == expectedStarts and reports == expected and feedback == expected, summary)
+		if trial.motion == "Chain" then
+			assert(
+				followUp and reportedSequence == followUp,
+				"Expected only the horizontal swipe to hit"
+			)
+		end
 		table.insert(results, summary)
 		-- The next placement must not overlap the defender's landing recovery.
 		if expected > 0 then

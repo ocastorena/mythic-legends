@@ -18,13 +18,9 @@ export type Props = {
 	combatController: Types.CombatControllerApi,
 }
 
-local function createButton(
-	root: Frame,
-	name: string,
-	draw: (Frame) -> (boolean) -> ()
-): (ImageButton, (boolean, boolean) -> ())
+local function createShield(root: Frame): (ImageButton, (boolean, boolean) -> ())
 	local button = Instance.new("ImageButton")
-	button.Name = name
+	button.Name = "SecondaryShieldButton"
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
 	button.AutoButtonColor = false
 	button.BackgroundTransparency = 1
@@ -33,7 +29,7 @@ local function createButton(
 	button.Parent = root
 
 	if UserInputService.TouchEnabled then
-		return button, CombatIcon.Mount(button, draw)
+		return button, CombatIcon.MountShield(button)
 	end
 	return button, function() end
 end
@@ -58,8 +54,7 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 	root.BackgroundTransparency = 1
 	root.Visible = false
 	root.Parent = screenGui
-	local attackButton, showAttack = createButton(root, "PrimaryAttackButton", CombatIcon.Sword)
-	local shieldButton, showShield = createButton(root, "SecondaryShieldButton", CombatIcon.Shield)
+	local shieldButton, showShield = createShield(root)
 	local function getJumpButton(): GuiButton?
 		local touchGui = playerGui:FindFirstChild("TouchGui")
 		local frame = touchGui and touchGui:FindFirstChild("TouchControlFrame")
@@ -86,12 +81,7 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 			)
 		local origin = root.AbsolutePosition
 		local radialOffset = jumpSize / 2 + JUMP_GAP + actionSize / 2
-		attackButton.Size = UDim2.fromOffset(actionSize, actionSize)
 		shieldButton.Size = UDim2.fromOffset(actionSize, actionSize)
-		attackButton.Position = UDim2.fromOffset(
-			jumpCenter.X - radialOffset - origin.X,
-			jumpCenter.Y - CLUSTER_INSET - origin.Y
-		)
 		shieldButton.Position = UDim2.fromOffset(
 			jumpCenter.X - CLUSTER_INSET - origin.X,
 			jumpCenter.Y - radialOffset - origin.Y
@@ -100,12 +90,8 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 
 	local unbind = props.combatController.BindView({
 		root = root,
-		attackButton = attackButton,
 		shieldButton = shieldButton,
-		setActionState = function(canAttack: boolean, canGuard: boolean, guarding: boolean)
-			showAttack(canAttack, false)
-			showShield(canGuard, guarding)
-		end,
+		setActionState = showShield,
 		relayout = relayout,
 	})
 	table.insert(scope, unbind)
