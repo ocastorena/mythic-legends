@@ -706,8 +706,12 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   hit (50 ms initially). Up to two further hits add 30 ms pauses separated by at least one
   advancing animation frame. `CombatRuntime.hitStop` limits pauses, never the number of targets.
   Late replies cannot pause a new swing. Hit-stop does not freeze physics or extend server timers.
-- The confirmed impact carries the target character and hit ID. Only a paid block that ends
-  protection includes `exhaustedBubbleSize`. The client replaces the normal ripple with a
+- The confirmed impact carries the target character, hit ID and the server's launch velocity.
+  The client requires the matching live character, even if the previous character has
+  disappeared from replication. The horizontal velocity orients the burst and turn after
+  players cross. The white core holds through the first hit pause, then gold points and
+  orange sparks separate. Only a paid block that ends protection includes
+  `exhaustedBubbleSize`. The client replaces the normal ripple with a
   nonqueryable fracture and a deeper recoil on the visual rig. The server still clears the real
   bubble immediately. Replayed hit IDs and impacts for a replaced character are ignored.
   Camera movement is local to the participants, with a landing impulse only for the defender.
@@ -729,12 +733,20 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   Source marker times in `CombatRuntime.guard` must match the bound tracks. Playback speed
   maps them to the Equipment profile's raise and lower durations.
 - On confirmed impact, the client poses a temporary, noncolliding R15 copy near the camera.
-  The live assembly retains its normal joints and mass distribution. The copy follows the
-  root through takeoff and finishes its visible turn feet first. A swing or Equipment change
-  releases the pose. Shield slides use a brief brace without a flight trail. Smoke spacing
-  follows distance traveled. The first supported descent or matching local landing signal
-  ends emission and produces one floor-aligned dust burst. These observations are cosmetic
-  and independent of the server's Earth landing check.
+  The live assembly retains its normal joints and mass distribution. Recoil starts on
+  confirmation. [LaunchAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchAnimation.lua)
+  waits for local launch motion or replicated tumble, tilt or outgoing speed so an earlier
+  jump cannot start the turn. During replication gaps the flinch relaxes. The turn catches
+  up using projected forward travel without adding time already animated. The arms open,
+  the knees tuck and the avatar unfolds feet first. The turn can finish early over a raised
+  floor. Recovery checks support throughout the skid so the visual rig follows a fall
+  from a ledge. A swing or Equipment change releases the pose. Shield slides use a brief
+  brace without a flight trail.
+- A tapered ribbon and smoke follow the same observed flight. Bystanders see a shorter
+  ribbon and fewer puffs. The first supported descent or matching local landing signal
+  over a fixed floor ends emission and produces one directional dust burst. Reduce Motion
+  keeps a softer upright pose, a stationary strike and two quiet landing puffs. All of
+  these observations are cosmetic and independent of the server's Earth landing check.
 - The defender's [Knockback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Knockback.lua)
   checks for a fixed floor within one step of a hard descent so it can soften the impact
   before an inverted avatar rebounds. Horizontal motion and collisions continue through the

@@ -526,6 +526,8 @@ local function sendImpact(
 	combatReaction:FireClient(target, reaction)
 	combatImpact:FireAllClients({
 		hitId = hitId,
+		-- Orient the burst and tumble consistently, even after the players cross.
+		launchVelocity = launchVelocity,
 		targetUserId = target.UserId,
 		targetCharacter = targetCharacter,
 		attackerUserId = attacker.UserId,

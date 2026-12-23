@@ -8,6 +8,8 @@ local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
+local LaunchAnimation = require(script.Parent.LaunchAnimation)
+local timing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).launchAnimation
 local ReactionRig = require(script.Parent.ReactionRig)
 
 type Key = { [string]: CFrame }
@@ -21,7 +23,8 @@ end
 -- Reach out on impact, pull the shield-side knee in through the turn,
 -- then open up before contact. Elbows and knees bend in opposite directions.
 local RECOIL: Key = {
-	Neck = rot(17, -8, 9),
+	Waist = rot(20, 14, -8),
+	Neck = rot(18, -8, 9),
 	LeftShoulder = rot(32, 12, -68),
 	RightShoulder = rot(-35, -12, 78),
 	LeftElbow = rot(23, 0, 0),
@@ -31,7 +34,22 @@ local RECOIL: Key = {
 	LeftKnee = rot(-27, 0, 0),
 	RightKnee = rot(-15, 0, 0),
 }
+-- Open the silhouette just as the blade releases, then fold into the turn.
+local FLING: Key = {
+	Waist = rot(11, -15, 9),
+	Neck = rot(-9, 15, -5),
+	LeftShoulder = rot(55, 9, -101),
+	RightShoulder = rot(-43, -21, 113),
+	LeftElbow = rot(13, 0, 0),
+	RightElbow = rot(9, 0, 0),
+	LeftHip = rot(49, -12, -21),
+	RightHip = rot(-29, 16, 20),
+	LeftKnee = rot(-55, 0, 0),
+	RightKnee = rot(-12, 0, 0),
+	RightAnkle = rot(-20, 0, 0),
+}
 local TUCK: Key = {
+	Waist = rot(-26, -12, 6),
 	Neck = rot(-21, 12, -6),
 	LeftShoulder = rot(48, 8, -31),
 	RightShoulder = rot(-18, -22, 54),
@@ -43,6 +61,7 @@ local TUCK: Key = {
 	RightKnee = rot(-61, 0, 0),
 }
 local REACH: Key = {
+	Waist = rot(-5, 10, 0),
 	Neck = rot(-9, 0, 5),
 	LeftShoulder = rot(14, 5, -62),
 	RightShoulder = rot(45, -8, 72),
@@ -54,6 +73,7 @@ local REACH: Key = {
 	RightKnee = rot(-54, 0, 0),
 }
 local LAND: Key = {
+	Waist = rot(-27, 13, -7),
 	Neck = rot(-18, 0, 0),
 	LeftShoulder = rot(12, 4, -31),
 	RightShoulder = rot(-22, 0, 39),
@@ -96,8 +116,9 @@ function ReactionPose.Bind(
 	humanoid: Humanoid,
 	root: BasePart,
 	slideSeconds: number?,
-	exhausted: boolean
-): (number) -> ()
+	exhausted: boolean,
+	flight: LaunchAnimation.Flight?
+)
 	local camera = workspace.CurrentCamera
 	if
 		not camera
@@ -105,13 +126,13 @@ function ReactionPose.Bind(
 		or humanoid.RigType ~= Enum.HumanoidRigType.R15
 		or character:GetAttribute("SwingLocked") == true
 	then
-		return function() end
+		return
 	end
 	local scope = owner:Extend()
 	local rig = ReactionRig.Create(scope, character)
 	if not rig then
 		owner:Remove(scope)
-		return function() end
+		return
 	end
 	local function stop()
 		owner:Remove(scope)
@@ -124,50 +145,62 @@ function ReactionPose.Bind(
 	local elapsed = 0
 	local touchdown: number? = nil
 	local rising: number? = nil
-	local groundY: number? = nil
+
 	-- A second accepted hit can arrive mid-roll. Its starting tilt is not
 	-- the orientation we want to return to at touchdown.
 	local facing = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	local upright = if facing.Magnitude > 0.001
 		then CFrame.lookAlong(Vector3.zero, facing.Unit)
 		else CFrame.identity
-	local peakedAt: number? = nil
-	local peakRotation = upright
-	local turnAxis, turnAngle = Vector3.yAxis, 0
-	local climbing = false
 	local compression = 0
 	scope:Connect(RunService.PreSimulation, function(dt: number)
 		elapsed += dt
-
-		local first, second = RECOIL, TUCK
-		local blend: number = ease((elapsed - 0.095) / 0.22)
-		local weight = ease(elapsed / 0.07)
+		local first, second = RECOIL, FLING
+		local blend = 0
+		local weight = ease(elapsed / 0.035)
 		if slideSeconds then
 			first, second = BRACE, STAGGER
 			blend = if exhausted then ease(elapsed / 0.105) else 0
 			weight *= 1 - ease((elapsed / slideSeconds - 0.48) / 0.52)
 			compression = (if exhausted then 0.29 else 0.18) * weight
-		elseif touchdown then
-			first, second = REACH, LAND
-			blend = ease((elapsed - touchdown) / 0.09)
-			-- The existing physics recovery can include a bounce. Release the
-			-- compression when the humanoid regains control, with a bounded fallback.
-			if
-				not rising
-				and (
-					(not humanoid.PlatformStand and root.CFrame.UpVector.Y > 0.8)
-					or elapsed - touchdown > 0.75
-				)
-			then
-				rising = elapsed
+		elseif flight then
+			local phase = flight.phase
+			-- Let the first flinch relax while a remote launch is in transit.
+			weight *= 1 - 0.8 * ease((elapsed - 0.12) / 0.15) * (1 - ease(phase / 0.1))
+			if flight.landed then
+				local contact = touchdown or elapsed
+				touchdown = contact
+				first, second = REACH, LAND
+				blend = ease((elapsed - contact) / timing.compressSeconds)
+				if
+					not rising
+					and (
+						(
+							not humanoid.PlatformStand
+							and root.CFrame.UpVector.Y > 0.8
+							and elapsed - contact >= timing.compressSeconds
+						) or elapsed - contact > 0.75
+					)
+				then
+					rising = elapsed
+				end
+				if rising then
+					weight *= 1 - ease((elapsed - rising) / timing.riseSeconds)
+				end
+				compression = 0.58 * weight * blend
+			elseif phase < 0.25 then
+				blend = ease((phase - 0.08) / 0.17)
+			elseif phase < 0.62 then
+				first, second = FLING, TUCK
+				blend = ease((phase - 0.25) / 0.29)
+			else
+				first, second = TUCK, REACH
+				blend = ease((phase - 0.62) / 0.32)
 			end
-			if rising then
-				weight *= 1 - ease((elapsed - rising) / 0.22)
+			if flight.reduced then
+				weight *= 0.55
+				compression *= 0.55
 			end
-			compression = 0.49 * weight * blend
-		elseif elapsed > 0.315 then
-			first, second = TUCK, REACH
-			blend = ease((elapsed - 0.315) / 0.31)
 		end
 		for _, ch in rig.channels do
 			local base = ch.source.Transform
@@ -181,43 +214,29 @@ function ReactionPose.Bind(
 		end
 	end)
 	scope:Connect(RunService.PreRender, function()
-		-- Keep the physical arc through takeoff, then finish the visible roll
-		-- feet first even if the underlying controller bounces on its side.
-		local velocity = root.AssemblyLinearVelocity
-		if velocity.Y > 2 then
-			climbing = true
-		end
-		if not slideSeconds and climbing and not peakedAt and velocity.Y <= 0 then
-			peakedAt = elapsed
-			peakRotation = root.CFrame.Rotation
-			turnAxis, turnAngle = (upright * peakRotation:Inverse()):ToAxisAngle()
-			if turnAxis:Dot(root.AssemblyAngularVelocity) < 0 then
-				turnAngle -= 2 * math.pi
-			end
-		end
 		local rotation = root.CFrame.Rotation
 		local position = root.Position
-		if peakedAt then
-			local phase = math.clamp((elapsed - peakedAt) / 0.33, 0, 1)
-			local turn = phase + phase * phase * (1 - phase)
-			rotation = CFrame.fromAxisAngle(turnAxis, turnAngle * turn) * peakRotation
-			if groundY then
-				local height = groundY + humanoid.HipHeight + root.Size.Y * 0.5
+		if flight then
+			-- The visual rig turns around the server's launch axis. Neither
+			-- replication jitter nor the avatar's initial facing reverses it.
+			local phase = if flight.landed then 1 else flight.phase
+			local angle = if flight.reduced then 0 else 2 * math.pi * ease(phase)
+			rotation = CFrame.fromAxisAngle(flight.axis, angle) * upright
+			if flight.floorY then
+				local height = flight.floorY + humanoid.HipHeight + root.Size.Y * 0.5
 				position = Vector3.new(position.X, math.max(position.Y, height), position.Z)
 			end
 			if rising then
-				rotation = rotation:Lerp(root.CFrame.Rotation, ease((elapsed - rising) / 0.22))
+				local release = ease((elapsed - rising) / timing.riseSeconds)
+				rotation = rotation:Lerp(root.CFrame.Rotation, release)
+				position = position:Lerp(root.Position, release)
 			end
 		end
 		rig.root.CFrame = CFrame.new(position - Vector3.yAxis * compression) * rotation
-		if rising and elapsed - rising > 0.22 then
+		if rising and elapsed - rising >= timing.riseSeconds then
 			stop()
 		end
 	end)
-	return function(height: number)
-		touchdown = elapsed
-		groundY = height
-	end
 end
 
 return table.freeze(ReactionPose)

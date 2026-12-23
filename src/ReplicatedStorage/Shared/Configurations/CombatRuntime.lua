@@ -10,6 +10,14 @@ return FreezeUtil.DeepFreeze({
 	maxContactStepStuds = 4,
 	-- Keep nearby fights readable without masking the local player's swing.
 	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },
+	-- The pose follows replicated flight. These times never delay the actual hit.
+	launchAnimation = {
+		takeoffTimeoutSeconds = 2,
+		turnSeconds = 0.54,
+		lookAheadStuds = 18,
+		compressSeconds = 0.075,
+		riseSeconds = 0.18,
+	},
 	-- The first hit uses the weapon's hitStopSeconds. Additional impacts
 	-- punctuate the follow-through without adding a full pause per player.
 	hitStop = {

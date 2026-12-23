@@ -1,18 +1,30 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchDust
--- Short world-space smoke clusters and a low fan aligned to the landing surface.
+-- Follow the flight arc in world space without adding anything to the live rig.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
+type Cluster = { folder: Folder, scope: Trove.Trove }
+
 local LaunchDust = {}
 local CREAM = Color3.fromRGB(255, 245, 214)
 local SHADE = Color3.fromRGB(218, 204, 185)
-local HONEY = Color3.fromRGB(255, 204, 100)
-local SPACING_STUDS = 3.4
-local PUFF_SECONDS = 0.48
-local FAN_SECONDS = 0.38
+local HONEY = Color3.fromRGB(255, 192, 66)
+local MAX_STEP_STUDS = 10
+local PUFF_SECONDS = 0.41
+local FAN_SECONDS = 0.34
+local TAPER = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.4),
+	NumberSequenceKeypoint.new(0.19, 1),
+	NumberSequenceKeypoint.new(1, 0),
+})
+local FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.62),
+	NumberSequenceKeypoint.new(0.22, 0.15),
+	NumberSequenceKeypoint.new(1, 1),
+})
 
 local function createPart(
 	parent: Folder,
@@ -36,37 +48,38 @@ local function createPart(
 	return part
 end
 
-local function cluster(owner: Trove.Trove, name: string, duration: number): Folder
-	local folder = owner:Add(Instance.new("Folder"))
+local function cluster(owner: Trove.Trove, name: string, duration: number): Cluster
+	local scope = owner:Extend()
+	local folder = scope:Add(Instance.new("Folder"))
 	folder.Name = name
 	folder.Parent = workspace
-	local timer = task.delay(duration, function()
-		owner:Pop(coroutine.running())
-		owner:Remove(folder)
-	end)
-	owner:Add(timer)
-	return folder
+	scope:Add(task.delay(duration, function()
+		scope:Pop(coroutine.running())
+		owner:Remove(scope)
+	end))
+	return { folder = folder, scope = scope }
 end
 
 local function puff(
-	folder: Folder,
+	group: Cluster,
 	origin: Vector3,
 	drift: Vector3,
 	diameter: number,
 	color: Color3,
-	duration: number
+	duration: number,
+	transparency: number
 )
 	local part =
-		createPart(folder, "Puff", CFrame.new(origin), Vector3.one * (diameter * 0.6), color)
+		createPart(group.folder, "Puff", CFrame.new(origin), Vector3.one * (diameter * 0.58), color)
 	part.Shape = Enum.PartType.Ball
-	part.Transparency = 0.05
-	TweenService
-		:Create(part, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Position = origin + drift,
-			Size = Vector3.one * diameter,
-			Transparency = 1,
-		})
-		:Play()
+	part.Transparency = transparency
+	local tween = TweenService:Create(part, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
+		Position = origin + drift,
+		Size = Vector3.one * diameter,
+		Transparency = 1,
+	})
+	group.scope:Add(tween)
+	tween:Play()
 end
 
 local function visible(position: Vector3): boolean
@@ -74,124 +87,196 @@ local function visible(position: Vector3): boolean
 	return camera ~= nil and (camera.CFrame.Position - position).Magnitude < 140
 end
 
-function LaunchDust.Start(owner: Trove.Trove, origin: Vector3): (Vector3) -> ()
+local function ribbon(
+	owner: Trove.Trove,
+	origin: Vector3,
+	side: Vector3,
+	involved: boolean
+): (Attachment, Trail)
+	local root = owner:Add(Instance.new("Attachment"))
+	root.Name = "LaunchRibbonRoot"
+	root.Parent = workspace.Terrain
+	root.WorldPosition = origin
+	local left, right = Instance.new("Attachment"), Instance.new("Attachment")
+	left.Position = side * (if involved then 0.47 else 0.25)
+	right.Position = -left.Position
+	left.Parent = root
+	right.Parent = root
+
+	local trail = Instance.new("Trail")
+	trail.Name = "LaunchRibbon"
+	trail.Attachment0 = left
+	trail.Attachment1 = right
+	trail.Enabled = visible(origin)
+	trail.FaceCamera = true
+	trail.MinLength = 0.08
+	trail.Lifetime = if involved then 0.14 else 0.095
+	trail.WidthScale = TAPER
+	trail.Color = ColorSequence.new(CREAM, HONEY)
+	trail.Transparency = FADE
+	trail.LightEmission = 0.45
+	trail.LightInfluence = 0
+	trail.Parent = root
+	return root, trail
+end
+
+function LaunchDust.Start(
+	owner: Trove.Trove,
+	origin: Vector3,
+	direction: Vector3,
+	involved: boolean,
+	reduced: boolean
+): ((Vector3) -> (), () -> ())
+	if reduced then
+		return function(_: Vector3) end, function() end
+	end
+	local side = direction:Cross(Vector3.yAxis)
+	local anchor, trail = ribbon(owner, origin, side, involved)
+	local spacing = if involved then 3.6 else 5.2
 	local previous = origin
 	local remainder = 0
 	local index = 0
-	return function(position: Vector3)
+	local stopped = false
+	local function sample(position: Vector3)
+		if stopped then
+			return
+		end
 		local delta = position - previous
 		local distance = delta.Magnitude
-		-- Do not connect discontinuities or fill a long replication gap in a single frame.
-		if distance > SPACING_STUDS * 3 then
+		-- Disable for one sample so a replication jump cannot draw a long
+		-- segment from the last rendered position, even after Clear().
+		if distance > MAX_STEP_STUDS or not visible(position) then
+			if trail.Enabled then
+				trail.Enabled = false
+				trail:Clear()
+			end
 			remainder = 0
 		elseif distance > 0.001 then
-			local direction = delta.Unit
-			local side = direction:Cross(Vector3.yAxis)
-			local nextDistance = SPACING_STUDS - remainder
+			trail.Enabled = true
+			local flight = delta.Unit
+			local nextDistance = spacing - remainder
 			while nextDistance <= distance do
-				local center = previous + direction * nextDistance
 				index += 1
-				if visible(center) then
-					local folder = cluster(owner, "LaunchSmoke", PUFF_SECONDS)
-					local drift = Vector3.yAxis * 1.3 - direction * 0.6
+				local center = previous + flight * (nextDistance - 0.8)
+				local group = cluster(owner, "LaunchSmoke", PUFF_SECONDS)
+				local drift = Vector3.yAxis * 0.86 - flight * 0.55
+				local size = if index % 3 == 0 then 2.7 else 2.1
+				if involved then
+					-- Separate the lobes vertically as well as sideways so the
+					-- cluster keeps its shape in a side view of the launch.
 					local flank = side * (if index % 2 == 0 then 1 else -1)
-					local size = if index % 3 == 0 then 2.9 else 2.35
-					puff(folder, center, drift, size, CREAM, PUFF_SECONDS)
+					local offset = flank * 0.64 + side:Cross(flight) * 0.42
+					puff(group, center, drift, size, CREAM, PUFF_SECONDS, 0.16)
 					puff(
-						folder,
-						center + flank * 0.48 - direction * 0.41,
-						drift + flank * 0.85,
-						size * 0.72,
+						group,
+						center + offset - flight * 0.4,
+						drift + offset,
+						size * 0.69,
 						SHADE,
-						PUFF_SECONDS
+						PUFF_SECONDS,
+						0.18
 					)
 					puff(
-						folder,
-						center - flank * 0.35 + direction * 0.56,
-						drift - flank * 0.64,
-						size * 0.52,
+						group,
+						center - offset + flight * 0.44,
+						drift - offset,
+						size * 0.48,
 						CREAM,
-						PUFF_SECONDS
+						PUFF_SECONDS,
+						0.2
 					)
-					-- Narrow speed lines leave space around the silhouette.
-					if index % 2 == 1 then
-						local start = center + flank * 1.15 + Vector3.yAxis * 0.55
-						local streak = createPart(
-							folder,
-							"SpeedLine",
-							CFrame.lookAlong(start, direction),
-							Vector3.new(0.095, 0.095, 4.8),
-							CREAM
-						)
-						streak.Material = Enum.Material.Neon
-						TweenService:Create(streak, TweenInfo.new(0.16), {
-							Size = Vector3.new(0.02, 0.02, 0.2),
-							Position = start - direction * 1.5,
-							Transparency = 1,
-						}):Play()
-					end
+				else
+					puff(group, center, drift, size * 0.7, CREAM, PUFF_SECONDS, 0.35)
 				end
-				nextDistance += SPACING_STUDS
+				nextDistance += spacing
 			end
-			remainder = (remainder + distance) % SPACING_STUDS
+			remainder = (remainder + distance) % spacing
 		end
+		anchor.WorldPosition = position
 		previous = position
 	end
+	local function stop()
+		stopped = true
+		-- Let the final segments taper away in place.
+		trail.Enabled = false
+		owner:Add(task.delay(trail.Lifetime, function()
+			owner:Pop(coroutine.running())
+			owner:Remove(anchor)
+		end))
+	end
+	return sample, stop
 end
 
-function LaunchDust.Land(owner: Trove.Trove, floor: RaycastResult)
+function LaunchDust.Land(
+	owner: Trove.Trove,
+	floor: RaycastResult,
+	direction: Vector3,
+	involved: boolean,
+	reduced: boolean
+)
 	if not visible(floor.Position) then
 		return
 	end
-	local folder = cluster(owner, "LandingDust", FAN_SECONDS)
+	local group = cluster(owner, "LandingDust", FAN_SECONDS)
 	local normal = floor.Normal
 	local origin = floor.Position + normal * 0.12
-	local tangent = normal:Cross(Vector3.zAxis).Unit
-	local across = normal:Cross(tangent)
-	for i = 1, 10 do
-		local theta = i * math.pi * 0.2 + 0.09 * math.sin(i * 4)
-		local dir = tangent * math.cos(theta) + across * math.sin(theta)
-		local long = i % 2 == 0
-		local reach = if long then 4.2 else 2.7
-		local drift = dir * reach + normal * 0.34
-		puff(
-			folder,
-			origin + dir * 0.85,
-			drift,
-			if long then 1.65 else 1.15,
-			if long then CREAM else SHADE,
-			FAN_SECONDS
-		)
-		if long then
-			local flank = normal:Cross(dir)
+	local forward = (direction - normal * direction:Dot(normal)).Unit
+	local side = normal:Cross(forward)
+	for _, sign in { -1, 1 } do
+		local flank = side * sign
+		if reduced then
+			puff(group, origin + flank * 0.8, Vector3.zero, 0.86, CREAM, FAN_SECONDS, 0.53)
+			continue
+		end
+
+		-- Throw dust out to each side and back, leaving the recovery pose clear.
+		local scale = if involved then 1 else 0.65
+		for i, degrees in { 66, 116, 154 } do
+			local angle = math.rad(degrees)
+			local dir = forward * math.cos(angle) + flank * math.sin(angle)
+			local drift = dir * (if i == 2 then 3.85 else 2.6) * scale + normal * 0.42
 			puff(
-				folder,
-				origin + dir + flank * 0.3,
-				drift * 0.86 + flank * 0.72,
-				1.2,
-				SHADE,
-				FAN_SECONDS
+				group,
+				origin + dir * 0.62,
+				drift,
+				(if i == 2 then 1.8 else 1.2) * scale,
+				if i == 2 then CREAM else SHADE,
+				FAN_SECONDS,
+				0.12
 			)
-			puff(folder, origin + dir * 0.7, drift * 0.56 + normal * 0.8, 0.68, CREAM, FAN_SECONDS)
-			local shard = createPart(
-				folder,
+			if involved then
+				puff(
+					group,
+					origin + dir + flank * 0.36,
+					drift * 0.78 + normal * 0.52,
+					0.86,
+					CREAM,
+					FAN_SECONDS,
+					0.22
+				)
+			end
+		end
+		if involved then
+			local start = origin + flank * 0.88
+			local skid = createPart(
+				group.folder,
 				"Skid",
-				CFrame.lookAlong(origin + dir * 1.3, dir, normal),
-				Vector3.new(0.17, 0.07, 1.55),
+				CFrame.lookAlong(start, forward, normal),
+				Vector3.new(0.16, 0.065, 1.9),
 				HONEY
 			)
-			shard.Material = Enum.Material.Neon
-			TweenService
-				:Create(
-					shard,
-					TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-					{
-						Position = origin + dir * 4.65,
-						Size = Vector3.new(0.04, 0.02, 0.15),
-						Transparency = 1,
-					}
-				)
-				:Play()
+			skid.Material = Enum.Material.Neon
+			local tween = TweenService:Create(
+				skid,
+				TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{
+					Position = start + forward * 3.9,
+					Size = Vector3.new(0.04, 0.02, 0.15),
+					Transparency = 1,
+				}
+			)
+			group.scope:Add(tween)
+			tween:Play()
 		end
 	end
 end

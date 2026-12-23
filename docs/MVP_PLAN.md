@@ -213,6 +213,13 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   once and restored control. No slide or launch constraint remained active. With network
   simulation off, a defender sliding off a ledge kept falling through recovery, and a
   reset during launch left the new character free to move.
+- [x] **Check launch poses and impact effects in Studio.** With 75 ms delay each way, an
+  ordinary jump could consume the turn before the launch appeared on the attacker's client.
+  The repeat showed a turn and one dust burst on both clients for each of five launches.
+  On a ledge, the visible avatar now follows the fall instead of hovering at the original
+  floor height. Four clients on Standard Mobile also exercised simultaneous fights, mixed
+  hits and blocks, a final paid block, misses and three-target strikes. Reduce Motion
+  kept the avatar upright, suppressed the ribbon and flight smoke, and retained landing dust.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.

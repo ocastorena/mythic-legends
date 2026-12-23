@@ -22,6 +22,8 @@ local STRIKE = ColorSequence.new({
 	ColorSequenceKeypoint.new(1, AMBER),
 })
 local BLOCK = ColorSequence.new(WHITE, CYAN)
+local EMBER = ColorSequence.new(GOLD, AMBER)
+local STRIKE_TRANSPARENCY = NumberSequence.new(0.08)
 
 local function fragment(root: Attachment, shape: Enum.PartType, color: Color3): Part
 	local part = Instance.new("Part")
@@ -56,6 +58,74 @@ local function beam(root: Attachment, a: Attachment, b: Attachment, color: Color
 	line.Width1 = 0
 	line.Parent = root
 	return line
+end
+
+-- The long point follows the launch. Keep the shorter points asymmetric so
+-- a crowd of strikes reads differently from the circular Shield ripples.
+local function strike(
+	root: Attachment,
+	scale: number,
+	involved: boolean,
+	reduced: boolean
+): (number) -> ()
+	type Stroke = (number, number, number) -> ()
+	local function stroke(
+		degrees: number,
+		length: number,
+		width: number,
+		color: ColorSequence
+	): Stroke
+		local angle = math.rad(degrees)
+		local offset = Vector3.new(math.cos(angle), math.sin(angle), 0) * length * scale
+		local a, b = point(root), point(root)
+		local line = beam(root, a, b, color)
+		line.Transparency = STRIKE_TRANSPARENCY
+		return function(tail: number, tip: number, thickness: number)
+			a.Position = offset * tail
+			b.Position = offset * tip
+			line.Width0 = width * scale * thickness
+		end
+	end
+	local points: { Stroke } = {
+		stroke(0, 5.2, 1.3, STRIKE),
+		stroke(34, 3.3, 0.77, STRIKE),
+		stroke(82, 2.1, 0.54, STRIKE),
+		stroke(139, 2.9, 0.72, STRIKE),
+		stroke(188, 2.3, 0.85, STRIKE),
+		stroke(237, 1.8, 0.48, STRIKE),
+		stroke(306, 3.5, 0.9, STRIKE),
+	}
+	local core: { Stroke } = {}
+	local sparks: { Stroke } = {}
+	if involved and not reduced then
+		for i = 0, 3 do
+			table.insert(core, stroke(90 * i - 18, if i % 2 == 0 then 2.3 else 1.6, 1.05, SPARK))
+		end
+		sparks = {
+			stroke(16, 5.35, 0.32, EMBER),
+			stroke(-27, 4.5, 0.44, EMBER),
+			stroke(158, 3.8, 0.32, EMBER),
+		}
+	end
+	return function(t: number)
+		-- Hold the white center through the first hit pause, then peel off
+		-- the small sparks as the spokes open a gap around the defender.
+		local spread = 1 - math.max(0, 1 - 2.6 * t) ^ 3
+		local fade = math.max(0, 1 - (t / 0.8) ^ 2)
+		for _, draw in points do
+			draw((1 - fade) ^ 2, 0.58 + 0.42 * spread, fade ^ 2)
+		end
+		local flash = math.clamp((0.5 - t) / 0.3, 0, 1)
+		for _, draw in core do
+			draw(0, flash, flash)
+		end
+		local drift = math.max(0, (t - 0.2) / 0.8)
+		local tip = 1 - 0.55 * (1 - drift) ^ 2
+		local size = 4 * drift * (1 - drift)
+		for _, draw in sparks do
+			draw(tip - 0.33 * size, tip, size)
+		end
+	end
 end
 
 -- Four cubic arcs form a circular ripple. Rotate their tangents in the plane of the burst.
@@ -186,13 +256,18 @@ function ImpactBurst.Play(
 	attacker: Model?,
 	blocked: boolean,
 	contactPoint: Vector3?,
-	involved: boolean
+	involved: boolean,
+	launchVelocity: Vector3?
 )
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return
 	end
-	local outward = directionToAttacker(part, attacker)
+	-- Both players may have crossed by the time the confirmation arrives.
+	local planar = launchVelocity and launchVelocity * Vector3.new(1, 0, 1)
+	local outward = if planar and planar.Magnitude > 0.01
+		then -planar.Unit
+		else directionToAttacker(part, attacker)
 	local view = camera.CFrame
 	local toCamera = view.Position - part.Position
 	if toCamera.Magnitude > 140 or toCamera.Magnitude < 0.01 then
@@ -240,6 +315,7 @@ function ImpactBurst.Play(
 		end)
 	end
 
+	local reduced = Motion.IsReduced()
 	if predicted then
 		for i = 0, 3 do
 			ray(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK)
@@ -252,14 +328,8 @@ function ImpactBurst.Play(
 			ray(45 * i, if i % 2 == 0 then 2.5 else 1.45, 0.38, BLOCK)
 		end
 	else
-		for i, length in { 4.8, 2.5, 3.6, 1.9, 2.75, 2.1, 3.1, 2.25, 3.8, 2.2 } do
-			ray((i - 1) * 36, length, if i % 2 == 1 then 0.98 else 0.46, STRIKE)
-		end
-		for i = 0, 3 do
-			ray(90 * i + 14, if i % 2 == 0 then 2.95 else 1.75, 0.7, SPARK)
-		end
+		table.insert(steps, strike(root, scale, involved, reduced))
 	end
-	local reduced = Motion.IsReduced()
 	local seconds = if reduced then 0.3 elseif predicted then 0.09 elseif blocked then 0.31 else 0.245
 	for _, draw in steps do
 		draw(if reduced then 0.38 else 0)

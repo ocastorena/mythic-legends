@@ -9,6 +9,7 @@ local impactAudio = CombatRuntime.impactAudio
 local ImpactCamera = require(script.Parent.ImpactCamera)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 local ImpactBurst = require(script.Parent.ImpactBurst)
+local LaunchAnimation = require(script.Parent.LaunchAnimation)
 local LaunchDust = require(script.Parent.LaunchDust)
 local ReactionPose = require(script.Parent.ReactionPose)
 
@@ -141,6 +142,7 @@ function VFX.Start()
 	local function showImpact(
 		character: Model,
 		attacker: Model?,
+		planar: Vector3,
 		blocked: boolean,
 		involved: boolean
 	)
@@ -160,7 +162,7 @@ function VFX.Start()
 			return
 		end
 
-		ImpactBurst.Play(lifetime, part, attacker, blocked, nil, involved)
+		ImpactBurst.Play(lifetime, part, attacker, blocked, nil, involved, planar)
 		if not involved or Motion.IsReduced() then
 			return
 		end
@@ -242,7 +244,9 @@ function VFX.Start()
 		hitId: number,
 		blocked: boolean,
 		duration: number,
-		exhausted: boolean
+		exhausted: boolean,
+		planar: Vector3,
+		involved: boolean
 	)
 		local root = character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -268,25 +272,28 @@ function VFX.Start()
 		scope:Connect(character.Destroying, finish)
 		scope:Connect(humanoid.Died, finish)
 		if blocked then
-			ReactionPose.Bind(scope, character, humanoid, root, duration, exhausted)
+			ReactionPose.Bind(scope, character, humanoid, root, duration, exhausted, nil)
 			schedule(duration, finish)
 			return
 		end
-		local touchdown = ReactionPose.Bind(scope, character, humanoid, root, nil, false)
-		local fastestDescent = 0
-		local elapsed = 0
-		local tookOff = false
-		local descending = false
+		local flight = LaunchAnimation.new(planar, Motion.IsReduced())
+		ReactionPose.Bind(scope, character, humanoid, root, nil, false, flight)
+		local elapsed, fastestDescent = 0, 0
+		local previous = root.Position
+		local localTarget = character == localPlayer.Character
 		local landedAt: number? = nil
-		local trail = LaunchDust.Start(scope, root.Position)
+		local trail: ((Vector3) -> ())? = nil
+		local stopTrail: (() -> ())? = nil
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { character }
 		params.RespectCanCollide = true
+		params.CollisionGroup = root.CollisionGroup
 		params.IgnoreWater = true
+		local timing = CombatRuntime.launchAnimation
 
-		-- The owner can signal a settled landing. Observers also see the earlier
-		-- floor contact and bounce through replicated motion. Neither drives physics.
+		-- Observe this client's flight once for both the performance and the trail.
+		-- A projected floor can guide the turn, but only real support raises dust.
 		scope:Connect(RunService.Heartbeat, function(dt: number)
 			elapsed += dt
 			if not root:IsDescendantOf(workspace) or humanoid.Health <= 0 then
@@ -296,45 +303,86 @@ function VFX.Start()
 			if landedAt then
 				if elapsed - landedAt >= 1 then
 					finish()
+					return
 				end
-				return
-			end
-			if elapsed >= duration then
+			elseif elapsed >= duration then
 				finish()
 				return
 			end
-			local velocity = root.AssemblyLinearVelocity.Y
-			fastestDescent = math.max(fastestDescent, -velocity)
-			if velocity > 2 then
-				tookOff = true
+
+			local velocity = root.AssemblyLinearVelocity
+			local step = dt
+			if not localTarget then
+				step, velocity =
+					LaunchAnimation.ObserveStep(flight, dt, root.Position - previous, velocity)
+				previous = root.Position
 			end
-			if not tookOff and not state.landed then
-				-- A late broadcast after streaming in must not turn a future jump into a launch.
-				if elapsed > 0.5 then
-					finish()
-				end
-				return
-			end
-			if velocity < -2 then
-				descending = true
-			end
-			if descending or state.landed then
-				local reach = humanoid.HipHeight + root.Size.Y * 0.5 + landing.supportAllowanceStuds
-				local floor = workspace:Raycast(root.Position, -Vector3.yAxis * reach, params)
-				if floor and floor.Normal.Y > landing.minimumGroundNormalY then
-					landedAt = elapsed
-					touchdown(floor.Position.Y)
-					LaunchDust.Land(scope, floor)
-					if
-						character == localPlayer.Character
-						and fastestDescent >= landing.hardDescentSpeed
-					then
-						kick(0.09, 0.16)
+			if not trail and not state.landed then
+				local lifting = localTarget and humanoid.PlatformStand and velocity.Y > 2
+				if
+					not lifting
+					and not LaunchAnimation.HasLift(
+						flight,
+						velocity,
+						root.AssemblyAngularVelocity,
+						root.CFrame.UpVector.Y
+					)
+				then
+					if elapsed > timing.takeoffTimeoutSeconds then
+						finish()
 					end
 					return
 				end
+				trail, stopTrail =
+					LaunchDust.Start(scope, root.Position, planar.Unit, involved, flight.reduced)
 			end
-			if not state.landed then
+			local height = humanoid.HipHeight + root.Size.Y * 0.5
+			local floor: RaycastResult? = nil
+			if velocity.Y < 0 or fastestDescent > 2 or state.landed or landedAt then
+				local reach = height
+					+ (if landedAt then landing.supportAllowanceStuds else timing.lookAheadStuds)
+				local hit = workspace:Raycast(root.Position, -Vector3.yAxis * reach, params)
+				if
+					hit
+					and hit.Instance.Anchored
+					and hit.Normal.Y > landing.minimumGroundNormalY
+				then
+					floor = hit
+				end
+			end
+			local supported = floor and floor.Distance <= height + landing.supportAllowanceStuds
+			if landedAt then
+				-- A skid can leave a ledge during recovery.
+				flight.floorY = if floor and supported then floor.Position.Y else nil
+				return
+			end
+			fastestDescent = math.max(fastestDescent, -velocity.Y)
+			LaunchAnimation.Advance(
+				flight,
+				step,
+				velocity.Y,
+				if floor then floor.Distance - height else nil,
+				workspace.Gravity
+			)
+			if
+				floor
+				and supported
+				and ((fastestDescent > 2 and velocity.Y <= 2) or state.landed)
+			then
+				landedAt = elapsed
+				flight.landed = true
+				flight.floorY = floor.Position.Y
+				if stopTrail then
+					stopTrail()
+				end
+				LaunchDust.Land(scope, floor, planar.Unit, involved, flight.reduced)
+				if
+					character == localPlayer.Character
+					and fastestDescent >= landing.hardDescentSpeed
+				then
+					kick(0.09, 0.16)
+				end
+			elseif trail and not state.landed then
 				trail(root.Position)
 			end
 		end)
@@ -351,7 +399,7 @@ function VFX.Start()
 			elseif action == "LocalContact" and typeof(value) == "Vector3" then
 				local part = getEffectPart(character)
 				if part then
-					ImpactBurst.Play(lifetime, part, localPlayer.Character, false, value, true)
+					ImpactBurst.Play(lifetime, part, localPlayer.Character, false, value, true, nil)
 					playImpactSound(value, soundId, impactAudio.contact, true)
 				end
 			end
@@ -367,12 +415,18 @@ function VFX.Start()
 			and Players:GetPlayerByUserId(payload.targetUserId)
 		local character = target and target.Character
 		local hitId = payload.hitId
+		local launch = payload.launchVelocity
 		if
 			not character
 			or type(hitId) ~= "number"
 			or hitId <= (lastHits[character] or 0)
-			or (payload.targetCharacter ~= nil and payload.targetCharacter ~= character)
+			or payload.targetCharacter ~= character
+			or typeof(launch) ~= "Vector3"
 		then
+			return
+		end
+		local planar = Vector3.new(launch.X, 0, launch.Z)
+		if planar.Magnitude <= 0.001 then
 			return
 		end
 		lastHits[character] = hitId
@@ -397,7 +451,13 @@ function VFX.Start()
 		if exhausted and root and root:IsA("BasePart") and type(diameter) == "number" then
 			ImpactBurst.Exhaust(lifetime, root.Position, diameter, involved)
 		else
-			showImpact(character, if attacker then attacker.Character else nil, blocked, involved)
+			showImpact(
+				character,
+				if attacker then attacker.Character else nil,
+				planar,
+				blocked,
+				involved
+			)
 		end
 		if involved then
 			kick(
@@ -419,10 +479,12 @@ function VFX.Start()
 				hitId,
 				true,
 				Equipment.presentationDefaults.slideDurationSeconds,
-				exhausted
+				exhausted,
+				planar,
+				involved
 			)
 		elseif type(payload.airTrailSeconds) == "number" then
-			startReaction(character, hitId, false, payload.airTrailSeconds, false)
+			startReaction(character, hitId, false, payload.airTrailSeconds, false, planar, involved)
 		end
 	end))
 
