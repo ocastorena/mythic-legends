@@ -138,6 +138,23 @@ pass `-Studio <path>` only when it is outside the documented default location. T
 call live DataStores, invoke production remotes, depend on wall-clock time, or mutate Studio-authored
 content.
 
+### Studio sword contact check
+
+In the synced development place, select a landscape phone in Studio's device simulator.
+While in Edit mode, run [StudioSwordContact.lua](tools/StudioSwordContact.lua) from the
+Command Bar. Use the current network settings or select the Standard Mobile preset for a
+latency check. The script leaves those settings unchanged.
+
+The test starts two local clients and presses the real Attack button. Before each trial the
+server and attacking client independently verify three settled frames at the starting positions.
+Each player's first swing at 4.5 studs must produce one report and one confirmed hit. A swing
+at 7 studs must start and produce neither. The next trials use a running opponent and jumps
+at close and long range. The attacker waits to see the movement before pressing. Output lists
+the starting distances, swing requests, contact reports and confirmed hits.
+
+The runner removes its temporary `Workspace.Runtime.SwordTrial` script when the test returns.
+Wait for cleanup before saving. If Studio was interrupted, check for that script before saving.
+
 ### Studio playtest inventory
 
 Press Play to start with sample data. To test a new account, stop Play, select **ServerStorage**

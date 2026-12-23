@@ -6,6 +6,8 @@ local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 
 return FreezeUtil.DeepFreeze({
 	stateStepSeconds = 0.1,
+	-- Do not sweep an avatar across a teleport or large replication correction.
+	maxContactStepStuds = 4,
 	-- Use a short, soft attack transient locally. Full cues require a confirmed impact.
 	impactAudio = {
 		contact = { volume = 0.12, playbackSpeed = 1.7, maxSeconds = 0.045 },

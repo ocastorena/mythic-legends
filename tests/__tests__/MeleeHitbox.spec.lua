@@ -27,6 +27,59 @@ describe("MeleeHitbox.ContactPoint", function()
 	end)
 end)
 
+describe("MeleeHitbox.SampleContact", function()
+	local sample = MeleeHitbox.SampleContact
+	local blade = Vector3.new(0.9, 0.9, 3.77)
+	local limb = Vector3.one * 0.6
+
+	it("keeps a moving limb clear when it follows the blade at a constant gap", function()
+		local from, to = CFrame.new(0, -0.9, 0), CFrame.new(0, -0.1, 0)
+		for _, alpha in { 0, 0.5, 1 } do
+			local pose = CFrame.new(0, 0.8 * alpha, 0)
+			expect(sample(pose, blade, from, to, limb, alpha)).toBeNil()
+		end
+	end)
+
+	it("catches a jump between frames and excludes a jump just beside the blade", function()
+		local from, to = CFrame.new(0, -1, 0), CFrame.new(0, 1, 0)
+		expect(sample(CFrame.identity, blade, from, to, limb, 0)).toBeNil()
+		expect(sample(CFrame.identity, blade, from, to, limb, 0.625)).toBe(Vector3.new(0, 0.25, 0))
+		expect(sample(CFrame.identity, blade, from, to, limb, 1)).toBeNil()
+		expect(sample(CFrame.new(0.76, 0, 0), blade, from, to, limb, 0.5)).toBeNil()
+	end)
+
+	it("separates skew thin boxes along the axis perpendicular to both long edges", function()
+		local thin = Vector3.new(0.2, 0.2, 4)
+		local roll = CFrame.Angles(0, 0, math.pi / 4)
+		local rotation = roll * CFrame.Angles(0, math.pi / 2, 0) * roll
+		local clear = CFrame.new(0.22, -0.22, 0) * rotation
+		local touching = CFrame.new(0.18, -0.18, 0) * rotation
+		expect(sample(CFrame.identity, thin, clear, clear, thin, 1)).toBeNil()
+		expect(sample(CFrame.identity, thin, touching, touching, thin, 1)).toBe(touching.Position)
+	end)
+
+	it("checks only the current pose after a teleport or missing observation", function()
+		local to = CFrame.identity
+		local far = CFrame.new(0, 5, 0)
+		local limit = CFrame.new(0, 4, 0)
+		expect(sample(to, blade, limit, to, limb, 0.875)).toBe(Vector3.new(0, 0.5, 0))
+		expect(sample(to, blade, far, to, limb, 0.9)).toBeNil()
+		expect(sample(to, blade, nil, to, limb, 0.9)).toBeNil()
+		expect(sample(to, blade, far, to, limb, 1)).toBe(Vector3.zero)
+		expect(sample(to, blade, nil, to, limb, 1)).toBe(Vector3.zero)
+	end)
+
+	it("uses a round Shield at the sampled expansion radius even while turning", function()
+		local size = Vector3.one * 9
+		local turn = CFrame.Angles(0, math.pi / 2, 0)
+		local outside = CFrame.new(5.5, 0, 0)
+		local inside = CFrame.new(4, 0, 0)
+		expect(sample(outside, blade, CFrame.identity, turn, size, 0.5, 4.5)).toBeNil()
+		expect(sample(inside, blade, CFrame.identity, turn, size, 0.5, 0.5)).toBeNil()
+		expect(sample(inside, blade, CFrame.identity, turn, size, 1, 0.5)).toBe(Vector3.zero)
+	end)
+end)
+
 describe("MeleeHitbox.ClipSweep", function()
 	local function interval(from: number, to: number)
 		local function pose(t: number): CFrame
@@ -45,13 +98,17 @@ describe("MeleeHitbox.ClipSweep", function()
 	end)
 
 	it("includes the active part of both boundary frames", function()
-		local first, middle = interval(0.25, 0.3)
-		local nextStart, last = interval(0.3, 0.35)
+		local first, middle, startAlpha, middleAlpha = interval(0.25, 0.3)
+		local nextStart, last, nextAlpha, endAlpha = interval(0.3, 0.35)
 		assert(first and middle and nextStart and last, "Expected both clipped sweeps")
 		expect(first.X).toBeCloseTo(8 / 30, 5)
 		expect(middle.X).toBeCloseTo(0.3, 5)
 		expect(nextStart.X).toBeCloseTo(0.3, 5)
 		expect(last.X).toBeCloseTo(10 / 30, 5)
+		expect(startAlpha).toBeCloseTo(1 / 3, 5)
+		expect(middleAlpha).toBe(1)
+		expect(nextAlpha).toBe(0)
+		expect(endAlpha).toBeCloseTo(2 / 3, 5)
 	end)
 
 	it("retains the swing arc when one slow frame spans both markers", function()

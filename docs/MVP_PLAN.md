@@ -177,8 +177,24 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
 - [x] **Separate blade contact from confirmed hits.** Attacker, defender and observer each
   received one full sound and effect per accepted impact across ten clean hits, four ordinary
   blocks and two final blocks. Two simulated stale contacts produced only the attacker's
-  blade glint and quiet tap. Misses produced neither. One opening swing at 4.5 studs missed
-  in the first session. The next three held swings at that distance connected.
+  blade glint and quiet tap. Misses produced neither.
+- [x] **Investigate the opening miss at 4.5 studs.** With 75 ms delay each way, the server
+  saw the intended spacing after test placement while the attacker still saw the defender
+  about 428 studs away during the blade sweep. The original trial lacked a client position
+  trace. Its server distance alone could not establish contact. After checking both views,
+  seven swings per setting connected once each with simulation off, 75 ms each way and
+  the Standard Mobile (4G/LTE) preset. These included four Arena re-entries per setting.
+  Each 7-stud control missed. The [Studio regression test](../tools/StudioSwordContact.lua)
+  checks both players' first swings and a miss without changing gameplay.
+- [x] **Check moving and jumping targets.** A runner's head grazed the padded contact box
+  about 303 ms into a swing. Testing earlier blade positions against the latest head position
+  missed the overlap. The detector now samples both at the same instant. In 36 scripted
+  two-client trials with 75 ms delay each way or the Standard Mobile preset, a separate
+  check interpolated the blade from its Trail attachments and the observed R15 body boxes.
+  All 19 overlaps produced one report and one confirmed hit. The 17 clearances produced none.
+  Cases included lateral runs, approach, retreat, rising and falling jumps, running jumps
+  and an advancing attacker. This checks contact geometry in Studio. Physical-device play
+  and readability in crowded fights still need review.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.

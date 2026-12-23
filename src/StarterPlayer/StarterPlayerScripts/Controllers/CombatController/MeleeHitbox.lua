@@ -3,8 +3,20 @@
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local CombatRuntime =
+	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime)
 
 local MeleeHitbox = {}
+
+type Poses = {
+	origin: Vector3,
+	parts: { [BasePart]: CFrame },
+	shieldRadii: { [BasePart]: number },
+}
+
+function MeleeHitbox.NewPoses(): Poses
+	return { origin = Vector3.zero, parts = {}, shieldRadii = {} }
+end
 
 export type SweepRequest = {
 	attacker: Player,
@@ -15,36 +27,48 @@ export type SweepRequest = {
 	gripToHitbox: CFrame,
 	samples: number,
 	padding: Vector3,
-	maxParts: number,
+	previous: Poses,
+	current: Poses,
+	firstAlpha: number,
+	lastAlpha: number,
 	requireLineOfSight: boolean,
 }
 
-type CandidateScore = {
-	contact: number,
-	rootDistance: number,
-	pose: CFrame,
-	center: Vector3,
-}
-
--- R15 limbs and the server's protective bubble are direct children. An
--- accessory handle must never spend the swing's one report ahead of the body.
-local function getPlayerFromPart(part: BasePart): Player?
-	local model = part.Parent
-	if not model or not model:IsA("Model") or part.Name == "HumanoidRootPart" then
-		return nil
+-- The attacker keeps two consecutive poses of each visible opponent per swing.
+-- Keying by the actual part prevents a respawn from inheriting the old pose.
+function MeleeHitbox.Capture(poses: Poses, character: Model)
+	poses.origin = character:GetPivot().Position
+	table.clear(poses.parts)
+	table.clear(poses.shieldRadii)
+	for _, player in Players:GetPlayers() do
+		local model = player.Character
+		if
+			model == character
+			or not model
+			or not model:IsDescendantOf(Workspace)
+			or model:GetAttribute("CombatReady") ~= true
+		then
+			continue
+		end
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then
+			continue
+		end
+		for _, part in model:GetChildren() do
+			if not part:IsA("BasePart") or not part.CanQuery or part.Name == "HumanoidRootPart" then
+				continue
+			end
+			if part.Name == "ShieldBubble" then
+				if model:GetAttribute("ShieldGuarding") ~= true then
+					continue
+				end
+				poses.shieldRadii[part] = part.Size.X * 0.5
+			elseif humanoid:GetBodyPartR15(part) == Enum.BodyPartR15.Unknown then
+				continue
+			end
+			poses.parts[part] = part.CFrame
+		end
 	end
-	local player = Players:GetPlayerFromCharacter(model)
-	if not player then
-		return nil
-	end
-	if part.Name == "ShieldBubble" then
-		return if model:GetAttribute("ShieldGuarding") == true then player else nil
-	end
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid and humanoid:GetBodyPartR15(part) ~= Enum.BodyPartR15.Unknown then
-		return player
-	end
-	return nil
 end
 
 local function hasLineOfSight(attackerCharacter: Model, targetCharacter: Model): boolean
@@ -78,14 +102,14 @@ function MeleeHitbox.ClipSweep(
 	currentTime: number,
 	startTime: number,
 	endTime: number
-): (CFrame?, CFrame?)
+): (CFrame?, CFrame?, number, number)
 	if currentTime < startTime or previousTime >= endTime or currentTime <= previousTime then
-		return nil, nil
+		return nil, nil, 0, 0
 	end
 	local elapsed = currentTime - previousTime
 	local first = math.max(0, (startTime - previousTime) / elapsed)
 	local last = math.min(1, (endTime - previousTime) / elapsed)
-	return previousGrip:Lerp(currentGrip, first), previousGrip:Lerp(currentGrip, last)
+	return previousGrip:Lerp(currentGrip, first), previousGrip:Lerp(currentGrip, last), first, last
 end
 
 -- Place the local spark on the sampled blade, including when only its tip
@@ -96,83 +120,160 @@ function MeleeHitbox.ContactPoint(pose: CFrame, size: Vector3, center: Vector3):
 	return pose * point:Max(-half):Min(half)
 end
 
+-- Separating axis test for two oriented boxes. A world overlap query would
+-- always see the newest limb pose, even at the start of the blade's arc.
+local function projection(box: CFrame, half: Vector3, axis: Vector3): number
+	local localAxis = box:VectorToObjectSpace(axis)
+	return localAxis:Abs():Dot(half)
+end
+
+function MeleeHitbox.SampleContact(
+	blade: CFrame,
+	bladeSize: Vector3,
+	from: CFrame?,
+	to: CFrame,
+	bodySize: Vector3,
+	alpha: number,
+	previousShieldRadius: number?
+): Vector3?
+	local body = to
+	if alpha < 1 then
+		if
+			not from
+			or (to.Position - from.Position).Magnitude > CombatRuntime.maxContactStepStuds
+		then
+			return nil
+		end
+		body = from:Lerp(to, alpha)
+	end
+
+	-- The expanding guard is a ball. Turning it cannot extend its corners
+	-- into a swing, and its latest diameter only applies at the frame end.
+	if previousShieldRadius then
+		local radius = previousShieldRadius + (bodySize.X * 0.5 - previousShieldRadius) * alpha
+		local nearest = MeleeHitbox.ContactPoint(blade, bladeSize, body.Position)
+		return if (nearest - body.Position).Magnitude <= radius then body.Position else nil
+	end
+
+	local delta = body.Position - blade.Position
+	local a, b = bladeSize * 0.5, bodySize * 0.5
+	-- Reject distant limbs before testing the six face normals and nine edge pairs.
+	if delta.Magnitude > a.Magnitude + b.Magnitude then
+		return nil
+	end
+	local function separated(axis: Vector3): boolean
+		return math.abs(delta:Dot(axis)) > projection(blade, a, axis) + projection(body, b, axis)
+	end
+	local function edgeSeparated(axis: Vector3): boolean
+		return separated(axis:Cross(body.XVector))
+			or separated(axis:Cross(body.YVector))
+			or separated(axis:Cross(body.ZVector))
+	end
+	if
+		separated(blade.XVector)
+		or separated(blade.YVector)
+		or separated(blade.ZVector)
+		or separated(body.XVector)
+		or separated(body.YVector)
+		or separated(body.ZVector)
+		or edgeSeparated(blade.XVector)
+		or edgeSeparated(blade.YVector)
+		or edgeSeparated(blade.ZVector)
+	then
+		return nil
+	end
+	return body.Position
+end
+
 function MeleeHitbox.FindClosestTarget(request: SweepRequest): (Player?, Vector3?)
-	local params = OverlapParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { request.character }
-	params.MaxParts = request.maxParts
-
 	local attackerRoot = request.character:FindFirstChild("HumanoidRootPart")
-	local candidates: { [Player]: CandidateScore } = {}
 	local samples = math.max(1, math.floor(request.samples))
+	local bladeSize = request.hitbox.Size + request.padding
+	local bestTarget: Player? = nil
+	local bestPoint: Vector3? = nil
+	local bestContact, bestRootDistance = math.huge, math.huge
+	local visibility: { [Player]: boolean } = {}
+	local blades = table.create(samples + 1) :: { CFrame }
+	for i = 0, samples do
+		blades[i + 1] = request.startGrip:Lerp(request.endGrip, i / samples) * request.gripToHitbox
+	end
 
-	-- Rotate around the grip so the tip follows the arc, including the first and last poses.
-	for sampleIndex = 0, samples do
-		local sample = request.startGrip:Lerp(request.endGrip, sampleIndex / samples)
-			* request.gripToHitbox
-		for _, part in
-			Workspace:GetPartBoundsInBox(sample, request.hitbox.Size + request.padding, params)
-		do
-			local target = getPlayerFromPart(part)
-			local targetCharacter = target and target.Character
-			local humanoid = targetCharacter and targetCharacter:FindFirstChildOfClass("Humanoid")
-			local targetRoot = targetCharacter
-				and targetCharacter:FindFirstChild("HumanoidRootPart")
+	-- Cull distant players' parts before interpolating. This sphere contains
+	-- the whole rotating blade plus the largest permitted target displacement.
+	local start, finish = request.startGrip.Position, request.endGrip.Position
+	local midpoint = (start + finish) * 0.5
+	local radius = (finish - start).Magnitude * 0.5
+		+ request.gripToHitbox.Position.Magnitude
+		+ bladeSize.Magnitude * 0.5
+		+ CombatRuntime.maxContactStepStuds
+	local continuous = (request.current.origin - request.previous.origin).Magnitude
+		<= CombatRuntime.maxContactStepStuds
+	for part, current in request.current.parts do
+		local previous = if continuous then request.previous.parts[part] else nil
+		local bodySize = part.Size
+		local shieldRadius = request.current.shieldRadii[part]
+		local previousRadius = if shieldRadius
+			then request.previous.shieldRadii[part] or shieldRadius
+			else nil
+		local extent = math.max(bodySize.Magnitude * 0.5, previousRadius or 0)
+		if (current.Position - midpoint).Magnitude > radius + extent then
+			continue
+		end
+		for index, blade in blades do
+			-- The grip interval was already clipped to the markers. The limb
+			-- interval still spans the whole frame, including any inactive time.
+			local alpha = request.firstAlpha
+				+ (request.lastAlpha - request.firstAlpha) * ((index - 1) / samples)
+			local center = MeleeHitbox.SampleContact(
+				blade,
+				bladeSize,
+				previous,
+				current,
+				bodySize,
+				alpha,
+				previousRadius
+			)
+			if not center then
+				continue
+			end
+			local model = part.Parent
+			if not model or not model:IsA("Model") then
+				break
+			end
+			local target = Players:GetPlayerFromCharacter(model)
+			local root = model:FindFirstChild("HumanoidRootPart")
+			if not target or target == request.attacker or not root or not root:IsA("BasePart") then
+				break
+			end
+			if request.requireLineOfSight then
+				if visibility[target] == nil then
+					visibility[target] = hasLineOfSight(request.character, model)
+				end
+				if not visibility[target] then
+					break
+				end
+			end
+			local contact = (center - blade.Position).Magnitude
+			local rootDistance = if attackerRoot and attackerRoot:IsA("BasePart")
+				then (root.Position - attackerRoot.Position).Magnitude
+				else math.huge
 			if
-				target
-				and target ~= request.attacker
-				and targetCharacter
-				and humanoid
-				and humanoid.Health > 0
-				and targetCharacter:GetAttribute("CombatReady") == true
-				and targetRoot
-				and targetRoot:IsA("BasePart")
-				and (
-					not request.requireLineOfSight
-					or hasLineOfSight(request.character, targetCharacter)
+				contact < bestContact
+				or (contact == bestContact and rootDistance < bestRootDistance)
+				or (
+					contact == bestContact
+					and rootDistance == bestRootDistance
+					and (not bestTarget or target.UserId < bestTarget.UserId)
 				)
 			then
-				local contact = (part.Position - sample.Position).Magnitude
-				local rootDistance = if attackerRoot and attackerRoot:IsA("BasePart")
-					then (targetRoot.Position - attackerRoot.Position).Magnitude
-					else math.huge
-				local existing = candidates[target]
-				if not existing or contact < existing.contact then
-					candidates[target] = {
-						contact = contact,
-						rootDistance = rootDistance,
-						pose = sample,
-						center = part.Position,
-					}
-				end
+				bestTarget = target
+				bestContact = contact
+				bestRootDistance = rootDistance
+				bestPoint = MeleeHitbox.ContactPoint(blade, request.hitbox.Size, center)
 			end
 		end
 	end
-
-	local bestTarget: Player? = nil
-	local bestContact = math.huge
-	local bestRootDistance = math.huge
-	for target, score in candidates do
-		if
-			score.contact < bestContact
-			or (score.contact == bestContact and score.rootDistance < bestRootDistance)
-			or (
-				score.contact == bestContact
-				and score.rootDistance == bestRootDistance
-				and (not bestTarget or target.UserId < bestTarget.UserId)
-			)
-		then
-			bestTarget = target
-			bestContact = score.contact
-			bestRootDistance = score.rootDistance
-		end
-	end
-
-	if not bestTarget then
-		return nil, nil
-	end
-	local best = candidates[bestTarget]
-	return bestTarget, MeleeHitbox.ContactPoint(best.pose, request.hitbox.Size, best.center)
+	return bestTarget, bestPoint
 end
 
 return MeleeHitbox

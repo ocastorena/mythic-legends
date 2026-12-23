@@ -474,6 +474,7 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
    insufficient Stamina or an active Shield guard cannot begin a weapon action.
 3. During that window, the client sweeps the visible sword blade through interpolated grip poses
    between frames. The mounted box stays at its fixed offset from the grip as the sword rotates.
+   For each blade sample, compare the defender's limbs at the same instant in the frame.
 4. The client excludes its own character and selects at most one eligible target: the target with
    the closest valid blade contact, breaking ties by attacker-to-target distance, then player user
    ID. Optional line-of-sight filtering may reject contact through solid geometry.
@@ -497,6 +498,15 @@ only affect presentation. Only unmarked clips use `hitStartFallbackSeconds` and
 Only R15 body parts and the active Shield bubble can take contact. Accessory handles and
 the invisible character root do not count. The server's separate report deadline and one-hit
 authorization still apply.
+
+During a swing the attacking client keeps two consecutive local poses of each eligible R15
+part. It tests the blade against oriented limb boxes and the active Shield's spherical contact
+volume, including its changing radius. Clipping the swing to a marker also clips the interval
+used for target movement. A new part or a change beyond `CombatRuntime.maxContactStepStuds`
+in one frame (initially four studs for either the attacker's origin or a target part) can only
+make contact at the current frame endpoint if that endpoint is active. Pose history stays on
+the attacker and expires with the swing. Server distance, line of sight and eligibility checks
+still use the state at report receipt.
 
 Private `CombatController.EquipmentSelection` resolves the replicated character's definition,
 owned-instance, and finish attributes through `EquipmentCatalog`. Prediction requires the correct

@@ -70,7 +70,6 @@ function Input.Start()
 	local activeGuardTrove = lifecycleTrove:Extend()
 
 	local BLADE_SWEEP_SAMPLES = 6
-	local MAX_OVERLAP_PARTS = 100
 	local HITBOX_PADDING = Vector3.new(0.1, 0.1, 0.1)
 
 	local TRANSITION_ANIMATIONS = table.freeze({ sheath = "", unsheath = "" })
@@ -652,6 +651,9 @@ function Input.Start()
 		local previousTime = 0
 		local previousGrip = selection.primaryPart.CFrame
 		local gripToHitbox = previousGrip:ToObjectSpace(hitbox.CFrame)
+		local previousPoses = MeleeHitbox.NewPoses()
+		local currentPoses = MeleeHitbox.NewPoses()
+		MeleeHitbox.Capture(previousPoses, character)
 
 		local function closeContactWindow()
 			contact:Clean()
@@ -685,13 +687,14 @@ function Input.Start()
 			end
 			local currentTime = track.TimePosition
 			local currentGrip = selection.primaryPart.CFrame
+			MeleeHitbox.Capture(currentPoses, character)
 			if not markers and currentTime >= startTime and not started then
 				started = true
 				playSwingSound()
 				setWeaponTrail(true)
 			end
 			if started then
-				local startGrip, endGrip = MeleeHitbox.ClipSweep(
+				local startGrip, endGrip, firstAlpha, lastAlpha = MeleeHitbox.ClipSweep(
 					previousGrip,
 					currentGrip,
 					previousTime,
@@ -709,7 +712,10 @@ function Input.Start()
 						gripToHitbox = gripToHitbox,
 						samples = BLADE_SWEEP_SAMPLES,
 						padding = HITBOX_PADDING,
-						maxParts = MAX_OVERLAP_PARTS,
+						previous = previousPoses,
+						current = currentPoses,
+						firstAlpha = firstAlpha,
+						lastAlpha = lastAlpha,
 						requireLineOfSight = profile.requireLineOfSight == true,
 					})
 					local targetCharacter = target and target.Character
@@ -726,6 +732,7 @@ function Input.Start()
 			end
 			previousGrip = currentGrip
 			previousTime = currentTime
+			previousPoses, currentPoses = currentPoses, previousPoses
 		end)
 	end
 
