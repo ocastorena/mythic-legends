@@ -2,8 +2,10 @@
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/VFX
 
 local ActionPose = require(script.Parent.ActionPose)
-local landing =
-	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime).landing
+local CombatRuntime =
+	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime)
+local landing = CombatRuntime.landing
+local impactAudio = CombatRuntime.impactAudio
 local ImpactCamera = require(script.Parent.ImpactCamera)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 local ImpactBurst = require(script.Parent.ImpactBurst)
@@ -68,9 +70,10 @@ function VFX.Start()
 		landed: boolean,
 	}
 
-	type LocalPresentation = {
-		character: Model,
-		kind: "Impact" | "ShieldImpact",
+	type ImpactCue = {
+		volume: number,
+		playbackSpeed: number,
+		read maxSeconds: number?,
 	}
 
 	type PooledSound = {
@@ -83,7 +86,6 @@ function VFX.Start()
 
 	local reactions: { [Model]: Reaction } = {}
 	local lastHits: { [Model]: number } = setmetatable({}, { __mode = "k" })
-	local localPresentations: { [number]: LocalPresentation } = {}
 	local soundPools: { [string]: { PooledSound } } = {}
 
 	local function destroyAfter(instance: Instance, seconds: number)
@@ -136,12 +138,7 @@ function VFX.Start()
 	defer(preloadImpactSounds)
 	ActionPose.Observe(lifetime)
 
-	local function showContact(
-		character: Model,
-		attacker: Model?,
-		blocked: boolean,
-		predicted: boolean
-	)
+	local function showImpact(character: Model, attacker: Model?, blocked: boolean)
 		local part = getEffectPart(character)
 		local bubble = character:FindFirstChild("ShieldBubble")
 		if blocked then
@@ -158,8 +155,8 @@ function VFX.Start()
 			return
 		end
 
-		ImpactBurst.Play(lifetime, part, attacker, blocked, predicted)
-		if predicted or Motion.IsReduced() then
+		ImpactBurst.Play(lifetime, part, attacker, blocked, nil)
+		if Motion.IsReduced() then
 			return
 		end
 		local flash = Instance.new("Highlight")
@@ -176,9 +173,8 @@ function VFX.Start()
 		destroyAfter(flash, 0.105)
 	end
 
-	local function playImpactSound(character: Model, soundId: unknown)
-		local effectPart = getEffectPart(character)
-		if not effectPart or type(soundId) ~= "string" or soundId == "" then
+	local function playImpactSound(position: Vector3, soundId: unknown, cue: ImpactCue)
+		if type(soundId) ~= "string" or soundId == "" then
 			return
 		end
 		local entry: PooledSound? = nil
@@ -198,11 +194,17 @@ function VFX.Start()
 			sound.SoundId = soundId
 		end
 		local token = entry and entry.token or 0
-		sound.Volume = 0.65
+		sound.Volume = cue.volume
+		sound.PlaybackSpeed = cue.playbackSpeed
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMinDistance = 7
 		sound.RollOffMaxDistance = 60
-		sound.Parent = effectPart
+		-- Keep the sound at contact even if the target flies away or resets.
+		local origin = soundLifetime:Add(Instance.new("Attachment"))
+		origin.Name = "CombatImpactAudio"
+		origin.Parent = workspace.Terrain
+		origin.WorldPosition = position
+		sound.Parent = origin
 		sound.TimePosition = 0.06
 		sound:Play()
 		local isCleaned = false
@@ -221,7 +223,7 @@ function VFX.Start()
 			lifetime:Remove(soundLifetime)
 		end
 		soundLifetime:Connect(sound.Ended, cleanup)
-		soundLifetime:Add(task.delay(4, cleanup))
+		soundLifetime:Add(task.delay(cue.maxSeconds or 4, cleanup))
 	end
 
 	local function startReaction(
@@ -327,43 +329,22 @@ function VFX.Start()
 		end)
 	end
 
-	lifetime:Add(
-		PresentationBus.GetEvent()
-			:Connect(
-				function(action: string, character: Model, presentation: unknown, sequence: number)
-					if
-						type(sequence) ~= "number"
-						or not character
-						or not character:IsA("Model")
-					then
-						return
-					end
-					if action == "Landed" then
-						local state = reactions[character]
-						if state and state.hitId == sequence then
-							state.landed = true
-						end
-						return
-					end
-					local kind: "Impact" | "ShieldImpact"
-					if action == "LocalImpact" then
-						kind = "Impact"
-						playImpactSound(character, presentation)
-					elseif action == "LocalShieldImpact" then
-						kind = "ShieldImpact"
-					else
-						return
-					end
-					showContact(character, localPlayer.Character, kind == "ShieldImpact", true)
-					local entry = { character = character, kind = kind }
-					localPresentations[sequence] = entry
-					schedule(1, function()
-						if localPresentations[sequence] == entry then
-							localPresentations[sequence] = nil
-						end
-					end)
+	lifetime:Connect(
+		PresentationBus.GetEvent(),
+		function(action: string, character: Model, soundId: unknown, value: unknown)
+			if action == "Landed" then
+				local state = reactions[character]
+				if state and state.hitId == value then
+					state.landed = true
 				end
-			)
+			elseif action == "LocalContact" and typeof(value) == "Vector3" then
+				local part = getEffectPart(character)
+				if part then
+					ImpactBurst.Play(lifetime, part, localPlayer.Character, false, value)
+					playImpactSound(value, soundId, impactAudio.contact)
+				end
+			end
+		end
 	)
 
 	lifetime:Add(combatImpact.OnClientEvent:Connect(function(rawPayload: unknown)
@@ -384,35 +365,18 @@ function VFX.Start()
 			return
 		end
 		lastHits[character] = hitId
-		local kind = if payload.blocked == true then "ShieldImpact" else "Impact"
-		local localEntry = payload.attackerUserId == localPlayer.UserId
-				and type(payload.sequence) == "number"
-				and localPresentations[payload.sequence]
-			or nil
-		local wasLocal = payload.attackerUserId == localPlayer.UserId
-			and localEntry ~= nil
-			and localEntry.character == character
-			and localEntry.kind == kind
-		if
-			localEntry
-			and localEntry.character == character
-			and type(payload.sequence) == "number"
-		then
-			localPresentations[payload.sequence] = nil
-		end
-		-- Only the glint and local sound were predicted. Always draw the authoritative
-		-- result, even when the guard state changed in transit.
+		-- One complete cue per accepted hit ID, even if guard changed in transit.
 		local attacker = if type(payload.attackerUserId) == "number"
 			then Players:GetPlayerByUserId(payload.attackerUserId)
 			else nil
-		local blocked = kind == "ShieldImpact"
+		local blocked = payload.blocked == true
 		local diameter = payload.exhaustedBubbleSize
 		local exhausted = blocked and type(diameter) == "number" and diameter > 0
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if exhausted and root and root:IsA("BasePart") and type(diameter) == "number" then
 			ImpactBurst.Exhaust(lifetime, root.Position, diameter)
 		else
-			showContact(character, if attacker then attacker.Character else nil, blocked, false)
+			showImpact(character, if attacker then attacker.Character else nil, blocked)
 		end
 		if target == localPlayer or attacker == localPlayer then
 			kick(
@@ -420,8 +384,13 @@ function VFX.Start()
 				if exhausted then 0.2 else 0.14
 			)
 		end
-		if not wasLocal and kind == "Impact" then
-			playImpactSound(character, payload.impactSoundId)
+		local cue = if exhausted
+			then impactAudio.exhausted
+			elseif blocked then impactAudio.block
+			else impactAudio.hit
+		local part = getEffectPart(character)
+		if part then
+			playImpactSound(part.Position, payload.impactSoundId, cue)
 		end
 		if blocked then
 			startReaction(
@@ -439,7 +408,6 @@ function VFX.Start()
 	stopImpl = function()
 		lifetime:Destroy()
 		table.clear(reactions)
-		table.clear(localPresentations)
 		for _, pool in soundPools do
 			for _, entry in pool do
 				entry.token += 1

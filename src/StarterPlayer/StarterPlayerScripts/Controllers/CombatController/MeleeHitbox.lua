@@ -22,6 +22,8 @@ export type SweepRequest = {
 type CandidateScore = {
 	contact: number,
 	rootDistance: number,
+	pose: CFrame,
+	center: Vector3,
 }
 
 -- R15 limbs and the server's protective bubble are direct children. An
@@ -86,9 +88,15 @@ function MeleeHitbox.ClipSweep(
 	return previousGrip:Lerp(currentGrip, first), previousGrip:Lerp(currentGrip, last)
 end
 
--- This is the stable detector boundary. A future package-backed implementation can replace
--- this sweep without changing combat input, networking, or server validation.
-function MeleeHitbox.FindClosestTarget(request: SweepRequest): Player?
+-- Place the local spark on the sampled blade, including when only its tip
+-- reaches a limb. Query padding must not push the spark past the visible blade.
+function MeleeHitbox.ContactPoint(pose: CFrame, size: Vector3, center: Vector3): Vector3
+	local half = size * 0.5
+	local point = pose:PointToObjectSpace(center)
+	return pose * point:Max(-half):Min(half)
+end
+
+function MeleeHitbox.FindClosestTarget(request: SweepRequest): (Player?, Vector3?)
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { request.character }
@@ -130,7 +138,12 @@ function MeleeHitbox.FindClosestTarget(request: SweepRequest): Player?
 					else math.huge
 				local existing = candidates[target]
 				if not existing or contact < existing.contact then
-					candidates[target] = { contact = contact, rootDistance = rootDistance }
+					candidates[target] = {
+						contact = contact,
+						rootDistance = rootDistance,
+						pose = sample,
+						center = part.Position,
+					}
 				end
 			end
 		end
@@ -155,7 +168,11 @@ function MeleeHitbox.FindClosestTarget(request: SweepRequest): Player?
 		end
 	end
 
-	return bestTarget
+	if not bestTarget then
+		return nil, nil
+	end
+	local best = candidates[bestTarget]
+	return bestTarget, MeleeHitbox.ContactPoint(best.pose, request.hitbox.Size, best.center)
 end
 
 return MeleeHitbox

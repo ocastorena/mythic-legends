@@ -7,6 +7,26 @@ local MeleeHitbox =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.MeleeHitbox)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
+describe("MeleeHitbox.ContactPoint", function()
+	local blade = CFrame.new(7, 2, -5) * CFrame.Angles(0.4, 1.2, -0.5)
+	local size = Vector3.new(0.2, 0.4, 4)
+
+	it("puts the glint on the sampled blade beside the contacted limb", function()
+		local center = blade * Vector3.new(0.7, -0.4, 1.2)
+		local point = MeleeHitbox.ContactPoint(blade, size, center)
+		local expected = blade * Vector3.new(0.1, -0.2, 1.2)
+		expect((point - expected).Magnitude).toBeCloseTo(0, 5)
+	end)
+
+	it("keeps contact within the guard and tip even at the edge of the query", function()
+		for _, side in { -1, 1 } do
+			local center = blade * Vector3.new(0, 0, side * 2.05)
+			local point = MeleeHitbox.ContactPoint(blade, size, center)
+			expect((point - blade * Vector3.new(0, 0, side * 2)).Magnitude).toBeCloseTo(0, 5)
+		end
+	end)
+end)
+
 describe("MeleeHitbox.ClipSweep", function()
 	local function interval(from: number, to: number)
 		local function pose(t: number): CFrame

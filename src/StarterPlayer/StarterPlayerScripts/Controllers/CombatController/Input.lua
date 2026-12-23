@@ -76,7 +76,7 @@ function Input.Start()
 	local TRANSITION_ANIMATIONS = table.freeze({ sheath = "", unsheath = "" })
 
 	local animationCache: { [string]: Animation } = {}
-	local lastAttackAt = -math.huge
+	local nextAttackAt = 0
 	local attackLockedUntil = 0
 	local nextSwingSequence = 0
 	local activeTransitionTrack: AnimationTrack? = nil
@@ -201,19 +201,6 @@ function Input.Start()
 			track:Play(0.08)
 		end
 		return track
-	end
-
-	local function getProfile(
-		character: Model,
-		hand: EquipmentSelection.Hand
-	): SharedTypes.EquipmentProfile?
-		local selection = EquipmentSelection.Resolve(character, hand)
-		return if selection then selection.item.profile else nil
-	end
-
-	local function getEquipmentModel(character: Model, hand: EquipmentSelection.Hand): Model?
-		local selection = EquipmentSelection.Resolve(character, hand)
-		return if selection then selection.model else nil
 	end
 
 	local function playWeaponSound(weapon: Model?)
@@ -548,41 +535,36 @@ function Input.Start()
 		end
 	end
 
-	local function getPredictedBlockingShield(target: Player): Model?
-		local targetCharacter = target.Character
-		if not targetCharacter or targetCharacter:GetAttribute("ShieldGuarding") ~= true then
-			return nil
-		end
-		local shield = getEquipmentModel(targetCharacter, "Left")
-		local bubble = targetCharacter:FindFirstChild("ShieldBubble")
-		return if shield and bubble and bubble:IsA("BasePart") then shield else nil
-	end
-
-	local function attack(character: Model)
+	local function getReadyWeapon(character: Model): EquipmentSelection.Selection?
 		if
 			character:GetAttribute("CombatReady") ~= true
+			or os.clock() < nextAttackAt
 			or not isFullyLowered(character)
 			or isSwingLocked(character)
 		then
-			return
+			return nil
 		end
 		local selection = EquipmentSelection.Resolve(character, "Right")
+		local stamina = localPlayer:GetAttribute("CombatStamina")
+		if
+			not selection
+			or type(stamina) ~= "number"
+			or stamina + 0.001 < (selection.item.profile.staminaCost or 0)
+		then
+			return nil
+		end
+		return selection
+	end
+
+	local function attack(character: Model)
+		local selection = getReadyWeapon(character)
 		if not selection then
 			return
 		end
 		local profile, weapon, hitbox = selection.item.profile, selection.model, selection.hitbox
-		local stamina = localPlayer:GetAttribute("CombatStamina")
-		if type(stamina) == "number" and stamina + 0.001 < (profile.staminaCost or 0) then
-			return
-		end
 		local now = os.clock()
-		if
-			now - lastAttackAt
-			< (profile.cooldownSeconds or Equipment.presentationDefaults.cooldownSeconds)
-		then
-			return
-		end
-		lastAttackAt = now
+		nextAttackAt = now
+			+ (profile.cooldownSeconds or Equipment.presentationDefaults.cooldownSeconds)
 		attackLockedUntil = now
 			+ (profile.swingDurationSeconds or Equipment.presentationDefaults.swingDurationSeconds)
 		clearActiveAttack()
@@ -609,18 +591,9 @@ function Input.Start()
 			end
 		end
 
-		local function reportContact(target: Player, targetCharacter: Model)
-			local blockingShield = getPredictedBlockingShield(target)
-			if blockingShield then
-				PresentationBus.Fire("LocalShieldImpact", targetCharacter, blockingShield, sequence)
-			else
-				PresentationBus.Fire(
-					"LocalImpact",
-					targetCharacter,
-					profile.impactSoundId,
-					sequence
-				)
-			end
+		local function reportContact(target: Player, targetCharacter: Model, point: Vector3)
+			-- The blade touched something. Only the server can tell us how it resolved.
+			PresentationBus.Fire("LocalContact", targetCharacter, profile.impactSoundId, point)
 			local track = activeAttackTrack
 			if track and (profile.hitStopSeconds or 0) > 0 then
 				track:AdjustSpeed(0)
@@ -727,7 +700,7 @@ function Input.Start()
 					endTime
 				)
 				if startGrip and endGrip then
-					local target = MeleeHitbox.FindClosestTarget({
+					local target, point = MeleeHitbox.FindClosestTarget({
 						attacker = localPlayer,
 						character = character,
 						hitbox = hitbox,
@@ -740,9 +713,9 @@ function Input.Start()
 						requireLineOfSight = profile.requireLineOfSight == true,
 					})
 					local targetCharacter = target and target.Character
-					if target and targetCharacter then
+					if target and targetCharacter and point then
 						closeContactWindow()
-						reportContact(target, targetCharacter)
+						reportContact(target, targetCharacter, point)
 						return
 					end
 				end
@@ -830,39 +803,36 @@ function Input.Start()
 		local shieldPress: InputObject? = nil
 		local function getButtonAvailability(): (boolean, boolean, boolean)
 			local character = getCharacter()
-			local isReady = character ~= nil and character:GetAttribute("CombatReady") == true
-			local rightProfile = character and getProfile(character, "Right")
-			local leftProfile = character and getProfile(character, "Left")
-			local canAttack = isReady
-				and rightProfile
-				and rightProfile.kind == "PrimaryWeapon"
-				and getEquipmentModel(character :: Model, "Right") ~= nil
-				and isFullyLowered(character :: Model)
-				and not isSwingLocked(character :: Model)
-				and os.clock() - lastAttackAt
-					>= (rightProfile.cooldownSeconds or Equipment.presentationDefaults.cooldownSeconds)
-			local stamina = localPlayer:GetAttribute("CombatStamina")
-			if canAttack and rightProfile then
-				canAttack = type(stamina) == "number" and stamina >= (rightProfile.staminaCost or 0)
+			if not character or character:GetAttribute("CombatReady") ~= true then
+				return false, false, false
 			end
-			local canGuard = isReady
-				and leftProfile
-				and leftProfile.kind == "Shield"
-				and getEquipmentModel(character :: Model, "Left") ~= nil
-				and isFullyLowered(character :: Model)
-				and not isSwingLocked(character :: Model)
-				and hasGuardStamina(leftProfile)
+			local shield = EquipmentSelection.Resolve(character, "Left")
+			local canGuard = shield ~= nil
+				and isFullyLowered(character)
+				and not isSwingLocked(character)
+				and hasGuardStamina(shield.item.profile)
 				and not isShieldButtonHeld
-			return isReady, canAttack == true, canGuard == true
+			return true, getReadyWeapon(character) ~= nil, canGuard
 		end
 
-		lifecycleTrove:Connect(attackButton.Activated, function()
-			if not ModalState.AnyOpen() then
-				local character = getCharacter()
-				local _, canAttack = getButtonAvailability()
-				if character and canAttack then
-					attack(character)
-				end
+		local function isButtonPress(input: InputObject): boolean
+			return input.UserInputType == Enum.UserInputType.Touch
+				or input.UserInputType == Enum.UserInputType.MouseButton1
+		end
+
+		-- Check eligibility at touch-down, even between UI refreshes. Holding,
+		-- dragging off the button or releasing it cannot start another swing.
+		lifecycleTrove:Connect(attackButton.InputBegan, function(input: InputObject)
+			if
+				not isButtonPress(input)
+				or ModalState.AnyOpen()
+				or UserInputService:GetFocusedTextBox()
+			then
+				return
+			end
+			local character = getCharacter()
+			if character then
+				attack(character)
 			end
 		end)
 		local function lowerShieldButton()
@@ -875,13 +845,7 @@ function Input.Start()
 			releaseGuard(press.UserInputType)
 		end
 		lifecycleTrove:Connect(shieldButton.InputBegan, function(input: InputObject)
-			if
-				input.UserInputType ~= Enum.UserInputType.Touch
-				and input.UserInputType ~= Enum.UserInputType.MouseButton1
-			then
-				return
-			end
-			if isShieldButtonHeld or ModalState.AnyOpen() then
+			if not isButtonPress(input) or isShieldButtonHeld or ModalState.AnyOpen() then
 				return
 			end
 			local character = getCharacter()
@@ -909,15 +873,17 @@ function Input.Start()
 			disconnectModal()
 		end)
 		local elapsed = 0
+		local wasCoolingDown = false
 		lifecycleTrove:Connect(RunService.Heartbeat, function(deltaTime: number)
 			elapsed += deltaTime
-			if elapsed < 0.1 then
+			local coolingDown = os.clock() < nextAttackAt
+			if elapsed < 0.1 and coolingDown == wasCoolingDown then
 				return
 			end
 			elapsed = 0
+			wasCoolingDown = coolingDown
 			local isReady, canAttack, canGuard = getButtonAvailability()
 			root.Visible = isReady and not isModalOpen
-			attackButton.Interactable = canAttack and not isModalOpen
 			shieldButton.Interactable = (canGuard or isShieldButtonHeld) and not isModalOpen
 			view.setActionState(canAttack, canGuard, isGuardRequested)
 			view.relayout()
@@ -988,7 +954,7 @@ function Input.Start()
 			activeTransitionTrack:Stop(0)
 		end
 		activeTransitionTrack = nil
-		lastAttackAt = -math.huge
+		nextAttackAt = 0
 		attackLockedUntil = 0
 		local wasCombatReady = character:GetAttribute("CombatReady") == true
 		characterTrove:Connect(character:GetAttributeChangedSignal("CombatReady"), function()

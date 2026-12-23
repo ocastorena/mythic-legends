@@ -177,7 +177,7 @@ function ImpactBurst.Play(
 	part: BasePart,
 	attacker: Model?,
 	blocked: boolean,
-	predicted: boolean
+	contactPoint: Vector3?
 )
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -193,8 +193,10 @@ function ImpactBurst.Play(
 	-- of the torso. Guard ripples stay on the actual bubble or shield face.
 	local near = toCamera.Unit
 	local lateral = outward - near * outward:Dot(near)
-	local origin = if part.Name == "GuardShell"
-		then part.Position + outward * (part.Size.X * 0.49)
+	local predicted = contactPoint ~= nil
+	local origin = if contactPoint
+		then contactPoint
+		elseif part.Name == "GuardShell" then part.Position + outward * (part.Size.X * 0.49)
 		elseif part.Name == "ShieldFace" then part.Position + near * 0.28
 		else part.Position + lateral * 0.8 + near * math.min(1.2, toCamera.Magnitude * 0.25)
 

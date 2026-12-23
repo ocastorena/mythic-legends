@@ -169,9 +169,16 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   and two blocks each generated one report and one confirmed impact. Side, rear, out-of-range
   and interrupted swings sent none. Hair and scarf contact alone did not consume a swing.
   Check physical devices and simulated latency separately.
-- [ ] Check missed swings, rejected contact, blocks, guard exhaustion and clean hits from
-  attacker, defender and observer views. A local prediction and server confirmation should
-  produce one coherent impact. Rejected contact must never show a confirmed launch.
+- [x] **Start mobile attacks on press.** Three scripted Studio sessions with the iPhone 16
+  Pro Max simulator and network simulation off recorded 26 swings before release. Holds,
+  drags and simultaneous touches produced no extra swings. A second press at 934 ms was
+  ignored through release. A fresh press at 1,034 ms worked. Guard, a modal and simulated
+  low Stamina prevented attacks.
+- [x] **Separate blade contact from confirmed hits.** Attacker, defender and observer each
+  received one full sound and effect per accepted impact across ten clean hits, four ordinary
+  blocks and two final blocks. Two simulated stale contacts produced only the attacker's
+  blade glint and quiet tap. Misses produced neither. One opening swing at 4.5 studs missed
+  in the first session. The next three held swings at that distance connected.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.

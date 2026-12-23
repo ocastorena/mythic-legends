@@ -465,9 +465,9 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
 
 ### Attacking client
 
-1. One shared client attack function is the only source of a sword swing. Left click and the
-   dedicated mobile Attack button may call that function, but they must not create duplicate
-   activations for one input.
+1. Left mouse down and touch-down on the mobile Attack button call the same attack function.
+   Check readiness at press time independently of button dimming. Holding, dragging off, or
+   releasing never starts a swing. A press during cooldown does not queue an attack.
 2. The client sends one `MeleeSwing` activation with a monotonically increasing sequence,
    immediately plays the visible swing animation, and opens its contact window from animation
    markers, with a configured timing fallback when an animation lacks those markers. A player with
@@ -477,9 +477,9 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
 4. The client excludes its own character and selects at most one eligible target: the target with
    the closest valid blade contact, breaking ties by attacker-to-target distance, then player user
    ID. Optional line-of-sight filtering may reject contact through solid geometry.
-5. On first valid contact, the attacker immediately presents the configured hit effect, sound,
-   trail, and brief animation hit-stop. It then sends exactly one `HitReport` containing the
-   activation's swing sequence and the selected target's user ID.
+5. On first local contact the attacker sees a glint on the sampled blade, hears a quiet tap
+   and gets a brief animation hit-stop. The client sends exactly one `HitReport` containing the
+   swing sequence and the selected target's user ID. The glint position stays local.
 6. A swing that finds no blade contact sends no hit report, but its activation still consumes the
    weapon's configured Stamina cost. Walking near another player without activating the sword must
    never produce a hit.
@@ -657,9 +657,10 @@ connected-player/tumbling behavior still needs multiplayer verification with app
 - Temporary knockback immunity starts after an accepted hit and rejects further accepted weapon
   knockback hits until its configured duration ends. It does not disable or counteract normal
   player-body collisions, and those contacts do not grant or refresh immunity.
-- The attacker sees a small contact glint immediately. A matching local sound suppresses its
-  replay. All clients use the confirmed impact to choose the full sword burst or Shield ripple,
-  even when the predicted guard state differed. Rejected contacts never produce either burst.
+- Only a confirmed impact triggers the full sound and burst, once per target character and hit
+  ID. All clients use the server result to select the normal strike, brighter Shield block or
+  deeper final block cue from `CombatRuntime.impactAudio`. A rejected contact produces none of
+  those cues. Impact audio stays at the impact location through launch or character removal.
   Observers follow the mounted wooden sword's replicated swing markers for the blade trail.
 - The confirmed impact carries the target character and hit ID. Only a paid block that ends
   protection includes `exhaustedBubbleSize`. The client replaces the normal ripple with a

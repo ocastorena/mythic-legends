@@ -6,6 +6,13 @@ local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 
 return FreezeUtil.DeepFreeze({
 	stateStepSeconds = 0.1,
+	-- Use a short, soft attack transient locally. Full cues require a confirmed impact.
+	impactAudio = {
+		contact = { volume = 0.12, playbackSpeed = 1.7, maxSeconds = 0.045 },
+		hit = { volume = 0.65, playbackSpeed = 1 },
+		block = { volume = 0.5, playbackSpeed = 1.32 },
+		exhausted = { volume = 0.75, playbackSpeed = 0.74 },
+	},
 	guard = {
 		diameterStuds = 9,
 		contactExpansionSeconds = 0.18,

@@ -464,8 +464,8 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
 
 #### Weapon actions
 
-- Left click and the mobile Attack button activate the same equipped weapon action. One input must
-  produce only one swing.
+- Left click and the mobile Attack button activate the same equipped weapon action on press.
+  Each eligible press starts one swing. Holding or releasing never starts another.
 - A player needs enough Stamina, a ready weapon cooldown, and no active Shield action to attack. An
   activated swing consumes its full Stamina cost even when it misses; rejected actions do not
   consume Stamina.
