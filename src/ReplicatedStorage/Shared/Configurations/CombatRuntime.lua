@@ -8,6 +8,17 @@ return FreezeUtil.DeepFreeze({
 	stateStepSeconds = 0.1,
 	-- Do not sweep an avatar across a teleport or large replication correction.
 	maxContactStepStuds = 4,
+	-- Keep nearby fights readable without masking the local player's swing.
+	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },
+	-- The first hit uses the weapon's hitStopSeconds. Additional impacts
+	-- punctuate the follow-through without adding a full pause per player.
+	hitStop = {
+		repeatSeconds = 0.03,
+		maxPauses = 3,
+		followThroughSpeed = 0.4,
+		maxWaitSeconds = 0.22,
+		recoverySpeed = 1.25,
+	},
 	-- Use a short, soft attack transient locally. Full cues require a confirmed impact.
 	impactAudio = {
 		contact = { volume = 0.12, playbackSpeed = 1.7, maxSeconds = 0.045 },

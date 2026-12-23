@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 
 local ImpactBurst = {}
@@ -88,7 +89,12 @@ end
 
 -- The server has already removed protection. Only this short-lived, nonqueryable
 -- shell cracks and contracts. It cannot be picked up by another sword sweep.
-function ImpactBurst.Exhaust(owner: Trove.Trove, center: Vector3, diameter: number)
+function ImpactBurst.Exhaust(
+	owner: Trove.Trove,
+	center: Vector3,
+	diameter: number,
+	involved: boolean
+)
 	local camera = workspace.CurrentCamera
 	if not camera or (camera.CFrame.Position - center).Magnitude > 140 then
 		return
@@ -100,7 +106,9 @@ function ImpactBurst.Exhaust(owner: Trove.Trove, center: Vector3, diameter: numb
 	root.WorldCFrame = CFrame.new(center) * camera.CFrame.Rotation
 	local reduced = Motion.IsReduced()
 	local radius = diameter * 0.5
-	local shell = if reduced then nil else fragment(root, Enum.PartType.Ball, CYAN)
+	-- Keep cracks at the real bubble radius. Reserve the extra shell and
+	-- flying shards for the two players whose block exhausted the Shield.
+	local shell = if involved and not reduced then fragment(root, Enum.PartType.Ball, CYAN) else nil
 	local steps: { (number, number) -> () } = {}
 	for i, degrees in { 12, 68, 142, 196, 251, 318 } do
 		local axis = CFrame.Angles(0, 0, math.rad(degrees))
@@ -124,7 +132,7 @@ function ImpactBurst.Exhaust(owner: Trove.Trove, center: Vector3, diameter: numb
 				crack.Width1 = crack.Width0 * 0.66
 			end)
 		end
-		if not reduced then
+		if shell then
 			local shard = fragment(root, Enum.PartType.Wedge, if i % 2 == 0 then CYAN else WHITE)
 			table.insert(steps, function(_: number, collapse: number)
 				local t = collapse
@@ -177,7 +185,8 @@ function ImpactBurst.Play(
 	part: BasePart,
 	attacker: Model?,
 	blocked: boolean,
-	contactPoint: Vector3?
+	contactPoint: Vector3?,
+	involved: boolean
 )
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -189,16 +198,21 @@ function ImpactBurst.Play(
 	if toCamera.Magnitude > 140 or toCamera.Magnitude < 0.01 then
 		return
 	end
-	-- Keep the lateral contact position but draw the core on the visible side
-	-- of the torso. Guard ripples stay on the actual bubble or shield face.
+	-- At close range, placing a ripple directly toward the attacker can
+	-- center it on the attacker's back. Project the incoming side onto
+	-- the visible hemisphere and lift the core clear of the foreground.
 	local near = toCamera.Unit
-	local lateral = outward - near * outward:Dot(near)
+	local side = outward:Dot(view.RightVector)
+	local shellNormal = (near + view.RightVector * (side * 1.2) + view.UpVector * 0.25).Unit
+	local chest = view.RightVector * (side * 0.8)
+		+ view.UpVector * (0.8 * math.abs(outward:Dot(near)))
 	local predicted = contactPoint ~= nil
+	local scale = if involved then 1 else CombatRuntime.observerImpact.burstScale
 	local origin = if contactPoint
 		then contactPoint
-		elseif part.Name == "GuardShell" then part.Position + outward * (part.Size.X * 0.49)
+		elseif part.Name == "GuardShell" then part.Position + shellNormal * (part.Size.X * 0.49)
 		elseif part.Name == "ShieldFace" then part.Position + near * 0.28
-		else part.Position + lateral * 0.8 + near * math.min(1.2, toCamera.Magnitude * 0.25)
+		else part.Position + chest + near * math.min(1.2, toCamera.Magnitude * 0.25)
 
 	local scope = owner:Extend()
 	local root = scope:Add(Instance.new("Attachment"))
@@ -215,14 +229,14 @@ function ImpactBurst.Play(
 	local steps: { (number) -> () } = {}
 	local function ray(degrees: number, length: number, width: number, color: ColorSequence)
 		local angle = math.rad(degrees)
-		local axis = Vector3.new(math.cos(angle), math.sin(angle), 0)
+		local axis = Vector3.new(math.cos(angle), math.sin(angle), 0) * scale
 		local a, b = point(root), point(root)
 		local streak = beam(root, a, b, color)
 		table.insert(steps, function(t: number)
 			local travel = 1 - (1 - t) ^ 3
 			a.Position = axis * (length * t ^ 3)
 			b.Position = axis * (length * (0.44 + 0.56 * travel))
-			streak.Width0 = width * (1 - t) ^ 2
+			streak.Width0 = width * scale * (1 - t) ^ 2
 		end)
 	end
 
@@ -231,9 +245,9 @@ function ImpactBurst.Play(
 			ray(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK)
 		end
 	elseif blocked then
-		table.insert(steps, ripple(root, BLUE, 3.1, 0.25))
-		table.insert(steps, ripple(root, CYAN, 3.0, 0.16))
-		table.insert(steps, ripple(root, WHITE, 2.16, 0.075))
+		table.insert(steps, ripple(root, BLUE, 3.1 * scale, 0.25 * scale))
+		table.insert(steps, ripple(root, CYAN, 3.0 * scale, 0.16 * scale))
+		table.insert(steps, ripple(root, WHITE, 2.16 * scale, 0.075 * scale))
 		for i = 0, 7 do
 			ray(45 * i, if i % 2 == 0 then 2.5 else 1.45, 0.38, BLOCK)
 		end

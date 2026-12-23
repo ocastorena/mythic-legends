@@ -469,12 +469,16 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
 - A player needs enough Stamina, a ready weapon cooldown, and no active Shield action to attack. An
   activated swing consumes its full Stamina cost even when it misses; rejected actions do not
   consume Stamina.
-- Sword contact follows the visible blade during the swing's contact window. A swing can hit at most
-  one opponent, chosen by closest valid blade contact. Merely approaching another player without
-  swinging cannot produce a hit.
+- Sword contact follows the visible blade during the swing's contact window. One swing can reach
+  multiple opponents, once each, for a single attack cost. Each defender's guard and immunity
+  resolve independently. A Shield protects its wearer. Solid scenery still blocks the sword.
+  Merely approaching another player without swinging cannot produce a hit.
 - Attacks produce immediate local swing and contact feedback. A confirmed hit applies one knockback
   reaction and temporary knockback immunity, with no health damage. Immunity prevents further
   accepted weapon-knockback hits for its configured duration; normal body collisions still apply.
+- A confirmed unblocked hit briefly pauses the attacker's swing animation. Several hits on one
+  swing produce a short stutter, with visible blade movement between pauses. Movement, launch,
+  guard, Stamina and cooldown clocks continue normally.
 - Cosmetic effects never change capture progress, hit eligibility, immunity, or rewards.
 
 #### Elemental sword effects
@@ -566,9 +570,10 @@ copies. They are trial values to validate with actual knockback, ring sizes, and
 - Light scales the total horizontal push after Air's bonus. An Air sword used while its attacker
   is affected by Light therefore produces `1.15 × 0.80 = 0.92` times the ordinary horizontal force.
   These percentages describe force; actual travel distance depends on movement and collisions.
-- Dark still requires the full 20 Stamina to start the attack. Its 3-Stamina return makes an
-  accepted, unblocked hit cost 17 before normal recovery; a miss or blocked hit costs 20. Recovery
-  at 10 per second cannot sustain successful attacks costing 17 every second indefinitely.
+- Dark still requires the full 20 Stamina to start the attack. It returns 3 per accepted
+  unblocked opponent up to maximum Stamina. A single unblocked hit costs 17 before recovery,
+  two cost 14 and a swing with no unblocked hits costs 20. Check crowded fights for balance
+  because four unblocked opponents plus one second of normal recovery can cover a swing.
 
 Pay particular attention to Fire's Stamina pressure and Earth's movement restriction during
 validation. The initial values do not establish that the six effects are equally strong.
@@ -1256,7 +1261,7 @@ checks belong in Technical Design and README.
    reset/disconnect cleanup, exact ties, and exactly one award. Check completion at the countdown
    deadline, empty-ring despawn, overtime with preserved meters, new entrants, full-inventory
    occupants, and the last occupant leaving/resetting/disconnecting. Overtime still counts toward
-   availability; ended contests cannot resume. Exercise misses, one-hit swings, full-cost blocks,
+   availability; ended contests cannot resume. Exercise misses, single and multi-hit swings, full-cost blocks,
    and normal jumps within the ring, including the sole occupant jumping at expiry or in overtime.
    Verify that these jumps preserve capture progress and tie priority. Crossing the horizontal
    edge or exceeding the finite vertical allowance starts normal decay and ends that visit;

@@ -108,6 +108,15 @@ function ReactionRig.Create(owner: Trove.Trove, character: Model): Rig?
 	if highlight and highlight:IsA("Highlight") then
 		highlight.Adornee = copy
 	end
+	-- A late block can arrive after the bubble has closed. Its fallback
+	-- Shield face or torso is hidden by this pose. The live shell stays visible.
+	local block = character:FindFirstChild("ShieldImpactFlash")
+	if block and block:IsA("Highlight") then
+		local part = block.Adornee
+		if part and part:IsA("BasePart") and hidden[part] ~= nil then
+			block.Adornee = copy:FindFirstChild(part.Name, true) or copy
+		end
+	end
 	return { root = root, channels = channels }
 end
 

@@ -3,8 +3,9 @@
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
-local CombatRuntime =
-	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local CombatRuntime = require(Shared.Configurations.CombatRuntime)
+local SwordSight = require(Shared.SwordSight)
 
 local MeleeHitbox = {}
 
@@ -13,6 +14,38 @@ type Poses = {
 	parts: { [BasePart]: CFrame },
 	shieldRadii: { [BasePart]: number },
 }
+
+type Contact = {
+	sample: number,
+	distance: number,
+	rootDistance: number,
+	userId: number,
+}
+
+export type TargetContact = Contact & { character: Model, point: Vector3 }
+
+-- Keep each player's earliest contact. Order simultaneous reports consistently.
+function MeleeHitbox.IsCloser(candidate: Contact, best: Contact?): boolean
+	if not best then
+		return true
+	end
+	if candidate.sample ~= best.sample then
+		return candidate.sample < best.sample
+	end
+	if candidate.distance ~= best.distance then
+		return candidate.distance < best.distance
+	end
+	if candidate.rootDistance ~= best.rootDistance then
+		return candidate.rootDistance < best.rootDistance
+	end
+	return candidate.userId < best.userId
+end
+
+function MeleeHitbox.IsEligible(character: Model, serverTime: number): boolean
+	local deadline = character:GetAttribute("KnockbackImmuneUntil")
+	return character:GetAttribute("CombatReady") == true
+		and (type(deadline) ~= "number" or serverTime >= deadline)
+end
 
 function MeleeHitbox.NewPoses(): Poses
 	return { origin = Vector3.zero, parts = {}, shieldRadii = {} }
@@ -36,17 +69,19 @@ export type SweepRequest = {
 
 -- The attacker keeps two consecutive poses of each visible opponent per swing.
 -- Keying by the actual part prevents a respawn from inheriting the old pose.
-function MeleeHitbox.Capture(poses: Poses, character: Model)
+function MeleeHitbox.Capture(poses: Poses, character: Model, reported: { [number]: Model })
 	poses.origin = character:GetPivot().Position
 	table.clear(poses.parts)
 	table.clear(poses.shieldRadii)
+	local serverTime = Workspace:GetServerTimeNow()
 	for _, player in Players:GetPlayers() do
 		local model = player.Character
 		if
 			model == character
+			or reported[player.UserId]
 			or not model
 			or not model:IsDescendantOf(Workspace)
-			or model:GetAttribute("CombatReady") ~= true
+			or not MeleeHitbox.IsEligible(model, serverTime)
 		then
 			continue
 		end
@@ -69,28 +104,6 @@ function MeleeHitbox.Capture(poses: Poses, character: Model)
 			poses.parts[part] = part.CFrame
 		end
 	end
-end
-
-local function hasLineOfSight(attackerCharacter: Model, targetCharacter: Model): boolean
-	local attackerRoot = attackerCharacter:FindFirstChild("HumanoidRootPart")
-	local targetRoot = targetCharacter:FindFirstChild("HumanoidRootPart")
-	if
-		not attackerRoot
-		or not attackerRoot:IsA("BasePart")
-		or not targetRoot
-		or not targetRoot:IsA("BasePart")
-	then
-		return false
-	end
-
-	local origin = attackerRoot.Position + Vector3.yAxis * 1.5
-	local direction = targetRoot.Position + Vector3.yAxis * 1.5 - origin
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { attackerCharacter }
-	params.IgnoreWater = true
-	local result = Workspace:Raycast(origin, direction, params)
-	return result == nil or result.Instance:IsDescendantOf(targetCharacter)
 end
 
 -- A slow frame can cross either marker or even both. Keep just the portion
@@ -185,13 +198,14 @@ function MeleeHitbox.SampleContact(
 	return body.Position
 end
 
-function MeleeHitbox.FindClosestTarget(request: SweepRequest): (Player?, Vector3?)
+function MeleeHitbox.FindContacts(request: SweepRequest): { TargetContact }
 	local attackerRoot = request.character:FindFirstChild("HumanoidRootPart")
+	if not attackerRoot or not attackerRoot:IsA("BasePart") then
+		return {}
+	end
 	local samples = math.max(1, math.floor(request.samples))
 	local bladeSize = request.hitbox.Size + request.padding
-	local bestTarget: Player? = nil
-	local bestPoint: Vector3? = nil
-	local bestContact, bestRootDistance = math.huge, math.huge
+	local byTarget: { [number]: TargetContact } = {}
 	local visibility: { [Player]: boolean } = {}
 	local blades = table.create(samples + 1) :: { CFrame }
 	for i = 0, samples do
@@ -247,33 +261,32 @@ function MeleeHitbox.FindClosestTarget(request: SweepRequest): (Player?, Vector3
 			end
 			if request.requireLineOfSight then
 				if visibility[target] == nil then
-					visibility[target] = hasLineOfSight(request.character, model)
+					visibility[target] = SwordSight.IsClear(attackerRoot, root)
 				end
 				if not visibility[target] then
 					break
 				end
 			end
-			local contact = (center - blade.Position).Magnitude
-			local rootDistance = if attackerRoot and attackerRoot:IsA("BasePart")
-				then (root.Position - attackerRoot.Position).Magnitude
-				else math.huge
-			if
-				contact < bestContact
-				or (contact == bestContact and rootDistance < bestRootDistance)
-				or (
-					contact == bestContact
-					and rootDistance == bestRootDistance
-					and (not bestTarget or target.UserId < bestTarget.UserId)
-				)
-			then
-				bestTarget = target
-				bestContact = contact
-				bestRootDistance = rootDistance
-				bestPoint = MeleeHitbox.ContactPoint(blade, request.hitbox.Size, center)
+			local contact: TargetContact = {
+				sample = index,
+				distance = (center - blade.Position).Magnitude,
+				rootDistance = (root.Position - attackerRoot.Position).Magnitude,
+				userId = target.UserId,
+				character = model,
+				point = MeleeHitbox.ContactPoint(blade, request.hitbox.Size, center),
+			}
+			if MeleeHitbox.IsCloser(contact, byTarget[target.UserId]) then
+				byTarget[target.UserId] = contact
 			end
+			break
 		end
 	end
-	return bestTarget, bestPoint
+	local contacts: { TargetContact } = {}
+	for _, hit in byTarget do
+		table.insert(contacts, hit)
+	end
+	table.sort(contacts, MeleeHitbox.IsCloser)
+	return contacts
 end
 
 return MeleeHitbox

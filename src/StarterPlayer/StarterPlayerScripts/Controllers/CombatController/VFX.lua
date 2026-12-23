@@ -138,7 +138,12 @@ function VFX.Start()
 	defer(preloadImpactSounds)
 	ActionPose.Observe(lifetime)
 
-	local function showImpact(character: Model, attacker: Model?, blocked: boolean)
+	local function showImpact(
+		character: Model,
+		attacker: Model?,
+		blocked: boolean,
+		involved: boolean
+	)
 		local part = getEffectPart(character)
 		local bubble = character:FindFirstChild("ShieldBubble")
 		if blocked then
@@ -155,8 +160,8 @@ function VFX.Start()
 			return
 		end
 
-		ImpactBurst.Play(lifetime, part, attacker, blocked, nil)
-		if Motion.IsReduced() then
+		ImpactBurst.Play(lifetime, part, attacker, blocked, nil, involved)
+		if not involved or Motion.IsReduced() then
 			return
 		end
 		local flash = Instance.new("Highlight")
@@ -173,7 +178,12 @@ function VFX.Start()
 		destroyAfter(flash, 0.105)
 	end
 
-	local function playImpactSound(position: Vector3, soundId: unknown, cue: ImpactCue)
+	local function playImpactSound(
+		position: Vector3,
+		soundId: unknown,
+		cue: ImpactCue,
+		involved: boolean
+	)
 		if type(soundId) ~= "string" or soundId == "" then
 			return
 		end
@@ -195,6 +205,7 @@ function VFX.Start()
 		end
 		local token = entry and entry.token or 0
 		sound.Volume = cue.volume
+			* (if involved then 1 else CombatRuntime.observerImpact.volumeScale)
 		sound.PlaybackSpeed = cue.playbackSpeed
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMinDistance = 7
@@ -340,8 +351,8 @@ function VFX.Start()
 			elseif action == "LocalContact" and typeof(value) == "Vector3" then
 				local part = getEffectPart(character)
 				if part then
-					ImpactBurst.Play(lifetime, part, localPlayer.Character, false, value)
-					playImpactSound(value, soundId, impactAudio.contact)
+					ImpactBurst.Play(lifetime, part, localPlayer.Character, false, value, true)
+					playImpactSound(value, soundId, impactAudio.contact, true)
 				end
 			end
 		end
@@ -370,15 +381,25 @@ function VFX.Start()
 			then Players:GetPlayerByUserId(payload.attackerUserId)
 			else nil
 		local blocked = payload.blocked == true
+		local involved = target == localPlayer or attacker == localPlayer
+		if attacker == localPlayer then
+			PresentationBus.Fire(
+				"SwingImpact",
+				character,
+				payload.sequence,
+				payload.targetUserId,
+				blocked
+			)
+		end
 		local diameter = payload.exhaustedBubbleSize
 		local exhausted = blocked and type(diameter) == "number" and diameter > 0
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if exhausted and root and root:IsA("BasePart") and type(diameter) == "number" then
-			ImpactBurst.Exhaust(lifetime, root.Position, diameter)
+			ImpactBurst.Exhaust(lifetime, root.Position, diameter, involved)
 		else
-			showImpact(character, if attacker then attacker.Character else nil, blocked)
+			showImpact(character, if attacker then attacker.Character else nil, blocked, involved)
 		end
-		if target == localPlayer or attacker == localPlayer then
+		if involved then
 			kick(
 				if exhausted then 0.14 elseif blocked then 0.065 else 0.11,
 				if exhausted then 0.2 else 0.14
@@ -390,7 +411,7 @@ function VFX.Start()
 			else impactAudio.hit
 		local part = getEffectPart(character)
 		if part then
-			playImpactSound(part.Position, payload.impactSoundId, cue)
+			playImpactSound(part.Position, payload.impactSoundId, cue, involved)
 		end
 		if blocked then
 			startReaction(

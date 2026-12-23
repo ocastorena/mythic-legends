@@ -7,6 +7,62 @@ local MeleeHitbox =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.MeleeHitbox)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
+describe("MeleeHitbox.IsCloser", function()
+	local closer = MeleeHitbox.IsCloser
+
+	it("keeps the first contact when a later sample reaches a closer opponent", function()
+		local first = { sample = 1, distance = 2, rootDistance = 6, userId = 4 }
+		local later = { sample = 2, distance = 0.1, rootDistance = 3, userId = 1 }
+		expect(closer(first, nil)).toBe(true)
+		expect(closer(first, later)).toBe(true)
+		expect(closer(later, first)).toBe(false)
+	end)
+
+	it(
+		"breaks simultaneous ties by contact distance, root distance and user ID in either order",
+		function()
+			local ranked = {
+				{ sample = 3, distance = 0.2, rootDistance = 4, userId = -2 },
+				{ sample = 3, distance = 0.2, rootDistance = 4, userId = -1 },
+				{ sample = 3, distance = 0.2, rootDistance = 5, userId = -3 },
+				{ sample = 3, distance = 0.3, rootDistance = 3, userId = -4 },
+			}
+			for i = 2, #ranked do
+				expect(closer(ranked[i - 1], ranked[i])).toBe(true)
+				expect(closer(ranked[i], ranked[i - 1])).toBe(false)
+			end
+		end
+	)
+end)
+
+describe("MeleeHitbox.IsEligible", function()
+	local character: Model
+	JestGlobals.beforeEach(function()
+		character = Instance.new("Model")
+	end)
+	JestGlobals.afterEach(function()
+		character:Destroy()
+	end)
+
+	it("requires Arena readiness even when the target has no immunity", function()
+		expect(MeleeHitbox.IsEligible(character, 10)).toBe(false)
+		character:SetAttribute("CombatReady", true)
+		expect(MeleeHitbox.IsEligible(character, 10)).toBe(true)
+		character:SetAttribute("KnockbackImmuneUntil", 0)
+		expect(MeleeHitbox.IsEligible(character, 10)).toBe(true)
+		character:SetAttribute("CombatReady", false)
+		expect(MeleeHitbox.IsEligible(character, 10)).toBe(false)
+	end)
+
+	it("skips an immune target until the exact server deadline", function()
+		character:SetAttribute("CombatReady", true)
+		character:SetAttribute("KnockbackImmuneUntil", 10)
+		expect(MeleeHitbox.IsEligible(character, 9.99)).toBe(false)
+		expect(MeleeHitbox.IsEligible(character, 10)).toBe(true)
+		expect(MeleeHitbox.IsEligible(character, 10.01)).toBe(true)
+	end)
+end)
+
 describe("MeleeHitbox.ContactPoint", function()
 	local blade = CFrame.new(7, 2, -5) * CFrame.Angles(0.4, 1.2, -0.5)
 	local size = Vector3.new(0.2, 0.4, 4)

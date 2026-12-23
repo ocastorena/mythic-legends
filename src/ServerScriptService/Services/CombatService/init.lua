@@ -23,6 +23,7 @@ local ServiceLifecycle = require(ServerScriptService.Infrastructure.ServiceLifec
 local EquipmentPresentation = require(script.EquipmentPresentation)
 local ArenaBounds = require(script.ArenaBounds)
 local CombatMath = require(script.CombatMath)
+local SwordSight = require(ReplicatedStorage.Shared.SwordSight)
 local CombatState = require(script.CombatState)
 local ElementalHits = require(script.ElementalHits)
 local EarthLanding = require(script.EarthLanding)
@@ -33,6 +34,7 @@ local LoadoutRequestsConfiguration =
 	require(ReplicatedStorage.Shared.Configurations.LoadoutRequests)
 local LoadoutCommands = require(script.LoadoutCommands)
 local LoadoutUtil = require(script.LoadoutUtil)
+local SwingAuthorization = require(script.SwingAuthorization)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local lifecycle = ServiceLifecycle.new("CombatService")
 local presentation: { Clear: (Model) -> (), Rebuild: (Model) -> () }
@@ -61,12 +63,6 @@ local DEFAULT_ARENA_HEIGHT_ALLOWANCE = 20
 local SHIELD_BUBBLE_NAME = "ShieldBubble"
 local guard = CombatRuntimeConfiguration.guard
 
-type AuthorizedSwing = {
-	sequence: number,
-	selection: LoadoutUtil.Selection,
-	expiresAt: number,
-}
-
 type ImpactReactionType = Types.CombatReactionType
 
 type CombatRuntime = {
@@ -74,8 +70,7 @@ type CombatRuntime = {
 	immunityUntil: number,
 	guardShield: LoadoutUtil.Selection?,
 	lastSwingSequence: number,
-	lastHitSequence: number,
-	authorizedSwing: AuthorizedSwing?,
+	authorizedSwing: SwingAuthorization.Swing?,
 	character: Model?,
 	movement: MovementRestrictions.MovementRestrictions?,
 }
@@ -94,7 +89,8 @@ local shieldTweens: { [Model]: Tween } = {}
 local loadoutLimiter: RateLimiter.RateLimiter?
 local guardLimiter = RateLimiter.new(16, 8)
 local startAttackLimiter = RateLimiter.new(8, 4)
-local reportHitLimiter = RateLimiter.new(12, 6)
+-- Seven opponents per one-second swing, with room for two bursts arriving together.
+local reportHitLimiter = RateLimiter.new(14, 7)
 
 local function getNumber(value: unknown, fallback: number, minimum: number, maximum: number): number
 	if type(value) ~= "number" or value ~= value then
@@ -148,7 +144,6 @@ local function getRuntime(player: Player): CombatRuntime
 		immunityUntil = 0,
 		guardShield = nil,
 		lastSwingSequence = 0,
-		lastHitSequence = 0,
 		authorizedSwing = nil,
 		character = player.Character,
 		movement = nil,
@@ -439,27 +434,6 @@ local function getEquippedPrimary(player: Player, character: Model): LoadoutUtil
 	return if data then LoadoutUtil.GetMounted(data, character, "PrimaryWeapon") else nil
 end
 
-local function hasLineOfSight(attackerCharacter: Model, targetCharacter: Model): boolean
-	local attackerRoot = attackerCharacter:FindFirstChild("HumanoidRootPart")
-	local targetRoot = targetCharacter:FindFirstChild("HumanoidRootPart")
-	if
-		not attackerRoot
-		or not attackerRoot:IsA("BasePart")
-		or not targetRoot
-		or not targetRoot:IsA("BasePart")
-	then
-		return false
-	end
-	local origin = attackerRoot.Position + Vector3.yAxis * 1.5
-	local direction = targetRoot.Position + Vector3.yAxis * 1.5 - origin
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { attackerCharacter }
-	params.IgnoreWater = true
-	local result = workspace:Raycast(origin, direction, params)
-	return result == nil or result.Instance:IsDescendantOf(targetCharacter)
-end
-
 local function handleMeleeSwing(player: Player, input: unknown)
 	if type(input) ~= "table" then
 		return
@@ -514,11 +488,8 @@ local function handleMeleeSwing(player: Player, input: unknown)
 	end
 	local window = getNumber(profile.contactWindowSeconds, 0.22, 0.05, 2)
 	runtime.lastSwingSequence = payload.sequence
-	runtime.authorizedSwing = {
-		sequence = payload.sequence,
-		selection = selection,
-		expiresAt = now + window + 0.75,
-	}
+	runtime.authorizedSwing =
+		SwingAuthorization.new(payload.sequence, selection, now + window + 0.75)
 	publishRuntime(player, runtime, now)
 end
 
@@ -608,10 +579,13 @@ local function handleHitReport(player: Player, input: unknown)
 	local authorization = runtime.authorizedSwing
 	if
 		not authorization
-		or authorization.sequence ~= payload.sequence
-		or not LoadoutUtil.Same(authorization.selection, selection)
-		or now > authorization.expiresAt
-		or payload.sequence <= runtime.lastHitSequence
+		or not SwingAuthorization.ClaimTarget(
+			authorization,
+			payload.sequence,
+			selection,
+			target.UserId,
+			now
+		)
 	then
 		return
 	end
@@ -627,17 +601,10 @@ local function handleHitReport(player: Player, input: unknown)
 	)
 	if
 		(targetRoot.Position - attackerRoot.Position).Magnitude > maxDistance
-		or (
-			profile.requireLineOfSight == true
-			and not hasLineOfSight(attackerCharacter, targetCharacter)
-		)
+		or (profile.requireLineOfSight == true and not SwordSight.IsClear(attackerRoot, targetRoot))
 	then
 		return
 	end
-
-	-- The accepted sequence is consumed exactly once before resolving Shield behavior.
-	runtime.authorizedSwing = nil
-	runtime.lastHitSequence = payload.sequence
 
 	local directionDelta = targetRoot.Position - attackerRoot.Position
 	local planar = Vector3.new(directionDelta.X, 0, directionDelta.Z)
@@ -697,6 +664,9 @@ local function handleHitReport(player: Player, input: unknown)
 	end
 	local immunity = getNumber(Equipment.combat.knockbackImmunitySeconds, 0.65, 0, 5)
 	targetRuntime.immunityUntil = now + immunity
+	-- Give other attackers a deadline so a delayed flag update cannot extend
+	-- local immunity. The server still validates every report against os.clock.
+	targetCharacter:SetAttribute("KnockbackImmuneUntil", workspace:GetServerTimeNow() + immunity)
 	-- The final paid block still slides and grants immunity even though its cost has
 	-- already removed protection. Publishing immediately prevents any extra free block.
 	publishRuntime(target, targetRuntime, now)
@@ -754,6 +724,7 @@ local function clearAffectedCharacter(player: Player, character: Model)
 		restoreMovement(runtime)
 	end
 	clearEffectAttributes(character)
+	character:SetAttribute("KnockbackImmuneUntil", nil)
 	character:SetAttribute("ShieldGuarding", false)
 	clearShieldBubble(character)
 end

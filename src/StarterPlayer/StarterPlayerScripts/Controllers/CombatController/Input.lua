@@ -51,6 +51,7 @@ function Input.Start()
 	local client = script.Parent.Parent.Parent
 	local Knockback = require(script.Parent.Knockback)
 	local MeleeHitbox = require(script.Parent.MeleeHitbox)
+	local HitStop = require(script.Parent.HitStop)
 	local ShieldSlide = require(script.Parent.ShieldSlide)
 	local PresentationBus = require(script.Parent.PresentationBus)
 	local ui = client:WaitForChild("UI")
@@ -590,25 +591,24 @@ function Input.Start()
 			end
 		end
 
-		local function reportContact(target: Player, targetCharacter: Model, point: Vector3)
-			-- The blade touched something. Only the server can tell us how it resolved.
-			PresentationBus.Fire("LocalContact", targetCharacter, profile.impactSoundId, point)
-			local track = activeAttackTrack
-			if track and (profile.hitStopSeconds or 0) > 0 then
-				track:AdjustSpeed(0)
-				activeAttackTrove:Add(
-					task.delay(math.clamp(profile.hitStopSeconds or 0, 0, 0.08), function()
-						if isCurrentAttack() and activeAttackTrack == track and track.IsPlaying then
-							track:AdjustSpeed(1)
-						end
-					end)
+		local reported: { [number]: Model } = {}
+		local function reportContact(hit: MeleeHitbox.TargetContact)
+			-- A single quiet tap and glint keep a crowded swing from sounding
+			-- like multiple confirmed hits before the server replies.
+			if next(reported) == nil then
+				PresentationBus.Fire(
+					"LocalContact",
+					hit.character,
+					profile.impactSoundId,
+					hit.point
 				)
 			end
+			reported[hit.userId] = hit.character
 			local hitReport: SharedTypes.CombatHitReport = {
 				sequence = sequence,
 				character = character,
-				targetUserId = target.UserId,
-				targetCharacter = targetCharacter,
+				targetUserId = hit.userId,
+				targetCharacter = hit.character,
 			}
 			reportHit:FireServer(hitReport)
 		end
@@ -646,6 +646,14 @@ function Input.Start()
 					profile.contactWindowSeconds
 					or Equipment.presentationDefaults.contactWindowSeconds
 				)
+		HitStop.Bind(
+			activeAttackTrove,
+			track,
+			sequence,
+			reported,
+			profile.hitStopSeconds or 0,
+			endTime
+		)
 		local started = false
 		local ended = false
 		local previousTime = 0
@@ -653,7 +661,7 @@ function Input.Start()
 		local gripToHitbox = previousGrip:ToObjectSpace(hitbox.CFrame)
 		local previousPoses = MeleeHitbox.NewPoses()
 		local currentPoses = MeleeHitbox.NewPoses()
-		MeleeHitbox.Capture(previousPoses, character)
+		MeleeHitbox.Capture(previousPoses, character, reported)
 
 		local function closeContactWindow()
 			contact:Clean()
@@ -687,7 +695,7 @@ function Input.Start()
 			end
 			local currentTime = track.TimePosition
 			local currentGrip = selection.primaryPart.CFrame
-			MeleeHitbox.Capture(currentPoses, character)
+			MeleeHitbox.Capture(currentPoses, character, reported)
 			if not markers and currentTime >= startTime and not started then
 				started = true
 				playSwingSound()
@@ -703,7 +711,7 @@ function Input.Start()
 					endTime
 				)
 				if startGrip and endGrip then
-					local target, point = MeleeHitbox.FindClosestTarget({
+					local hits = MeleeHitbox.FindContacts({
 						attacker = localPlayer,
 						character = character,
 						hitbox = hitbox,
@@ -718,11 +726,8 @@ function Input.Start()
 						lastAlpha = lastAlpha,
 						requireLineOfSight = profile.requireLineOfSight == true,
 					})
-					local targetCharacter = target and target.Character
-					if target and targetCharacter and point then
-						closeContactWindow()
-						reportContact(target, targetCharacter, point)
-						return
+					for _, hit in hits do
+						reportContact(hit)
 					end
 				end
 			end

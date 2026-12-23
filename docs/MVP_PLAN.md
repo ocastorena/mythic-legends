@@ -123,7 +123,7 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   camera distance and positions for the comparison. Include a defender at the edge of a ring.
 - [x] **Make contact readable first.** Unpublished Studio version 3669 uses a tapered ivory
   and gold arc, a small local contact glint, gold rays on confirmed hits and cyan ripples on
-  blocks. The existing swing clip and 45 ms contact pause remain. Solo Studio checks covered
+  blocks. This version used the original 45 ms contact pause. Solo Studio checks covered
   actual swings, raising and lowering guard, simulated hit and block messages, unconfirmed
   glints and cleanup. Check replication and the last paid block with two players.
 - [x] **Connect launch to landing.** Unpublished Studio version 3673 adds recoil, a tucked
@@ -193,13 +193,21 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   check interpolated the blade from its Trail attachments and the observed R15 body boxes.
   All 19 overlaps produced one report and one confirmed hit. The 17 clearances produced none.
   Cases included lateral runs, approach, retreat, rising and falling jumps, running jumps
-  and an advancing attacker. This checks contact geometry in Studio. Physical-device play
-  and readability in crowded fights still need review.
+  and an advancing attacker. This checks contact geometry in Studio.
+- [x] **Verify crowded sword fights in Studio.** Four clients used 75 ms delay each way and the
+  Standard Mobile preset. Across 25 touch swings the server confirmed 23 unblocked hits and
+  six blocks, including two final blocks. Both races for the same defender gave one launch.
+  The nine swings that reached multiple defenders each cost 20 Stamina. The two three-target
+  swings each produced three distinct animation pauses. Misses, blocks and rejected reports
+  added none. A bystander's accessory no longer blocked contact. A solid wall still did.
+  All clients logged the expected reaction, sound and effect for their role. A separate
+  landscape phone preview exposed close-range occlusion. Moving the blue ripple to the visible
+  side of the bubble and lifting the gold burst kept them visible behind the attacker.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.
 - [ ] Keep attack and guard markers, contact geometry, movement, Stamina, immunity, recovery
-  and capture rules unchanged. Verify one hit per swing, the final paid block and knockback
+  and capture rules unchanged. Verify one hit per opponent per swing, the final paid block and knockback
   out of a ring. Check interrupted clips, reset and respawn for lingering effects.
 
 Use the existing [input and animation markers](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Input.lua)

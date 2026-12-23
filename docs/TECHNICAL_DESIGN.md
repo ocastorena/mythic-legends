@@ -475,12 +475,14 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
 3. During that window, the client sweeps the visible sword blade through interpolated grip poses
    between frames. The mounted box stays at its fixed offset from the grip as the sword rotates.
    For each blade sample, compare the defender's limbs at the same instant in the frame.
-4. The client excludes its own character and selects at most one eligible target: the target with
-   the closest valid blade contact, breaking ties by attacker-to-target distance, then player user
-   ID. Optional line-of-sight filtering may reject contact through solid geometry.
-5. On first local contact the attacker sees a glint on the sampled blade, hears a quiet tap
-   and gets a brief animation hit-stop. The client sends exactly one `HitReport` containing the
-   swing sequence and the selected target's user ID. The glint position stays local.
+4. Keep the sweep open through the end marker. Collect the first contact for each other eligible
+   player. Within a frame order reports by sample, contact distance, root distance and user ID.
+   Both client and server use `SwordSight` to check scenery. Player bodies, accessories and
+   guard bubbles are excluded from the ray so they cannot obstruct another player's contact.
+5. On first local contact the attacker sees one glint on the sampled blade and hears one quiet
+   tap. Send a separate `HitReport` per touched player using the same swing sequence. Remember
+   user IDs across samples and frames so repeated limb or bubble contact sends no further
+   reports. The glint position stays local.
 6. A swing that finds no blade contact sends no hit report, but its activation still consumes the
    weapon's configured Stamina cost. Walking near another player without activating the sword must
    never produce a hit.
@@ -496,8 +498,7 @@ client clips the swept segment to those times, including the last partial frame.
 only affect presentation. Only unmarked clips use `hitStartFallbackSeconds` and
 `contactWindowSeconds` for contact, measured in clip time. A stopped or missing swing cannot hit.
 Only R15 body parts and the active Shield bubble can take contact. Accessory handles and
-the invisible character root do not count. The server's separate report deadline and one-hit
-authorization still apply.
+the invisible character root do not count. Every report shares the same server deadline.
 
 During a swing the attacking client keeps two consecutive local poses of each eligible R15
 part. It tests the blade against oriented limb boxes and the active Shield's spherical contact
@@ -507,6 +508,12 @@ in one frame (initially four studs for either the attacker's origin or a target 
 make contact at the current frame endpoint if that endpoint is active. Pose history stays on
 the attacker and expires with the swing. Server distance, line of sight and eligibility checks
 still use the state at report receipt.
+
+Each accepted launch or block publishes the target character's `KnockbackImmuneUntil` in
+`Workspace:GetServerTimeNow()` time. A client that knows this deadline skips the immune body
+and bubble during selection. It can resume testing at expiry without waiting for the replicated
+Player flag to clear. Simultaneous attackers can still report the same target before either
+sees the deadline. The server checks its own monotonic timer and accepts only the first valid hit.
 
 Private `CombatController.EquipmentSelection` resolves the replicated character's definition,
 owned-instance, and finish attributes through `EquipmentCatalog`. Prediction requires the correct
@@ -542,19 +549,25 @@ Before accepting a `HitReport`, the server verifies:
   weapon definition.
 - The attacker and reported target are distinct playable characters.
 - Both characters satisfy the Arena-only rule for that weapon.
-- The swing sequence matches the attacker's latest unconsumed server-authorized activation.
+- The swing sequence matches the attacker's latest server-authorized activation and this
+  target user ID has not already been claimed on that swing.
 - The authorization has not expired and the target is not temporarily knockback-immune.
 - The reported characters are within the weapon's configured reach plus a bounded server-tolerance
   distance.
 
-On acceptance, the server consumes the authorization without deducting Stamina a second time,
-assigns an idempotent hit ID, settles relevant combat accounting, and resolves whether the hit is
+After checking the characters, Arena, weapon, sequence and deadline, `SwingAuthorization`
+claims that target before the immunity, distance and sight checks. This prevents retries after
+immunity expires or a character respawns. Other targets on the same swing remain eligible.
+The report limiter supports seven opponents per second with a burst allowance of fourteen.
+
+For each accepted target, the server assigns its own hit ID without deducting the attack cost
+again, settles relevant combat accounting, and resolves whether the hit is
 blocked. It resolves the configured launch and eligible elemental effect, records the target's
 temporary knockback immunity, relays the launch to the target client, and broadcasts the confirmed
 impact presentation. Each hit's launch, effect, and any Dark Stamina return resolve once. The server
 never applies health damage.
 
-Consuming the one-hit authorization does not end the swing's action lock. Guard remains unavailable
+Reporting hits does not end the swing's action lock. Guard remains unavailable
 until the configured, server-owned swing duration ends. An accepted guard activation invalidates any
 outstanding hit authorization from the finished swing, so a late report cannot land while the
 attacker is guarding. Equipment changes, Arena exit, or character replacement also invalidate
@@ -626,12 +639,12 @@ credits guarded time afterward or caps regeneration separately before subtractin
 `ApplyNegative` rejects replacement/extension while any timed effect is pending or active and observes
 Earth-only protection. `Refund` settles first and caps the accepted Dark credit at maximum.
 
-Private `ElementalHits.ApplyAcceptedHit` is called only after eligibility, immunity, exact loadout,
-contact-window, and distance checks consume the accepted sequence and paid-block resolution determines
-that the hit is unblocked. It uses the authorized named sword's effect metadata, never a client effect
+Private `ElementalHits.ApplyAcceptedHit` resolves the outcome for each eligible opponent after
+the server checks the swing, loadout, Arena, immunity, distance, sight and paid block. Only an
+unblocked hit applies the authorized named sword's effect metadata, never a client effect
 ID. Its returned multiplier changes only the existing horizontal launch; upward launch, tumble,
-Shield slide, block cost, and immunity use their unchanged owners. The original sequence cannot grant
-another effect or refund. Plain sword hits still receive an existing outgoing Light modifier.
+Shield slide, block cost, and immunity use their unchanged owners. One swing cannot grant another
+effect or refund for the same target. Plain sword hits still receive an outgoing Light modifier.
 
 `EarthLanding.Sample` observes the affected current character each Heartbeat while Earth is pending.
 It uses self-excluded, collidable-only server raycasts in the root's collision group. The upright
@@ -671,7 +684,18 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   ID. All clients use the server result to select the normal strike, brighter Shield block or
   deeper final block cue from `CombatRuntime.impactAudio`. A rejected contact produces none of
   those cues. Impact audio stays at the impact location through launch or character removal.
+  Participants get the full burst and audio. Other players see smaller gold strikes and cyan
+  Shield ripples without a target flash and hear the same pitches at reduced volume. Tune both
+  scales in `CombatRuntime.observerImpact`. A final block keeps its true fracture radius for
+  everyone, with the collapsing shell and flying shards reserved for participants.
   Observers follow the mounted wooden sword's replicated swing markers for the blade trail.
+- The attacker's `HitStop` listens for confirmed unblocked impacts on its own live swing and
+  matching reported characters. After the end marker only, a swing with pending reports plays
+  its follow-through at 40% speed for up to 220 ms or until the first outcome arrives. It then
+  recovers at 125% speed. Pause the clip for the weapon's `hitStopSeconds` on the first
+  hit (50 ms initially). Up to two further hits add 30 ms pauses separated by at least one
+  advancing animation frame. `CombatRuntime.hitStop` limits pauses, never the number of targets.
+  Late replies cannot pause a new swing. Hit-stop does not freeze physics or extend server timers.
 - The confirmed impact carries the target character and hit ID. Only a paid block that ends
   protection includes `exhaustedBubbleSize`. The client replaces the normal ripple with a
   nonqueryable fracture and a deeper recoil on the visual rig. The server still clears the real
