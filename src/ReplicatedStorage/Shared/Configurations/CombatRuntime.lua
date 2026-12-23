@@ -4,6 +4,79 @@
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 
+export type ImpactCue = "contact" | "hit" | "block" | "exhausted" | "launch" | "land"
+type Layer = {
+	read asset: string?,
+	read startSeconds: number,
+	read endSeconds: number,
+	read volume: number,
+	read playbackSpeed: number,
+}
+
+-- Trim silence in the source clips. Layers without an asset use the sword's
+-- impactSoundId. Additional recordings are Pro Sound Effects, Creator Store.
+local impactAudio: { [ImpactCue]: { Layer } } = {
+	contact = {
+		{ startSeconds = 0.22, endSeconds = 0.29, volume = 0.09, playbackSpeed = 1.65 },
+	},
+	hit = {
+		{ startSeconds = 0.22, endSeconds = 0.55, volume = 0.34, playbackSpeed = 1.13 },
+		-- Punch Kit Beefy Hit 4
+		{
+			asset = "rbxassetid://9117969878",
+			startSeconds = 0.013,
+			endSeconds = 0.38,
+			volume = 0.44,
+			playbackSpeed = 0.93,
+		},
+	},
+	-- Shield Clang 2. The last paid block adds Glass Breaks 4.
+	block = {
+		{
+			asset = "rbxassetid://9119072674",
+			startSeconds = 0.004,
+			endSeconds = 0.62,
+			volume = 0.56,
+			playbackSpeed = 1.25,
+		},
+	},
+	exhausted = {
+		{
+			asset = "rbxassetid://9119072674",
+			startSeconds = 0.004,
+			endSeconds = 0.45,
+			volume = 0.48,
+			playbackSpeed = 0.86,
+		},
+		{
+			asset = "rbxassetid://9114592252",
+			startSeconds = 0.617,
+			endSeconds = 1.29,
+			volume = 0.88,
+			playbackSpeed = 1.12,
+		},
+	},
+	-- Magic Zoom Up and Body Fall Thud 1
+	launch = {
+		{
+			asset = "rbxassetid://9125648149",
+			startSeconds = 0.109,
+			endSeconds = 0.61,
+			volume = 0.44,
+			playbackSpeed = 1.06,
+		},
+	},
+	land = {
+		{
+			asset = "rbxassetid://9113480917",
+			startSeconds = 0.115,
+			endSeconds = 0.36,
+			volume = 0.87,
+			playbackSpeed = 0.87,
+		},
+	},
+}
+
 return FreezeUtil.DeepFreeze({
 	stateStepSeconds = 0.1,
 	-- Do not sweep an avatar across a teleport or large replication correction.
@@ -27,13 +100,13 @@ return FreezeUtil.DeepFreeze({
 		maxWaitSeconds = 0.22,
 		recoverySpeed = 1.25,
 	},
-	-- Use a short, soft attack transient locally. Full cues require a confirmed impact.
-	impactAudio = {
-		contact = { volume = 0.12, playbackSpeed = 1.7, maxSeconds = 0.045 },
-		hit = { volume = 0.65, playbackSpeed = 1 },
-		block = { volume = 0.5, playbackSpeed = 1.32 },
-		exhausted = { volume = 0.75, playbackSpeed = 0.74 },
+	combatMix = {
+		fullVolumeStuds = 14,
+		maxDistanceStuds = 65,
+		maxLoadWaitSeconds = 0.075,
+		pitchSteps = { 1, 1.055, 0.96, 1.025 },
 	},
+	impactAudio = impactAudio,
 	guard = {
 		diameterStuds = 9,
 		contactExpansionSeconds = 0.18,

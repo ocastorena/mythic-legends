@@ -5,7 +5,7 @@ local ActionPose = require(script.Parent.ActionPose)
 local CombatRuntime =
 	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime)
 local landing = CombatRuntime.landing
-local impactAudio = CombatRuntime.impactAudio
+local CombatAudio = require(script.Parent.CombatAudio)
 local ImpactCamera = require(script.Parent.ImpactCamera)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 local ImpactBurst = require(script.Parent.ImpactBurst)
@@ -29,10 +29,8 @@ function VFX.Start()
 	local currentGeneration = generation
 	-- All effects are cosmetic; combatImpact carries only server-confirmed outcomes.
 
-	local ContentProvider = game:GetService("ContentProvider")
 	local Players = game:GetService("Players")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
-	local SoundService = game:GetService("SoundService")
 	local RunService = game:GetService("RunService")
 
 	local Equipment = require(
@@ -51,6 +49,7 @@ function VFX.Start()
 		return
 	end
 	local kick = ImpactCamera.Bind(lifetime)
+	local play = CombatAudio.Bind(lifetime)
 	local function schedule(seconds: number, callback: () -> ()): thread
 		local scheduled = task.delay(seconds, function()
 			if isRunning and generation == currentGeneration then
@@ -61,34 +60,14 @@ function VFX.Start()
 		lifetime:Add(scheduled)
 		return scheduled
 	end
-	local function defer(callback: () -> ())
-		schedule(0, callback)
-	end
-
 	type Reaction = {
 		scope: Trove.Trove,
 		hitId: number,
 		landed: boolean,
 	}
 
-	type ImpactCue = {
-		volume: number,
-		playbackSpeed: number,
-		read maxSeconds: number?,
-	}
-
-	type PooledSound = {
-		sound: Sound,
-		isInUse: boolean,
-		token: number,
-	}
-
-	local SOUND_POOL_SIZE = 3
-
 	local reactions: { [Model]: Reaction } = {}
 	local lastHits: { [Model]: number } = setmetatable({}, { __mode = "k" })
-	local soundPools: { [string]: { PooledSound } } = {}
-
 	local function destroyAfter(instance: Instance, seconds: number)
 		lifetime:Add(instance)
 		schedule(seconds, function()
@@ -112,31 +91,6 @@ function VFX.Start()
 		return if shield and shield:IsA("Model") then shield else nil
 	end
 
-	local function preloadImpactSounds()
-		local sounds = {}
-		for _, profile in Equipment.profiles do
-			local soundId = profile.impactSoundId
-			if type(soundId) == "string" and soundId ~= "" and not soundPools[soundId] then
-				local pool = {}
-				soundPools[soundId] = pool
-				for _ = 1, SOUND_POOL_SIZE do
-					local sound = Instance.new("Sound")
-					sound.Name = "CombatImpactSoundPool"
-					sound.SoundId = soundId
-					sound.Parent = SoundService
-					table.insert(pool, { sound = sound, isInUse = false, token = 0 })
-					table.insert(sounds, sound)
-				end
-			end
-		end
-		if #sounds > 0 then
-			pcall(function()
-				ContentProvider:PreloadAsync(sounds)
-			end)
-		end
-	end
-
-	defer(preloadImpactSounds)
 	ActionPose.Observe(lifetime)
 
 	local function showImpact(
@@ -178,65 +132,6 @@ function VFX.Start()
 		flash.OutlineTransparency = 0.1
 		flash.Parent = character
 		destroyAfter(flash, 0.105)
-	end
-
-	local function playImpactSound(
-		position: Vector3,
-		soundId: unknown,
-		cue: ImpactCue,
-		involved: boolean
-	)
-		if type(soundId) ~= "string" or soundId == "" then
-			return
-		end
-		local entry: PooledSound? = nil
-		for _, candidate in ipairs(soundPools[soundId] or {}) do
-			if not candidate.isInUse then
-				entry = candidate
-				break
-			end
-		end
-		local sound = if entry then entry.sound else Instance.new("Sound")
-		local soundLifetime = lifetime:Extend()
-		if entry then
-			entry.isInUse = true
-			entry.token += 1
-		else
-			soundLifetime:Add(sound)
-			sound.SoundId = soundId
-		end
-		local token = entry and entry.token or 0
-		sound.Volume = cue.volume
-			* (if involved then 1 else CombatRuntime.observerImpact.volumeScale)
-		sound.PlaybackSpeed = cue.playbackSpeed
-		sound.RollOffMode = Enum.RollOffMode.InverseTapered
-		sound.RollOffMinDistance = 7
-		sound.RollOffMaxDistance = 60
-		-- Keep the sound at contact even if the target flies away or resets.
-		local origin = soundLifetime:Add(Instance.new("Attachment"))
-		origin.Name = "CombatImpactAudio"
-		origin.Parent = workspace.Terrain
-		origin.WorldPosition = position
-		sound.Parent = origin
-		sound.TimePosition = 0.06
-		sound:Play()
-		local isCleaned = false
-		local function cleanup()
-			if isCleaned then
-				return
-			end
-			isCleaned = true
-			if isRunning and entry and entry.token == token then
-				entry.isInUse = false
-				sound:Stop()
-				sound.TimePosition = 0
-				sound.Parent = SoundService
-			end
-			soundLifetime:Pop(coroutine.running())
-			lifetime:Remove(soundLifetime)
-		end
-		soundLifetime:Connect(sound.Ended, cleanup)
-		soundLifetime:Add(task.delay(cue.maxSeconds or 4, cleanup))
 	end
 
 	local function startReaction(
@@ -335,6 +230,7 @@ function VFX.Start()
 				end
 				trail, stopTrail =
 					LaunchDust.Start(scope, root.Position, planar.Unit, involved, flight.reduced)
+				play(scope, "launch", root, involved, hitId, nil)
 			end
 			local height = humanoid.HipHeight + root.Size.Y * 0.5
 			local floor: RaycastResult? = nil
@@ -376,6 +272,7 @@ function VFX.Start()
 					stopTrail()
 				end
 				LaunchDust.Land(scope, floor, planar.Unit, involved, flight.reduced)
+				play(scope, "land", floor.Position, involved, hitId, nil)
 				if
 					character == localPlayer.Character
 					and fastestDescent >= landing.hardDescentSpeed
@@ -400,7 +297,7 @@ function VFX.Start()
 				local part = getEffectPart(character)
 				if part then
 					ImpactBurst.Play(lifetime, part, localPlayer.Character, false, value, true, nil)
-					playImpactSound(value, soundId, impactAudio.contact, true)
+					play(lifetime, "contact", value, true, 1, soundId)
 				end
 			end
 		end
@@ -465,14 +362,6 @@ function VFX.Start()
 				if exhausted then 0.2 else 0.14
 			)
 		end
-		local cue = if exhausted
-			then impactAudio.exhausted
-			elseif blocked then impactAudio.block
-			else impactAudio.hit
-		local part = getEffectPart(character)
-		if part then
-			playImpactSound(part.Position, payload.impactSoundId, cue, involved)
-		end
 		if blocked then
 			startReaction(
 				character,
@@ -486,18 +375,22 @@ function VFX.Start()
 		elseif type(payload.airTrailSeconds) == "number" then
 			startReaction(character, hitId, false, payload.airTrailSeconds, false, planar, involved)
 		end
+		local part = getEffectPart(character)
+		if part then
+			play(
+				lifetime,
+				if exhausted then "exhausted" elseif blocked then "block" else "hit",
+				part.Position,
+				involved,
+				hitId,
+				payload.impactSoundId
+			)
+		end
 	end))
 
 	stopImpl = function()
 		lifetime:Destroy()
 		table.clear(reactions)
-		for _, pool in soundPools do
-			for _, entry in pool do
-				entry.token += 1
-				entry.sound:Destroy()
-			end
-		end
-		table.clear(soundPools)
 	end
 end
 

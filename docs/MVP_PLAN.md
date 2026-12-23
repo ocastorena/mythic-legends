@@ -220,6 +220,10 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   floor height. Four clients on Standard Mobile also exercised simultaneous fights, mixed
   hits and blocks, a final paid block, misses and three-target strikes. Reduce Motion
   kept the avatar upright, suppressed the ribbon and flight smoke, and retained landing dust.
+- [x] **Check combat audio in Studio.** Two clients at 75 ms each way and four with simulated
+  mobile delay, jitter and packet loss heard distinct strikes, blocks, final blocks, launches
+  and landings. Playback checks found one full impact per confirmed target on each client,
+  including a three-target swing. Misses and immunity rejections produced no full impact.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.

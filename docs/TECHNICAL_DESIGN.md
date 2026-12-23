@@ -691,9 +691,15 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   knockback hits until its configured duration ends. It does not disable or counteract normal
   player-body collisions, and those contacts do not grant or refresh immunity.
 - Only a confirmed impact triggers the full sound and burst, once per target character and hit
-  ID. All clients use the server result to select the normal strike, brighter Shield block or
-  deeper final block cue from `CombatRuntime.impactAudio`. A rejected contact produces none of
-  those cues. Impact audio stays at the impact location through launch or character removal.
+  ID. [CombatAudio](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatAudio.lua)
+  preloads the clips and plays the regions in `CombatRuntime.impactAudio`. The attacker's
+  local contact tap is brief and quiet. The server result selects a layered strike, a bright
+  Shield clang or a lower clang with a crack for the final block. A rejected contact produces
+  none of those cues. Impact audio stays at the contact point through launch or character
+  removal. The air rush follows the defender from observed takeoff and the landing thud
+  plays at the floor with the dust burst. `CombatRuntime.combatMix` controls distance,
+  pitch variation by hit ID and the time limit for late loads. Overlapping impacts play
+  progressively quieter, with separate counts for participants and observers.
   Participants get the full burst and audio. Other players see smaller gold strikes and cyan
   Shield ripples without a target flash and hear the same pitches at reduced volume. Tune both
   scales in `CombatRuntime.observerImpact`. A final block keeps its true fracture radius for
