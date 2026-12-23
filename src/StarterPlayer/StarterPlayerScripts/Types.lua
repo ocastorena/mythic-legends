@@ -77,6 +77,7 @@ export type GuardButtonState = "Unavailable" | "Ready" | "Pending" | "Guarding"
 export type CombatActionView = {
 	root: Frame,
 	shieldButton: ImageButton,
+	setTouchEnabled: (enabled: boolean) -> (),
 	setActionState: (state: GuardButtonState) -> (),
 	relayout: () -> (),
 }

@@ -9,6 +9,7 @@ local runtime = require(game:GetService("ReplicatedStorage").Shared.Configuratio
 local guard = runtime.guard
 local chain = runtime.swordChain
 local AttackTap = require(script.Parent.AttackTap)
+local AttackRecovery = require(script.Parent.AttackRecovery)
 local GuardBuffer = require(script.Parent.GuardBuffer)
 local SwordAim = require(script.Parent.SwordAim)
 local SwordSweep = require(script.Parent.SwordSweep)
@@ -90,6 +91,8 @@ function Input.Start()
 	local activeAttackTrack: AnimationTrack? = nil
 	local activeAttackSelection: EquipmentSelection.Selection? = nil
 	local attackToken = 0
+	local queuedOpener: { selection: EquipmentSelection.Selection, expiresAt: number }? = nil
+	local releasedGuardAt: number? = nil
 	local opener: {
 		sequence: number,
 		selection: EquipmentSelection.Selection,
@@ -238,6 +241,8 @@ function Input.Start()
 
 	local function clearActiveAttack()
 		opener = nil
+		queuedOpener = nil
+		releasedGuardAt = nil
 		attackToken += 1
 		activeAttackSelection = nil
 		activeAttackTrove:Clean()
@@ -261,12 +266,6 @@ function Input.Start()
 		activeGuardRaiseTrack = nil
 		activeGuardHoldTrack = nil
 		activeGuardLowerTrack = nil
-	end
-
-	local function isSwingLocked(character: Model): boolean
-		return os.clock() < attackLockedUntil
-			or (activeAttackTrack ~= nil and activeAttackTrack.IsPlaying)
-			or character:GetAttribute("SwingLocked") == true
 	end
 
 	local function isFullyLowered(character: Model): boolean
@@ -452,6 +451,9 @@ function Input.Start()
 		end
 		guardHolds[source] = nil
 		if not next(guardHolds) then
+			if isGuardRequested and input.UserInputState == Enum.UserInputState.End then
+				releasedGuardAt = os.clock()
+			end
 			endGuard(getCharacter(), true)
 		end
 	end
@@ -473,7 +475,7 @@ function Input.Start()
 		return selection
 	end
 
-	local function canRaise(character: Model): boolean
+	local function hasRecovered(character: Model): boolean
 		local deadline = serverUnlockAt
 		-- A quick release can finish locally before the first server phase arrives.
 		if
@@ -579,8 +581,10 @@ function Input.Start()
 		end
 		-- Drop only an unsent second cut. Keep the paid swing, contacts and recovery intact.
 		opener = nil
+		queuedOpener = nil
+		releasedGuardAt = nil
 		guardHolds[source] = input
-		if canRaise(character) then
+		if hasRecovered(character) then
 			beginGuard(character, selection)
 		else
 			pendingGuard = GuardBuffer.Queue(selection, os.clock())
@@ -603,7 +607,7 @@ function Input.Start()
 		end
 		if not GuardBuffer.CanWait(pending, os.clock(), readyShield(character)) then
 			clearGuardIntent()
-		elseif canRaise(character) then
+		elseif hasRecovered(character) then
 			beginGuard(character, pending.selection)
 		end
 	end
@@ -656,30 +660,16 @@ function Input.Start()
 		end
 	)
 
-	local function getReadyWeapon(
-		character: Model,
-		buffered: boolean
-	): (EquipmentSelection.Selection?, boolean)
+	local function readyWeapon(character: Model): EquipmentSelection.Selection?
 		if
 			pendingGuard
+			or isGuardRequested
 			or character:GetAttribute("CombatReady") ~= true
-			or not isFullyLowered(character)
+			or GuiService.MenuIsOpen
+			or UserInputService:GetFocusedTextBox()
+			or ModalState.AnyOpen()
 		then
-			return nil, false
-		end
-		local now = os.clock()
-		local first = opener
-		if first and now > first.startedAt + chain.expiresSeconds then
-			opener = nil
-			first = nil
-		end
-		if first then
-			-- Accept even a quick second tap, but reserve only one follow-up.
-			if first.buffered ~= buffered then
-				return nil, false
-			end
-		elseif buffered or now < nextAttackAt or isSwingLocked(character) then
-			return nil, false
+			return nil
 		end
 		local selection = EquipmentSelection.Resolve(character, "Right")
 		local stamina = localPlayer:GetAttribute("CombatStamina")
@@ -688,24 +678,64 @@ function Input.Start()
 			or type(stamina) ~= "number"
 			or stamina + 0.001 < (selection.item.profile.staminaCost or 0)
 		then
-			return nil, false
+			return nil
 		end
-		if first and not EquipmentSelection.Same(first.selection, selection) then
+		return selection
+	end
+
+	local function getReadyWeapon(
+		character: Model,
+		buffered: boolean
+	): (EquipmentSelection.Selection?, ("Start" | "Queue" | "Sweep")?)
+		if queuedOpener then
+			return nil, nil
+		end
+		local selection = readyWeapon(character)
+		if not selection then
+			return nil, nil
+		end
+		local now = os.clock()
+		local first = opener
+		if first and now > first.startedAt + chain.expiresSeconds then
 			opener = nil
-			return nil, false
+			first = nil
 		end
-		return selection, first ~= nil
+		if first then
+			if first.buffered ~= buffered or not isFullyLowered(character) then
+				return nil, nil
+			end
+			if not EquipmentSelection.Same(first.selection, selection) then
+				opener = nil
+				return nil, nil
+			end
+			return selection, "Sweep"
+		end
+		-- An expired follow-up can never become a fresh attack.
+		if buffered then
+			return nil, nil
+		end
+		local decision =
+			AttackRecovery.Decide(now, nextAttackAt, hasRecovered(character), releasedGuardAt)
+		return if decision then selection else nil, decision
 	end
 
 	local function attack(character: Model, buffered: boolean)
-		local selection, horizontal = getReadyWeapon(character, buffered)
+		local selection, action = getReadyWeapon(character, buffered)
 		if not selection then
-			-- A queued cut cannot wait for Stamina to regenerate or guard to end.
+			-- A queued swipe cannot wait for Stamina to regenerate or guard to end.
 			if buffered then
 				opener = nil
 			end
 			return
 		end
+		if action == "Queue" then
+			queuedOpener = {
+				selection = selection,
+				expiresAt = os.clock() + runtime.attackRecovery.maxWaitSeconds,
+			}
+			return
+		end
+		local horizontal = action == "Sweep"
 		local first = opener
 		if
 			first
@@ -987,15 +1017,27 @@ function Input.Start()
 		applyLaunch(payload)
 	end)
 
-	local function createCombatButtons()
-		if not UserInputService.TouchEnabled then
+	local buttonsTrove = lifecycleTrove:Extend()
+	local touchActive = false
+	local function setTouchEnabled(enabled: boolean)
+		if enabled == touchActive then
 			return
 		end
 		local view = combatView
 		assert(view, "[CombatController.Input] Combat action view must be bound before Start")
+		touchActive = enabled
+		buttonsTrove:Clean()
+		view.setTouchEnabled(enabled)
+		if not enabled then
+			local touch = guardHolds[Enum.UserInputType.Touch]
+			if touch then
+				releaseGuard(touch)
+			end
+			return
+		end
 		local root = view.root :: Frame
 		local shieldButton = view.shieldButton :: ImageButton
-		lifecycleTrove:Connect(shieldButton.InputBegan, function(input: InputObject)
+		buttonsTrove:Connect(shieldButton.InputBegan, function(input: InputObject)
 			local character = getCharacter()
 			if
 				character
@@ -1011,7 +1053,7 @@ function Input.Start()
 		-- Observe holds each frame. Mount lookup and jump-button layout can run less often.
 		local elapsed = runtime.stateStepSeconds
 		local shield: EquipmentSelection.Selection? = nil
-		lifecycleTrove:Connect(RunService.Heartbeat, function(deltaTime: number)
+		buttonsTrove:Connect(RunService.Heartbeat, function(deltaTime: number)
 			local character = getCharacter()
 			elapsed += deltaTime
 			if
@@ -1091,6 +1133,8 @@ function Input.Start()
 	lifecycleTrove:Connect(UserInputService.InputEnded, releaseGuard)
 	local function cancelActions()
 		opener = nil
+		queuedOpener = nil
+		releasedGuardAt = nil
 		endGuard(getCharacter(), true)
 	end
 	lifecycleTrove:Connect(UserInputService.WindowFocusReleased, cancelActions)
@@ -1144,6 +1188,8 @@ function Input.Start()
 				return
 			end
 			if character:GetAttribute("GuardRejectedSequence") == sequence then
+				queuedOpener = nil
+				releasedGuardAt = nil
 				if isGuardRequested then
 					endGuard(character, true)
 				end
@@ -1198,6 +1244,21 @@ function Input.Start()
 		-- must not keep using the old objects; cleanup never resets action deadlines or sequences.
 		characterTrove:Connect(RunService.Heartbeat, function()
 			updateGuardInput(character)
+			local queued = queuedOpener
+			if queued then
+				local now = os.clock()
+				local weapon = readyWeapon(character)
+				if
+					now >= queued.expiresAt
+					or not weapon
+					or not EquipmentSelection.Same(queued.selection, weapon)
+				then
+					queuedOpener = nil
+				elseif now >= nextAttackAt and hasRecovered(character) then
+					queuedOpener = nil
+					attack(character, false)
+				end
+			end
 			local first = opener
 			if first then
 				local now = os.clock()
@@ -1237,7 +1298,15 @@ function Input.Start()
 	if localPlayer.Character then
 		lifecycleTrove:Add(task.defer(bindCharacter, localPlayer.Character))
 	end
-	lifecycleTrove:Add(task.defer(createCombatButtons))
+	-- Some devices deliver the first touch without a TouchEnabled change signal.
+	local function syncTouch()
+		setTouchEnabled(UserInputService.TouchEnabled)
+	end
+	lifecycleTrove:Connect(UserInputService:GetPropertyChangedSignal("TouchEnabled"), syncTouch)
+	lifecycleTrove:Connect(UserInputService.TouchStarted, function()
+		setTouchEnabled(true)
+	end)
+	lifecycleTrove:Add(task.defer(syncTouch))
 
 	stopImpl = function()
 		endGuard(getCharacter(), false)

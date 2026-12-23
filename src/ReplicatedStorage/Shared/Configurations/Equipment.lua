@@ -9,10 +9,10 @@ local ElementalSwordEffects = require(script.Parent.ElementalSwordEffects)
 -- Client fallbacks and the prototype wooden profiles share one set of tuning values.
 local PRESENTATION_DEFAULTS = {
 	cooldownSeconds = 1,
-	swingDurationSeconds = 0.72,
+	swingDurationSeconds = 0.60,
 	raiseSeconds = 0.12,
 	raiseTimeoutSeconds = 0.8,
-	lowerSeconds = 0.15,
+	lowerSeconds = 0.10,
 	lowerTimeoutSeconds = 0.8,
 	hitStartFallbackSeconds = 0.22,
 	contactWindowSeconds = 0.22,

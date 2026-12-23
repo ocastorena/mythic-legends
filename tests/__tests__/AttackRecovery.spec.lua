@@ -1,0 +1,49 @@
+--!strict
+-- ServerStorage/Tests/__tests__/AttackRecovery.spec
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
+local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
+local AttackRecovery =
+	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.AttackRecovery)
+local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
+local recovery = CombatRuntime.attackRecovery
+
+describe("Sword attack recovery", function()
+	it("buffers only the end of the cooldown and starts at the deadline", function()
+		local nextStartAt = recovery.bufferSeconds
+		expect(AttackRecovery.Decide(0, nextStartAt + 0.001, true, nil)).toBeNil()
+		expect(AttackRecovery.Decide(0, nextStartAt, true, nil)).toBe("Queue")
+		expect(AttackRecovery.Decide(nextStartAt, nextStartAt, true, nil)).toBe("Start")
+	end)
+
+	it("waits for a manually released Shield without bypassing the sword cooldown", function()
+		local nextStartAt = recovery.bufferSeconds / 2
+		expect(AttackRecovery.Decide(0, recovery.bufferSeconds + 0.001, false, 0)).toBeNil()
+		expect(AttackRecovery.Decide(0, nextStartAt, false, 0)).toBe("Queue")
+		expect(AttackRecovery.Decide(nextStartAt, nextStartAt, false, 0)).toBe("Queue")
+		expect(AttackRecovery.Decide(nextStartAt + 0.01, nextStartAt, true, 0)).toBe("Start")
+	end)
+
+	it("rejects a blocked attack without a recent manual release", function()
+		expect(AttackRecovery.Decide(1, 1, false, nil)).toBeNil()
+		expect(AttackRecovery.Decide(1, 1 + recovery.bufferSeconds / 2, false, nil)).toBeNil()
+		expect(AttackRecovery.Decide(recovery.maxWaitSeconds - 0.001, 0, false, 0)).toBe("Queue")
+		expect(AttackRecovery.Decide(recovery.maxWaitSeconds, 0, false, 0)).toBeNil()
+	end)
+
+	it("finishes both blade contact windows before the swing lock and cooldown end", function()
+		local sword = Equipment.profiles.wooden_sword
+		local markers = assert(sword.hitMarkers, "Missing wooden sword contact markers")
+		local chain = CombatRuntime.swordChain
+		local lock = assert(sword.swingDurationSeconds, "Missing wooden sword swing duration")
+		local cooldown = assert(sword.cooldownSeconds, "Missing wooden sword cooldown")
+		expect(markers.startSeconds < markers.endSeconds).toBe(true)
+		expect(markers.endSeconds < lock).toBe(true)
+		expect(chain.sweepStartSeconds < chain.sweepEndSeconds).toBe(true)
+		expect(chain.sweepEndSeconds < lock).toBe(true)
+		expect(lock < cooldown).toBe(true)
+	end)
+end)

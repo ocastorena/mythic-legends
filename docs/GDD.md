@@ -479,6 +479,12 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
   only one input. The sweep can start from 0.55 through 1.20 seconds after the opener,
   once its animation and hit-stop finish. Guard, Arena exit or Equipment changes end the chain.
   After the sweep, wait one second before starting a new opener.
+- Remember one fresh attack during the last 0.15 seconds of normal cooldown or while
+  the Shield finishes lowering after a deliberate release, provided the cooldown is
+  already in that window or over. A new Shield hold takes priority. Tapping during
+  guard or a forced guard break cannot queue an attack.
+- Movement stays available throughout sword recovery. A held movement direction
+  resumes when the Shield finishes lowering, subject to existing movement restrictions.
 - A player needs enough Stamina, a ready weapon cooldown, and no active Shield action to attack. An
   activated swing consumes its full Stamina cost even when it misses; rejected actions do not
   consume Stamina.
@@ -646,6 +652,8 @@ elemental variants, including Featured copies:
 | Stamina on character spawn, including respawn after reset | 100 |
 | Sword attack cost | 20 |
 | Minimum interval between sword starts | 1 second normally, 0.55 seconds for the linked sweep |
+| Sword recovery before guard | 0.60 seconds from each start and until the swing finishes |
+| Shield raise and lower minimums | 0.12 seconds to raise, 0.10 seconds to lower |
 | Recovery while the Shield is fully lowered | 10 Stamina per second |
 | Wooden Shield block cost and minimum guard Stamina | 30 each |
 | First-crafted Shield block cost and minimum guard Stamina | 25 each |

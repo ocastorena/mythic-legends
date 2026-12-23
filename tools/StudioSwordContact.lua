@@ -156,7 +156,29 @@ local function swing(target: Player, offset: Vector3, motion: string)
 		touch:SendTouch(1, Enum.UserInputState.End, point)
 		return os.clock()
 	end
-	if motion == "Drag" then
+	if motion == "Counter" then
+		local button = player.PlayerGui.CombatActionGui.CombatActions.SecondaryShieldButton
+		local center = button.AbsolutePosition + button.AbsoluteSize / 2
+		local character = assert(player.Character, "Missing guard character")
+		touch:SendTouch(2, Enum.UserInputState.Begin, center)
+		local protected = settled(function()
+			return character:GetAttribute("ShieldGuarding") == true
+		end, 1.6)
+		local released = false
+		local listener = input.TouchEnded:Connect(function()
+			released = true
+		end)
+		touch:SendTouch(2, Enum.UserInputState.End, center)
+		-- Tap as soon as the release is delivered, before the server confirms lowering.
+		local deadline = os.clock() + 0.3
+		repeat
+			step:Wait()
+		until released or os.clock() > deadline
+		listener:Disconnect()
+		assert(protected, "Shield did not raise before counterattack")
+		assert(released and character:GetAttribute("ShieldGuarding"), "Missed the Shield recovery window")
+		tap()
+	elseif motion == "Drag" then
 		-- Return to the origin to catch recognizers that check only the release point.
 		-- Background test clients can batch both moves into a single input frame.
 		local moved = false
@@ -193,7 +215,7 @@ local function swing(target: Player, offset: Vector3, motion: string)
 			local character = assert(player.Character, "Missing guard character")
 			repeat
 				step:Wait()
-			until button.Interactable and os.clock() - first >= 0.4 or os.clock() - first >= 0.52
+			until button.Interactable and os.clock() - first >= 0.32 or os.clock() - first >= 0.46
 			touch:SendTouch(2, Enum.UserInputState.Begin, center)
 			local queued = settled(function()
 				return button.Pending.Visible and character:GetAttribute("SwingLocked") == true
@@ -283,6 +305,11 @@ local function run()
 	local report = combat:WaitForChild("ReportHit") :: RemoteEvent
 	start.OnServerEvent:Connect(function(player, request)
 		if player == shooter then
+			local character = player.Character
+			if not character or character:GetAttribute("GuardPhase") ~= "Lowered"
+				or character:GetAttribute("ShieldGuarding") then
+				failure = "Attack requested before the Shield finished lowering"
+			end
 			starts += 1
 			if starts == 1 then
 				opener = request.sequence
@@ -318,6 +345,7 @@ local function run()
 		{ motion = "Drag", distance = 4.5, hits = 0 },
 		{ motion = "Cancel", distance = 7, hits = 0 },
 		{ motion = "Guard", distance = 7, hits = 0 },
+		{ motion = "Counter", distance = 4.5, hits = 1 },
 		{ motion = "Chain", distance = 2.6, side = -3.6, hits = 1 },
 	}
 	for i, trial in trials do
@@ -372,7 +400,8 @@ local function run()
 			feedback or 0
 		)
 		assert(accepted == (expectedStarts > 0), summary)
-		assert(guardStarts == (if trial.motion == "Guard" then 1 else 0), summary)
+		local usesShield = trial.motion == "Guard" or trial.motion == "Counter"
+		assert(guardStarts == (if usesShield then 1 else 0), summary)
 		assert(character:GetAttribute("GuardPhase") == "Lowered", "Shield stayed up after release")
 		assert(starts == expectedStarts and reports == expected and feedback == expected, summary)
 		if trial.motion == "Chain" then

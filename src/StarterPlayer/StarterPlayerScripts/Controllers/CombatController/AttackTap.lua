@@ -46,9 +46,7 @@ function AttackTap.Finish<T>(touches: Touches<T>, finger: T, position: Vector3, 
 end
 
 function AttackTap.Bind(owner: Trove.Trove, canStart: () -> boolean, attack: () -> ())
-	if not UserInputService.TouchEnabled then
-		return
-	end
+	-- The first real touch can arrive before TouchEnabled changes at startup.
 	local ModalState = require(script.Parent.Parent.Parent.UI.State.ModalState)
 	local player = Players.LocalPlayer
 	local playerGui = player.PlayerGui
@@ -103,6 +101,11 @@ function AttackTap.Bind(owner: Trove.Trove, canStart: () -> boolean, attack: () 
 		end
 	end)
 	owner:Connect(UserInputService.WindowFocusReleased, clear)
+	owner:Connect(UserInputService:GetPropertyChangedSignal("TouchEnabled"), function()
+		if not UserInputService.TouchEnabled then
+			clear()
+		end
+	end)
 	owner:Connect(UserInputService.TextBoxFocused, clear)
 	owner:Connect(GuiService.MenuOpened, clear)
 	owner:Connect(player.CharacterRemoving, clear)

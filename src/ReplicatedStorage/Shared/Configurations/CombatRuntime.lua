@@ -85,6 +85,8 @@ return FreezeUtil.DeepFreeze({
 	-- Do not sweep an avatar across a teleport or large replication correction.
 	maxContactStepStuds = 4,
 	attackTap = { maxSeconds = 0.25, maxTravelPixels = 12 },
+	-- Reserve one fresh opener across the end of cooldown or a voluntary Shield release.
+	attackRecovery = { bufferSeconds = 0.15, maxWaitSeconds = 0.45 },
 	-- Accelerate only the draw. Return to normal before the trail and contact markers.
 	swordOpener = {
 		drawSpeed = 1.9,

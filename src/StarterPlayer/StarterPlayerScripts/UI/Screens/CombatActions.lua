@@ -4,7 +4,6 @@
 local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 
 local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
 
 local Types = require(script.Parent.Parent.Parent.Types)
 local CombatIcon = require(script.Parent.Parent.Components.CombatIcon)
@@ -18,7 +17,7 @@ export type Props = {
 	combatController: Types.CombatControllerApi,
 }
 
-local function createShield(root: Frame): (ImageButton, (Types.GuardButtonState) -> ())
+local function createShield(root: Frame): ImageButton
 	local button = Instance.new("ImageButton")
 	button.Name = "SecondaryShieldButton"
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -28,17 +27,14 @@ local function createShield(root: Frame): (ImageButton, (Types.GuardButtonState)
 	button.Image = ""
 	button.Parent = root
 
-	if UserInputService.TouchEnabled then
-		return button, CombatIcon.MountShield(button)
-	end
-	return button, function() end
+	return button
 end
 
 local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenGui
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local screenGui = scope:New("ScreenGui")({
 		Name = "CombatActionGui",
-		Enabled = UserInputService.TouchEnabled,
+		Enabled = false,
 		DisplayOrder = 20,
 		IgnoreGuiInset = true,
 		ResetOnSpawn = false,
@@ -54,7 +50,14 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 	root.BackgroundTransparency = 1
 	root.Visible = false
 	root.Parent = screenGui
-	local shieldButton, showShield = createShield(root)
+	local shieldButton = createShield(root)
+	local showShield: ((Types.GuardButtonState) -> ())? = nil
+	local function setTouchEnabled(enabled: boolean)
+		if enabled and not showShield then
+			showShield = CombatIcon.MountShield(shieldButton)
+		end
+		screenGui.Enabled = enabled
+	end
 	local function getJumpButton(): GuiButton?
 		local touchGui = playerGui:FindFirstChild("TouchGui")
 		local frame = touchGui and touchGui:FindFirstChild("TouchControlFrame")
@@ -91,7 +94,12 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 	local unbind = props.combatController.BindView({
 		root = root,
 		shieldButton = shieldButton,
-		setActionState = showShield,
+		setTouchEnabled = setTouchEnabled,
+		setActionState = function(state)
+			if showShield then
+				showShield(state)
+			end
+		end,
 		relayout = relayout,
 	})
 	table.insert(scope, unbind)

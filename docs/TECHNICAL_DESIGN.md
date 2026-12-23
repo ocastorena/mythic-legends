@@ -496,6 +496,13 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
    Wait for the opener's payment acknowledgement and the end of its track, including
    hit-stop. Recheck eligibility before sending the linked request with `previousSequence`.
    Expired inputs never turn into a new opener.
+   For a fresh opener, `CombatRuntime.attackRecovery` allows one tap or click in the
+   final 150 ms of cooldown, including during voluntary Shield lowering. A recent
+   manual release also permits the input when cooldown is over. Wait up to 450 ms
+   for the matching guard to finish lowering, the swing to finish and cooldown to
+   expire. Recheck the original weapon mount, Stamina and Arena status before starting.
+   A fresh guard, menu, loss of focus, character or Equipment change clears the input.
+   Movement and aim remain live until the attack starts.
 3. During that window, the client sweeps the visible sword blade through interpolated grip poses
    between frames. The mounted box stays at its fixed offset from the grip as the sword rotates.
    For each blade sample, compare the defender's limbs at the same instant in the frame.
@@ -854,9 +861,9 @@ values cannot authorize protection.
 
 The current implementation isolates deterministic accounting in
 [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua). A completed hit
-does not shorten its independent swing deadline. Equipment defines the initial 0.72-second swing
+does not shorten its independent swing deadline. Equipment defines the initial 0.60-second swing
 lock and 1-second start interval separately. Initial guard transitions use a 120 ms raise
-minimum, a 150 ms lower minimum and a 0.8-second timeout in each direction. Early markers wait
+minimum, a 100 ms lower minimum and a 0.8-second timeout in each direction. Early markers wait
 for the minimum. Missing raise markers force an unprotected lowering, and missing lower markers
 finish cleanup at the timeout.
 Lazy settlement splits at those deadlines before adding any lowered-time recovery. These transition
