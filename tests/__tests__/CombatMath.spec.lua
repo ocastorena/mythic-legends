@@ -35,6 +35,28 @@ describe("CombatMath.IsWithinGuardArc", function()
 		expect(CombatMath.IsWithinGuardArc(Vector3.new(0, 0, -5), target, facing, 360)).toBe(true)
 	end)
 
+	it("protects against vertical hits and tilted facing only for a full guard", function()
+		local check = CombatMath.IsWithinGuardArc
+		for _, vertical in { Vector3.yAxis, -Vector3.yAxis } do
+			expect(check(vertical * 5, target, facing, 360)).toBe(true)
+			expect(check(facing * 5, target, vertical, 360)).toBe(true)
+			expect(check(vertical * 5, target, facing, 110)).toBe(false)
+			expect(check(facing * 5, target, vertical, 110)).toBe(false)
+		end
+	end)
+
+	it("rejects nonfinite geometry and arc angles", function()
+		local check = CombatMath.IsWithinGuardArc
+		for _, value in { math.huge, -math.huge, 0 / 0 } do
+			local invalid = Vector3.new(0, value, 1)
+			expect(check(invalid, target, facing, 360)).toBe(false)
+			expect(check(facing, invalid, facing, 360)).toBe(false)
+			expect(check(facing, target, invalid, 360)).toBe(false)
+			expect(check(facing, target, facing, value)).toBe(false)
+			expect(check(invalid, target, facing, 110)).toBe(false)
+		end
+	end)
+
 	it("rejects overlapping positions that have no stable direction", function()
 		expect(CombatMath.IsWithinGuardArc(target, target, facing, 360)).toBe(false)
 	end)

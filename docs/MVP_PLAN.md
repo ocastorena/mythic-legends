@@ -203,6 +203,16 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   All clients logged the expected reaction, sound and effect for their role. A separate
   landscape phone preview exposed close-range occlusion. Moving the blue ripple to the visible
   side of the bubble and lifting the gold burst kept them visible behind the attacker.
+- [x] **Check knockback and recovery under latency.** At 75 ms each way, a jumping target
+  rebounded 5.24 studs above standing height. Braking before floor impact reduced that
+  rebound to 0.20 studs in the repeat trial. Each of seven jump launches landed once.
+  With four Studio clients on Standard Mobile, 13 swings produced 15 launches and three
+  Shield slides of 9.83–9.90 studs. The three-target swing launched all three players.
+  Walls and other players interrupted travel. Replaying an old slide during a launch or
+  an old launch during a slide left the current reaction intact. All 15 launches landed
+  once and restored control. No slide or launch constraint remained active. With network
+  simulation off, a defender sliding off a ledge kept falling through recovery, and a
+  reset during launch left the new character free to move.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.

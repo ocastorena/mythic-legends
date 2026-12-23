@@ -6,7 +6,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
-local rememberedHits = Trove.new()
+local LaunchMotion = require(script.Parent.LaunchMotion)
 
 local ShieldSlide = {}
 
@@ -20,10 +20,8 @@ type SlideState = {
 	tasks: Trove.Trove,
 }
 
-local seenHitIds: { [number]: boolean } = {}
 local activeStates: { [Model]: SlideState } = {}
 
-local HIT_ID_MEMORY_SECONDS = 5
 local MAX_PLANAR_SPEED = 100
 local MIN_SLIDE_SECONDS = 0.08
 local MAX_SLIDE_SECONDS = 0.75
@@ -58,23 +56,15 @@ end
 
 function ShieldSlide.Apply(
 	character: Model,
-	hitId: number,
 	launchVelocity: Vector3,
 	durationSeconds: number
 ): boolean
-	if seenHitIds[hitId] then
-		return true
-	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 		return false
 	end
-	if
-		hitId % 1 ~= 0
-		or durationSeconds ~= durationSeconds
-		or not isFiniteVector(launchVelocity)
-	then
+	if durationSeconds ~= durationSeconds or not isFiniteVector(launchVelocity) then
 		return false
 	end
 
@@ -86,12 +76,6 @@ function ShieldSlide.Apply(
 		planarVelocity = planarVelocity.Unit * MAX_PLANAR_SPEED
 	end
 	local duration = math.clamp(durationSeconds, MIN_SLIDE_SECONDS, MAX_SLIDE_SECONDS)
-
-	seenHitIds[hitId] = true
-	rememberedHits:Add(task.delay(HIT_ID_MEMORY_SECONDS, function()
-		seenHitIds[hitId] = nil
-		rememberedHits:Pop(coroutine.running())
-	end))
 
 	local previous = activeStates[character]
 	if previous then
@@ -139,16 +123,12 @@ function ShieldSlide.Apply(
 			and linearVelocity.Parent
 		do
 			local step = RunService.PreSimulation:Wait()
-			elapsed += step
-			local alpha = math.clamp(elapsed / duration, 0, 1)
-			local speedScale = 1
-			if alpha > FULL_SPEED_FRACTION then
-				local releaseAlpha = (alpha - FULL_SPEED_FRACTION) / (1 - FULL_SPEED_FRACTION)
-				-- Smoothly brake the planar slide without touching vertical velocity.
-				speedScale = 1 - (releaseAlpha * releaseAlpha * (3 - 2 * releaseAlpha))
-			end
+			local speedScale = LaunchMotion.SlideScale(elapsed, duration, step, FULL_SPEED_FRACTION)
 			linearVelocity.PlaneVelocity =
 				Vector2.new(planarVelocity.X * speedScale, planarVelocity.Z * speedScale)
+			-- Keep the constraint through the last physics step of the brake.
+			RunService.PostSimulation:Wait()
+			elapsed += step
 		end
 		cleanup(state)
 	end))
@@ -167,8 +147,6 @@ function ShieldSlide.ClearAll()
 	for character in activeStates do
 		ShieldSlide.Clear(character)
 	end
-	rememberedHits:Clean()
-	table.clear(seenHitIds)
 end
 
 return ShieldSlide

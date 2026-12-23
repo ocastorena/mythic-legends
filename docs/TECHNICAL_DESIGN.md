@@ -567,6 +567,10 @@ temporary knockback immunity, relays the launch to the target client, and broadc
 impact presentation. Each hit's launch, effect, and any Dark Stamina return resolve once. The server
 never applies health damage.
 
+For a full 360° Shield, a valid attacker directly above or below the defender still falls
+inside the guard arc, including while the defender is tilted. Narrower arcs require a
+horizontal direction and facing. Coincident positions cannot establish a direction.
+
 Reporting hits does not end the swing's action lock. Guard remains unavailable
 until the configured, server-owned swing duration ends. An accepted guard activation invalidates any
 outstanding hit authorization from the finished swing, so a late report cannot land while the
@@ -675,8 +679,14 @@ connected-player/tumbling behavior still needs multiplayer verification with app
 
 ### Target client and presentation
 
-- The target client applies the relayed launch with a short eased force curve rather than a delayed
-  velocity spike. Hit IDs prevent the same launch from being applied twice.
+- The target client accepts increasing server hit IDs across launches and Shield slides. It
+  discards old and repeated IDs before replacing the active reaction and removes the force or
+  slide constraint when the character leaves.
+- [LaunchMotion](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchMotion.lua)
+  integrates the eased launch and gravity compensation over the active part of each simulation
+  step. If the floor cancels a fall during launch, the remaining lift stops at the authorized
+  vertical speed. The Shield slide averages its full-speed and braking portions over each step
+  and constrains only horizontal velocity through the last step.
 - Temporary knockback immunity starts after an accepted hit and rejects further accepted weapon
   knockback hits until its configured duration ends. It does not disable or counteract normal
   player-body collisions, and those contacts do not grant or refresh immunity.
@@ -726,10 +736,13 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   ends emission and produces one floor-aligned dust burst. These observations are cosmetic
   and independent of the server's Earth landing check.
 - The defender's [Knockback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Knockback.lua)
-  samples collidable ground after each physics step. On a hard descent to a fixed floor it softens
-  vertical motion at foot height and bounds secondary spin while the torso settles. Horizontal
-  motion and collisions continue through the skid. [CombatRuntime](../src/ReplicatedStorage/Shared/Configurations/CombatRuntime.lua)
-  owns the contact thresholds and settling interval. The existing recovery follows settling.
+  checks for a fixed floor within one step of a hard descent so it can soften the impact
+  before an inverted avatar rebounds. Horizontal motion and collisions continue through the
+  skid. Only observed support after simulation starts settling. After recovery, the client
+  checks fixed ground at standing height again before setting the avatar upright and stopping
+  its motion. A timeout releases control without moving the avatar to a lower floor.
+  [CombatRuntime](../src/ReplicatedStorage/Shared/Configurations/CombatRuntime.lua)
+  owns the contact thresholds and settling interval.
 - Visual and audio presentation is cosmetic. Failure to render an effect must not change hit
   validation, capture progress, temporary knockback immunity, or server-owned elemental effect state.
 

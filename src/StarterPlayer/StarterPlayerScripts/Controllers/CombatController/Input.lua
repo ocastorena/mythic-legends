@@ -747,23 +747,32 @@ function Input.Start()
 			else fallback
 	end
 
+	-- Launches and slides share one increasing server hit ID. Check it before
+	-- either handler can cancel a newer reaction of the other kind.
+	local lastReactionId = 0
 	local function applyLaunch(rawPayload: unknown)
 		if type(rawPayload) ~= "table" then
 			return
 		end
 		local payload = rawPayload :: { [string]: unknown }
-		if type(payload.hitId) ~= "number" or typeof(payload.launchVelocity) ~= "Vector3" then
+		if
+			type(payload.hitId) ~= "number"
+			or payload.hitId % 1 ~= 0
+			or payload.hitId <= lastReactionId
+			or typeof(payload.launchVelocity) ~= "Vector3"
+			or (payload.reactionType ~= "ShieldSlide" and payload.reactionType ~= "Launch")
+		then
 			return
 		end
 		local character = getCharacter()
 		if not character or payload.character ~= character then
 			return
 		end
+		lastReactionId = payload.hitId
 		if payload.reactionType == "ShieldSlide" then
 			Knockback.Clear(character)
 			ShieldSlide.Apply(
 				character,
-				payload.hitId,
 				payload.launchVelocity,
 				numberOr(
 					payload.slideDurationSeconds,
@@ -772,13 +781,9 @@ function Input.Start()
 			)
 			return
 		end
-		if payload.reactionType ~= "Launch" then
-			return
-		end
 		ShieldSlide.Clear(character)
 		Knockback.Apply(
 			character,
-			payload.hitId,
 			payload.launchVelocity,
 			if typeof(payload.angularVelocity) == "Vector3"
 				then payload.angularVelocity
@@ -1055,6 +1060,8 @@ function Input.Start()
 
 	lifecycleTrove:Connect(localPlayer.CharacterRemoving, function(character: Model)
 		characterTrove:Clean()
+		Knockback.Clear(character)
+		ShieldSlide.Clear(character)
 		clearActiveAttack()
 		endGuard(character, false)
 		stopGuardTracks(0)

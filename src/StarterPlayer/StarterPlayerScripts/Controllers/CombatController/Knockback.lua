@@ -6,12 +6,11 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local landing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).landing
-local rememberedHits = Trove.new()
+local LaunchMotion = require(script.Parent.LaunchMotion)
 
 local Knockback = {}
 
 type ReactionState = {
-	token: number,
 	character: Model,
 	humanoid: Humanoid,
 	root: BasePart,
@@ -24,11 +23,8 @@ type ReactionState = {
 	tasks: Trove.Trove,
 }
 
-local seenHitIds: { [number]: boolean } = {}
 local activeStates: { [Model]: ReactionState } = {}
-local nextToken = 0
 
-local HIT_ID_MEMORY_SECONDS = 5
 local MAX_LAUNCH_SPEED = 140
 local MAX_VELOCITY_CORRECTION = 180
 local MAX_ANGULAR_SPEED = 20
@@ -53,11 +49,12 @@ local function isFiniteVector(vector: Vector3): boolean
 		and vector.Magnitude < math.huge
 end
 
-local function groundParams(character: Model): RaycastParams
+local function groundParams(character: Model, root: BasePart): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
 	params.RespectCanCollide = true
+	params.CollisionGroup = root.CollisionGroup
 	params.IgnoreWater = true
 	return params
 end
@@ -65,7 +62,22 @@ end
 local function hasGroundSupport(state: ReactionState, params: RaycastParams): boolean
 	local part = state.supportPart or state.root
 	local bottom = part.Position - Vector3.yAxis * math.max(0, getVerticalHalfExtent(part) - 0.05)
-	return workspace:Raycast(bottom, -Vector3.yAxis * GROUND_DISTANCE, params) ~= nil
+	local hit = workspace:Raycast(bottom, -Vector3.yAxis * GROUND_DISTANCE, params)
+	return hit ~= nil and hit.Normal.Y > landing.minimumGroundNormalY
+end
+
+local function fixedFloor(
+	state: ReactionState,
+	params: RaycastParams,
+	extra: number
+): RaycastResult?
+	local root = state.root
+	local reach = state.humanoid.HipHeight + root.Size.Y * 0.5 + landing.supportAllowanceStuds
+	local hit = workspace:Raycast(root.Position, -Vector3.yAxis * (reach + extra), params)
+	if hit and hit.Normal.Y > landing.minimumGroundNormalY and hit.Instance.Anchored then
+		return hit
+	end
+	return nil
 end
 
 local function cleanupActuator(state: ReactionState)
@@ -95,11 +107,9 @@ local function recover(state: ReactionState, shouldSettle: boolean)
 	end
 	state.root.AssemblyAngularVelocity = Vector3.zero
 	if shouldSettle then
-		local velocity = state.root.AssemblyLinearVelocity
-		state.root.AssemblyLinearVelocity = Vector3.new(velocity.X * 0.35, 0, velocity.Z * 0.35)
-		local params = groundParams(state.character)
-		local floor =
-			workspace:Raycast(state.root.Position + Vector3.yAxis * 2, -Vector3.yAxis * 10, params)
+		-- The skid can carry a player off a ledge during recovery. Never snap
+		-- to a lower floor, the top of a nearby player, or an overhead obstacle.
+		local floor = fixedFloor(state, groundParams(state.character, state.root), 0)
 		if floor then
 			local look =
 				Vector3.new(state.root.CFrame.LookVector.X, 0, state.root.CFrame.LookVector.Z)
@@ -113,7 +123,8 @@ local function recover(state: ReactionState, shouldSettle: boolean)
 			state.root.AssemblyLinearVelocity = Vector3.zero
 		end
 	end
-	if not state.humanoid.AutoRotate then
+	local phase = state.character:GetAttribute("GuardPhase")
+	if not state.humanoid.AutoRotate and (phase == nil or phase == "Lowered") then
 		state.humanoid.AutoRotate = state.wasAutoRotate
 	end
 	local ownsPlatformStand = state.humanoid.PlatformStand
@@ -127,7 +138,6 @@ end
 
 function Knockback.Apply(
 	character: Model,
-	hitId: number,
 	launchVelocity: Vector3,
 	angularVelocity: Vector3,
 	durationSeconds: number,
@@ -135,35 +145,24 @@ function Knockback.Apply(
 	landingRecoverySeconds: number,
 	onLanded: (() -> ())?
 ): boolean
-	if seenHitIds[hitId] then
-		return true
-	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 		return false
 	end
 	if
-		hitId % 1 ~= 0
-		or durationSeconds ~= durationSeconds
+		durationSeconds ~= durationSeconds
 		or not isFiniteVector(launchVelocity)
 		or not isFiniteVector(angularVelocity)
 	then
 		return false
 	end
-	seenHitIds[hitId] = true
-	rememberedHits:Add(task.delay(HIT_ID_MEMORY_SECONDS, function()
-		seenHitIds[hitId] = nil
-		rememberedHits:Pop(coroutine.running())
-	end))
 
 	local previous = activeStates[character]
 	if previous then
 		recover(previous, false)
 	end
-	nextToken += 1
 	local state: ReactionState = {
-		token = nextToken,
 		character = character,
 		humanoid = humanoid,
 		root = root,
@@ -219,26 +218,54 @@ function Knockback.Apply(
 			and vectorForce.Parent
 		do
 			local simulationStep = RunService.PreSimulation:Wait()
-			local activeStep = math.min(simulationStep, forceDuration - elapsed)
-			local alpha = (elapsed + activeStep * 0.5) / forceDuration
-			local easeRate = (math.pi * 0.5 / forceDuration) * math.sin(math.pi * alpha)
-			local acceleration = velocityDelta * easeRate + Vector3.yAxis * workspace.Gravity
-			vectorForce.Force = acceleration * root.AssemblyMass * (activeStep / simulationStep)
+			if simulationStep <= 0 then
+				vectorForce.Force = Vector3.zero
+				continue
+			end
+			local change = LaunchMotion.LaunchStep(
+				velocityDelta,
+				root.AssemblyLinearVelocity.Y,
+				desiredVelocity.Y,
+				elapsed,
+				forceDuration,
+				simulationStep,
+				workspace.Gravity
+			)
+			vectorForce.Force = change * (root.AssemblyMass / simulationStep)
 			RunService.PostSimulation:Wait()
-			elapsed += activeStep
+			elapsed += simulationStep
 		end
 		cleanupActuator(state)
 		state.tasks:Pop(coroutine.running())
 	end))
 
-	local params = groundParams(character)
-	-- Absorb a hard descent once at foot height. Sample support every physics
-	-- frame so a brief bounce between polls cannot restart the whole reaction.
+	local params = groundParams(character, root)
 	state.tasks:Add(task.defer(function()
 		local startedAt = os.clock()
 		local tookOff = false
+		local braking = false
 		local contactTime: number? = nil
 		while activeStates[character] == state and not state.isCleaned do
+			-- An inverted avatar can strike the floor and rebound in one
+			-- physics step. Slow the descent before that step, preserving XZ.
+			local step = RunService.PreSimulation:Wait()
+			local before = root.AssemblyLinearVelocity
+			if
+				tookOff
+				and not state.force
+				and not contactTime
+				and before.Y <= -landing.hardDescentSpeed
+			then
+				local drop = -before.Y * step + 0.5 * workspace.Gravity * step * step
+				braking = fixedFloor(state, params, drop) ~= nil
+				if braking then
+					root.AssemblyLinearVelocity =
+						Vector3.new(before.X, -landing.contactDescentSpeed, before.Z)
+					root.AssemblyAngularVelocity = Vector3.zero
+				end
+			end
+
+			-- A predicted floor never counts as a landing by itself.
 			local dt = RunService.PostSimulation:Wait()
 			local velocity = root.AssemblyLinearVelocity
 			if not tookOff then
@@ -246,35 +273,18 @@ function Knockback.Apply(
 			end
 			local settled = false
 			if tookOff and not state.force then
-				if contactTime or velocity.Y <= -landing.hardDescentSpeed then
-					local reach = humanoid.HipHeight
-						+ root.Size.Y * 0.5
-						+ landing.supportAllowanceStuds
-					local floor = workspace:Raycast(root.Position, -Vector3.yAxis * reach, params)
-					if
-						floor
-						and floor.Normal.Y > landing.minimumGroundNormalY
-						and floor.Instance.Anchored
-					then
-						if not contactTime then
-							contactTime = 0
-							root.AssemblyLinearVelocity =
-								Vector3.new(velocity.X, -landing.contactDescentSpeed, velocity.Z)
-							root.AssemblyAngularVelocity = Vector3.zero
-						else
-							local spin = root.AssemblyAngularVelocity
-							if spin.Magnitude > landing.maximumGroundSpin then
-								root.AssemblyAngularVelocity = spin.Unit * landing.maximumGroundSpin
-							end
-							contactTime += dt
-							settled = contactTime >= landing.settleSeconds
-								and velocity.Y <= TAKEOFF_SPEED
-						end
-					else
-						contactTime = nil
+				if braking and fixedFloor(state, params, 0) then
+					local spin = root.AssemblyAngularVelocity
+					if spin.Magnitude > landing.maximumGroundSpin then
+						root.AssemblyAngularVelocity = spin.Unit * landing.maximumGroundSpin
 					end
-				elseif velocity.Y <= 0 and velocity.Y >= -MAX_LANDING_VERTICAL_SPEED then
-					settled = hasGroundSupport(state, params)
+					contactTime = if contactTime then contactTime + dt else 0
+					settled = contactTime >= landing.settleSeconds and velocity.Y <= TAKEOFF_SPEED
+				else
+					contactTime = nil
+					settled = velocity.Y <= 0
+						and velocity.Y >= -MAX_LANDING_VERTICAL_SPEED
+						and hasGroundSupport(state, params)
 				end
 			end
 			if settled then
@@ -287,7 +297,7 @@ function Knockback.Apply(
 				return
 			end
 			if os.clock() - startedAt >= math.max(0.1, maximumReactionSeconds) then
-				recover(state, true)
+				recover(state, false)
 				return
 			end
 		end
@@ -306,8 +316,6 @@ function Knockback.ClearAll()
 	for character in activeStates do
 		Knockback.Clear(character)
 	end
-	rememberedHits:Clean()
-	table.clear(seenHitIds)
 end
 
 return Knockback
