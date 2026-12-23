@@ -5,6 +5,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local LaunchMotion =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.LaunchMotion)
+local influence =
+	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime).directionalInfluence
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 local framePatterns = { { 1 / 60 }, { 1 / 30 }, { 0.013, 0.057, 0.041 }, { 0.4 } }
@@ -46,6 +48,96 @@ describe("LaunchMotion.LaunchStep", function()
 		end
 		expect(step(target, 0, 48, 0.1, 0.1, 0.02, 80)).toBe(Vector3.zero)
 	end)
+end)
+
+describe("LaunchMotion.InfluenceInput", function()
+	it("keeps the same thumb direction through a camera turn until release", function()
+		local read = LaunchMotion.InfluenceInput
+		local view = CFrame.Angles(0, math.pi, 0) * CFrame.Angles(-0.65, 0, 0)
+		local stick = Vector3.xAxis * 0.75
+		local _, held = read(stick, CFrame.identity, nil)
+		local right = read(-stick, view, held)
+		local reversed = read(stick, view, held)
+		expect((right - stick).Magnitude).toBeCloseTo(0, 4)
+		expect((reversed + stick).Magnitude).toBeCloseTo(0, 4)
+		local idle, released = read(Vector3.zero, view, held)
+		expect(idle).toBe(Vector3.zero)
+		expect(released).toBeNil()
+		local fresh = read(-stick, view, released)
+		expect((fresh + stick).Magnitude).toBeCloseTo(0, 4)
+	end)
+end)
+
+describe("LaunchMotion.InfluenceStep", function()
+	local step = LaunchMotion.InfluenceStep
+	local launch = Vector3.new(0, 48, -36)
+	local window = influence.durationSeconds
+	local limit = math.rad(influence.maxDegrees)
+
+	it("turns equally in both directions across frame rates and clips the last step", function()
+		for _, pattern in framePatterns do
+			for _, sign in { -1, 1 } do
+				local velocity, elapsed, index = launch, 0, 1
+				while elapsed < window do
+					local dt = pattern[index]
+					velocity += step(launch, velocity, Vector3.xAxis * sign, elapsed, dt)
+					elapsed += dt
+					index = index % #pattern + 1
+				end
+				expect(velocity.X).toBeCloseTo(sign * 36 * math.sin(limit), 4)
+				expect(velocity.Z).toBeCloseTo(-36 * math.cos(limit), 4)
+				expect(velocity.Y).toBe(launch.Y)
+			end
+		end
+	end)
+
+	it("ignores stick drift, neutral, forward, back, and late input", function()
+		for _, input in
+			{
+				Vector3.zero,
+				Vector3.xAxis * (influence.deadZone * 0.5),
+				Vector3.zAxis,
+				-Vector3.zAxis,
+			}
+		do
+			expect(step(launch, launch, input, 0, window)).toBe(Vector3.zero)
+		end
+		expect(step(launch, launch, Vector3.xAxis, window, 0.1)).toBe(Vector3.zero)
+		expect(step(launch, launch, Vector3.xAxis, 0, 0)).toBe(Vector3.zero)
+		expect(step(Vector3.yAxis, launch, Vector3.xAxis, 0, window)).toBe(Vector3.zero)
+	end)
+
+	it(
+		"scales partial stick travel and spends only the remaining time after a direction change",
+		function()
+			local half = Vector3.xAxis * ((1 + influence.deadZone) * 0.5)
+			local partial = launch + step(launch, launch, half, 0, window)
+			local early = launch + step(launch, launch, Vector3.xAxis, 0, window / 2)
+			expect((partial - early).Magnitude).toBeCloseTo(0, 4)
+			expect(partial.X).toBeCloseTo(36 * math.sin(limit / 2), 4)
+			local corrected = early + step(launch, early, -Vector3.xAxis, window / 2, window)
+			expect((corrected - launch).Magnitude).toBeCloseTo(0, 4)
+		end
+	)
+
+	it(
+		"preserves actual speed and vertical descent after a collision or elemental launch",
+		function()
+			for _, speed in { 36 * 0.8, 36 * 1.15, 6 } do
+				local velocity = Vector3.new(speed, -21, 0)
+				local steered = velocity
+					+ step(Vector3.xAxis * 36, velocity, Vector3.zAxis, 0, window)
+				expect(steered.Y).toBe(-21)
+				expect(steered.Magnitude).toBeCloseTo(velocity.Magnitude, 4)
+				expect(steered.Z).toBeCloseTo(speed * math.sin(limit), 4)
+			end
+			for _, velocity in
+				{ Vector3.zero, Vector3.yAxis, Vector3.zAxis, Vector3.new(10, 2, -1) }
+			do
+				expect(step(launch, velocity, Vector3.xAxis, 0, window)).toBe(Vector3.zero)
+			end
+		end
+	)
 end)
 
 describe("LaunchMotion.SlideScale", function()

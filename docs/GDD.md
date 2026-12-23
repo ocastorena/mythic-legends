@@ -495,6 +495,16 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
 - Attacks produce immediate local swing and contact feedback. A confirmed hit applies one knockback
   reaction and temporary knockback immunity, with no health damage. Immunity prevents further
   accepted weapon-knockback hits for its configured duration; normal body collisions still apply.
+- After the initial launch push, use the movement thumbstick or movement keys to steer slightly
+  sideways in flight. A stronger sideways input produces a larger turn. The initial limit is
+  16° over 0.36 seconds. A held input keeps its direction if the camera turns. Releasing
+  keeps the current flight heading. Holding directly toward or away
+  from the attacker cannot brake or boost the launch. Steering preserves lift and horizontal
+  speed, ends before landing recovery, and never applies to Shield slides.
+- After a launch or paid Shield block, all players see a soft white outline on the immune
+  character. It pulses gently and fades as protection ends. Reduce Motion keeps the outline
+  steady before the fade. A blade crossing an immune opponent shows two pale streaks to the
+  attacker, without a hit pause, impact sound, or additional block cost.
 - A confirmed unblocked hit briefly pauses the attacker's swing animation. Several hits on one
   swing produce a short stutter, with visible blade movement between pauses. Movement, launch,
   guard, Stamina and cooldown clocks continue normally.
@@ -536,6 +546,8 @@ Crafted and Featured copies of the same named sword have the same effect.
 - Water and Earth restrict voluntary movement only. They do not stop forced knockback or change
   normal body collisions. Earth never prevents attacking or guarding. Ring membership and capture
   progress still follow the ordinary position and eligibility rules.
+- Water changes walking speed only. A pending Earth root permits steering until landing.
+  Active roots and Shield use prevent steering without canceling any existing launch momentum.
 - Fire drains Stamina while normal recovery still follows the existing Shield rules. It can reduce
   net recovery while fully lowered; it does not independently switch regeneration off. Stamina
   cannot fall below zero, and falling below the guard minimum forces the Shield to lower normally.

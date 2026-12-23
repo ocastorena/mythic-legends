@@ -16,17 +16,22 @@ local GuardShell = {}
 local READY = Color3.fromRGB(83, 215, 255)
 local LOW = Color3.fromRGB(255, 88, 141)
 type Presentation = {
+	shell: BasePart?,
 	pulseAt: number,
 	exhausted: number,
 	refresh: () -> (),
 }
 local active: { [Model]: Presentation } = {}
 
-function GuardShell.Pulse(character: Model)
+function GuardShell.Impact(character: Model, reduced: boolean): BasePart?
 	local state = active[character]
-	if state then
+	if not state or not state.shell then
+		return nil
+	end
+	if not reduced then
 		state.pulseAt = os.clock()
 	end
+	return state.shell
 end
 
 -- Impact can beat both the attribute update and destruction of the contact
@@ -204,6 +209,7 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 			or not bubble:IsA("BasePart")
 		then
 			current = nil
+			state.shell = nil
 			scope:Clean()
 			return
 		end
@@ -231,7 +237,10 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 		local size = Vector3.one * guard.diameterStuds
 		local reduced = Motion.IsReduced()
 		shell.Size = if reduced then size else size * guard.shellStartFraction
-		shell.Parent = bubble
+		-- Keep the cosmetic sphere out of the avatar's immunity silhouette.
+		-- The weld still follows the original, server-owned contact bubble.
+		state.shell = shell
+		shell.Parent = workspace
 		bindRim(scope, character, shell, state)
 		if not reduced then
 			local info = TweenInfo.new(
@@ -251,7 +260,7 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 			refresh()
 		end
 	end
-	state = { pulseAt = -math.huge, exhausted = 0, refresh = refresh }
+	state = { shell = nil :: BasePart?, pulseAt = -math.huge, exhausted = 0, refresh = refresh }
 	active[character] = state
 	owner:Add(function()
 		active[character] = nil

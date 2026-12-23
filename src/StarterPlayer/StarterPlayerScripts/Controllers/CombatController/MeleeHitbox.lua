@@ -13,6 +13,7 @@ type Poses = {
 	origin: Vector3,
 	parts: { [BasePart]: CFrame },
 	shieldRadii: { [BasePart]: number },
+	immune: { [Model]: boolean },
 }
 
 type Contact = {
@@ -22,7 +23,7 @@ type Contact = {
 	userId: number,
 }
 
-export type TargetContact = Contact & { character: Model, point: Vector3 }
+export type TargetContact = Contact & { character: Model, point: Vector3, immune: boolean }
 
 -- Keep each player's earliest contact. Order simultaneous reports consistently.
 function MeleeHitbox.IsCloser(candidate: Contact, best: Contact?): boolean
@@ -41,14 +42,17 @@ function MeleeHitbox.IsCloser(candidate: Contact, best: Contact?): boolean
 	return candidate.userId < best.userId
 end
 
-function MeleeHitbox.IsEligible(character: Model, serverTime: number): boolean
+local function isImmune(character: Model, serverTime: number): boolean
 	local deadline = character:GetAttribute("KnockbackImmuneUntil")
-	return character:GetAttribute("CombatReady") == true
-		and (type(deadline) ~= "number" or serverTime >= deadline)
+	return type(deadline) == "number" and serverTime < deadline
+end
+
+function MeleeHitbox.IsEligible(character: Model, serverTime: number): boolean
+	return character:GetAttribute("CombatReady") == true and not isImmune(character, serverTime)
 end
 
 function MeleeHitbox.NewPoses(): Poses
-	return { origin = Vector3.zero, parts = {}, shieldRadii = {} }
+	return { origin = Vector3.zero, parts = {}, shieldRadii = {}, immune = {} }
 end
 
 export type SweepRequest = {
@@ -69,10 +73,16 @@ export type SweepRequest = {
 
 -- The attacker keeps two consecutive poses of each visible opponent per swing.
 -- Keying by the actual part prevents a respawn from inheriting the old pose.
-function MeleeHitbox.Capture(poses: Poses, character: Model, reported: { [number]: Model })
+function MeleeHitbox.Capture(
+	poses: Poses,
+	character: Model,
+	reported: { [number]: Model },
+	glanced: { [Model]: boolean }
+)
 	poses.origin = character:GetPivot().Position
 	table.clear(poses.parts)
 	table.clear(poses.shieldRadii)
+	table.clear(poses.immune)
 	local serverTime = Workspace:GetServerTimeNow()
 	for _, player in Players:GetPlayers() do
 		local model = player.Character
@@ -81,9 +91,15 @@ function MeleeHitbox.Capture(poses: Poses, character: Model, reported: { [number
 			or reported[player.UserId]
 			or not model
 			or not model:IsDescendantOf(Workspace)
-			or not MeleeHitbox.IsEligible(model, serverTime)
+			or model:GetAttribute("CombatReady") ~= true
 		then
 			continue
+		end
+		if isImmune(model, serverTime) then
+			if glanced[model] then
+				continue
+			end
+			poses.immune[model] = true
 		end
 		local humanoid = model:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.Health <= 0 then
@@ -223,7 +239,13 @@ function MeleeHitbox.FindContacts(request: SweepRequest): { TargetContact }
 	local continuous = (request.current.origin - request.previous.origin).Magnitude
 		<= CombatRuntime.maxContactStepStuds
 	for part, current in request.current.parts do
-		local previous = if continuous then request.previous.parts[part] else nil
+		local model = part.Parent
+		if not model or not model:IsA("Model") then
+			continue
+		end
+		-- Never turn an old immune pose into a hit when protection ends mid-frame.
+		local sameState = request.previous.immune[model] == request.current.immune[model]
+		local previous = if continuous and sameState then request.previous.parts[part] else nil
 		local bodySize = part.Size
 		local shieldRadius = request.current.shieldRadii[part]
 		local previousRadius = if shieldRadius
@@ -250,10 +272,6 @@ function MeleeHitbox.FindContacts(request: SweepRequest): { TargetContact }
 			if not center then
 				continue
 			end
-			local model = part.Parent
-			if not model or not model:IsA("Model") then
-				break
-			end
 			local target = Players:GetPlayerFromCharacter(model)
 			local root = model:FindFirstChild("HumanoidRootPart")
 			if not target or target == request.attacker or not root or not root:IsA("BasePart") then
@@ -273,6 +291,7 @@ function MeleeHitbox.FindContacts(request: SweepRequest): { TargetContact }
 				rootDistance = (root.Position - attackerRoot.Position).Magnitude,
 				userId = target.UserId,
 				character = model,
+				immune = request.current.immune[model] == true,
 				point = MeleeHitbox.ContactPoint(blade, request.hitbox.Size, center),
 			}
 			if MeleeHitbox.IsCloser(contact, byTarget[target.UserId]) then

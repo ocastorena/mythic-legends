@@ -31,13 +31,17 @@ function HitStop.Bind(
 	local resolved = false
 
 	scope:Connect(PresentationBus.GetEvent(), function(action, character, swing, userId, blocked)
-		if action ~= "SwingImpact" or swing ~= sequence or confirmed[userId] then
+		if
+			(action ~= "SwingImpact" and action ~= "ImmuneContact")
+			or swing ~= sequence
+			or confirmed[userId]
+		then
 			return
 		end
 		if reported[userId] == character then
 			confirmed[userId] = true
 			resolved = true
-			if not blocked and count < tuning.maxPauses then
+			if action == "SwingImpact" and not blocked and count < tuning.maxPauses then
 				count += 1
 			end
 		end

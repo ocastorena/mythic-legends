@@ -5,7 +5,9 @@
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
-local landing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).landing
+local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local landing = runtime.landing
+local influenceSeconds = runtime.directionalInfluence.durationSeconds
 local LaunchMotion = require(script.Parent.LaunchMotion)
 
 local Knockback = {}
@@ -143,6 +145,7 @@ function Knockback.Apply(
 	durationSeconds: number,
 	maximumReactionSeconds: number,
 	landingRecoverySeconds: number,
+	canInfluence: (Model) -> boolean,
 	onLanded: (() -> ())?
 ): boolean
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -240,6 +243,33 @@ function Knockback.Apply(
 	end))
 
 	local params = groundParams(character, root)
+	local influenceElapsed = 0
+	local heldView: CFrame? = nil
+	local input = Vector3.zero
+	-- Sample direction and view together after the standard controls and
+	-- before the follow camera moves. Physics may step several times per render.
+	state.tasks:BindToRenderStep(
+		"MythicLaunchInput",
+		Enum.RenderPriority.Input.Value + 1,
+		function()
+			if influenceElapsed >= influenceSeconds then
+				return
+			end
+			local camera = workspace.CurrentCamera
+			local speed = humanoid.WalkSpeed
+			if not camera or speed <= 0 or not canInfluence(character) then
+				input, heldView = Vector3.zero, nil
+				return
+			end
+			-- Preserve analog travel without applying Water's walking slow.
+			input, heldView = LaunchMotion.InfluenceInput(
+				humanoid:GetMoveVelocity() / speed,
+				camera.CFrame,
+				heldView
+			)
+		end
+	)
+
 	state.tasks:Add(task.defer(function()
 		local startedAt = os.clock()
 		local tookOff = false
@@ -262,6 +292,30 @@ function Knockback.Apply(
 					root.AssemblyLinearVelocity =
 						Vector3.new(before.X, -landing.contactDescentSpeed, before.Z)
 					root.AssemblyAngularVelocity = Vector3.zero
+				end
+			end
+
+			-- Remember held input during takeoff, but never steer the initial push.
+			if not state.force and influenceElapsed < influenceSeconds and step > 0 then
+				if
+					not tookOff
+					or braking
+					or contactTime
+					or (before.Y <= 0 and hasGroundSupport(state, params))
+				then
+					influenceElapsed = influenceSeconds
+				else
+					local change = LaunchMotion.InfluenceStep(
+						desiredVelocity,
+						before,
+						input,
+						influenceElapsed,
+						step
+					)
+					if change.Magnitude > 0 and root.AssemblyMass < math.huge then
+						root:ApplyImpulse(change * root.AssemblyMass)
+					end
+					influenceElapsed += step
 				end
 			end
 

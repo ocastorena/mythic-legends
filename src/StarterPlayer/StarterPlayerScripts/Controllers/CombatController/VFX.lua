@@ -103,16 +103,12 @@ function VFX.Start()
 		involved: boolean
 	)
 		local part = getEffectPart(character)
-		local bubble = character:FindFirstChild("ShieldBubble")
 		if slide then
-			local shell = bubble and bubble:FindFirstChild("GuardShell")
+			local shell = GuardShell.Impact(character, slide.reduced)
 			local shield = getShieldModel(character)
 			local face = shield and shield:FindFirstChild("ShieldFace", true)
-			if shell and shell:IsA("BasePart") then
+			if shell then
 				part = shell
-				if not slide.reduced then
-					GuardShell.Pulse(character)
-				end
 			elseif face and face:IsA("BasePart") then
 				part = face
 			end
@@ -136,6 +132,11 @@ function VFX.Start()
 		flash.FillTransparency = if blocked then 0.78 else 0.47
 		flash.OutlineColor = Color3.fromRGB(255, 251, 228)
 		flash.OutlineTransparency = 0.1
+		-- Impact and the deadline can replicate in either order within a frame.
+		local outline = character:FindFirstChild("KnockbackImmunity")
+		if outline and outline:IsA("Highlight") then
+			outline.Enabled = false
+		end
 		flash.Parent = character
 		destroyAfter(flash, 0.105)
 	end
@@ -311,12 +312,14 @@ function VFX.Start()
 
 	lifetime:Connect(
 		PresentationBus.GetEvent(),
-		function(action: string, character: Model, soundId: unknown, value: unknown)
+		function(action: string, character: Model, soundId: unknown, value: unknown, point: unknown)
 			if action == "Landed" then
 				local state = reactions[character]
 				if state and state.hitId == value then
 					state.landed = true
 				end
+			elseif action == "ImmuneContact" and typeof(point) == "Vector3" then
+				ImpactBurst.Glance(lifetime, point)
 			elseif action == "LocalContact" and typeof(value) == "Vector3" then
 				local part = getEffectPart(character)
 				if part then

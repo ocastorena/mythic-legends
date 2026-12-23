@@ -160,9 +160,13 @@ a Shield press must show the pending ring. An early release sends no guard reque
 through recovery must replace a queued swipe with one confirmed guard and lower on release.
 The counterattack trial taps during a voluntary Shield release. Expect one swing after
 the Shield finishes lowering and one confirmed hit from 4.5 studs.
+The steering trial drags the defender's thumbstick after a confirmed launch. The server
+must observe sideways travel with forward momentum while the defender is still airborne.
 The last trial places the target 3.6 studs to the left and 2.6 studs ahead. A second tap
 75 ms after the first release must queue a horizontal swipe. The opener must miss and the
 swipe must hit once.
+The runner also checks that the defender's immunity outline appears on confirmed hits,
+stays off on misses and clears after recovery.
 Output lists starting distances, swing requests, contact reports and confirmed hits.
 
 The runner removes its temporary `Workspace.Runtime.SwordTrial` script when the test returns.

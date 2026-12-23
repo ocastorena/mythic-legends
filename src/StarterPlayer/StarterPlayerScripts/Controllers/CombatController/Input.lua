@@ -275,6 +275,17 @@ function Input.Start()
 			and character:GetAttribute("ShieldGuarding") ~= true
 	end
 
+	local function canInfluence(character: Model): boolean
+		return isFullyLowered(character)
+			and not GuiService.MenuIsOpen
+			and not UserInputService:GetFocusedTextBox()
+			and not ModalState.AnyOpen()
+			and not (
+				character:GetAttribute("CombatEffectKind") == "Root"
+				and character:GetAttribute("CombatEffectPhase") == "Active"
+			)
+	end
+
 	local function hasGuardStamina(profile: SharedTypes.EquipmentProfile): boolean
 		local stamina = localPlayer:GetAttribute("CombatStamina")
 		local minimum = profile.minimumGuardStamina or profile.impactStaminaCost
@@ -789,7 +800,32 @@ function Input.Start()
 		end
 
 		local reported: { [number]: Model } = {}
+		local glanced: { [Model]: boolean } = {}
+		local pending: { [Model]: MeleeHitbox.TargetContact } = {}
+		-- A simultaneous hit may win on the server before immunity replicates.
+		-- Match the response to the original blade point on this swing only.
+		activeAttackTrove:Connect(reportHit.OnClientEvent, function(source, swing, target)
+			local hit = pending[target]
+			if
+				source ~= character
+				or swing ~= sequence
+				or not hit
+				or not isCurrentAttack()
+				or os.clock() >= attackLockedUntil
+				or not Players:GetPlayerFromCharacter(hit.character)
+			then
+				return
+			end
+			pending[target] = nil
+			PresentationBus.Fire("ImmuneContact", target, sequence, hit.userId, hit.point)
+		end)
 		local function reportContact(hit: MeleeHitbox.TargetContact)
+			if hit.immune then
+				-- A glance consumes neither the report nor an eligible hit later in this window.
+				glanced[hit.character] = true
+				PresentationBus.Fire("ImmuneContact", hit.character, nil, hit.userId, hit.point)
+				return
+			end
 			-- A single quiet tap and glint keep a crowded swing from sounding
 			-- like multiple confirmed hits before the server replies.
 			if next(reported) == nil then
@@ -801,6 +837,7 @@ function Input.Start()
 				)
 			end
 			reported[hit.userId] = hit.character
+			pending[hit.character] = hit
 			local hitReport: SharedTypes.CombatHitReport = {
 				sequence = sequence,
 				character = character,
@@ -877,7 +914,7 @@ function Input.Start()
 		local gripToHitbox = previousGrip:ToObjectSpace(hitbox.CFrame)
 		local previousPoses = MeleeHitbox.NewPoses()
 		local currentPoses = MeleeHitbox.NewPoses()
-		MeleeHitbox.Capture(previousPoses, character, reported)
+		MeleeHitbox.Capture(previousPoses, character, reported, glanced)
 
 		local function closeContactWindow()
 			contact:Clean()
@@ -906,7 +943,7 @@ function Input.Start()
 				track:AdjustSpeed(1)
 			end
 			local currentGrip = selection.primaryPart.CFrame
-			MeleeHitbox.Capture(currentPoses, character, reported)
+			MeleeHitbox.Capture(currentPoses, character, reported, glanced)
 			if not markers and currentTime >= startTime and not started then
 				started = true
 				playSwingSound()
@@ -1007,6 +1044,7 @@ function Input.Start()
 				payload.landingRecoverySeconds,
 				Equipment.presentationDefaults.landingRecoverySeconds
 			),
+			canInfluence,
 			function()
 				PresentationBus.Fire("Landed", character, nil, payload.hitId)
 			end

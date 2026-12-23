@@ -19,6 +19,7 @@ local CYAN = Color3.fromRGB(45, 231, 255)
 local BLUE = Color3.fromRGB(20, 134, 255)
 local ROSE = Color3.fromRGB(255, 88, 141)
 local SPARK = ColorSequence.new(WHITE, WHITE)
+local GLANCE = ColorSequence.new(Color3.fromRGB(174, 154, 255), WHITE)
 local STRIKE = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, WHITE),
 	ColorSequenceKeypoint.new(0.36, GOLD),
@@ -159,6 +160,51 @@ local function ripple(
 			arc.Width1 = thickness
 		end
 	end
+end
+
+-- Two separated wisps pass the blade. Leave the center empty to distinguish
+-- immunity from a solid strike, a contact glint or a circular Shield ripple.
+function ImpactBurst.Glance(owner: Trove.Trove, position: Vector3)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local scope = owner:Extend()
+	local root = scope:Add(Instance.new("Attachment"))
+	root.Name = "ImmunityGlance"
+	root.Parent = workspace.Terrain
+	root.WorldCFrame = CFrame.new(position) * camera.CFrame.Rotation * CFrame.Angles(0, 0, 0.48)
+	local reduced = Motion.IsReduced()
+	local strokes = {}
+	for _, side in { -1, 1 } do
+		local a, b = point(root), point(root)
+		local line = beam(root, a, b, GLANCE)
+		line.Segments = 5
+		line.CurveSize0 = 0.42
+		line.CurveSize1 = 0.42
+		local tilt = side * 0.62
+		local function stroke(t: number)
+			local x = if reduced then 0 else t - 0.5
+			local y = side * (if reduced then 0.22 else 0.12 + 0.29 * t)
+			a.CFrame = CFrame.new(x - 0.93, y, 0) * CFrame.Angles(0, 0, tilt)
+			b.CFrame = CFrame.new(x + 0.93, y, 0) * CFrame.Angles(0, 0, -tilt)
+			line.Width0 = 0.16 * (1 - t * t)
+		end
+		stroke(0)
+		table.insert(strokes, stroke)
+	end
+	local elapsed = 0
+	scope:Connect(RunService.Heartbeat, function(dt: number)
+		elapsed += dt
+		local t = elapsed / CombatRuntime.immunityFeedback.glanceSeconds
+		if t >= 1 then
+			owner:Remove(scope)
+			return
+		end
+		for _, stroke in strokes do
+			stroke(t)
+		end
+	end)
 end
 
 -- The server has already removed protection. Only this short-lived, nonqueryable

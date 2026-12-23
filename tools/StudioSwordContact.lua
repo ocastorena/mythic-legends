@@ -73,6 +73,27 @@ type TouchInput = {
 local function moveTarget(motion: string)
 	local character = assert(player.Character, "Missing target")
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	if motion == "Steer" then
+		-- Use the real dynamic thumbstick. Start on the confirmed reaction
+		-- so network delay cannot turn the drag into a pre-hit sidestep.
+		local reaction = combat:WaitForChild("Reaction") :: RemoteEvent
+		reaction.OnClientEvent:Once(function()
+			local camera = assert(workspace.CurrentCamera, "Missing defender camera")
+			local view = camera.CFrame.LookVector
+			local forward = Vector3.new(view.X, 0, view.Z).Unit
+			local right = forward:Cross(Vector3.yAxis)
+			local start = camera.ViewportSize * Vector2.new(0.16, 0.68)
+			local finish = start + Vector2.new(right.X, -forward.X) * 72
+			local touch = (input:CreateVirtualInput() :: unknown) :: TouchInput
+			touch.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+			touch:SendTouch(3, Enum.UserInputState.Begin, start)
+			step:Wait()
+			touch:SendTouch(3, Enum.UserInputState.Change, finish)
+			task.wait(0.46)
+			touch:SendTouch(3, Enum.UserInputState.End, finish)
+		end)
+		return
+	end
 	if motion == "Jump" then
 		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 		return
@@ -92,7 +113,6 @@ local function moveTarget(motion: string)
 end
 
 local function swing(target: Player, offset: Vector3, motion: string)
-	assert(input.TouchEnabled, "Select a phone in the device simulator")
 	local function ready()
 		local character = player.Character
 		local stamina = player:GetAttribute("CombatStamina")
@@ -137,6 +157,21 @@ local function swing(target: Player, offset: Vector3, motion: string)
 	end
 
 	local hits = 0
+	local observed = false
+	local defender = assert(target.Character, "Missing target character")
+	local rim = defender:FindFirstChild("KnockbackImmunity")
+	assert(rim and rim:IsA("Highlight"), "Missing target immunity outline")
+	-- A simulated client can report TouchEnabled=false until its first real input.
+	local touched = false
+	local firstTouch = input.TouchStarted:Once(function()
+		touched = true
+	end)
+	local monitor = step:Connect(function()
+		local deadline = defender:GetAttribute("KnockbackImmuneUntil")
+		if rim.Enabled and type(deadline) == "number" and workspace:GetServerTimeNow() < deadline then
+			observed = true
+		end
+	end)
 	local connection = impact.OnClientEvent:Connect(function(info)
 		if
 			info.attackerUserId == player.UserId
@@ -232,7 +267,22 @@ local function swing(target: Player, offset: Vector3, motion: string)
 		end
 	end
 	task.wait(1.5)
+	-- The linked swipe can land late in this observation window. Check the
+	-- first complete simulation step after its actual server deadline.
+	local expires = defender:GetAttribute("KnockbackImmuneUntil")
+	if hits > 0 and type(expires) == "number" then
+		local remaining = expires - workspace:GetServerTimeNow()
+		if remaining > 0 then
+			task.wait(remaining)
+		end
+		step:Wait()
+	end
 	connection:Disconnect()
+	monitor:Disconnect()
+	firstTouch:Disconnect()
+	assert(touched, "No touch delivered. Select a phone in the device simulator")
+	assert(observed == (hits > 0), "Immunity outline did not match confirmed hits")
+	assert(not rim.Enabled, "Immunity outline remained after recovery")
 	return hits
 end
 
@@ -346,6 +396,7 @@ local function run()
 		{ motion = "Cancel", distance = 7, hits = 0 },
 		{ motion = "Guard", distance = 7, hits = 0 },
 		{ motion = "Counter", distance = 4.5, hits = 1 },
+		{ motion = "Steer", distance = 4.5, hits = 1 },
 		{ motion = "Chain", distance = 2.6, side = -3.6, hits = 1 },
 	}
 	for i, trial in trials do
@@ -379,9 +430,19 @@ local function run()
 				accepted = true
 			end
 		end)
+		local steered = false
+		local defender = assert(root(target), "Missing defender root")
+		if trial.motion == "Steer" then
+			channel:FireClient(target, nil, Vector3.zero, trial.motion)
+		end
 		channel:FireClient(attacker, target, offset, trial.motion)
 		repeat
 			task.wait()
+			if trial.motion == "Steer" and defender.Position.Y > origin.Y + 1 then
+				-- Measure before the skid or normal walking can move the avatar.
+				local velocity = defender.AssemblyLinearVelocity
+				steered = steered or (velocity.X > 4 and velocity.Z < -24)
+			end
 		until feedback ~= nil or failure
 		lock:Disconnect()
 		assert(not failure, "Trial " .. tostring(i) .. " " .. tostring(failure))
@@ -400,6 +461,7 @@ local function run()
 			feedback or 0
 		)
 		assert(accepted == (expectedStarts > 0), summary)
+		assert(trial.motion ~= "Steer" or steered, "No sideways launch with forward momentum")
 		local usesShield = trial.motion == "Guard" or trial.motion == "Counter"
 		assert(guardStarts == (if usesShield then 1 else 0), summary)
 		assert(character:GetAttribute("GuardPhase") == "Lowered", "Shield stayed up after release")

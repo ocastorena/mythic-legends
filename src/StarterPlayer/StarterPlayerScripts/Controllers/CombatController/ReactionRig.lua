@@ -108,6 +108,16 @@ function ReactionRig.Create(owner: Trove.Trove, character: Model): Rig?
 	if highlight and highlight:IsA("Highlight") then
 		highlight.Adornee = copy
 	end
+	-- Immunity can outlast a short Shield slide, or arrive after the rig was cloned.
+	local outline = character:FindFirstChild("KnockbackImmunity")
+	if outline and outline:IsA("Highlight") then
+		outline.Adornee = copy
+		owner:Add(function()
+			if outline.Parent and outline.Adornee == copy then
+				outline.Adornee = character
+			end
+		end)
+	end
 	-- A late block can arrive after the bubble has closed. Its fallback
 	-- Shield face or torso is hidden by this pose. The live shell stays visible.
 	local block = character:FindFirstChild("ShieldImpactFlash")

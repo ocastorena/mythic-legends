@@ -343,6 +343,7 @@ The logical message names used below are mapped to the existing endpoints:
 | `MeleeSwing` | `Network.Combat.StartAttack` | Attacking client to server |
 | Paid swing acknowledgement | `Network.Combat.StartAttack` | Server to attacking client |
 | `HitReport` | `Network.Combat.ReportHit` | Attacking client to server |
+| Immunity rejection | `Network.Combat.ReportHit` | Server to reporting client |
 | Guard request/release | `Network.Combat.SetShieldGuard` | Owning client to server |
 | Accepted launch | `Network.Combat.Reaction` | Server to target client |
 | Confirmed impact | `Network.Combat.Impact` | Server to observing clients |
@@ -354,7 +355,9 @@ can supply a yaw in radians. It sends no target ID. Only a follow-up names the o
 sequence. The owner receives `(character, sequence, isFollowUp, unlockAt)`. The last value is
 the paid swing's end time on the server clock. `ReportHit` carries
 `{ sequence, character, targetUserId, targetCharacter }`. Both character references must match the
-current characters when the server validates the request. `Reaction` includes the target character,
+current characters when the server validates the request. An otherwise valid report rejected
+for immunity returns `(character, sequence, targetCharacter)` only to the attacker.
+`Reaction` includes the target character,
 and the receiving client rejects reactions for a replaced character.
 
 `SetShieldGuard` carries `{ action, sequence, character }`. `action` is `Begin`, `Raised`,
@@ -544,10 +547,16 @@ the attacker and expires with the swing. Server distance, line of sight and elig
 still use the state at report receipt.
 
 Each accepted launch or block publishes the target character's `KnockbackImmuneUntil` in
-`Workspace:GetServerTimeNow()` time. A client that knows this deadline skips the immune body
-and bubble during selection. It can resume testing at expiry without waiting for the replicated
-Player flag to clear. Simultaneous attackers can still report the same target before either
-sees the deadline. The server checks its own monotonic timer and accepts only the first valid hit.
+`Workspace:GetServerTimeNow()` time. Aim skips immune players. The blade still tests their
+bodies and active bubbles for a local glance using the same geometry and sight rules. A glance
+plays once per opponent per swing, without a report, contact tap or hit-stop. It leaves the
+target eligible for a later sample after immunity expires. Never interpolate an immune pose
+into a hittable one. At expiry use the current endpoint, independent of the Player flag.
+
+Simultaneous attackers can report before either sees the deadline. The server uses its own
+monotonic timer and accepts only the first valid hit. A matching immunity rejection resolves
+the other attacker's pending feedback without a pause and draws the glance at the saved blade
+point. Discard old swing and character replies. No rejection broadcasts an impact.
 
 Private `CombatController.EquipmentSelection` resolves the replicated character's definition,
 owned-instance, and finish attributes through `EquipmentCatalog`. Prediction requires the correct
@@ -728,9 +737,26 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   step. If the floor cancels a fall during launch, the remaining lift stops at the authorized
   vertical speed. The Shield slide averages its full-speed and braking portions over each step
   and constrains only horizontal velocity through the last step.
+- Directional influence runs on the launched client's simulation steps after the server-authorized
+  push finishes. Use the current intended movement velocity divided by walking speed, projected
+  sideways relative to the original launch. This keeps the thumbstick's analog strength and
+  the camera-relative input of the standard controls. Anchor a held input to the original
+  camera heading until the stick returns to neutral so follow-camera turns cannot reverse
+  steering during a tumble. Ignore input during guard transitions,
+  guard, active Earth roots, zero walking speed, menus and text entry.
+  `CombatRuntime.directionalInfluence` sets a 14% lateral dead zone and a maximum turn of
+  16° over 360 ms. The window elapses even with no input. Clip the final step and apply only
+  the impulse needed to rotate the current horizontal velocity at constant speed. Never
+  restore lost speed or redirect a rebound. Steering stops at ground support or landing braking
+  and shares the launch's replacement and cleanup lifetime. Shield slides bypass it entirely.
+  No additional input remote, capture rule or server-side hit calculation is involved.
 - Temporary knockback immunity starts after an accepted hit and rejects further accepted weapon
   knockback hits until its configured duration ends. It does not disable or counteract normal
   player-body collisions, and those contacts do not grant or refresh immunity.
+- `ImmunityFeedback` uses the replicated deadline to drive one occluded outline per avatar.
+  The outline follows the visible reaction rig, yields to the initial impact flash, then
+  returns to the live character if the pose ends first. Late replication never restarts the
+  effect. `CombatRuntime.immunityFeedback` tunes the pulse, fade and local glance duration.
 - Only a confirmed impact triggers the full sound and burst, once per target character and hit
   ID. [CombatAudio](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatAudio.lua)
   preloads the clips and plays the regions in `CombatRuntime.impactAudio`. The attacker's
@@ -905,7 +931,8 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   immediately; delayed visuals must not extend it.
 - The server's invisible `ShieldBubble` preserves the original 180 ms sword-contact expansion.
   [GuardShell](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardShell.lua)
-  draws a nonqueryable shell once both the part and `ShieldGuarding` are present. The shell
+  draws a nonqueryable shell once both the part and `ShieldGuarding` are present. It stays
+  welded to the bubble outside the character hierarchy so immunity outlines the avatar. The shell
   expands from 85% to full diameter in 50 ms, instantly with Reduce Motion, and disappears on
   loss of either signal. When another payment would leave less than the guard minimum,
   the active shell turns rose and three cracks appear at its rim. This warning uses
@@ -913,7 +940,7 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   or hit counter. Only a confirmed final block triggers the fracture.
   Shared timing and diameter live in `CombatRuntime.guard`. Guard requires the raise
   marker and a 120 ms minimum.
-  The pose settles for a further 60 ms. Normal lowering takes 150 ms. An early queued
+  The pose settles for a further 60 ms. Normal lowering takes 100 ms. An early queued
   marker is checked each server frame until its minimum passes.
 - [GuardFeedback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardFeedback.lua)
   starts the brace and ripple immediately on a confirmed block. The ripple attaches to

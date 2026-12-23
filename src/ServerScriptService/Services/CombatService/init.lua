@@ -625,9 +625,6 @@ local function handleHitReport(player: Player, input: unknown)
 		return
 	end
 	local targetRuntime = refreshRuntime(target, now)
-	if now < targetRuntime.immunityUntil then
-		return
-	end
 	local maxDistance = math.clamp(
 		getNumber(profile.reachStuds, 5, 0, MAX_REACH)
 			+ getNumber(profile.serverToleranceStuds, 0, 0, MAX_REACH),
@@ -638,6 +635,13 @@ local function handleHitReport(player: Player, input: unknown)
 		(targetRoot.Position - attackerRoot.Position).Magnitude > maxDistance
 		or (profile.requireLineOfSight == true and not SwordSight.IsClear(attackerRoot, targetRoot))
 	then
+		return
+	end
+
+	if now < targetRuntime.immunityUntil then
+		-- Two attackers can report before either sees the replicated deadline.
+		-- Only the losing attacker needs to resolve this otherwise valid contact.
+		reportHit:FireClient(player, attackerCharacter, payload.sequence, targetCharacter)
 		return
 	end
 

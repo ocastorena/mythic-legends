@@ -114,6 +114,8 @@ return FreezeUtil.DeepFreeze({
 	},
 	-- Keep nearby fights readable without masking the local player's swing.
 	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },
+	-- Presentation only. Equipment.combat owns the immunity interval.
+	immunityFeedback = { pulseSeconds = 0.32, fadeSeconds = 0.15, glanceSeconds = 0.19 },
 	-- TrailStart on the wooden clip. The final sample uses its HitEnd time.
 	bladeTrail = {
 		startSeconds = 6 / 30,
@@ -181,6 +183,8 @@ return FreezeUtil.DeepFreeze({
 		raiseMarkerSeconds = 0.20,
 		lowerMarkerSeconds = 0.10,
 	},
+	-- Turn the existing horizontal flight only after the launch pulse.
+	directionalInfluence = { durationSeconds = 0.36, maxDegrees = 16, deadZone = 0.14 },
 	landing = {
 		supportAllowanceStuds = 0.25,
 		minimumGroundNormalY = 0.45,
