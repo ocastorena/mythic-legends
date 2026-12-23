@@ -199,8 +199,13 @@ function MaterialQuantity.Create(
 	local function close()
 		local q = quote
 		quote = nil
+		local focused = GuiService.SelectedObject
 		blocker.Visible = false
-		if q and gui.Enabled and Gallery.Gamepad() then
+		if
+			q
+			and gui.Enabled
+			and (Gallery.Gamepad() or (focused and focused:IsDescendantOf(card)))
+		then
 			restoreFocus(q.source)
 		end
 	end
@@ -243,7 +248,7 @@ function MaterialQuantity.Create(
 		update()
 		fit()
 		blocker.Visible = true
-		if Gallery.Gamepad() then
+		if Gallery.Gamepad() or GuiService.SelectedObject == source then
 			GuiService.SelectedObject = cancel
 		end
 	end

@@ -591,9 +591,6 @@ function Input.Start()
 		local currentToken = attackToken
 		nextSwingSequence += 1
 		local sequence = nextSwingSequence
-		local hasReportedHit = false
-		local hasOpenedWindow = false
-		local isWindowClosed = false
 		local hasPlayedSound = false
 
 		local function isCurrentAttack(): boolean
@@ -605,14 +602,6 @@ function Input.Start()
 				and EquipmentSelection.IsCurrent(character, selection)
 		end
 
-		local function closeContactWindow()
-			isWindowClosed = true
-			setWeaponTrail(false)
-			if attackToken == currentToken and not activeAttackTrack then
-				activeAttackSelection = nil
-			end
-		end
-
 		local function playSwingSound()
 			if not hasPlayedSound and isCurrentAttack() then
 				hasPlayedSound = true
@@ -620,90 +609,36 @@ function Input.Start()
 			end
 		end
 
-		local function openContactWindow()
-			if hasOpenedWindow or isWindowClosed or not isCurrentAttack() then
-				return
+		local function reportContact(target: Player, targetCharacter: Model)
+			local blockingShield = getPredictedBlockingShield(target)
+			if blockingShield then
+				PresentationBus.Fire("LocalShieldImpact", targetCharacter, blockingShield, sequence)
+			else
+				PresentationBus.Fire(
+					"LocalImpact",
+					targetCharacter,
+					profile.impactSoundId,
+					sequence
+				)
 			end
-			hasOpenedWindow = true
-			playSwingSound()
-			setWeaponTrail(true)
-			activeAttackTrove:Add(task.defer(function()
-				local previousCFrame = hitbox.CFrame
-				local activeUntil = os.clock()
-					+ math.max(
-						0.05,
-						profile.contactWindowSeconds
-							or Equipment.presentationDefaults.contactWindowSeconds
-					)
-				while
-					isCurrentAttack()
-					and not isWindowClosed
-					and not hasReportedHit
-					and os.clock() <= activeUntil
-				do
-					RunService.RenderStepped:Wait()
-					if not isCurrentAttack() or isWindowClosed then
-						break
-					end
-					local target = MeleeHitbox.FindClosestTarget({
-						attacker = localPlayer,
-						character = character,
-						hitbox = hitbox,
-						previousCFrame = previousCFrame,
-						samples = BLADE_SWEEP_SAMPLES,
-						padding = HITBOX_PADDING,
-						maxParts = MAX_OVERLAP_PARTS,
-						requireLineOfSight = profile.requireLineOfSight == true,
-					})
-					previousCFrame = hitbox.CFrame
-					local targetCharacter = target and target.Character
-					if target and targetCharacter then
-						hasReportedHit = true
-						local blockingShield = getPredictedBlockingShield(target)
-						if blockingShield then
-							PresentationBus.Fire(
-								"LocalShieldImpact",
-								targetCharacter,
-								blockingShield,
-								sequence
-							)
-						else
-							PresentationBus.Fire(
-								"LocalImpact",
-								targetCharacter,
-								profile.impactSoundId,
-								sequence
-							)
+			local track = activeAttackTrack
+			if track and (profile.hitStopSeconds or 0) > 0 then
+				track:AdjustSpeed(0)
+				activeAttackTrove:Add(
+					task.delay(math.clamp(profile.hitStopSeconds or 0, 0, 0.08), function()
+						if isCurrentAttack() and activeAttackTrack == track and track.IsPlaying then
+							track:AdjustSpeed(1)
 						end
-						local track = activeAttackTrack
-						if track and (profile.hitStopSeconds or 0) > 0 then
-							track:AdjustSpeed(0)
-							activeAttackTrove:Add(
-								task.delay(
-									math.clamp(profile.hitStopSeconds or 0, 0, 0.08),
-									function()
-										if
-											isCurrentAttack()
-											and activeAttackTrack == track
-											and track.IsPlaying
-										then
-											track:AdjustSpeed(1)
-										end
-									end
-								)
-							)
-						end
-						local hitReport: SharedTypes.CombatHitReport = {
-							sequence = sequence,
-							character = character,
-							targetUserId = target.UserId,
-							targetCharacter = targetCharacter,
-						}
-						reportHit:FireServer(hitReport)
-					end
-				end
-				closeContactWindow()
-			end))
+					end)
+				)
+			end
+			local hitReport: SharedTypes.CombatHitReport = {
+				sequence = sequence,
+				character = character,
+				targetUserId = target.UserId,
+				targetCharacter = targetCharacter,
+			}
+			reportHit:FireServer(hitReport)
 		end
 
 		-- Activation is charged by the server immediately, including a swing that misses.
@@ -720,47 +655,105 @@ function Input.Start()
 			return
 		end
 		activeAttackTrack = track
-		if track then
-			track.Looped = false
-			activeAttackTrove:Connect(track:GetMarkerReachedSignal("SwingSound"), playSwingSound)
-			activeAttackTrove:Connect(track:GetMarkerReachedSignal("TrailStart"), function()
-				if isCurrentAttack() then
-					setWeaponTrail(true)
-				end
-			end)
-			activeAttackTrove:Connect(track:GetMarkerReachedSignal("HitStart"), openContactWindow)
-			activeAttackTrove:Connect(track:GetMarkerReachedSignal("HitEnd"), closeContactWindow)
-			activeAttackTrove:Connect(track:GetMarkerReachedSignal("TrailEnd"), closeContactWindow)
-			activeAttackTrove:Connect(track.Stopped, closeContactWindow)
+		if not track then
+			-- No visible swing to sample. The server still owns the accepted swing cost.
+			activeAttackSelection = nil
+			return
 		end
-		activeAttackTrove:Add(
-			task.delay(
-				profile.hitStartFallbackSeconds
-					or Equipment.presentationDefaults.hitStartFallbackSeconds,
-				function()
-					if isCurrentAttack() then
-						openContactWindow()
-					end
-				end
-			)
-		)
-		activeAttackTrove:Add(
-			task.delay(
-				(
-					profile.hitStartFallbackSeconds
-					or Equipment.presentationDefaults.hitStartFallbackSeconds
+		track.Looped = false
+		local contact = activeAttackTrove:Extend()
+		local markers = profile.hitMarkers
+		local startTime = if markers
+			then markers.startSeconds
+			else profile.hitStartFallbackSeconds
+				or Equipment.presentationDefaults.hitStartFallbackSeconds
+		local endTime = if markers
+			then markers.endSeconds
+			else startTime
+				+ (
+					profile.contactWindowSeconds
+					or Equipment.presentationDefaults.contactWindowSeconds
 				)
-					+ (
-						profile.contactWindowSeconds
-						or Equipment.presentationDefaults.contactWindowSeconds
-					),
-				function()
-					if isCurrentAttack() then
+		local started = false
+		local ended = false
+		local previousTime = 0
+		local previousGrip = selection.primaryPart.CFrame
+		local gripToHitbox = previousGrip:ToObjectSpace(hitbox.CFrame)
+
+		local function closeContactWindow()
+			contact:Clean()
+			setWeaponTrail(false)
+		end
+
+		contact:Connect(track.Stopped, closeContactWindow)
+		contact:Connect(track:GetMarkerReachedSignal("SwingSound"), playSwingSound)
+		contact:Connect(track:GetMarkerReachedSignal("TrailStart"), function()
+			if isCurrentAttack() then
+				setWeaponTrail(true)
+			end
+		end)
+		contact:Connect(track:GetMarkerReachedSignal("TrailEnd"), function()
+			setWeaponTrail(false)
+		end)
+		if markers then
+			contact:Connect(track:GetMarkerReachedSignal("HitStart"), function()
+				started = true
+			end)
+			contact:Connect(track:GetMarkerReachedSignal("HitEnd"), function()
+				-- The welds reach this pose after the marker callback.
+				ended = true
+			end)
+		end
+
+		contact:Connect(RunService.PostSimulation, function()
+			if not isCurrentAttack() or not track.IsPlaying or os.clock() >= attackLockedUntil then
+				closeContactWindow()
+				return
+			end
+			local currentTime = track.TimePosition
+			local currentGrip = selection.primaryPart.CFrame
+			if not markers and currentTime >= startTime and not started then
+				started = true
+				playSwingSound()
+				setWeaponTrail(true)
+			end
+			if started then
+				local startGrip, endGrip = MeleeHitbox.ClipSweep(
+					previousGrip,
+					currentGrip,
+					previousTime,
+					currentTime,
+					startTime,
+					endTime
+				)
+				if startGrip and endGrip then
+					local target = MeleeHitbox.FindClosestTarget({
+						attacker = localPlayer,
+						character = character,
+						hitbox = hitbox,
+						startGrip = startGrip,
+						endGrip = endGrip,
+						gripToHitbox = gripToHitbox,
+						samples = BLADE_SWEEP_SAMPLES,
+						padding = HITBOX_PADDING,
+						maxParts = MAX_OVERLAP_PARTS,
+						requireLineOfSight = profile.requireLineOfSight == true,
+					})
+					local targetCharacter = target and target.Character
+					if target and targetCharacter then
 						closeContactWindow()
+						reportContact(target, targetCharacter)
+						return
 					end
 				end
-			)
-		)
+			end
+			if ended or currentTime >= endTime then
+				closeContactWindow()
+				return
+			end
+			previousGrip = currentGrip
+			previousTime = currentTime
+		end)
 	end
 
 	local function numberOr(value: unknown, fallback: number): number

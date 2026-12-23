@@ -202,9 +202,9 @@ function Details.Create(parent: GuiObject)
 	local values = { firstValue, secondValue, mainValue }
 	local primary = Details.Button(body, "Equip", "Equip")
 	primary.Position = UDim2.new(0, 0, 1, -48)
-	local sell = Panel.MoreButton(body)
-	sell.Position = UDim2.new(1, -48, 1, -48)
-	sell.Size = UDim2.fromOffset(48, 48)
+	local more = Panel.MoreButton(body)
+	more.Position = UDim2.new(1, -48, 1, -48)
+	more.Size = UDim2.fromOffset(48, 48)
 	local art: ImageLabel? = nil
 	local current: Item? = nil
 	local equipped = false
@@ -216,9 +216,9 @@ function Details.Create(parent: GuiObject)
 			and not Details.IsStarter(item)
 			and item.sellGold ~= nil
 			and not equipped
-		sell.Visible = canSell
-		sell.Active = not pending
-		sell.Selectable = canSell and not pending
+		more.Visible = canSell
+		more.Active = not pending
+		more.Selectable = canSell and not pending
 		primary.Size = UDim2.new(1, if canSell then -58 else 0, 0, 48)
 		primary.Text = if pending
 			then "Working…"
@@ -227,8 +227,8 @@ function Details.Create(parent: GuiObject)
 			elseif item and item.profile.handsRequired == 2 then "Equip • Uses both hands"
 			else "Equip"
 		Panel.SetButtonEnabled(primary, not pending and not blocked, blue)
-		primary.NextSelectionRight = if canSell then sell else primary
-		sell.NextSelectionLeft = primary
+		primary.NextSelectionRight = if canSell then more else primary
+		more.NextSelectionLeft = primary
 	end
 	local function layout(phone: boolean, size: Vector2)
 		information.Layout(phone)
@@ -350,7 +350,7 @@ function Details.Create(parent: GuiObject)
 		Info = info,
 		Information = information,
 		Primary = primary,
-		Sell = sell,
+		More = more,
 		Show = show,
 		Layout = layout,
 		Pending = function(value: boolean)

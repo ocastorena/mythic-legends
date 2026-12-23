@@ -1,8 +1,7 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Components/Panel/ActionMenu
 
-local UserInputService = game:GetService("UserInputService")
-
+local ViewportUtil = require(script.Parent.Parent.Parent.ViewportUtil)
 local Theme = require(script.Parent.Parent.Parent.Theme)
 local Primitives = require(script.Parent.Primitives)
 
@@ -22,57 +21,75 @@ export type Item = {
 }
 
 export type Config = {
-	parent: Instance,
+	parent: ScreenGui,
+	anchor: GuiButton,
+	name: string,
 	root: number,
 	items: { Item },
 }
 
-export type Menu = {
-	Root: Frame,
-	Options: { [string]: TextButton },
-	Open: (GuiButton) -> (),
-	Close: () -> (),
-	Toggle: (GuiButton) -> (),
-}
+function ActionMenu.Create(config: Config)
+	-- Keep the menu outside the scrolling and clipped parts of the inventory.
+	local layer = Primitives.NewFrame(config.name, config.parent)
+	layer.Size = UDim2.fromScale(1, 1)
+	layer.Visible = false
+	layer.ZIndex = 10
 
-local function containsPoint(gui: GuiObject, point: Vector2): boolean
-	local position = gui.AbsolutePosition
-	local size = gui.AbsoluteSize
-	return point.X >= position.X
-		and point.X <= position.X + size.X
-		and point.Y >= position.Y
-		and point.Y <= position.Y + size.Y
-end
+	local outside = Instance.new("TextButton")
+	outside.Name = "Dismiss"
+	outside.Size = UDim2.fromScale(1, 1)
+	outside.BackgroundTransparency = 1
+	outside.Text = ""
+	outside.Selectable = false
+	outside.Parent = layer
 
-function ActionMenu.Create(config: Config): Menu
-	local itemCount = #config.items
-	local menuHeight = 2 * metric.actionMenuPadding
-		+ itemCount * metric.actionMenuItemHeight
-		+ math.max(0, itemCount - 1) * metric.actionMenuGap
-
-	local popup = Primitives.NewFrame("ActionMenu", config.parent)
+	local popup = Primitives.NewFrame("Dropdown", layer)
 	popup.AnchorPoint = Vector2.new(1, 1)
-	popup.Position = UDim2.new(1, 0, 1, -(metric.buttonHeight + metric.actionMenuOffset))
-	popup.Size = UDim2.fromOffset(metric.actionMenuWidth, menuHeight)
-	popup.BackgroundColor3 = surfaces.modal.color
-	popup.BackgroundTransparency = surfaces.modal.transparency
-	popup.ClipsDescendants = true
-	popup.Visible = false
-	popup.ZIndex = 20
-	Theme.Corner(popup, radius.button)
-	Theme.Padding(
-		popup,
-		metric.actionMenuPadding,
-		metric.actionMenuPadding,
-		metric.actionMenuPadding,
-		metric.actionMenuPadding
-	)
-	local stroke = Theme.Ring(popup, Theme.textColors.strong, 1)
-	stroke.Transparency = 0.82
+	popup.ZIndex = 2
+	local shadow = Primitives.NewFrame("Shadow", popup)
+	shadow.Position = UDim2.fromOffset(0, 3)
+	shadow.Size = UDim2.fromScale(1, 1)
+	shadow.BackgroundColor3 = surfaces.scrim.color
+	shadow.BackgroundTransparency = 0.45
+	Theme.Corner(shadow, radius.button)
 
-	local layout = Primitives.NewList(popup, Enum.FillDirection.Vertical, metric.actionMenuGap)
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.VerticalAlignment = Enum.VerticalAlignment.Top
+	local card = Primitives.NewFrame("Options", popup)
+	card.Active = true
+	card.Size = UDim2.fromScale(1, 1)
+	card.ZIndex = 2
+	card.BackgroundColor3 = surfaces.modal.color
+	card.BackgroundTransparency = 0
+	Theme.Corner(card, radius.button)
+	Theme.Ring(card, Theme.textColors.strong, 1).Transparency = 0.72
+	local padding = metric.actionMenuPadding
+	Theme.Padding(card, padding, padding, padding, padding)
+	Primitives.NewList(card, Enum.FillDirection.Vertical, metric.actionMenuGap)
+
+	local anchor = config.anchor
+	local labels: { TextLabel } = {}
+	local height = 2 * padding
+		+ #config.items * metric.actionMenuItemHeight
+		+ (#config.items - 1) * metric.actionMenuGap
+	local function position()
+		if not layer.Visible then
+			return
+		end
+		-- Both positions are in screen pixels, including any scale on the inventory card.
+		local origin = anchor.AbsolutePosition - layer.AbsolutePosition
+		local edge = metric.actionMenuOffset
+		local bounds = layer.AbsoluteSize
+		local width = metric.actionMenuMinWidth
+		for i, label in labels do
+			local icon = if config.items[i].icon then metric.actionMenuIconSize + 10 else 0
+			width = math.max(width, math.ceil(label.TextBounds.X) + icon + 4 * padding)
+		end
+		width = math.min(width, math.max(0, bounds.X - 2 * edge))
+		local right =
+			math.max(width + edge, math.min(origin.X + anchor.AbsoluteSize.X, bounds.X - edge))
+		local bottom = math.max(height + edge, math.min(origin.Y, bounds.Y) - edge)
+		popup.Size = UDim2.fromOffset(width, height)
+		popup.Position = UDim2.fromOffset(right, bottom)
+	end
 
 	local options: { [string]: TextButton } = {}
 	for index, item in ipairs(config.items) do
@@ -89,13 +106,13 @@ function ActionMenu.Create(config: Config): Menu
 		button.Text = ""
 		button.LayoutOrder = index
 		button.ZIndex = 21
-		button.Parent = popup
+		button.Parent = card
 		Theme.Corner(button, radius.buttonSmall)
 
 		local row = Primitives.NewFrame("Content", button)
 		row.Size = UDim2.fromScale(1, 1)
 		row.ZIndex = 22
-		Theme.Padding(row, 0, 12, 0, 12)
+		Theme.Padding(row, 0, padding, 0, padding)
 		local rowLayout = Primitives.NewList(row, Enum.FillDirection.Horizontal, 10)
 		rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 
@@ -115,8 +132,12 @@ function ActionMenu.Create(config: Config): Menu
 		end
 
 		local label = Primitives.NewLabel("Label", row)
-		label.AutomaticSize = Enum.AutomaticSize.XY
-		label.Size = UDim2.new(1, -(metric.actionMenuIconSize + 10), 1, 0)
+		label.Size = UDim2.new(1, if item.icon then -(metric.actionMenuIconSize + 10) else 0, 1, 0)
+		labels[index] = label
+		label:GetPropertyChangedSignal("TextBounds"):Connect(position)
+		if not item.icon then
+			label.TextXAlignment = Enum.TextXAlignment.Center
+		end
 		label.FontFace = Theme.font.bold
 		label.Text = item.label
 		label.TextColor3 = if enabled then Theme.textColors.strong else Theme.textColors.dim
@@ -137,53 +158,23 @@ function ActionMenu.Create(config: Config): Menu
 		options[item.id] = button
 	end
 
-	local activeAnchor: GuiButton? = nil
-	local function close()
-		activeAnchor = nil
-		popup.Visible = false
-	end
-
-	local function open(anchor: GuiButton)
-		activeAnchor = anchor
-		popup.Visible = true
-	end
-
-	local function toggle(anchor: GuiButton)
-		if popup.Visible and activeAnchor == anchor then
-			close()
-		else
-			open(anchor)
-		end
-	end
-
-	local outsideConnection = UserInputService.InputBegan:Connect(function(input)
-		if not popup.Visible then
-			return
-		end
-		if
-			input.UserInputType ~= Enum.UserInputType.MouseButton1
-			and input.UserInputType ~= Enum.UserInputType.Touch
-		then
-			return
-		end
-
-		local point = Vector2.new(input.Position.X, input.Position.Y)
-		if containsPoint(popup, point) or (activeAnchor and containsPoint(activeAnchor, point)) then
-			return
-		end
-		close()
+	anchor:GetPropertyChangedSignal("AbsolutePosition"):Connect(position)
+	anchor:GetPropertyChangedSignal("AbsoluteSize"):Connect(position)
+	layer:GetPropertyChangedSignal("AbsoluteSize"):Connect(position)
+	ViewportUtil.Observe(layer, function(viewport)
+		Primitives.RescaleText(card, Theme.Root(viewport))
 	end)
-
-	popup.Destroying:Once(function()
-		outsideConnection:Disconnect()
-	end)
-
 	return {
-		Root = popup,
+		Root = layer,
+		Outside = outside,
 		Options = options,
-		Open = open,
-		Close = close,
-		Toggle = toggle,
+		Open = function()
+			layer.Visible = true
+			position()
+		end,
+		Close = function()
+			layer.Visible = false
+		end,
 	}
 end
 

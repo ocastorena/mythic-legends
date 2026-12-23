@@ -104,14 +104,21 @@ function HotbarAssignment.Create(
 	local selected = ""
 	local destination: number? = nil
 	local function focus()
-		if overlay.Visible and Gallery.Gamepad() then
+		local selectedControl = GuiService.SelectedObject
+		if
+			overlay.Visible
+			and (Gallery.Gamepad() or (selectedControl and selectedControl:IsDescendantOf(gui)))
+		then
 			GuiService.SelectedObject = cancel
 		end
 	end
 	local function close()
+		local focused = GuiService.SelectedObject
 		overlay.Visible = false
 		destination = nil
-		restore()
+		if Gallery.Gamepad() or (focused and focused:IsDescendantOf(card)) then
+			restore()
+		end
 	end
 	local function choose(index: number)
 		if not overlay.Visible or destination then

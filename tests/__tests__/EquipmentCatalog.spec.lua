@@ -139,6 +139,7 @@ describe("Equipment catalogue", function()
 			local sword = Equipment.definitions.elemental_sword
 			local shield = Equipment.definitions.elemental_shield
 			expect(sword.handsRequired).toBe(1)
+			expect(sword.hitMarkers).toEqual(Equipment.profiles.wooden_sword.hitMarkers)
 			for _, field in
 				{
 					"staminaCost",
@@ -284,6 +285,44 @@ describe("Equipment catalogue", function()
 end)
 
 describe("EquipmentCatalogUtil.ValidateLaunch", function()
+	it("accepts matching sword markers by value or a fully unmarked set", function()
+		local c = catalogs()
+		local swords = {
+			c.equipment.profiles.wooden_sword,
+			c.equipment.definitions.wooden_sword,
+			c.equipment.definitions.elemental_sword,
+		}
+		for _, sword in swords do
+			sword.hitMarkers = { startSeconds = 0, endSeconds = sword.swingDurationSeconds }
+		end
+		expectValid(c)
+		for _, sword in swords do
+			sword.hitMarkers = nil
+		end
+		expectValid(c)
+	end)
+
+	it("rejects malformed or out-of-swing markers even when all swords share them", function()
+		for _, markers in
+			{
+				false,
+				{ startSeconds = 0 },
+				{ startSeconds = -0.1, endSeconds = 0.3 },
+				{ startSeconds = 0.3, endSeconds = 0.3 },
+				{ startSeconds = 0.4, endSeconds = 0.3 },
+				{ startSeconds = 0.2, endSeconds = 1 },
+				{ startSeconds = 0 / 0, endSeconds = 0.3 },
+				{ startSeconds = 0.2, endSeconds = math.huge },
+			}
+		do
+			local c = catalogs()
+			c.equipment.profiles.wooden_sword.hitMarkers = markers
+			c.equipment.definitions.wooden_sword.hitMarkers = markers
+			c.equipment.definitions.elemental_sword.hitMarkers = markers
+			expectInvalid(c)
+		end
+	end)
+
 	it("accepts the real catalogue and does not rewrite or freeze detached valid inputs", function()
 		expectValid({
 			equipment = Equipment,
@@ -382,6 +421,25 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 	)
 
 	local invalidCases: { { label: string, change: (Catalogs) -> () } } = {
+		{
+			label = "the wooden profile omits its sword markers",
+			change = function(c)
+				c.equipment.profiles.wooden_sword.hitMarkers = nil
+			end,
+		},
+		{
+			label = "crafted sword contact starts at a different marker",
+			change = function(c)
+				c.equipment.definitions.elemental_sword.hitMarkers.startSeconds = 0
+			end,
+		},
+		{
+			label = "a Shield has sword markers",
+			change = function(c)
+				c.equipment.definitions.elemental_shield.hitMarkers =
+					{ startSeconds = 0, endSeconds = 0.2 }
+			end,
+		},
 		{
 			label = "crafted sword has the wrong role",
 			change = function(c)

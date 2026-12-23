@@ -472,9 +472,8 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
    immediately plays the visible swing animation, and opens its contact window from animation
    markers, with a configured timing fallback when an animation lacks those markers. A player with
    insufficient Stamina or an active Shield guard cannot begin a weapon action.
-3. During that window, the client sweeps the visible sword blade through interpolated positions
-   between rendered frames. Contact is based on the blade geometry, not a large character-centered
-   cone.
+3. During that window, the client sweeps the visible sword blade through interpolated grip poses
+   between frames. The mounted box stays at its fixed offset from the grip as the sword rotates.
 4. The client excludes its own character and selects at most one eligible target: the target with
    the closest valid blade contact, breaking ties by attacker-to-target distance, then player user
    ID. Optional line-of-sight filtering may reject contact through solid geometry.
@@ -485,6 +484,20 @@ automatically when a weapon changes. Preserve existing Stamina and timing rules.
    weapon's configured Stamina cost. Walking near another player without activating the sword must
    never produce a hit.
 
+Before welding a sword, `CombatService.EquipmentPresentation` aligns the mounted Hitbox's local
+Z axis from the authored Trail's guard to its tip. The narrowest authored box dimension supplies
+the cross-section. Swords without usable endpoints keep their authored box. Shields are unchanged.
+
+For a marked swing, `hitMarkers` on the sword profile records the clip times of
+`HitStart` and `HitEnd` (frames 8 and 10 at 30 fps for the wooden clip). Keep these times in
+sync when replacing the animation. The start marker enables contact. After simulation, the
+client clips the swept segment to those times, including the last partial frame. Trail markers
+only affect presentation. Only unmarked clips use `hitStartFallbackSeconds` and
+`contactWindowSeconds` for contact, measured in clip time. A stopped or missing swing cannot hit.
+Only R15 body parts and the active Shield bubble can take contact. Accessory handles and
+the invisible character root do not count. The server's separate report deadline and one-hit
+authorization still apply.
+
 Private `CombatController.EquipmentSelection` resolves the replicated character's definition,
 owned-instance, and finish attributes through `EquipmentCatalog`. Prediction requires the correct
 hand/item kind, a nonempty configured model binding, matching model identity/slot attributes,
@@ -493,8 +506,8 @@ the character, IDs, model, Hitbox, and motor; re-resolution compares those ident
 newly derived metadata table. Delayed attack and guard activation callbacks reject stale selections.
 Changes to either hand's definition, instance, or finish invalidate local actions without resetting
 attack deadlines or sequences. Guard release and lowering cleanup remain valid after selection loss
-and retain the original guard profile's timing. These are prediction checks, not server authority;
-remote payloads, contact geometry, Stamina, hit acceptance, and elemental-effect ownership are unchanged.
+and retain the original guard profile's timing. The server still owns Stamina, hit acceptance,
+and elemental effects.
 This integration does not change GUI rendering or bind provisional crafted assets.
 
 ### Server validation and relay

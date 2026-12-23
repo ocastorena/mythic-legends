@@ -23,7 +23,7 @@ function Actions.Create(
 	controller: Types.InventoryControllerApi,
 	details: {
 		Primary: TextButton,
-		Sell: TextButton,
+		More: TextButton,
 		Pending: (boolean) -> (),
 	},
 	click: (GuiButton, () -> ()) -> ()
@@ -104,7 +104,7 @@ function Actions.Create(
 		subtitle.TextColor3 = tint
 		modal.IconDisc.BackgroundColor3 = tint
 		modal.IconDisc.Image = gear.thumbnail
-		restore = if GuiService.SelectedObject then details.Sell else nil
+		restore = if GuiService.SelectedObject then details.More else nil
 		modal:Open()
 		if restore then
 			GuiService.SelectedObject = cancel
@@ -175,7 +175,7 @@ function Actions.Create(
 		end
 		replacement.Open(gear, left, if choice == "Either" then right else nil, submit)
 	end)
-	click(details.Sell, function()
+	local function sell()
 		local id, gear, version = selected, item, revision()
 		if
 			not id
@@ -201,7 +201,7 @@ function Actions.Create(
 		confirm.Text = `Sell for {gold} Gold`
 		Panel.SetButtonEnabled(confirm, true, Theme.accent.red)
 		openSale(gear)
-	end)
+	end
 	click(cancel, close)
 	click(confirm, function()
 		local request = quote
@@ -220,6 +220,7 @@ function Actions.Create(
 		session.Submit({ name = "SellEquipment", request = request })
 	end)
 	return {
+		Sell = sell,
 		Select = function(
 			id: string?,
 			gear: Shared.ResolvedEquipment?,

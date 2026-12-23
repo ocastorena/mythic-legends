@@ -48,6 +48,8 @@ local Equipment: Types.EquipmentConfiguration = {
 			cooldownSeconds = PRESENTATION_DEFAULTS.cooldownSeconds,
 			swingDurationSeconds = PRESENTATION_DEFAULTS.swingDurationSeconds,
 			animationId = "rbxassetid://126682224103556",
+			-- Source frames for HitStart and HitEnd. Leave unset for an unmarked clip.
+			hitMarkers = { startSeconds = 8 / 30, endSeconds = 10 / 30 },
 			hitStartFallbackSeconds = PRESENTATION_DEFAULTS.hitStartFallbackSeconds,
 			contactWindowSeconds = PRESENTATION_DEFAULTS.contactWindowSeconds,
 			hitStopSeconds = 0.045,

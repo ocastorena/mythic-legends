@@ -24,28 +24,39 @@ function InfoToggle.Create(button: TextButton, stats: GuiObject, accent: Color3)
 	scroll.Name = "Description"
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
-	scroll.Position = UDim2.fromOffset(12, 8)
 	scroll.CanvasSize = UDim2.new()
-	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroll.ScrollBarThickness = 4
 	scroll.ScrollBarImageColor3 = accent
 	scroll.Parent = panel
 
 	local text = Primitives.NewLabel("Body", scroll)
-	text.AutomaticSize = Enum.AutomaticSize.Y
-	text.Size = UDim2.new(1, -8, 1, 0)
+	-- AutomaticSize can measure just the visible lines in a short scrolling frame.
+	-- Give the wrapped label room to lay out, then scroll only the rendered text.
+	text.AnchorPoint = Vector2.new(0, 0.5)
+	text.Position = UDim2.fromScale(0, 0.5)
+	text.Size = UDim2.new(1, -8, 0, 512)
+	text:GetPropertyChangedSignal("TextBounds"):Connect(function()
+		scroll.CanvasSize = UDim2.fromOffset(0, math.ceil(text.TextBounds.Y))
+	end)
 	text.TextWrapped = true
 	text.FontFace = Theme.font.bold
 	text.TextSize = 16
 	text.TextColor3 = Theme.textColors.body
 	local note = Primitives.NewLabel("Note", panel)
-	note.Position = UDim2.new(0, 12, 1, -29)
 	note.Size = UDim2.new(1, -24, 0, 22)
 	note.TextSize = 15
 	note.TextColor3 = accent
 
 	button.BackgroundColor3 = Color3.fromHex("707070")
+	local compact = false
+	local function layoutDescription()
+		local inset = if compact then 4 else 8
+		local footer = if compact then 24 else 29
+		scroll.Position = UDim2.fromOffset(12, inset)
+		scroll.Size = UDim2.new(1, -16, 1, -inset - (if note.Visible then footer + 1 else inset))
+		note.Position = UDim2.new(0, 12, 1, -footer)
+	end
 	local current: string? = nil
 	local function display(showInfo: boolean)
 		stats.Visible = not showInfo
@@ -59,6 +70,8 @@ function InfoToggle.Create(button: TextButton, stats: GuiObject, accent: Color3)
 	display(false)
 	return {
 		Layout = function(phone: boolean)
+			compact = phone
+			layoutDescription()
 			text.TextSize = if phone then 14 else 16
 			note.TextSize = if phone then 13 else 15
 			local size = UDim2.new(1, 0, 1, if phone then -54 else -62)
@@ -73,7 +86,7 @@ function InfoToggle.Create(button: TextButton, stats: GuiObject, accent: Color3)
 			text.Text = description
 			note.Text = detail or ""
 			note.Visible = detail ~= nil
-			scroll.Size = UDim2.new(1, -16, 1, if detail then -39 else -16)
+			layoutDescription()
 		end,
 		Toggle = function()
 			display(not panel.Visible)

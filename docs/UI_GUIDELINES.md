@@ -269,14 +269,15 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   and input mode. Measure the available gallery after reserving the details column. Use
   near-square cards, eight logical pixels between cards and larger controller targets.
   Reflow on resize or input changes. A short inventory keeps the same column count as a full
-  one. On phones,
-  selecting a card opens its existing details column in a centered modal over the dimmed grid.
-  Close, Back and tapping the backdrop return to the same selection and scroll position.
-  Keep item actions and confirmations above the details, dismissing one layer at a time.
+  one. Across all four tabs on landscape phones, keep the grid on the left and the selected
+  item's details on the right. Aim for three, four or five columns as available space grows.
+  Select the first available item by default. Tapping another card updates the highlight and
+  details in place without covering the grid or resetting its scroll position. Reserve overlays
+  for item actions and confirmations, dismissing one layer at a time.
 - On a controller, enter each tab on the selected card or the tab itself if empty. Moving
   focus between cards updates the preview and action target together. Keep the full rounded
   focus outline in view and retain the selected item when moving into its actions. Browsing
-  never commits an action. On a phone, activation still opens the details modal.
+  never commits an action.
 - Center the art inside the rarity ring. Use an element ring for Materials. The lower-left
   badge shows the Mythling level, Equipment element or Starter label, or stack quantity.
   Keep the Equipment name, type and full rarity label in the selected item's details.
@@ -289,9 +290,11 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Stamina, Stamina per Block and Minimum Guard Stamina. Keep brief effect text on elemental swords.
   Keep the preview above the stats and actions on phones, as on larger screens.
 - On short landscape phones, fit details inside the safe area by tightening gaps and reducing
-  artwork first. Keep the modal at most 336 pixels wide. At a 705 × 280 safe area, keep tabs,
-  Close, Info and popup controls at least 44 pixels high and detail actions 48 pixels high.
-  Stack Close above Info beside the artwork, clear of the item name and rarity.
+  artwork first. Reserve about 38% of the content width for the details column, normally
+  288–336 pixels. Place Info beside the artwork, clear of the name and rarity. At a 705 × 280
+  safe area, keep tabs, Info and popup controls at least 44 pixels high and detail actions
+  48 pixels high. Allow the details to scroll independently if less than 200 pixels of height
+  remain below the header.
 - On every screen size, **Info** swaps the active item's stats for its description in place.
   Keep the preview and action buttons visible. Keep the white **i** on a gray button.
   Make the gray fill more opaque while the description is visible. Press it again to restore
@@ -342,7 +345,18 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   the active Shop category color when an eligible offer exists.
 - Disabled actions use the neutral disabled treatment, not a faded category fill.
 - Inventory entries that are not sellable show no Sell action.
-- Overflow buttons remain neutral so they read as menu controls rather than primary actions.
+- The neutral **…** opens a compact dropdown directly above the button, aligned to its right edge.
+  Draw it on a separate layer without dimming the screen, moving the details or changing Info.
+  Dismiss it with **…**, Back or an outside tap. An outside tap only dismisses the dropdown.
+  Hide **…** when no secondary action is available and let the primary button fill the row.
+  Changing selection, switching tabs or closing Inventory dismisses the dropdown.
+- Mythlings with a next form show **Evolve**, disabled until eligible. Show the required
+  level in **Info** alongside the description and next-level Yield. Only unassigned,
+  sellable copies offer **Sell** in the menu.
+- Equipment uses **Equip** or **Unequip** with **Sell** in the menu when eligible.
+  Materials use **Sell** with **Discard** in the menu. Keep the existing confirmations.
+- In the Studio-only Consumables preview, use **Add to Hotbar** for unslotted potions.
+  Slotted potions use **Move Slot** with **Remove from Hotbar** in the menu.
 - Destructive confirmation actions remain red regardless of category.
 - Client UI may present planned action placement before its server endpoint exists, but the action
   must remain disabled and must never fake an authoritative mutation. This applies to included

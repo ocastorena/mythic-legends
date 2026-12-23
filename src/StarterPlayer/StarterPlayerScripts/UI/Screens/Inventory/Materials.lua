@@ -12,6 +12,7 @@ local CardList = require(Ui.Components.CardList)
 local Panel = require(Ui.Components.Panel)
 local Theme = require(Ui.Theme)
 local Gallery = require(script.Parent.Gallery)
+local OverflowMenu = require(script.Parent.OverflowMenu)
 local StackGallery = require(script.Parent.StackGallery)
 local Art = require(script.Parent.MaterialArt)
 local Details = require(script.Parent.MaterialDetails)
@@ -35,26 +36,7 @@ function Materials.Create(
 		handlers[button] = handler
 		ButtonUtil.HookClick(button, handler)
 	end
-	local menu = Panel.CreateActionMenu({
-		parent = details.Root,
-		root = panel.rootScale,
-		items = { { id = "Discard", label = "Discard" } },
-	})
-	local discard = menu.Options.Discard
-	discard:SetAttribute("ServerAction", "DiscardMaterial")
-	menu.Root.Position = UDim2.new(1, 0, 1, -54)
-	local function closeMenu()
-		if menu.Root.Visible then
-			menu.Close()
-			if Gallery.Gamepad() then
-				GuiService.SelectedObject = more
-			end
-		end
-	end
-	local function toggle()
-		closeMenu()
-		details.Information.Toggle()
-	end
+	local toggle = details.Information.Toggle
 	click(info, toggle)
 	local list = CardList.new({
 		template = gallery.Template,
@@ -78,7 +60,6 @@ function Materials.Create(
 			Gallery.Highlight(card, false)
 		end,
 		onSelect = function(_key, entry)
-			closeMenu()
 			details.Show(entry.id, Definitions[entry.id], entry.total)
 		end,
 	})
@@ -94,7 +75,6 @@ function Materials.Create(
 			else list:GetSelectedCard() or tab
 	end)
 	local function open(sale: boolean)
-		closeMenu()
 		local key = list:GetSelectedId()
 		local stack = if key then list:GetData(key) else nil
 		if stack then
@@ -104,28 +84,26 @@ function Materials.Create(
 	click(sell, function()
 		open(true)
 	end)
-	click(more, function()
-		menu.Toggle(more)
-		if Gallery.Gamepad() then
-			GuiService.SelectedObject = if menu.Root.Visible then discard else more
-		end
-	end)
-	click(discard, function()
-		open(false)
-	end)
+	local overflow = OverflowMenu.Bind(gui, details.Root, more, click, {
+		{
+			id = "Discard",
+			label = "Discard",
+			serverAction = "DiscardMaterial",
+			run = function()
+				open(false)
+			end,
+		},
+	})
 	local function dismiss(): boolean
 		if quantity.Root.Visible then
 			quantity.Dismiss()
-			return true
-		elseif menu.Root.Visible then
-			closeMenu()
 			return true
 		end
 		return false
 	end
 	local function handleKey(key: Enum.KeyCode): boolean
 		local focused = GuiService.SelectedObject
-		if not quantity.Root.Visible and not menu.Root.Visible and view.HandleKey(key) then
+		if not quantity.Root.Visible and view.HandleKey(key) then
 			return true
 		end
 		if not focused or not focused:IsA("GuiObject") then
@@ -134,15 +112,7 @@ function Materials.Create(
 		if quantity.Root.Visible and not focused:IsDescendantOf(quantity.Card) then
 			return false
 		end
-		if menu.Root.Visible and focused ~= discard then
-			return false
-		end
-		if
-			focused ~= sell
-			and focused ~= more
-			and focused ~= discard
-			and not focused:IsDescendantOf(quantity.Card)
-		then
+		if focused ~= sell and focused ~= more and not focused:IsDescendantOf(quantity.Card) then
 			return false
 		end
 		local nextControl: GuiObject? = nil
@@ -190,6 +160,7 @@ function Materials.Create(
 		end
 	end
 	return {
+		Overflow = overflow,
 		Root = gallery.Root,
 		UpdateSlots = gallery.UpdateSlots,
 		IsEmpty = function()
@@ -201,18 +172,14 @@ function Materials.Create(
 		Dismiss = dismiss,
 		HandleKey = handleKey,
 		HasPopup = function()
-			return quantity.Root.Visible or menu.Root.Visible
+			return quantity.Root.Visible
 		end,
 		FocusPopup = function()
-			GuiService.SelectedObject = if quantity.Root.Visible then quantity.Focus else discard
+			GuiService.SelectedObject = quantity.Focus
 		end,
-		Reset = function()
-			closeMenu()
-			details.Information.Reset()
-		end,
+		Reset = details.Information.Reset,
 		Close = function()
 			quantity.Close()
-			closeMenu()
 			details.Information.Reset()
 		end,
 	}

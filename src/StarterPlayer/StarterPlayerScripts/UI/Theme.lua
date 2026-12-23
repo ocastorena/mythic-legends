@@ -242,13 +242,13 @@ Theme.metric = {
 	-- Footer: wide primary beside a square secondary.
 	buttonHeight = 43,
 	squareButton = 44,
-	-- Inventory overflow menu, anchored above the footer's ellipsis button.
-	actionMenuWidth = 168,
+	-- Inventory dropdown above the ellipsis button.
 	actionMenuItemHeight = 46,
 	actionMenuIconSize = 24,
-	actionMenuPadding = 6,
+	actionMenuMinWidth = 140,
+	actionMenuPadding = 8,
 	actionMenuGap = 4,
-	actionMenuOffset = 8,
+	actionMenuOffset = 10,
 	-- Full-body Inventory empty state.
 	emptyStateMaxWidth = 420,
 	emptyStateHeight = 164,

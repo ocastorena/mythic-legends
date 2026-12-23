@@ -35,6 +35,7 @@ end
 function Gallery.DetailsRoot(name: string, page: GuiObject): Frame
 	local viewport = Instance.new("ScrollingFrame")
 	viewport.Name = "DetailsColumn"
+	viewport.Selectable = false
 	viewport.CanvasSize = UDim2.new()
 	viewport.BackgroundTransparency = 1
 	viewport.BorderSizePixel = 0

@@ -173,6 +173,12 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local equipment =
 		Equipment.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
 	table.insert(scope, equipment.Destroy)
+	local overflowByTab = {
+		[mythlingsTab] = mythlings.Overflow,
+		[equipmentTab] = equipment.Overflow,
+		[consumablesTab] = consumableView.Overflow,
+		[materialsTab] = materialView.Overflow,
+	}
 	local function updateSlots()
 		local usage = LocalData.Peek("inventoryCapacity")
 		mythlings.UpdateSlots(usage and usage.mythlings)
@@ -281,6 +287,13 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			then
 				guiService.SelectedObject = nil
 			end
+			local overflow = selectedTab and overflowByTab[selectedTab]
+			if overflow and overflow.Root.Visible then
+				if input.PreferredInput == Enum.PreferredInput.Gamepad then
+					overflow.Focus()
+				end
+				return
+			end
 			if
 				inventoryGui.Enabled
 				and (materialView.HasPopup() or consumableView.HasPopup())
@@ -381,6 +394,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		local previousTab = selectedTab
 		local previousConfig = previousTab and emptyStateByTab[previousTab]
 		if previousTab then
+			overflowByTab[previousTab].Close()
 			Panel.SetTabActive(previousTab, false, panel.accent)
 		end
 
@@ -438,15 +452,19 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				end
 			end
 			if selectedTab == equipmentTab and (key == "equipment" or key == "combatLoadout") then
+				equipment.Overflow.Close()
 				equipment.Refresh(false)
 				refreshEmptyState()
 				return
 			end
 			if key == "mythlings" or key == "mythlingShrineSlots" then
+				mythlings.Overflow.Close()
 				mythlings.Refresh(false)
 			elseif key == "consumables" then
+				consumableView.Overflow.Close()
 				consumableView.Replace(value or {})
 			elseif key == "materials" then
+				materialView.Overflow.Close()
 				materialView.Replace(value or {})
 			else
 				return
@@ -473,6 +491,15 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				return
 			end
 			local key = event.KeyCode
+			local overflow = selectedTab and overflowByTab[selectedTab]
+			if overflow and overflow.Root.Visible then
+				if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
+					overflow.Close()
+				elseif event.UserInputType == Enum.UserInputType.Keyboard then
+					overflow.HandleKey(key)
+				end
+				return
+			end
 			if
 				(materialView.HasPopup() or consumableView.HasPopup())
 				and (key == Enum.KeyCode.ButtonL1 or key == Enum.KeyCode.ButtonR1)
@@ -570,6 +597,9 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			selectTab(mythlingsTab, true)
 		end,
 		onCloseStart = function()
+			if selectedTab then
+				overflowByTab[selectedTab].Close()
+			end
 			materialView.Close()
 			consumableView.Close()
 			mythlings.SetActive(false)

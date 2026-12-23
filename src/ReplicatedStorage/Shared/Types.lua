@@ -134,6 +134,7 @@ export type EquipmentProfile = {
 	cooldownSeconds: number?,
 	swingDurationSeconds: number?,
 	animationId: string?,
+	hitMarkers: { startSeconds: number, endSeconds: number }?,
 	hitStartFallbackSeconds: number?,
 	contactWindowSeconds: number?,
 	hitStopSeconds: number?,

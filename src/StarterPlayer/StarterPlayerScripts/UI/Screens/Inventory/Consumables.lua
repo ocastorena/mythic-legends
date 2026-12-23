@@ -12,6 +12,7 @@ local ButtonUtil = require(Ui.ButtonUtil)
 local CardList = require(Ui.Components.CardList)
 local Theme = require(Ui.Theme)
 local Gallery = require(script.Parent.Gallery)
+local OverflowMenu = require(script.Parent.OverflowMenu)
 local StackGallery = require(script.Parent.StackGallery)
 local createDetails = require(script.Parent.StackDetails)
 local Assignment = require(script.Parent.HotbarAssignment)
@@ -49,7 +50,7 @@ function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 	end
 	local function actions(id: string)
 		local index = slotOf(id)
-		primary.Text = if index then "Remove from Hotbar" else "Add to Hotbar"
+		primary.Text = if index then "Move Slot" else "Add to Hotbar"
 		primary.Size = UDim2.new(1, if index then -58 else 0, 0, 48)
 		primary.NextSelectionRight = if index then more else primary
 		more.Visible = index ~= nil
@@ -145,7 +146,7 @@ function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 		actions(id)
 	end
 	local function restore()
-		if gui.Enabled and Gallery.Gamepad() then
+		if gui.Enabled then
 			GuiService.SelectedObject = if details.Root.Visible
 				then primary
 				else list:GetSelectedCard() or tab
@@ -158,15 +159,20 @@ function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 			popup.Open(id, slotOf(id))
 		end
 	end
-	click(primary, function()
+	click(primary, open)
+	local function removeFromHotbar()
 		local id = list:GetSelectedId()
 		if id and slotOf(id) then
+			local restoreFocus = GuiService.SelectedObject == more
 			apply(nil)
-		else
-			open()
+			if restoreFocus then
+				GuiService.SelectedObject = primary
+			end
 		end
-	end)
-	click(more, open)
+	end
+	local overflow = OverflowMenu.Bind(gui, details.Root, more, click, {
+		{ id = "RemoveFromHotbar", label = "Remove from Hotbar", run = removeFromHotbar },
+	})
 	click(info, details.Information.Toggle)
 	local function dismiss()
 		if popup.Root.Visible then
@@ -245,6 +251,7 @@ function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 		view.Replace(samples)
 	end
 	return {
+		Overflow = overflow,
 		Root = gallery.Root,
 		Layout = view.Layout,
 		Focus = view.Focus,

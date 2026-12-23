@@ -133,6 +133,14 @@ local function fieldsMatch(left: Record, right: Record, fields: { string }): boo
 	return true
 end
 
+local function hitMarkersMatch(left: Record, right: Record): boolean
+	local a, b = record(left.hitMarkers), record(right.hitMarkers)
+	if not a or not b then
+		return a == b
+	end
+	return a.startSeconds == b.startSeconds and a.endSeconds == b.endSeconds
+end
+
 local function gameplay(definition: Record, isSword: boolean, maximum: number): boolean
 	for _, field in if isSword then SHIELD_POSITIVE else SWORD_POSITIVE do
 		if definition[field] ~= nil then
@@ -141,6 +149,21 @@ local function gameplay(definition: Record, isSword: boolean, maximum: number): 
 	end
 	for _, field in if isSword then SWORD_POSITIVE else SHIELD_POSITIVE do
 		if not positive(definition[field]) then
+			return false
+		end
+	end
+	if definition.hitMarkers ~= nil then
+		local markers = record(definition.hitMarkers)
+		if
+			not isSword
+			or not markers
+			or not closed(markers, { startSeconds = true, endSeconds = true })
+			or not finite(markers.startSeconds)
+			or not finite(markers.endSeconds)
+			or (markers.startSeconds :: number) < 0
+			or (markers.startSeconds :: number) >= (markers.endSeconds :: number)
+			or (markers.endSeconds :: number) > (definition.swingDurationSeconds :: number)
+		then
 			return false
 		end
 	end
@@ -425,6 +448,7 @@ function EquipmentCatalogUtil.ValidateLaunch(
 					isSword
 					and (
 						not fieldsMatch(profile, definition, SWORD_NONNEGATIVE)
+						or not hitMarkersMatch(profile, definition)
 						or profile.requireLineOfSight ~= definition.requireLineOfSight
 					)
 				)
@@ -449,6 +473,7 @@ function EquipmentCatalogUtil.ValidateLaunch(
 	if
 		not fieldsMatch(sword, wooden, SWORD_POSITIVE)
 		or not fieldsMatch(sword, wooden, SWORD_NONNEGATIVE)
+		or not hitMarkersMatch(sword, wooden)
 		or sword.requireLineOfSight ~= wooden.requireLineOfSight
 	then
 		return false, "MismatchedSwordGameplay"

@@ -123,7 +123,6 @@ function Details.Create(parent: GuiObject)
 	local shrine = stat("Shrine", 1)
 	local evolve = Details.Button(body, "Evolve", "Evolve")
 	evolve.Position = UDim2.new(0, 0, 1, -48)
-	evolve.Size = UDim2.new(1, -58, 0, 48)
 	local more = Panel.MoreButton(body)
 	more.Position = UDim2.new(1, -48, 1, -48)
 	more.Size = UDim2.fromOffset(48, 48)
@@ -167,11 +166,12 @@ function Details.Create(parent: GuiObject)
 				and not capped
 			then `Level {current + 1} yield  ·  {Details.Rate(id, current + 1)}`
 			else nil
-		information.Set(
-			instanceId,
-			if metadata then metadata.description else Details.Name(id),
-			nextYield
-		)
+		local evolution = if form and not entry.legacyPrototype then form.evolution else nil
+		local description = if metadata then metadata.description else Details.Name(id)
+		if evolution then
+			description = `Evolves at level {evolution.requiredLevel}.\n{description}`
+		end
+		information.Set(instanceId, description, nextYield)
 		local earned = math.floor(entry.xp or 0)
 		level.Text = if entry.level then `Level {current}` else "Legacy"
 		xp.Text = if capped then "Max level" elseif entry.xp then `{earned} / {needed} XP` else ""
@@ -184,20 +184,18 @@ function Details.Create(parent: GuiObject)
 			then `Slot {slot}`
 			elseif entry.standId then `Stand {entry.standId}`
 			else "Unassigned"
-		local evolution = form and form.evolution
-		local eligible = evolution ~= nil
-			and current >= evolution.requiredLevel
+		local eligible = evolution ~= nil and current >= evolution.requiredLevel
+		evolve.Visible = evolution ~= nil
+		more.Visible = form ~= nil
 			and not entry.legacyPrototype
-		evolve.Visible = evolution ~= nil and not entry.legacyPrototype
-		evolve.Text = if evolution and not eligible
-			then `Evolves at level {evolution.requiredLevel}`
-			else "Evolve"
+			and slot == nil
+			and entry.standId == nil
+		evolve.Size = UDim2.new(1, if more.Visible then -58 else 0, 0, 48)
 		Panel.SetButtonEnabled(evolve, eligible, gold)
 		if not eligible then
 			evolve.TextTransparency = 0
 			evolve.TextColor3 = secondary
 		end
-		more.Visible = form ~= nil and not entry.legacyPrototype
 	end
 
 	return {

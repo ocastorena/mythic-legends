@@ -3,6 +3,7 @@
 
 local GuiService = game:GetService("GuiService")
 local Gallery = require(script.Parent.Gallery)
+local OverflowMenu = require(script.Parent.OverflowMenu)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Config = ReplicatedStorage.Shared.Configurations
@@ -169,18 +170,29 @@ function Mythlings.Create(
 	actions.Root.SelectionBehaviorLeft = Enum.SelectionBehavior.Stop
 	actions.Root.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 
-	local function bind(control: GuiButton, kind: string)
-		click(control, function()
-			local id = list:GetSelectedId()
-			local entry = id and list:GetData(id)
-			if id and entry then
-				actions.Show(kind, id, entry, slots[id] ~= nil or entry.standId ~= nil)
-			end
-		end)
+	local function showAction(kind: string)
+		local id = list:GetSelectedId()
+		local entry = id and list:GetData(id)
+		if id and entry then
+			actions.Show(kind, id, entry, slots[id] ~= nil or entry.standId ~= nil)
+		end
 	end
 	ButtonUtil.HookClick(details.Info, details.Information.Toggle)
-	bind(details.More, "Sell")
-	bind(details.Evolve, "Evolve")
+	click(details.Evolve, function()
+		if details.Evolve.Visible and details.Evolve.Active then
+			showAction("Evolve")
+		end
+	end)
+	local overflow = OverflowMenu.Bind(gui, details.Root, details.More, click, {
+		{
+			id = "Sell",
+			label = "Sell",
+			serverAction = "SellMythling",
+			run = function()
+				showAction("Sell")
+			end,
+		},
+	})
 	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
 	local function focusSelection()
 		if
@@ -193,7 +205,12 @@ function Mythlings.Create(
 		end
 		-- Wait for the newly visible page and scroll viewport to finish layout.
 		game:GetService("RunService").RenderStepped:Wait()
-		if not page.Parent or actions.Root.Visible or page.Position ~= UDim2.new() then
+		if
+			not page.Parent
+			or actions.Root.Visible
+			or overflow.Root.Visible
+			or page.Position ~= UDim2.new()
+		then
 			return
 		end
 		if count == 0 then
@@ -226,6 +243,7 @@ function Mythlings.Create(
 		return true
 	end
 	return {
+		Overflow = overflow,
 		Root = page,
 		UpdateSlots = gallery.UpdateSlots,
 		HandleKey = function(key: Enum.KeyCode): boolean

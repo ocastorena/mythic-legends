@@ -163,6 +163,12 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
 
 ### Checks before expanding to elemental gear
 
+- [x] **Align wooden sword contact with the visible blade.** Two Studio clients exercised
+  15 touch attacks with network simulation off. The mounted box followed the guard and tip
+  within 0.000002 studs across 475 sampled poses. Nine clean hits (including a moving swing)
+  and two blocks each generated one report and one confirmed impact. Side, rear, out-of-range
+  and interrupted swings sent none. Hair and scarf contact alone did not consume a swing.
+  Check physical devices and simulated latency separately.
 - [ ] Check missed swings, rejected contact, blocks, guard exhaustion and clean hits from
   attacker, defender and observer views. A local prediction and server confirmation should
   produce one coherent impact. Rejected contact must never show a confirmed launch.

@@ -44,6 +44,20 @@ local function asset(parent: Folder, name: string): Model
 	return model
 end
 
+local function bladeTrail(model: Model, axis: Vector3)
+	local handle = model.PrimaryPart :: BasePart
+	local guard = Instance.new("Attachment")
+	guard.Position = axis * 0.45
+	guard.Parent = handle
+	local tip = Instance.new("Attachment")
+	tip.Position = axis * 4.12
+	tip.Parent = handle
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = guard
+	trail.Attachment1 = tip
+	trail.Parent = handle
+end
+
 local function fixture()
 	local assets = Instance.new("Folder")
 	local character = Instance.new("Model")
@@ -81,6 +95,47 @@ afterEach(function()
 end)
 
 describe("EquipmentPresentation", function()
+	it("welds the sword box from guard to tip while preserving the template and Shield", function()
+		local f = fixture()
+		local source = f.sword:FindFirstChild("Hitbox") :: BasePart
+		source.Size = Vector3.new(0.8, 4.5, 1.2)
+		local pose = CFrame.new(8, 3, -6) * CFrame.Angles(0.4, 1.2, 0.7)
+		f.sword:PivotTo(pose)
+		bladeTrail(f.sword, Vector3.zAxis)
+		bladeTrail(f.shield, Vector3.zAxis)
+		f.api.Rebuild(f.character)
+
+		local sword = f.character:FindFirstChild("RightEquipment", true) :: Model
+		local box = sword:FindFirstChild("Hitbox") :: BasePart
+		local weld = sword:FindFirstChild("EquipmentAssemblyWeld", true) :: WeldConstraint
+		expect(weld.Part0).toBe(sword.PrimaryPart)
+		expect(weld.Part1).toBe(box)
+		expect(box.Size.X).toBeCloseTo(0.8, 4)
+		expect(box.Size.Y).toBeCloseTo(0.8, 4)
+		local half = box.CFrame.ZVector * (box.Size.Z * 0.5)
+		local guard = pose:PointToWorldSpace(Vector3.zAxis * 0.45)
+		local tip = pose:PointToWorldSpace(Vector3.zAxis * 4.12)
+		expect((box.Position - half - guard).Magnitude).toBeCloseTo(0, 4)
+		expect((box.Position + half - tip).Magnitude).toBeCloseTo(0, 4)
+		expect(source.Size).toBe(Vector3.new(0.8, 4.5, 1.2))
+		local shield = f.character:FindFirstChild("LeftEquipment", true) :: Model
+		local shieldBox = shield:FindFirstChild("Hitbox") :: BasePart
+		local original = f.shield:FindFirstChild("Hitbox") :: BasePart
+		expect(shieldBox.Size).toBe(original.Size)
+		expect(shieldBox.CFrame).toBe(original.CFrame)
+	end)
+
+	it("keeps the authored box for coincident blade endpoints", function()
+		local f = fixture()
+		bladeTrail(f.sword, Vector3.zero)
+		f.api.Rebuild(f.character)
+		local sword = f.character:FindFirstChild("RightEquipment", true) :: Model
+		local box = sword:FindFirstChild("Hitbox") :: BasePart
+		local original = f.sword:FindFirstChild("Hitbox") :: BasePart
+		expect(box.Size).toBe(original.Size)
+		expect(box.CFrame).toBe(original.CFrame)
+	end)
+
 	it(
 		"clones authored wooden models into hand mounts and copies exact instance/finish identity",
 		function()

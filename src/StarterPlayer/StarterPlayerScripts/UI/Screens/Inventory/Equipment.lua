@@ -3,6 +3,7 @@
 
 local GuiService = game:GetService("GuiService")
 local Gallery = require(script.Parent.Gallery)
+local OverflowMenu = require(script.Parent.OverflowMenu)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
@@ -73,6 +74,9 @@ function Equipment.Create(
 	end
 	click(details.Info, details.Information.Toggle)
 	local actions = Actions.Create(gui, data, controller, details, click)
+	local overflow = OverflowMenu.Bind(gui, details.Root, details.More, click, {
+		{ id = "Sell", label = "Sell", serverAction = "SellEquipment", run = actions.Sell },
+	})
 	local loadout: Shared.CombatLoadout = {}
 	local message = label(page, "Status", "", 17, nil)
 	message.Position = scroll.Position
@@ -99,6 +103,7 @@ function Equipment.Create(
 			and target.Parent
 			and target.Visible
 			and not actions.IsOpen()
+			and not overflow.Root.Visible
 		then
 			GuiService.SelectedObject = target
 		end
@@ -117,7 +122,7 @@ function Equipment.Create(
 		Gallery.Link(cards, columns, tab, if split then action else nil)
 		details.Primary.NextSelectionLeft = selectedCard or tab
 		details.Primary.NextSelectionUp = details.Info
-		details.Sell.NextSelectionUp = details.Info
+		details.More.NextSelectionUp = details.Info
 		details.Info.NextSelectionDown = details.Primary
 		details.Info.NextSelectionLeft = details.Primary.NextSelectionLeft
 	end
@@ -194,7 +199,12 @@ function Equipment.Create(
 				refocus = card
 			end
 			Gallery.BindFocus(gallery, card, function()
-				if active and selectedCard ~= card and not actions.IsOpen() then
+				if
+					active
+					and selectedCard ~= card
+					and not actions.IsOpen()
+					and not overflow.Root.Visible
+				then
 					choose(card)
 				end
 			end)
@@ -280,6 +290,7 @@ function Equipment.Create(
 		end
 	end
 	return {
+		Overflow = overflow,
 		Root = page,
 		UpdateSlots = gallery.UpdateSlots,
 		HandleKey = handleKey,

@@ -10,7 +10,9 @@ export type SweepRequest = {
 	attacker: Player,
 	character: Model,
 	hitbox: BasePart,
-	previousCFrame: CFrame,
+	startGrip: CFrame,
+	endGrip: CFrame,
+	gripToHitbox: CFrame,
 	samples: number,
 	padding: Vector3,
 	maxParts: number,
@@ -22,16 +24,23 @@ type CandidateScore = {
 	rootDistance: number,
 }
 
+-- R15 limbs and the server's protective bubble are direct children. An
+-- accessory handle must never spend the swing's one report ahead of the body.
 local function getPlayerFromPart(part: BasePart): Player?
-	local ancestor: Instance? = part
-	while ancestor and ancestor ~= Workspace do
-		if ancestor:IsA("Model") then
-			local player = Players:GetPlayerFromCharacter(ancestor)
-			if player then
-				return player
-			end
-		end
-		ancestor = ancestor.Parent
+	local model = part.Parent
+	if not model or not model:IsA("Model") or part.Name == "HumanoidRootPart" then
+		return nil
+	end
+	local player = Players:GetPlayerFromCharacter(model)
+	if not player then
+		return nil
+	end
+	if part.Name == "ShieldBubble" then
+		return if model:GetAttribute("ShieldGuarding") == true then player else nil
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid:GetBodyPartR15(part) ~= Enum.BodyPartR15.Unknown then
+		return player
 	end
 	return nil
 end
@@ -58,6 +67,25 @@ local function hasLineOfSight(attackerCharacter: Model, targetCharacter: Model):
 	return result == nil or result.Instance:IsDescendantOf(targetCharacter)
 end
 
+-- A slow frame can cross either marker or even both. Keep just the portion
+-- of the grip's motion that belongs to the active part of the clip.
+function MeleeHitbox.ClipSweep(
+	previousGrip: CFrame,
+	currentGrip: CFrame,
+	previousTime: number,
+	currentTime: number,
+	startTime: number,
+	endTime: number
+): (CFrame?, CFrame?)
+	if currentTime < startTime or previousTime >= endTime or currentTime <= previousTime then
+		return nil, nil
+	end
+	local elapsed = currentTime - previousTime
+	local first = math.max(0, (startTime - previousTime) / elapsed)
+	local last = math.min(1, (endTime - previousTime) / elapsed)
+	return previousGrip:Lerp(currentGrip, first), previousGrip:Lerp(currentGrip, last)
+end
+
 -- This is the stable detector boundary. A future package-backed implementation can replace
 -- this sweep without changing combat input, networking, or server validation.
 function MeleeHitbox.FindClosestTarget(request: SweepRequest): Player?
@@ -70,8 +98,10 @@ function MeleeHitbox.FindClosestTarget(request: SweepRequest): Player?
 	local candidates: { [Player]: CandidateScore } = {}
 	local samples = math.max(1, math.floor(request.samples))
 
-	for sampleIndex = 1, samples do
-		local sample = request.previousCFrame:Lerp(request.hitbox.CFrame, sampleIndex / samples)
+	-- Rotate around the grip so the tip follows the arc, including the first and last poses.
+	for sampleIndex = 0, samples do
+		local sample = request.startGrip:Lerp(request.endGrip, sampleIndex / samples)
+			* request.gripToHitbox
 		for _, part in
 			Workspace:GetPartBoundsInBox(sample, request.hitbox.Size + request.padding, params)
 		do

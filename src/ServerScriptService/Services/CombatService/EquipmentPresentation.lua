@@ -10,6 +10,39 @@ local log = LogUtil.For("CombatService.EquipmentPresentation")
 local EQUIPMENT_FOLDER_NAME = "EquippedEquipment"
 local EquipmentPresentation = {}
 
+-- Match the visible trail once, before welding. A sword without usable blade
+-- endpoints keeps its authored box.
+local function alignSwordHitbox(model: Model, hitbox: BasePart)
+	local trail = model:FindFirstChild("Trail", true)
+	if not trail or not trail:IsA("Trail") then
+		return
+	end
+	local guard, tip = trail.Attachment0, trail.Attachment1
+	if
+		not guard
+		or not tip
+		or not guard:IsDescendantOf(model)
+		or not tip:IsDescendantOf(model)
+		or guard:IsDescendantOf(hitbox)
+		or tip:IsDescendantOf(hitbox)
+	then
+		return
+	end
+
+	local blade = tip.WorldPosition - guard.WorldPosition
+	if blade.Magnitude < 0.001 then
+		return
+	end
+	local up = guard.WorldCFrame.UpVector
+	if math.abs(blade.Unit:Dot(up)) > 0.99 then
+		up = guard.WorldCFrame.RightVector
+	end
+	local size = hitbox.Size
+	local width = math.min(size.X, size.Y, size.Z)
+	hitbox.Size = Vector3.new(width, width, blade.Magnitude)
+	hitbox.CFrame = CFrame.lookAlong(guard.WorldPosition + blade * 0.5, -blade, up)
+end
+
 function EquipmentPresentation.new(
 	equipmentAssets: Folder,
 	profiles: { [string]: Types.EquipmentDefinition }
@@ -43,7 +76,7 @@ function EquipmentPresentation.new(
 		end
 	end
 
-	local function prepareEquipmentModel(model: Model): boolean
+	local function prepareEquipmentModel(model: Model, isSword: boolean): boolean
 		local primaryPart = model.PrimaryPart
 		if not primaryPart then
 			log.warn(`{model:GetFullName()} has no PrimaryPart`)
@@ -67,6 +100,9 @@ function EquipmentPresentation.new(
 			if descendant:IsA("WeldConstraint") or descendant:IsA("Weld") then
 				descendant:Destroy()
 			end
+		end
+		if isSword and hitbox ~= primaryPart then
+			alignSwordHitbox(model, hitbox)
 		end
 		for _, descendant in model:GetDescendants() do
 			if descendant:IsA("BasePart") then
@@ -107,7 +143,7 @@ function EquipmentPresentation.new(
 		)
 		model:SetAttribute("EquipmentFinishId", character:GetAttribute(`{slot}EquipmentFinishId`))
 		model:SetAttribute("EquipmentSlot", slot)
-		if not prepareEquipmentModel(model) then
+		if not prepareEquipmentModel(model, profile.equipmentType == "Sword") then
 			model:Destroy()
 			return nil
 		end
