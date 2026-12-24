@@ -44,6 +44,7 @@ local lifetime = Trove.new()
 local previousBackpackEnabled: boolean? = nil
 local slots: { Slot } = {}
 local assigned: { Tool? } = {}
+local cursor: Slot? = nil
 
 local isRefreshQueued = false
 local coreGuiGeneration = 0
@@ -107,14 +108,25 @@ end
 local function paintSlot(slot: Slot)
 	local tool = slot.tool
 	local equipped = tool ~= nil and isEquipped(tool)
-	if equipped or slot.isHovered then
+	local selected = if cursor then slot == cursor else equipped
+	if selected or slot.isHovered then
 		slot.button.BackgroundTransparency = Theme.platform.topbarButtonHoverTransparency
 	elseif tool then
 		slot.button.BackgroundTransparency = Theme.platform.topbarButtonTransparency
 	else
 		slot.button.BackgroundTransparency = Theme.platform.topbarButtonEmptyTransparency
 	end
-	slot.ring.Transparency = if equipped then 0 else 1
+	slot.ring.Transparency = if selected then 0 else 1
+end
+
+local function setCursor(selected: Slot?)
+	if cursor == selected then
+		return
+	end
+	cursor = selected
+	for _, slot in slots do
+		paintSlot(slot)
+	end
 end
 
 local function bindSlot(slot: Slot, tool: Tool?)
@@ -146,11 +158,12 @@ local function bindSlot(slot: Slot, tool: Tool?)
 	paintSlot(slot)
 end
 
-local function activateSlot(index: number)
+local function activateSlot(index: number, fromGamepad: boolean?)
 	if ModalState.AnyOpen() then
 		return
 	end
 	local slot = slots[index]
+	setCursor(if fromGamepad then slot else nil)
 	local tool = slot and slot.tool
 	if not tool then
 		return
@@ -159,11 +172,30 @@ local function activateSlot(index: number)
 	if not humanoid then
 		return
 	end
-	if isEquipped(tool) then
-		humanoid:UnequipTools()
-	else
+	if not isEquipped(tool) then
 		humanoid:EquipTool(tool)
+	elseif not fromGamepad then
+		humanoid:UnequipTools()
 	end
+end
+
+function HotbarController.Cycle(direction: number)
+	if not isRunning or not view or not view.screenGui.Enabled or not view.tray.Visible then
+		return
+	end
+	-- Start at the equipped tool after a touch or keyboard selection. With no
+	-- selection, enter from the edge and include empty slots in both directions.
+	local index = if cursor then table.find(slots, cursor) else nil
+	if not index then
+		for i, slot in slots do
+			if slot.tool and isEquipped(slot.tool) then
+				index = i
+				break
+			end
+		end
+	end
+	local start = index or (if direction > 0 then 0 else 1)
+	activateSlot((start - 1 + direction) % SLOT_COUNT + 1, true)
 end
 
 local function toolsIn(container: Instance?): { Tool }
@@ -275,6 +307,14 @@ function HotbarController.Start()
 	setBackpackEnabled(false)
 	table.clear(slots)
 	table.clear(assigned)
+	lifetime:Connect(UserInputService.GamepadDisconnected, function()
+		setCursor(nil)
+	end)
+	lifetime:Connect(UserInputService:GetPropertyChangedSignal("PreferredInput"), function()
+		if UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad then
+			setCursor(nil)
+		end
+	end)
 
 	for index, slotView in (view :: Types.HotbarView).slots do
 		local slot: Slot = {
@@ -356,6 +396,7 @@ function HotbarController.Stop()
 	isRunning = false
 	isRefreshQueued = false
 	coreGuiGeneration += 1
+	cursor = nil
 	lifetime:Clean()
 	if view then
 		view.tray.Visible = false

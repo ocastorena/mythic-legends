@@ -8,6 +8,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Types = require(script.Parent.Parent.Types)
 local LocalData = require(script.Parent.Parent:WaitForChild("State"):WaitForChild("LocalData"))
 local App = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("App"))
+local HudGamepad = require(script.Parent.HudGamepad)
 local InventoryController = require(script.Parent:WaitForChild("InventoryController"))
 local StandController = require(script.Parent:WaitForChild("StandController"))
 local HotbarController = require(script.Parent:WaitForChild("HotbarController"))
@@ -91,6 +92,7 @@ function UIController.Start()
 		local scope = Fusion.scoped(Fusion)
 		uiScope = scope
 		App(scope, {
+			shortcuts = HudGamepad.Bind(lifetime, HotbarController.Cycle),
 			localData = (context :: Types.ClientContext).LocalData,
 			inventoryController = InventoryController,
 			standController = StandController,

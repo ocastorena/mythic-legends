@@ -15,6 +15,7 @@ local clickSound = ReplicatedStorage:WaitForChild("Assets")
 
 export type Props = {
 	name: string,
+	shortcut: InputAction,
 	icon: string,
 	iconColor: Color3,
 	isOpen: Fusion.UsedAs<boolean>,
@@ -27,6 +28,28 @@ local function HudButton(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Ima
 	local hovered = scope:Value(false)
 	local pressed = scope:Value(false)
 	local activePressInput: InputObject? = nil
+	local shortcut = props.shortcut
+	local function getHint(): string
+		local binding = shortcut.PreferredBinding
+		if
+			shortcut.Enabled
+			and binding
+			and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+		then
+			return UserInputService:GetImageForKeyCode(binding.KeyCode)
+		end
+		return ""
+	end
+	local hint = scope:Value(getHint())
+	local function refreshHint()
+		hint:set(getHint())
+	end
+	table.insert(scope, shortcut:GetPropertyChangedSignal("Enabled"):Connect(refreshHint))
+	table.insert(scope, shortcut:GetPropertyChangedSignal("PreferredBinding"):Connect(refreshHint))
+	table.insert(
+		scope,
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshHint)
+	)
 
 	local function isPrimaryPress(input: InputObject): boolean
 		return input.UserInputType == Enum.UserInputType.MouseButton1
@@ -112,6 +135,16 @@ local function HudButton(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Ima
 						CornerRadius = UDim.new(1, 0),
 					}),
 				},
+			}),
+			scope:New("ImageLabel")({
+				Name = "Shortcut",
+				AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.fromScale(1.08, 1.08),
+				Size = UDim2.fromScale(0.48, 0.48),
+				BackgroundTransparency = 1,
+				Image = hint,
+				ScaleType = Enum.ScaleType.Fit,
+				ZIndex = 3,
 			}),
 			scope:New("ImageLabel")({
 				Name = "Icon",

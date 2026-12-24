@@ -149,6 +149,18 @@ and controller together and release each in turn. Guard should end on the last r
 Disconnect during a hold, reconnect with the triggers released and try both actions
 again. Verify that neither trigger starts combat in Inventory or outside the Arena.
 
+Press **Y/Triangle** for Inventory and **X/Square** for Shop. Try switching
+between them, pressing the same button again to close, and backing out with
+**B/Circle**. Shop should focus Featured. Move right and press **A/Cross** for
+Upgrades. Near a Shrine, the Shop shortcut icon should disappear while its prompt
+uses X/Square. Hold to interact, back out and leave prompt range to restore Shop.
+
+With the six-slot tray visible and menus closed, press D-pad left from no selection
+to highlight slot 6. Right wraps to 1. Repeated presses move the gold outline one
+slot at a time. Check that holding does not repeat, browsing empty slots leaves
+Equipment alone, and navigating an open menu never steps the tray. Switch back
+to touch and verify both HUD buttons still work without controller hints.
+
 ### Studio sword contact check
 
 In the synced development place, select a landscape phone in Studio's device simulator.

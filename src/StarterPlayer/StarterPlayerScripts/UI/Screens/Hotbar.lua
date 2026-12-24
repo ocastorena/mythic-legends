@@ -20,6 +20,7 @@ local function createSlot(tray: Frame, index: number): Types.HotbarSlotView
 	local size = Theme.metric.hotbarSlot
 	local button = Instance.new("ImageButton")
 	button.Name = `Slot{index}`
+	button.Selectable = false
 	button.Size = UDim2.fromOffset(size, size)
 	button.AutoButtonColor = false
 	button.BorderSizePixel = 0

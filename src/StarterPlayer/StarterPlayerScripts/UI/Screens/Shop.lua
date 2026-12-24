@@ -3,7 +3,9 @@
 
 local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 
 local Ui = script.Parent.Parent
 local ButtonUtil = require(Ui:WaitForChild("ButtonUtil"))
@@ -210,6 +212,38 @@ local function Shop(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 		end
 	end
 
+	panel.Tabs.Featured.NextSelectionRight = panel.Tabs.Upgrades
+	panel.Tabs.Upgrades.NextSelectionLeft = panel.Tabs.Featured
+	panel.Card.SelectionGroup = true
+	panel.Card.SelectionBehaviorUp = Enum.SelectionBehavior.Stop
+	panel.Card.SelectionBehaviorDown = Enum.SelectionBehavior.Stop
+	panel.Card.SelectionBehaviorLeft = Enum.SelectionBehavior.Stop
+	panel.Card.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
+
+	local function clearFocus()
+		local focused = GuiService.SelectedObject
+		if focused and focused:IsDescendantOf(shopGui) then
+			GuiService.SelectedObject = nil
+		end
+	end
+	local function updateFocus()
+		if UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad then
+			clearFocus()
+		elseif
+			shopGui.Enabled
+			and MenuState.GetActiveName() == PANEL_NAME
+			and panel.MotionRoot.Position == UDim2.new()
+		then
+			-- Selecting an off-screen tab during the slide can focus the HUD instead.
+			GuiService.SelectedObject = selectedTab
+		end
+	end
+	table.insert(scope, panel.MotionRoot:GetPropertyChangedSignal("Position"):Connect(updateFocus))
+	table.insert(
+		scope,
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(updateFocus)
+	)
+
 	ButtonUtil.HookClick(panel.Tabs.Featured, function()
 		selectTab(panel.Tabs.Featured)
 	end)
@@ -225,7 +259,9 @@ local function Shop(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 		panelName = PANEL_NAME,
 		onOpen = function()
 			selectTab(panel.Tabs.Featured, true)
+			updateFocus()
 		end,
+		onCloseStart = clearFocus,
 	})
 	local unregisterMenu = MenuState.Register(PANEL_NAME, menuTransition)
 	table.insert(scope, unregisterMenu)

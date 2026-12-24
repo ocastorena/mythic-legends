@@ -22,6 +22,7 @@ local SHOP_TINT = Color3.fromHex("00ff69")
 local BUTTON_GAP = 8
 
 export type Props = {
+	shortcuts: Types.HudShortcuts,
 	localData: Types.LocalDataApi,
 }
 
@@ -79,6 +80,7 @@ local function HUD(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenGui
 			}),
 			HudButton(scope, {
 				name = "OpenButton",
+				shortcut = props.shortcuts.inventory,
 				icon = INVENTORY_ICON,
 				iconColor = Theme.accent.gold,
 				isOpen = inventoryOpen,
@@ -90,6 +92,7 @@ local function HUD(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenGui
 			}),
 			HudButton(scope, {
 				name = "ShopButton",
+				shortcut = props.shortcuts.shop,
 				icon = SHOP_ICON,
 				iconColor = SHOP_TINT,
 				isOpen = shopOpen,

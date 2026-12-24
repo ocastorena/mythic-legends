@@ -3528,6 +3528,14 @@ the next publication. Native `RBXScriptSignal` APIs retain Roblox connection sem
 their connections. `MainClient` stops controllers and the application scope before terminally
 destroying the session-owned `LocalData` cache and its signal.
 
+`UIController` owns the [HUD gamepad bindings](../src/StarterPlayer/StarterPlayerScripts/Controllers/HudGamepad.lua).
+Menu shortcuts use `MenuState.Toggle`. The HUD reads the same actions for device-specific
+button hints. A visible prompt sharing the Shop button disables that action until the last
+matching prompt hides. The input context leaves native GUI navigation available.
+`HotbarController` owns the local slot selection and existing tool handling. Ignore D-pad
+steps during menu transitions, UI navigation and text entry. Selection adds no saved
+state, item grants or consumption.
+
 ### Reusable components
 
 - Put declarative visual components under `StarterPlayerScripts.UI.Components`. Reserve

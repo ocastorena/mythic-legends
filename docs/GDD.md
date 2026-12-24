@@ -14,7 +14,7 @@ claim that every feature is implemented.
 collect Materials → craft Equipment, upgrade the Base, and evolve Mythlings. Selling extra captures
 is the main early Gold source; selling collected surplus Materials provides additional Gold.
 
-Design first for landscape mobile, with keyboard, mouse and gamepad combat at launch. The intended
+Design first for landscape mobile, with keyboard, mouse and gamepad controls at launch. The intended
 audience is family-friendly Roblox Kids/Select players. Use bright, readable, low-poly fantasy: a
 circular public Arena in a sky-island world with distinct elemental landmarks. Concept art guides
 the visual direction; it does not require every depicted creature or structure.
@@ -268,8 +268,13 @@ available through its existing free action.
   the camera, including during guard. There are no launch Hotbar bindings.
 - **Gamepad** — Pull RT/R2 once to attack and pull again to chain the sweep. Hold LT/L2 to
   guard and release to lower the Shield. Touch combat stays available on a paired phone.
-  Movement, camera and jump use Roblox's standard controls. D-pad Hotbar cycling belongs
-  to the later Consumables update.
+  Movement, camera and jump use Roblox's standard controls. Y/Triangle toggles Inventory
+  and X/Square toggles Shop. A visible world prompt using X/Square takes priority.
+  B/Circle goes back. While a menu is open, the D-pad navigates that menu.
+- **Hotbar selection** — When the six-slot tray is visible, each D-pad left or right
+  press selects the adjacent slot, wrapping at the ends. No confirmation is needed.
+  Empty slots leave Equipment alone. The development tray supports selection before
+  the future Consumables update adds usable items.
 - Players equip or unequip the entire Sword & Shield from one Inventory card. See
   [Equipment compatibility](#equipment-compatibility). Equipment never occupies a Hotbar slot.
 - In the Arena, the player attacks with the right-hand sword and guards with the left-hand Shield.

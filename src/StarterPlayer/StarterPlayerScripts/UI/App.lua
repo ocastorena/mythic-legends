@@ -14,6 +14,7 @@ local ModalBackdrop = require(script.Parent:WaitForChild("Overlays"):WaitForChil
 local Toast = require(script.Parent:WaitForChild("Overlays"):WaitForChild("Toast"))
 
 export type Props = {
+	shortcuts: Types.HudShortcuts,
 	localData: Types.LocalDataApi,
 	inventoryController: Types.InventoryControllerApi,
 	standController: Types.StandControllerApi,

@@ -314,6 +314,11 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
 ## Accessibility and feedback
 
+- While using a controller, show the platform button glyphs on Inventory and Shop.
+  Hide the Shop glyph when a nearby interaction uses the same button. Opening Shop
+  focuses Featured once the panel is in view. Keep directional focus inside the menu.
+- When the development Hotbar is visible, show one gold outline at the selected slot,
+  including empty slots. D-pad navigation in menus leaves the Hotbar selection alone.
 - Base, Shrine, and Crafting Station menus use the same movement-lock behavior as Inventory:
   opening a menu locks voluntary movement until it closes. This does not pause production or
   started crafting. The server still validates world access; a menu-open flag is not authority.

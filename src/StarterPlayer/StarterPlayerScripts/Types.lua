@@ -59,6 +59,7 @@ export type StandControllerApi = {
 	Remove: (number, string) -> boolean,
 	BindSession: (StandSessionProps) -> StandSession,
 }
+export type HudShortcuts = { inventory: InputAction, shop: InputAction }
 export type HotbarSlotView = {
 	button: ImageButton,
 	icon: ImageLabel,
