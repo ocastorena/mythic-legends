@@ -26,9 +26,10 @@ the visual direction; it does not require every depicted creature or structure.
 - Arena capture: eight players maximum, with a target of six capturable Mythlings in both quiet
   and full servers; replace captured or despawned Mythlings within three seconds.
 - Non-lethal positional combat uses Stamina, knockback, and temporary immunity. **Sword & Shield**
-  is the only launch weapon archetype. Each set is one Equipment item. Players progress from the
-  wooden starter set to six Stage 1 elemental variants. Rarity is independent of stage. Each
-  elemental sword applies one automatic effect on an accepted, unblocked hit.
+  is the only launch weapon archetype. The wooden starter set supports Arena combat with
+  pressure on repeated blocks. The starter and six Stage 1 elemental sets each occupy one
+  Equipment slot. Rarity is independent of stage. Elemental recipes and Featured offers stay
+  in scope while their combat assets await integration.
 - Bases and upgradeable elemental Shrines with online/offline Material and XP production.
 - Inventory, Gold, selling, a restocking Material Shop with rotating Equipment offers, and upgrades.
 - Six Mythling chains, one per element, each with Stage 1, Stage 2, and Stage 3 forms: 18 forms total.
@@ -49,6 +50,9 @@ the visual direction; it does not require every depicted creature or structure.
 - Legendary and Mythical Mythling content beyond the launch Common, Rare, and Epic roster.
 - Epic, Legendary, and Mythical Equipment beyond the launch Common and Rare items.
 - Equipment upgrades beyond Stage 1, beginning with Stage 2 and element-specific stat progression.
+- Perfect blocks, dedicated aerial attacks and live Arena integration of elemental sets,
+  including weapon models, animations and effect tuning. See the
+  [post-MVP combat plan](MVP_PLAN.md#combat-after-the-mvp).
 - Additional weapon archetypes, including two-handed weapons under the retained
   [Equipment compatibility rules](#equipment-compatibility).
 - Combat Consumables, their inventory tab, and the six-slot Consumable Hotbar.
@@ -439,7 +443,9 @@ Names such as Atlas identify an element's version. All first-crafted swords shar
 sword's base statistics and differ through their [elemental effects](#elemental-sword-effects).
 The six first-crafted Shield variants share gameplay values and have no elemental abilities.
 
-Entering draws both parts of the set. Leaving sheathes them and disables attack and guard without
+Entering draws both parts of a set with combat assets. The wooden set is playable in the MVP.
+Until the elemental assets are ready, equipping one of those sets disables attack and guard.
+Leaving sheathes mounted gear and disables attack and guard without
 changing the saved Loadout or clearing existing elemental effects. The approved [client-reported sword
 architecture](TECHNICAL_DESIGN.md#client-reported-sword-combat) prioritizes responsive visible
 contact and is not fully exploit-resistant. Preserve that exception; do not substitute a server hit
@@ -505,6 +511,9 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
 - Cosmetic effects never change capture progress, hit eligibility, immunity, or rewards.
 
 #### Elemental sword effects
+
+These rules cover existing effect logic and automated checks. Live elemental combat
+playtests follow model and animation integration after the MVP.
 
 Each first-crafted elemental sword has **one automatic effect on an accepted, unblocked hit**,
 subject to the overlap rules below.
@@ -623,6 +632,14 @@ validation. The initial values do not establish that the six effects are equally
 - An eligible Shield absorbs weapon hits from any direction. Each accepted block spends the **defender's**
   full impact cost, slides them away from the hit, grants temporary immunity, and sparks on the
   bubble. The attacker separately pays their weapon cost.
+- **Shield pressure** increases the ground given up on each block. The server checks how
+  many full blocks the defender can still afford just before payment. A fresh Shield slides
+  at 80% of its configured speed. Each lost block increases that speed in equal steps until
+  the last affordable block reaches 100%. The wooden Shield starts at 32, then 36, then 40
+  studs per second. The slide duration and guard coverage stay the same.
+- The shell turns amber and cracks as pressure builds. Rose with three cracks means one
+  block remains. The touch Shield shows an exclamation mark at that point. Lowering guard
+  lets Stamina recover, easing pressure as each additional block becomes affordable.
 - A paid block that leaves too little Stamina immediately removes protection and lowers the Shield.
   Guard can resume only after recovery and a fresh input. Without eligible protection, normal
   unshielded knockback applies, subject to immunity.
@@ -1298,9 +1315,10 @@ checks belong in Technical Design and README.
    required to guard again.
    From full Stamina, with no existing Fire burn or other Stamina change, hold the same Shield
    continuously and verify automatic lowering after three
-   accepted blocks with the wooden starter Shield or four with every first-crafted elemental
-   variant, including Featured copies. Space valid hits beyond immunity; rejected hits must not
-   charge Stamina. The final block still protects and slides normally before guard becomes
+   accepted blocks with the wooden starter Shield. Verify four for every first-crafted elemental
+   variant, including Featured copies, in automated tests until live integration. Check each
+   increase in slide speed and the last-block warning. Space valid hits beyond immunity.
+   Rejected hits spend no Stamina. The final block still protects and slides before guard becomes
    unavailable. Repeat from partially spent Stamina; do not grant a fresh block allowance on raise
    or equip. Ring displacement remains independent of the full-Stamina block count.
    Verify the [initial Stamina values](#initial-stamina-and-attack-tuning): 100 maximum/spawn,

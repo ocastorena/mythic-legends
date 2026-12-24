@@ -3,6 +3,7 @@
 -- Pure, mutable combat accounting. Callers own character eligibility and hit authorization.
 
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
+local ShieldPressure = require(game:GetService("ReplicatedStorage").Shared.ShieldPressure)
 
 export type Phase = "Lowered" | "Raising" | "Guarding" | "Lowering"
 export type Marker = "Raised" | "Lowered"
@@ -550,23 +551,25 @@ function CombatState.ReleaseGuard(state: State, now: number, sequence: number?, 
 	CombatState.Advance(state, state.lastUpdatedAt)
 end
 
-function CombatState.Block(state: State, now: number): boolean
+function CombatState.Block(state: State, now: number): (boolean, number)
 	CombatState.Advance(state, now)
 	local shield = state.shield
 	if not isFinite(now) or not shield or not state.protecting then
-		return false
+		return false, 0
 	end
 	if state.stamina < shield.minimum or state.stamina < shield.cost then
 		startLowering(state, state.lastUpdatedAt, true)
 		CombatState.Advance(state, state.lastUpdatedAt)
-		return false
+		return false, 0
 	end
+	-- Price the slide after any burn tick and before the block spends Stamina.
+	local pressure = ShieldPressure.Level(state.stamina, state.maximum, shield.cost, shield.minimum)
 	state.stamina -= shield.cost
 	if state.stamina < shield.minimum then
 		startLowering(state, state.lastUpdatedAt, true)
 		CombatState.Advance(state, state.lastUpdatedAt)
 	end
-	return true
+	return true, pressure
 end
 
 return table.freeze(CombatState)

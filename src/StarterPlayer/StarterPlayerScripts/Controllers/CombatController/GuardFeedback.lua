@@ -14,10 +14,6 @@ export type Slide = {
 	reduced: boolean,
 }
 
-function GuardFeedback.LastBlock(stamina: number, cost: number, minimum: number): boolean
-	return stamina >= minimum and stamina - cost < minimum
-end
-
 function GuardFeedback.new(duration: number, reduced: boolean): Slide
 	return { elapsed = 0, age = 0, duration = duration, reduced = reduced }
 end

@@ -1,8 +1,8 @@
 # Mythic Legends MVP plan
 
 **Current focus — win a contested Mythling and see it in your collection.** Use the wooden
-pair and existing Arena roster. Defer Phase 5 elemental presentation until the models are
-ready. The first Material from a Fire Shrine remains a later progression milestone.
+Sword & Shield and existing Arena roster. Check Shield pressure during contested captures.
+The [remaining combat additions](#combat-after-the-mvp) follow the MVP.
 
 ## Core loop playtest plan
 
@@ -18,6 +18,12 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
   180 ms expansion. Two scripted clients saw a hit during raising and a block after
   activation. A separate duel showed two ripples, one fracture and a clean hit on both
   clients. The three paid blocks left 70, 40 and 10 Stamina. No shell remained after break.
+- [x] **Increase Shield pressure as Stamina falls.** Two clients on a simulated landscape
+  phone ran the [pressure test](../tools/StudioShieldPressure.lua) at 124 and 404 ms ping
+  with jitter and packet loss. The three blocks pushed the defender 7.92, 8.92 and 9.90
+  studs on the server. Client travel agreed within 0.01 studs. The attacker saw cyan,
+  amber and rose with increasing cracks. The defender saw the Stamina tint and a final
+  block warning on the touch Shield. Holding through recovery did not start a second guard.
 - [x] **Enlarge the wooden Shield.** The Studio face mesh is 7% taller and wider.
   The handle, attachment offsets, depth and hitbox are unchanged. Checked the running
   grip, sword clearance, guard pose and back mount on the test avatar.
@@ -61,7 +67,7 @@ ready. The first Material from a Fire Shrine remains a later progression milesto
 - [x] **Check control after contact.** In one race per setting, a single center hit
   overturned a four-second lead at the old values. At the new values the defender
   returned 8.9 percentage points ahead and won. A normal jump preserved progress.
-  Three consecutive wooden Shield blocks from center moved the defender to 9.6,
+  Before pressure tuning, three wooden Shield blocks from center moved the defender to 9.6,
   19.1 and 28.6 studs. The third ended guard and started decay.
 - [x] **Identify the strongest rival.** A small red triangle follows the rival shown
   by the red ring while both players are inside. Four scripted Studio clients verified
@@ -167,7 +173,7 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   exercised combat requests and replicated results, leaving manual blade aiming, timing
   under latency and physical-device performance for release testing.
 
-### Checks before expanding to elemental gear
+### Sword & Shield playtests
 
 - [x] **Align wooden sword contact with the visible blade.** Two Studio clients exercised
   15 touch attacks with network simulation off. The mounted box followed the guard and tip
@@ -248,19 +254,37 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   delay, jitter and packet loss exercised simultaneous chains, moving targets, held movement,
   repeated taps, blocks and multi-target cuts. A follow-up arriving 117 ms early waited for
   the server deadline and hit once.
+- [x] **Recover after a launch.** All six landing trials passed with two Studio clients on
+  the phone simulator across simulated 4G and 3G connections. Checkpoints included steering,
+  buffered attacks and guard input during recovery. Hard landings take 200 ms to recover
+  and short drops take 100 ms.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Try quick double taps and off-center running targets. Check that the opener leaves
   movement and camera control intact and the sweep follows the player's new facing.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
   their own avatar and still see ring progress and Stamina.
-- [ ] Keep attack and guard markers, contact geometry, movement, Stamina, immunity, recovery
-  and capture rules unchanged. Verify one hit per opponent per swing, the final paid block and knockback
-  out of a ring. Check interrupted clips, reset and respawn for lingering effects.
+- [ ] Check attack and guard markers, contact geometry, movement, Stamina, immunity, recovery
+  and capture against the combat rules. Verify one hit per opponent per swing, the final paid
+  block and knockback out of a ring. Check interrupted clips, reset and respawn for lingering effects.
 
 Use the existing [input and animation markers](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Input.lua)
 and [impact presentation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/VFX.lua).
-Preserve the [combat contract](TECHNICAL_DESIGN.md#client-reported-sword-combat). Add elemental
-accents later, keeping the same hit and block shapes across all swords.
+Preserve the [combat contract](TECHNICAL_DESIGN.md#client-reported-sword-combat).
+
+### Combat after the MVP
+
+These four items can wait until after release. The MVP retains all six elemental sets,
+their recipes, Inventory and Shop actions, and the existing combat configuration and effect logic.
+
+- [ ] **Perfect blocks.** Explore a reward for raising the Shield just before impact.
+- [ ] **Aerial attacks.** Prototype dedicated airborne attacks while preserving normal jumps
+  and Capture Ring progress.
+- [ ] **Elemental weapon assets and live tuning.** Bind approved models and animations for
+  all six sets. Show active effects and keep hit and block shapes consistent. Test and tune
+  the [sword effects](GDD.md#elemental-sword-effects) and four-block Shields in live
+  multiplayer with both crafted and Featured copies.
+- [ ] **New weapon archetypes.** Choose moves and tradeoffs for weapons beyond Sword & Shield,
+  including [two-handed weapons](GDD.md#equipment-compatibility).
 
 ## What works and where players get stuck
 
@@ -311,17 +335,18 @@ to capture, 3–5 to start work and 8–10 to first output.
 
 ## 2. Give the player a reason to return to the Arena
 
-- [ ] Connect Inventory sales to the existing transaction endpoints. Keep the first worker,
-  sell two spare Commons for 50 Gold total and collect five matching Materials. Confirm that
+- [ ] Test Inventory sales through the existing transaction endpoints. Keep the first worker,
+  sell four spare Commons for 100 Gold total and collect ten matching Materials. Confirm that
   retrying a sale cannot grant Gold twice.
-- [ ] Open the permanent Station from its prompt. Show recipes, actual costs, one job, remaining
-  time, cancellation and completion. Test full Inventory, refunds and reconnect during crafting.
-- [ ] Bind the first crafted sword and Shield models, previews and combat animations. Connect
-  equip and unequip by owned identity. Show the sword effect and active status during play.
-  Verify a crafted item works in the Arena, then complete all six pairs.
+- [ ] Open the permanent Station from its prompt. Spend 100 Gold and ten matching Materials
+  on one 60-second Sword & Shield job. Show remaining time, cancellation and completion.
+  Test full Inventory, refunds and reconnect during crafting.
+- [ ] Verify that one set occupies one Equipment slot and that Equip and Unequip change both
+  hands together. Preview the sword effect. Without approved combat assets the selected set
+  cannot attack, guard or borrow wooden models. Re-equip the wooden set to resume combat.
 
-**Playtest milestone.** Finish and equip a first craft around minute 29–31 without Shop purchases
-or admin help. Repeat with a Shield. Confirm each item survives reset and rejoin.
+**Playtest milestone.** Finish the first set around minute 54–56 at base Yield without Shop
+purchases or admin help. Equip it and confirm the same owned copy survives reset and rejoin.
 
 ## 3. Complete the launch content and economy
 
@@ -332,17 +357,22 @@ or admin help. Repeat with a Shield. Confirm each item survives reset and rejoin
 - [ ] Finish the three Inventory categories, Material sale and discard, Equipment sale,
   evolution previews, Shrine upgrades and dismantling, Base expansion and capacity purchases.
   Verify full storage, duplicate elements and recovery after spending all starting Gold.
-- [ ] Connect Materials, Featured and Inventory Upgrades to real Shop views. Test stale offers,
-  hourly refresh, personal limits, purchases across reconnects and identical crafted and Featured
-  Equipment behavior. Repeat the first-craft route for all six elements and measure saving times.
+- [ ] Test Materials, Featured and Inventory Upgrades in the Shop. Check stale offers,
+  hourly refresh and personal limits across reconnects. Buy one Featured set for 300 Gold
+  without auto-equipping it. Verify that an unequipped crafted or Featured set sells for
+  50 Gold and the starter set stays protected. Repeat the first-craft route for all six
+  elements and measure saving times.
 
 ## 4. Verify before release
 
 - [ ] Set and verify the eight-player cap before full-server testing. Confirm distinct Bases,
   six ready contests before capture opens, and simultaneous replacements within three seconds.
   Exercise overtime, jumping, tie priority and displacement with multiple players.
-- [ ] Test the wooden and crafted Shield block counts, all six sword effects and Arena exits.
-  Check touch controls, readable feedback, frame rate and streaming on a lower-end phone.
+- [ ] Check ring displacement from the center and edge, Arena exits and guard recovery
+  in a crowded fight with the wooden set. Check touch controls, readable pressure cues,
+  frame rate and streaming on a lower-end phone.
+- [ ] Run automated regression checks for all six sword effects and the crafted Shield's
+  four paid blocks. Live elemental combat testing belongs to [combat after the MVP](#combat-after-the-mvp).
 - [ ] Use isolated persistent test data to verify leave, shutdown, reconnect, offline production,
   legacy saves, job delivery and purchase retries. Ordinary Studio sessions use mock profiles.
 - [ ] Run the [verification suite](../README.md#verification) and record results against the

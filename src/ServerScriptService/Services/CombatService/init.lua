@@ -24,6 +24,7 @@ local EquipmentPresentation = require(script.EquipmentPresentation)
 local ArenaBounds = require(script.ArenaBounds)
 local CombatMath = require(script.CombatMath)
 local SwordSight = require(ReplicatedStorage.Shared.SwordSight)
+local ShieldPressure = require(ReplicatedStorage.Shared.ShieldPressure)
 local CombatState = require(script.CombatState)
 local ElementalHits = require(script.ElementalHits)
 local EarthLanding = require(script.EarthLanding)
@@ -663,6 +664,7 @@ local function handleHitReport(player: Player, input: unknown)
 	local landingRecoverySeconds = 0
 	local airTrailSeconds = 0
 	local _, shieldProfile = getGuardProfile(target)
+	local pressure = 0
 	if
 		targetRuntime.accounting.protecting
 		and shieldProfile
@@ -673,11 +675,14 @@ local function handleHitReport(player: Player, input: unknown)
 			targetRoot.CFrame.LookVector,
 			getNumber(shieldProfile.blockArcDegrees, 110, 0, 360)
 		)
-		and CombatState.Block(targetRuntime.accounting, now)
 	then
-		blocked = true
+		blocked, pressure = CombatState.Block(targetRuntime.accounting, now)
+	end
+	if blocked and shieldProfile then
 		reactionType = "ShieldSlide"
-		launchVelocity = direction * getNumber(shieldProfile.slideKnockback, 28, 0, 100)
+		launchVelocity = direction
+			* getNumber(shieldProfile.slideKnockback, 28, 0, 100)
+			* ShieldPressure.SlideScale(pressure)
 		controlSeconds = 0
 		slideDurationSeconds = getNumber(shieldProfile.slideDurationSeconds, 0.32, 0.08, 0.75)
 	else

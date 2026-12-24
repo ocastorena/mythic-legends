@@ -3,6 +3,7 @@
 
 local Types = require(script.Parent.Parent.Parent.Types)
 local Theme = require(script.Parent.Parent.Theme)
+local ShieldPressure = require(game:GetService("ReplicatedStorage").Shared.ShieldPressure)
 
 local CombatIcon = {}
 
@@ -73,8 +74,13 @@ local function quadrant(
 	end
 	local idle = palette(BLACK, WHITE, 128 / 255, 0.2)
 	local down = palette(WHITE, PRESSED_INK, 0.2, 0.6)
-	return function(pressed: boolean)
+	return function(pressed: boolean, tint: Color3?)
 		local style = if pressed then down else idle
+		if tint then
+			style = if pressed
+				then palette(WHITE, tint, 0.2, 1)
+				else palette(BLACK, tint, 128 / 255, 1)
+		end
 		gradient.Color = style.color
 		gradient.Transparency = style.transparency
 	end
@@ -96,19 +102,19 @@ local function shield(center: Frame)
 	local upperRight = quadrant(center, 1, 0, 113, 0.3, 1, inset)
 	local lowerLeft = quadrant(center, 0, 1, -54, 0.42, 1, inset)
 	local lowerRight = quadrant(center, 1, 1, -126, 0.42, 1, inset)
-	return function(pressed: boolean)
+	return function(pressed: boolean, tint: Color3?)
 		for _, side in sides do
 			side.BackgroundColor3 = if pressed then WHITE else BLACK
 			side.BackgroundTransparency = if pressed then 0.8 else 127 / 255
 		end
-		upperLeft(pressed)
-		upperRight(pressed)
-		lowerLeft(pressed)
-		lowerRight(pressed)
+		upperLeft(pressed, tint)
+		upperRight(pressed, tint)
+		lowerLeft(pressed, tint)
+		lowerRight(pressed, tint)
 	end
 end
 
-function CombatIcon.MountShield(button: ImageButton): (Types.GuardButtonState) -> ()
+function CombatIcon.MountShield(button: ImageButton): Types.GuardButtonRenderer
 	local outer = Instance.new("CanvasGroup")
 	outer.Name = "TouchArt"
 	outer.Size = UDim2.fromScale(1, 1)
@@ -123,6 +129,20 @@ function CombatIcon.MountShield(button: ImageButton): (Types.GuardButtonState) -
 	center.BackgroundTransparency = 1
 	center.Parent = outer
 	local paint = shield(center)
+
+	-- Make the last affordable block readable without relying on color or motion.
+	local lastBlock = Instance.new("TextLabel")
+	lastBlock.Name = "LastBlock"
+	lastBlock.BackgroundTransparency = 1
+	lastBlock.AnchorPoint = Vector2.new(0.5, 0.5)
+	lastBlock.Position = UDim2.fromScale(0.5, 0.46)
+	lastBlock.Size = UDim2.fromScale(0.4, 0.75)
+	lastBlock.FontFace = Theme.font.heavy
+	lastBlock.Text = "!"
+	lastBlock.TextScaled = true
+	lastBlock.TextColor3 = PRESSED_INK
+	lastBlock.ZIndex = 2
+	lastBlock.Parent = center
 
 	-- A held input gets a rim until the server confirms protection.
 	local pending = Instance.new("Frame")
@@ -156,11 +176,17 @@ function CombatIcon.MountShield(button: ImageButton): (Types.GuardButtonState) -
 	resize()
 
 	local current: Types.GuardButtonState? = nil
-	local function show(state: Types.GuardButtonState)
-		if current == state then
+	local currentPressure = 0
+	local function show(state: Types.GuardButtonState, pressure: number)
+		if state == "Unavailable" then
+			pressure = 0
+		end
+		if current == state and currentPressure == pressure then
 			return
 		end
 		current = state
+		currentPressure = pressure
+		lastBlock.Visible = pressure >= 1
 		pending.Visible = state == "Pending"
 		outer.GroupTransparency = if state == "Unavailable" then 0.5 else 0
 		local guarding = state == "Guarding"
@@ -169,9 +195,9 @@ function CombatIcon.MountShield(button: ImageButton): (Types.GuardButtonState) -
 		bottom.ImageRectOffset = origin + Vector2.new(0, 96)
 		left.ImageRectOffset = origin + Vector2.new(0, 48)
 		right.ImageRectOffset = origin + Vector2.new(96, 48)
-		paint(guarding)
+		paint(guarding, ShieldPressure.Color(pressure))
 	end
-	show("Unavailable")
+	show("Unavailable", 0)
 	return show
 end
 

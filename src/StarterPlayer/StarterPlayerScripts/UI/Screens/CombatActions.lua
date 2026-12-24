@@ -51,7 +51,7 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 	root.Visible = false
 	root.Parent = screenGui
 	local shieldButton = createShield(root)
-	local showShield: ((Types.GuardButtonState) -> ())? = nil
+	local showShield: Types.GuardButtonRenderer? = nil
 	local function setTouchEnabled(enabled: boolean)
 		if enabled and not showShield then
 			showShield = CombatIcon.MountShield(shieldButton)
@@ -95,9 +95,9 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 		root = root,
 		shieldButton = shieldButton,
 		setTouchEnabled = setTouchEnabled,
-		setActionState = function(state)
+		setActionState = function(state, pressure)
 			if showShield then
-				showShield(state)
+				showShield(state, pressure)
 			end
 		end,
 		relayout = relayout,

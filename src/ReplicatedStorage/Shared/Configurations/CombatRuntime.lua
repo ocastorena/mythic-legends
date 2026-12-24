@@ -174,6 +174,11 @@ return FreezeUtil.DeepFreeze({
 	},
 	impactAudio = impactAudio,
 	guard = {
+		-- A full-strength guard gives up less ground. The last paid block
+		-- keeps the Shield profile's full slide without becoming a launch.
+		freshSlideFraction = 0.8,
+		wornColor = Color3.fromRGB(255, 179, 79),
+		criticalColor = Color3.fromRGB(255, 88, 141),
 		-- A fresh hold can take priority over an unsent cut in late recovery.
 		bufferSeconds = 0.4,
 		-- Bound the wait for replicated unlocks and a previous guard's lowering.

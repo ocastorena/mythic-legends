@@ -181,6 +181,17 @@ Output lists starting distances, swing requests, contact reports and confirmed h
 The runner removes its temporary `Workspace.Runtime.SwordTrial` script when the test returns.
 Wait for cleanup before saving. If Studio was interrupted, check for that script before saving.
 
+### Studio Shield pressure check
+
+Using the same landscape phone and network settings, run
+[StudioShieldPressure.lua](tools/StudioShieldPressure.lua) from the Edit mode Command Bar.
+One client holds the wooden Shield while the other closes the gap and taps three times.
+Check for one guard, three payments leaving 70, 40 and 10 Stamina and slides of about
+7.9, 8.9 and 9.9 studs. The runner checks the attacker's view of the shell, the defender's
+touch warning and Stamina meter, protection on the last block and recovery without an
+automatic raise. It compares settled travel on the client and server. Wait for
+`Workspace.Runtime.PressureTrial` to be removed before saving.
+
 ### Studio playtest inventory
 
 Press Play to start with sample data. To test a new account, stop Play, select **ServerStorage**

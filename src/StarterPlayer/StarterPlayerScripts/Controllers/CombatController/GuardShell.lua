@@ -9,12 +9,11 @@ local TweenService = game:GetService("TweenService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local guard = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).guard
-local GuardFeedback = require(script.Parent.GuardFeedback)
+local ShieldPressure = require(ReplicatedStorage.Shared.ShieldPressure)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 
 local GuardShell = {}
 local READY = Color3.fromRGB(83, 215, 255)
-local LOW = Color3.fromRGB(255, 88, 141)
 type Presentation = {
 	shell: BasePart?,
 	pulseAt: number,
@@ -78,12 +77,14 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 	end
 	local cracks = scope:Extend()
 	local tips: { [Attachment]: Vector3 } = {}
-	local warning = false
+	local pressure = 0
+	local color = READY
 	local lastRadius = 0
 	local lastPunch = -1
 	local visible = true
 	local function update()
 		local stamina = player:GetAttribute("CombatStamina")
+		local maximum = player:GetAttribute("MaxCombatStamina")
 		local finish = character:GetAttribute("LeftEquipmentFinishId")
 		local item = EquipmentCatalog.Resolve(
 			character:GetAttribute("LeftEquipped"),
@@ -91,22 +92,29 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 		)
 		local cost = item and item.profile.impactStaminaCost
 		local minimum = item and item.profile.minimumGuardStamina
-		local last = type(stamina) == "number"
-			and type(cost) == "number"
-			and type(minimum) == "number"
-			and GuardFeedback.LastBlock(stamina, cost, minimum)
-		if last == warning then
+		local level = if type(stamina) == "number"
+				and type(maximum) == "number"
+				and type(cost) == "number"
+				and type(minimum) == "number"
+			then ShieldPressure.Level(stamina, maximum, cost, minimum)
+			else 0
+		if level == pressure then
 			return
 		end
-		warning = last
+		pressure = level
+		color = ShieldPressure.Color(pressure) or READY
 		lastRadius = 0
 		lastPunch = -1
 		cracks:Clean()
 		table.clear(tips)
-		if not warning then
+		if pressure == 0 then
 			return
 		end
-		for _, angle in { 36, 151, 279 } do
+		local branches = if pressure == 1 then 3 elseif pressure > 0.5 then 2 else 1
+		for index, angle in { 151, 36, 279 } do
+			if index > branches then
+				break
+			end
 			local axis = CFrame.Angles(0, 0, math.rad(angle))
 			local prev: Attachment? = nil
 			for j, offset in
@@ -124,7 +132,7 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 					local crack = cracks:Add(line(rim, prev, node))
 					crack.Name = "GuardCrack"
 					crack.Enabled = visible
-					crack.Color = ColorSequence.new(LOW, Color3.new(1, 1, 1))
+					crack.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
 					crack.Width0 = 0.17 - 0.025 * j
 					crack.Width1 = if j == 4 then 0 else crack.Width0
 					crack.Segments = 1
@@ -134,6 +142,7 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 		end
 	end
 	scope:Connect(player:GetAttributeChangedSignal("CombatStamina"), update)
+	scope:Connect(player:GetAttributeChangedSignal("MaxCombatStamina"), update)
 	for _, name in { "LeftEquipped", "LeftEquipmentFinishId" } do
 		scope:Connect(character:GetAttributeChangedSignal(name), update)
 	end
@@ -160,11 +169,10 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 		local punch = (1 - t) ^ 2
 		if punch ~= lastPunch then
 			lastPunch = punch
-			local color = if warning then LOW else READY
 			shell.Color = color:Lerp(Color3.new(1, 1, 1), 0.68 * punch)
 			local tint = ColorSequence.new(shell.Color, shell.Color:Lerp(Color3.new(1, 1, 1), 0.65))
 			for _, arc in arcs do
-				arc.Width0 = (if warning then 0.13 else 0.085) + punch * 0.12
+				arc.Width0 = 0.085 + pressure * 0.045 + punch * 0.12
 				arc.Width1 = 0.035
 				arc.Color = tint
 			end
@@ -174,7 +182,7 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 		end
 		-- Draw the apparent outline of the sphere, tangent to the view.
 		local depth = radius * radius / eye.Magnitude
-		local r = math.sqrt(radius * radius - depth * depth) * (1 - 0.1 * punch)
+		local r = math.sqrt(radius * radius - depth * depth) * (1 - (0.1 + pressure * 0.08) * punch)
 		rim.WorldCFrame =
 			CFrame.lookAlong(center + eye.Unit * depth, -eye.Unit, camera.CFrame.UpVector)
 		if math.abs(lastRadius - r) < 0.005 then

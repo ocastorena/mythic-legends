@@ -186,6 +186,10 @@ unless a feature-specific design explicitly overrides these conventions.
   must lose its protective presentation immediately when the server removes protection.
   Outline a queued or raising Shield with a thin gold ring. Reserve the pressed symbol
   for confirmed guard. Keep the button in place through recovery and lowering.
+  Tint the symbol amber under pressure, then rose with a static **!** when the next
+  block will break guard. Mirror the tint on the Stamina fill during confirmed guard
+  so a thumb covering the button cannot hide the warning. Increase visible cracks on
+  the shell for both fighters, including with Reduce Motion enabled.
 - Ordinary player-body collisions use Roblox's normal physics response. Do not present them as
   sword hits or Shield blocks, or show a contact Stamina cost or immunity activation.
 - Attack and Shield controls reflect mutually exclusive actions: raising, holding, and lowering the

@@ -808,6 +808,8 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   First person, VR, Scriptable cameras and Reduce Motion skip these effects.
 - The Stamina meter changes color at the equipped profiles' swing cost and guard minimum.
   The touch Shield outlines queued and raising holds and highlights confirmed protection.
+  It shows the current pressure tint when available and adds a static exclamation mark for
+  the last affordable block. The meter mirrors the tint during confirmed guard.
   The meter remains visible
   during a continuing Fire effect outside the Arena without enabling new actions there.
 - [ActionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ActionPose.lua)
@@ -929,6 +931,15 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   block Stamina. Do not add a
   durability field, hit allowance, or resettable block counter. Current Stamina determines every
   block's eligibility, including after re-equipping or raising from partial Stamina.
+- [ShieldPressure](../src/ReplicatedStorage/Shared/ShieldPressure.lua) derives the pressure
+  level from the current Shield. For an eligible guard, reserve the minimum for the final
+  block. The count of additional blocks is `floor((Stamina - G) / C)`. Divide that by
+  the same count at maximum Stamina and subtract the result from one. A Shield that can
+  afford only one block at maximum always uses full pressure.
+  `CombatState.Block` returns the level after settling recovery and Fire and before payment.
+  Only a successful block scales `slideKnockback` from `CombatRuntime.guard.freshSlideFraction`
+  to the full profile value. The existing reaction carries this velocity to the client.
+  Guard cost, contact geometry, immunity, slide duration and braking are unchanged.
 - Serialize Loadout changes, attack authorization, guard activation/release, elemental effect
   application/expiry, and incoming-hit resolution against the same combat state. Raising, raised, and lowering guard states reject
   attacks, independently of whether protection remains eligible. An active swing rejects guard
@@ -943,10 +954,11 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   draws a nonqueryable shell once both the part and `ShieldGuarding` are present. It stays
   welded to the bubble outside the character hierarchy so immunity outlines the avatar. The shell
   expands from 85% to full diameter in 50 ms, instantly with Reduce Motion, and disappears on
-  loss of either signal. When another payment would leave less than the guard minimum,
-  the active shell turns rose and three cracks appear at its rim. This warning uses
-  replicated Stamina and the equipped Shield's cost and minimum. It adds no durability
-  or hit counter. Only a confirmed final block triggers the fracture.
+  loss of either signal. Replicated Stamina and the equipped profile drive the same
+  pressure calculation on every client. The cyan rim turns amber with one crack under
+  pressure and two above half pressure. With one block left it turns rose with three
+  cracks. The rim flexes more on impact as pressure rises. Only a confirmed final block
+  triggers the fracture.
   Shared timing and diameter live in `CombatRuntime.guard`. Guard requires the raise
   marker and a 120 ms minimum.
   The pose settles for a further 60 ms. Normal lowering takes 100 ms. An early queued

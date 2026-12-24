@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(script.Parent.Parent.Parent.Types)
 local Theme = require(script.Parent.Parent.Parent.UI.Theme)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local ShieldPressure = require(ReplicatedStorage.Shared.ShieldPressure)
 local Trove = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("Trove"))
 type TroveInstance = Trove.Trove
 
@@ -17,6 +18,12 @@ local isRunning = false
 local view: Types.StaminaView?
 local lifecycleTrove: TroveInstance?
 local characterTrove: TroveInstance?
+local guardPressure = 0
+
+-- Reuse the HUD's replicated equipment and Stamina updates for touch feedback.
+function Stamina.GuardPressure(): number
+	return guardPressure
+end
 
 local function profile(character: Model, side: string)
 	local finish = character:GetAttribute(side .. "EquipmentFinishId")
@@ -28,6 +35,7 @@ local function profile(character: Model, side: string)
 end
 
 local function update()
+	guardPressure = 0
 	local currentView = view
 	if not isRunning or not currentView then
 		return
@@ -49,6 +57,11 @@ local function update()
 		return
 	end
 	local sword, shield = profile(character, "Right"), profile(character, "Left")
+	if shield and shield.impactStaminaCost then
+		local cost = shield.impactStaminaCost
+		guardPressure =
+			ShieldPressure.Level(stamina, maximum, cost, shield.minimumGuardStamina or cost)
+	end
 	local attackLow = sword and stamina < (sword.staminaCost or 0)
 	local guardLow = shield
 		and stamina < (shield.minimumGuardStamina or shield.impactStaminaCost or 0)
@@ -56,6 +69,10 @@ local function update()
 		currentView.fill.BackgroundColor3 = if attackLow
 			then Theme.accent.red
 			else Theme.accent.gold
+	elseif character:GetAttribute("ShieldGuarding") == true then
+		-- The thumb can obscure the button during a hold. Mirror confirmed pressure here.
+		currentView.fill.BackgroundColor3 = ShieldPressure.Color(guardPressure)
+			or Theme.accent.green
 	end
 end
 
@@ -69,6 +86,7 @@ local function bindCharacter(character: Model)
 		{
 			"CombatReady",
 			"HasStaminaBurn",
+			"ShieldGuarding",
 			"RightEquipped",
 			"LeftEquipped",
 			"RightEquipmentFinishId",
@@ -123,6 +141,7 @@ function Stamina.Stop()
 		return
 	end
 	isRunning = false
+	guardPressure = 0
 	if lifecycleTrove then
 		lifecycleTrove:Destroy()
 		lifecycleTrove = nil

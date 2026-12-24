@@ -11,6 +11,7 @@ local chain = runtime.swordChain
 local AttackTap = require(script.Parent.AttackTap)
 local AttackRecovery = require(script.Parent.AttackRecovery)
 local GuardBuffer = require(script.Parent.GuardBuffer)
+local Stamina = require(script.Parent.Stamina)
 local SwordAim = require(script.Parent.SwordAim)
 local SwordSweep = require(script.Parent.SwordSweep)
 local BladeTrail = require(script.Parent.BladeTrail)
@@ -1165,7 +1166,7 @@ function Input.Start()
 				state = "Ready"
 			end
 			shieldButton.Interactable = state ~= "Unavailable"
-			view.setActionState(state)
+			view.setActionState(state, Stamina.GuardPressure())
 		end)
 		view.relayout()
 	end
