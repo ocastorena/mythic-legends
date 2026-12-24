@@ -13,7 +13,9 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
 	local actions = panel.Header:WaitForChild("Actions") :: Frame
 	local tabs = panel.Header:WaitForChild("Tabs") :: Frame
 	local row = assert(tabs:FindFirstChildOfClass("UIListLayout"))
+	local count = 0
 	for _, tab in panel.Tabs do
+		count += 1
 		tab.NextSelectionUp = tab
 	end
 	local hints = Primitives.NewLabel("Controls", actions)
@@ -37,7 +39,6 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
 		local available = math.max(0, width - left)
 		local gap = if available >= 500 then Theme.metric.tabGap else 4
 		row.Padding = UDim.new(0, gap)
-		local count = if panel.Tabs.Consumables.Visible then 4 else 3
 		local tabWidth = math.clamp(
 			math.floor((available - gap * (count - 1)) / count),
 			40,

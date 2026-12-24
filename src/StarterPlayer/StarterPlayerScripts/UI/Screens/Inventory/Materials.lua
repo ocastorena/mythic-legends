@@ -144,28 +144,14 @@ function Materials.Create(
 		return false
 	end
 	local function replace(entries: { [string]: SharedTypes.MaterialEntry })
-		local focused = GuiService.SelectedObject
-		local onGrid = focused and focused.Parent == gallery.Scroll
 		local key = list:GetSelectedId()
 		local previous = if key then list:GetData(key) else nil
 		view.Replace(MaterialStacks.Build(entries), if previous then previous.id else nil)
-		if
-			Gallery.Gamepad()
-			and (
-				onGrid
-				or (not list:GetSelectedId() and focused and focused:IsDescendantOf(details.Root))
-			)
-		then
-			GuiService.SelectedObject = list:GetSelectedCard() or tab
-		end
 	end
 	return {
 		Overflow = overflow,
 		Root = gallery.Root,
 		UpdateSlots = gallery.UpdateSlots,
-		IsEmpty = function()
-			return list:GetSelectedId() == nil
-		end,
 		Layout = view.Layout,
 		Focus = view.Focus,
 		Replace = replace,

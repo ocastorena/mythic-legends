@@ -4,13 +4,11 @@
 
 local GuiService = game:GetService("GuiService")
 local Input = game:GetService("UserInputService")
-local SharedTypes = require(game:GetService("ReplicatedStorage").Shared.Types)
 local Ui = script.Parent.Parent.Parent
 local Panel = require(Ui.Components.Panel)
 local Primitives = require(Ui.Components.Panel.Primitives)
 local Theme = require(Ui.Theme)
 
-local CapacityInfo = require(script.Parent.CapacityInfo)
 local GridLayout = require(script.Parent.GridLayout)
 local PhoneLayout = require(script.Parent.PhoneLayout)
 local Gallery = {}
@@ -19,7 +17,7 @@ export type View = {
 	Template: ImageButton,
 	Scroll: ScrollingFrame,
 	Arrange: (Vector2, boolean) -> number,
-	UpdateSlots: (SharedTypes.InventoryCapacity?) -> (),
+	UpdateSlots: (number) -> (),
 }
 
 function Gallery.Gamepad(): boolean
@@ -59,6 +57,7 @@ function Gallery.LayoutDetails(
 	effect: boolean?
 )
 	local viewport = root.Parent :: ScrollingFrame
+	viewport.Visible = root.Visible
 	local height = 193
 	local gap = 14
 	if phone then
@@ -232,6 +231,7 @@ function Gallery.Create(panel: Panel.Panel, scale: UIScale, category: string, ac
 	local grid = Primitives.NewFrame("Gallery", page)
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "Cells"
+	scroll.Selectable = false
 	scroll.Size = UDim2.fromScale(1, 1)
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
@@ -286,8 +286,7 @@ function Gallery.Create(panel: Panel.Panel, scale: UIScale, category: string, ac
 
 	-- Blank slots are decoration only. Keep them out of card selection and action links.
 	local slots: { Frame } = {}
-	local function updateSlots(usage: SharedTypes.InventoryCapacity?)
-		local free = CapacityInfo.FreeSlots(usage)
+	local function updateSlots(free: number)
 		for i = #slots, free + 1, -1 do
 			slots[i]:Destroy()
 			slots[i] = nil

@@ -33,9 +33,7 @@ function StackGallery.Bind<T>(
 		layoutDetails(phone, size)
 		local info = details.InfoButton
 		info.NextSelectionLeft = list:GetSelectedCard() or tab
-		tab.NextSelectionDown = if page.Visible
-			then list:GetSelectedCard() or defaultDown
-			else defaultDown
+		tab.NextSelectionDown = if page.Visible then list:GetSelectedCard() or tab else defaultDown
 		Gallery.Link(ordered, columns, tab, info)
 	end
 	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
@@ -52,6 +50,8 @@ function StackGallery.Bind<T>(
 		return Gallery.Navigate(key, tab, gallery, info, toggle, activate)
 	end
 	local function replace(values: { [string]: T }, fallback: string?)
+		local focused = GuiService.SelectedObject
+		local onGrid = focused and focused.Parent == gallery.Scroll
 		local previous = list:GetSelectedId()
 		table.clear(ordered)
 		list:Clear()
@@ -80,12 +80,17 @@ function StackGallery.Bind<T>(
 			list:Select(previous)
 		elseif fallback and list:GetCard(fallback) then
 			list:Select(fallback)
-		else
-			if ordered[1] then
-				list:Select(ordered[1].Name)
-			end
+		elseif ordered[1] then
+			list:Select(ordered[1].Name)
 		end
 		layout()
+		if
+			Gallery.Gamepad()
+			and (onGrid or (not column.Visible and focused and focused:IsDescendantOf(column)))
+		then
+			GuiService.SelectedObject = list:GetSelectedCard() or tab
+		end
+		return #ordered
 	end
 	local function focusSelection()
 		if Gallery.Gamepad() then

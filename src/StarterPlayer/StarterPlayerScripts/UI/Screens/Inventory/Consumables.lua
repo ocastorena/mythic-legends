@@ -20,10 +20,13 @@ local Art = require(script.Parent.PotionArt)
 local label = require(script.Parent.EquipmentDetails).Label
 local green = Theme.tabIcon.consumables
 local Consumables = {}
+-- The grid has a visual minimum only. Consumables have no server capacity limit.
+local DISPLAY_SLOTS = 12
 
 function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 	local tab = panel.Tabs.Consumables
 	local gallery = Gallery.Create(panel, scale, "Consumables", green)
+	gallery.UpdateSlots(DISPLAY_SLOTS)
 	local details = createDetails(
 		gallery.Root,
 		"ConsumableInfo",
@@ -248,7 +251,8 @@ function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 				slots[slot] = nil
 			end
 		end
-		view.Replace(samples)
+		local count = view.Replace(samples)
+		gallery.UpdateSlots(math.max(0, DISPLAY_SLOTS - count))
 	end
 	return {
 		Overflow = overflow,
@@ -256,9 +260,6 @@ function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 		Layout = view.Layout,
 		Focus = view.Focus,
 		Replace = replace,
-		IsEmpty = function()
-			return list:GetSelectedId() == nil
-		end,
 		Dismiss = dismiss,
 		HandleKey = handleKey,
 		Reset = details.Information.Reset,

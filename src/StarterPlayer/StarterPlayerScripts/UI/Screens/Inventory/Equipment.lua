@@ -80,7 +80,6 @@ function Equipment.Create(
 	local selected: string? = nil
 	local selectedCard: GuiButton? = nil
 	local active = false
-	local empty = false
 	local function focus(target: GuiObject?)
 		if
 			active
@@ -103,7 +102,7 @@ function Equipment.Create(
 		details.Layout(phone, size)
 		local columns = gallery.Arrange(size, phone)
 		if active then
-			tab.NextSelectionDown = selectedCard or defaultDown
+			tab.NextSelectionDown = selectedCard or tab
 		end
 		local action = if details.Primary.Selectable then details.Primary else details.Info
 		Gallery.Link(cards, columns, tab, if split then action else nil)
@@ -148,17 +147,14 @@ function Equipment.Create(
 		end
 		table.clear(cards)
 		table.clear(items)
-		local count = 0
 		local ids: { string } = {}
 		for id, entry in owned or {} do
-			count += 1
 			local item = Catalog.Resolve(entry.definitionId, entry.finishId)
 			if item and item.profile.components then
 				items[id] = item
 				table.insert(ids, id)
 			end
 		end
-		empty = owned ~= nil and count == 0
 		table.sort(ids, function(a, b)
 			local left, right = items[a], items[b]
 			if Details.IsStarter(left) ~= Details.IsStarter(right) then
@@ -169,7 +165,7 @@ function Equipment.Create(
 			end
 			return a < b
 		end)
-		message.Visible = #ids == 0
+		message.Visible = not owned or (#ids == 0 and next(owned) ~= nil)
 		message.Text = if not owned then "Loading equipment…" else "Equipment unavailable."
 		local target: GuiButton? = nil
 		local refocus: GuiButton? = nil
@@ -206,7 +202,9 @@ function Equipment.Create(
 			arrange()
 		end
 		scroll.CanvasPosition = pos
-		if focusId then
+		if not details.Root.Visible and focused and focused:IsDescendantOf(details.Root) then
+			focus(tab)
+		elseif focusId then
 			focus(refocus or first or tab)
 		end
 	end
@@ -272,8 +270,6 @@ function Equipment.Create(
 				task.defer(function()
 					if page.Parent and page.Visible then
 						focus(selectedCard or tab)
-					elseif empty then
-						focus(tab)
 					end
 				end)
 			end
@@ -290,9 +286,6 @@ function Equipment.Create(
 		Destroy = actions.Destroy,
 		HasPopup = function()
 			return actions.IsOpen()
-		end,
-		IsEmpty = function()
-			return empty
 		end,
 		Dismiss = function()
 			if actions.IsOpen() then

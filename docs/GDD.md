@@ -55,7 +55,7 @@ the visual direction; it does not require every depicted creature or structure.
   [post-MVP combat plan](MVP_PLAN.md#combat-after-the-mvp).
 - Additional weapon archetypes, including two-handed weapons under the retained
   [Equipment compatibility rules](#equipment-compatibility).
-- Combat Consumables, their inventory tab, and the six-slot Consumable Hotbar.
+- Combat Consumables and the six-slot Consumable Hotbar.
 - Expanded crafting with waiting-job queues, Crafting Station upgrades, additional stations, and
   Consumable recipes.
 
@@ -935,6 +935,7 @@ are intended to develop element-specific base statistics; their detailed progres
 
 ### Consumables and expanded crafting — future updates
 
+The Consumables tab stays visible in Inventory with empty slots at launch.
 Future Combat Consumables are crafted, equipped in up to six optional Hotbar slots along the bottom
 of the screen, and consumed for temporary Arena buffs. They never occupy Equipment slots or change
 the Combat Loadout. Duration, inventory stack limits, buff stacking/refresh, effect limits, cooldowns,
@@ -943,8 +944,8 @@ stay authoritative.
 Production/crafting Consumables are outside the approved scope.
 
 Waiting queues, station levels that expand queues, additional stations, and Consumable recipes
-arrive in future updates and must retain the launch job guarantees. Launch exposes none of these
-systems or their Inventory/Hotbar placeholders.
+arrive in future updates and must retain the launch job guarantees. Keep these crafting controls
+and the Hotbar out of the launch UI.
 
 ### Gold and duplication
 

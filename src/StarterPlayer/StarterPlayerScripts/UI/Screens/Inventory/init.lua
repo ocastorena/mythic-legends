@@ -134,7 +134,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local mythlingsTab = panel.Tabs.Mythlings
 	local equipmentTab = panel.Tabs.Equipment
 	local consumablesTab = panel.Tabs.Consumables
-	consumablesTab.Visible = game:GetService("RunService"):IsStudio()
 	local materialsTab = panel.Tabs.Materials
 
 	--------------------------------------------------------------------------------
@@ -173,95 +172,18 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local equipment =
 		Equipment.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
 	table.insert(scope, equipment.Destroy)
-	local overflowByTab = {
-		[mythlingsTab] = mythlings.Overflow,
-		[equipmentTab] = equipment.Overflow,
-		[consumablesTab] = consumableView.Overflow,
-		[materialsTab] = materialView.Overflow,
+	local viewsByTab = {
+		[mythlingsTab] = mythlings,
+		[equipmentTab] = equipment,
+		[consumablesTab] = consumableView,
+		[materialsTab] = materialView,
 	}
 	local function updateSlots()
 		local usage = LocalData.Peek("inventoryCapacity")
-		mythlings.UpdateSlots(usage and usage.mythlings)
-		equipment.UpdateSlots(usage and usage.equipment)
-		materialView.UpdateSlots(usage and usage.materials)
+		mythlings.UpdateSlots(CapacityInfo.FreeSlots(usage and usage.mythlings))
+		equipment.UpdateSlots(CapacityInfo.FreeSlots(usage and usage.equipment))
+		materialView.UpdateSlots(CapacityInfo.FreeSlots(usage and usage.materials))
 	end
-	local function newTabConfig(
-		isEmpty: () -> boolean,
-		pages: { GuiObject },
-		category: string,
-		icon: string,
-		color: Color3,
-		title: string,
-		body: string
-	)
-		local emptyState = Panel.CreateEmptyState({
-			parent = panel.Content,
-			root = panel.rootScale,
-		})
-		emptyState.Root.Name = `{category}EmptyState`
-		emptyState.Root:SetAttribute("InventoryCategory", category)
-		emptyState.IconDisc.Size = UDim2.fromOffset(80, 80)
-		emptyState.Icon.Size = UDim2.fromOffset(46, 46)
-		emptyState.TitleLabel:SetAttribute("Em", Theme.em.panelTitleLarge)
-		emptyState.BodyLabel:SetAttribute("Em", Theme.em.itemName)
-		emptyState.BodyLabel.TextColor3 = Theme.textColors.body
-		emptyState.BodyLabel.TextTransparency = 0.1
-		emptyState.IconDisc.BackgroundColor3 = color
-		emptyState.Icon.Image = icon
-		emptyState.Icon.ImageColor3 = color
-		emptyState.TitleLabel.Text = title
-		emptyState.BodyLabel.Text = body
-
-		return {
-			isEmpty = isEmpty,
-			pages = pages,
-			emptyState = emptyState,
-		}
-	end
-
-	type TabConfig = {
-		isEmpty: () -> boolean,
-		pages: { GuiObject },
-		emptyState: Panel.EmptyStateView,
-	}
-	local emptyStateByTab: { [TextButton]: TabConfig } = {
-		[mythlingsTab] = newTabConfig(
-			mythlings.IsEmpty,
-			{ mythlings.Root },
-			"Mythlings",
-			"rbxassetid://15909461117",
-			Theme.tabIcon.mythlings,
-			"No Mythlings yet",
-			"Capture Mythlings in the Arena."
-		),
-		[equipmentTab] = newTabConfig(
-			equipment.IsEmpty,
-			{ equipment.Root },
-			"Equipment",
-			"rbxassetid://16181366859",
-			Theme.tabIcon.equipment,
-			"No Equipment yet",
-			"Craft Equipment at your Crafting Station."
-		),
-		[consumablesTab] = newTabConfig(
-			consumableView.IsEmpty,
-			{ consumableView.Root },
-			"Consumables",
-			"rbxassetid://16181402439",
-			Theme.tabIcon.consumables,
-			"No Consumables yet",
-			"No potions are currently available."
-		),
-		[materialsTab] = newTabConfig(
-			materialView.IsEmpty,
-			{ materialView.Root },
-			"Materials",
-			"rbxassetid://15562720000",
-			Theme.tabIcon.materials,
-			"No Materials yet",
-			"Collect Materials from your Shrines."
-		),
-	}
 
 	local function updateScale()
 		local viewport = if workspace.CurrentCamera
@@ -287,7 +209,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			then
 				guiService.SelectedObject = nil
 			end
-			local overflow = selectedTab and overflowByTab[selectedTab]
+			local overflow = selectedTab and viewsByTab[selectedTab].Overflow
 			if overflow and overflow.Root.Visible then
 				if input.PreferredInput == Enum.PreferredInput.Gamepad then
 					overflow.Focus()
@@ -333,7 +255,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	)
 	-- Core UI insets can change independently of camera resolution.
 	table.insert(scope, inventoryGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateScale))
-	local transitionGeneration = 0
 	local cancelTabTransition: (() -> ())? = nil
 	local function cancelTab()
 		if cancelTabTransition then
@@ -343,58 +264,21 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	end
 	table.insert(scope, cancelTab)
 
-	local function isEmpty(config: TabConfig): boolean
-		return config.isEmpty()
-	end
-
-	local function tabObjects(config: TabConfig): { GuiObject }
-		if isEmpty(config) then
-			return { config.emptyState.Root }
-		end
-		return config.pages
-	end
-
-	local function refreshEmptyState()
-		cancelTab()
-		transitionGeneration += 1
-		for _, config in pairs(emptyStateByTab) do
-			for _, page in config.pages do
-				page.Visible = false
-			end
-			config.emptyState.Root.Visible = false
-		end
-
-		local config = selectedTab and emptyStateByTab[selectedTab]
-		if not config then
-			return
-		end
-
-		local empty = isEmpty(config)
-		if empty then
-			config.emptyState.Root.Visible = true
-		else
-			for _, page in config.pages do
-				page.Visible = true
-			end
-		end
-	end
-
 	local function selectTab(tab: TextButton, skipAnimation: boolean?)
-		if selectedTab == tab then
-			refreshEmptyState()
-			return
-		end
-
-		local nextConfig = emptyStateByTab[tab]
-		if not nextConfig then
+		if selectedTab == tab and not skipAnimation then
 			return
 		end
 
 		cancelTab()
 		local previousTab = selectedTab
-		local previousConfig = previousTab and emptyStateByTab[previousTab]
+		-- A fast tab change can interrupt a slide with two pages still visible.
+		for button, view in viewsByTab do
+			view.Root.Visible = button == tab
+			view.Root.Position = UDim2.new()
+			view.Root.GroupTransparency = 0
+		end
 		if previousTab then
-			overflowByTab[previousTab].Close()
+			viewsByTab[previousTab].Overflow.Close()
 			Panel.SetTabActive(previousTab, false, panel.accent)
 		end
 
@@ -410,17 +294,15 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			guiService.SelectedObject = tab
 		end
 		updateScale()
-		transitionGeneration += 1
-		local generation = transitionGeneration
 
-		if previousTab and previousConfig and not skipAnimation then
+		if previousTab and not skipAnimation then
 			local direction = if previousTab.LayoutOrder < tab.LayoutOrder then 1 else -1
 			cancelTabTransition = Motion.TransitionTab(
-				tabObjects(previousConfig),
-				tabObjects(nextConfig),
+				{ viewsByTab[previousTab].Root },
+				{ viewsByTab[tab].Root },
 				direction,
 				function()
-					if transitionGeneration == generation and selectedTab == tab then
+					if selectedTab == tab then
 						if tab == equipmentTab then
 							equipment.SetActive(true)
 						elseif tab == mythlingsTab then
@@ -436,8 +318,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 					end
 				end
 			)
-		else
-			refreshEmptyState()
 		end
 	end
 
@@ -454,10 +334,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			if selectedTab == equipmentTab and (key == "equipment" or key == "combatLoadout") then
 				equipment.Overflow.Close()
 				equipment.Refresh(false)
-				refreshEmptyState()
-				return
-			end
-			if key == "mythlings" or key == "mythlingShrineSlots" then
+			elseif key == "mythlings" or key == "mythlingShrineSlots" then
 				mythlings.Overflow.Close()
 				mythlings.Refresh(false)
 			elseif key == "consumables" then
@@ -466,10 +343,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			elseif key == "materials" then
 				materialView.Overflow.Close()
 				materialView.Replace(value or {})
-			else
-				return
 			end
-			refreshEmptyState()
 		end)
 	)
 
@@ -491,7 +365,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				return
 			end
 			local key = event.KeyCode
-			local overflow = selectedTab and overflowByTab[selectedTab]
+			local overflow = selectedTab and viewsByTab[selectedTab].Overflow
 			if overflow and overflow.Root.Visible then
 				if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
 					overflow.Close()
@@ -520,7 +394,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 					if key == Enum.KeyCode.ButtonL1 then
 						selectTab(mythlingsTab)
 					elseif key == Enum.KeyCode.ButtonR1 then
-						selectTab(if consumablesTab.Visible then consumablesTab else materialsTab)
+						selectTab(consumablesTab)
 					end
 				end
 			elseif selectedTab == mythlingsTab then
@@ -551,9 +425,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 					end
 				elseif key == Enum.KeyCode.ButtonL1 then
 					selectTab(
-						if selectedTab == consumablesTab or not consumablesTab.Visible
-							then equipmentTab
-							else consumablesTab
+						if selectedTab == consumablesTab then equipmentTab else consumablesTab
 					)
 				elseif key == Enum.KeyCode.ButtonR1 then
 					selectTab(if selectedTab == consumablesTab then materialsTab else mythlingsTab)
@@ -589,16 +461,13 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		onOpen = function()
 			updateSlots()
 			mythlings.Refresh(true)
-			if selectedTab == mythlingsTab then
-				mythlings.SetActive(true)
-			end
 			consumableView.Replace(LocalData.Peek("consumables") or {})
 			materialView.Replace(LocalData.Peek("materials") or {})
 			selectTab(mythlingsTab, true)
 		end,
 		onCloseStart = function()
 			if selectedTab then
-				overflowByTab[selectedTab].Close()
+				viewsByTab[selectedTab].Overflow.Close()
 			end
 			materialView.Close()
 			consumableView.Close()

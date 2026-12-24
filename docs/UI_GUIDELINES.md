@@ -8,9 +8,8 @@ unless a feature-specific design explicitly overrides these conventions.
 
 ## Launch scope
 
-- Launch Inventory tabs are Materials, Mythlings, and Equipment. The Consumables tab and six-slot
-  Hotbar are introduced with the future Consumables update; do not show empty or disabled
-  placeholders for these deferred systems in the launch UI.
+- Keep Mythlings, Equipment, Consumables and Materials visible in Inventory at all times.
+  Potion samples and the six-slot Hotbar remain Studio-only.
 - **Sword & Shield** is the launch Equipment archetype. Present the matching sword and shield
   as one item throughout Inventory, crafting and Shop. Keep future archetypes out of launch menus.
 - Luck, Lucky Yield, and Passive Traits are deferred. Show no launch Luck or Trait statistics,
@@ -335,16 +334,16 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 ## Category color and actions
 
 - Follow owned cards with one faint, non-interactive outline per free slot in Mythlings,
-  Equipment and Materials. Respect server usage including crafting reservations. Keep wholly
-  empty categories on their guidance screen. Consumables have no cap or empty slots.
+  Equipment and Materials. Respect server usage including crafting reservations. In Consumables,
+  fill the grid to a minimum of 12 cells with the same outlines. This is a display choice only.
 - Show available space through the grid. Omit the capacity button, count and summary popup.
   Notify once when a category fills. Keep controller focus on the tab when pressing Up.
   Keep hints where space allows. The backpack toggles Inventory. Keep close buttons on
   details and popups only.
 
 - A category's tab icon and enabled primary action use the same semantic color.
-- Launch Inventory mappings are Mythlings/gold, Equipment/blue, and Materials/amber. Material Sell
-  uses the amber primary-action treatment. Consumables/green is retained for its future update.
+- Inventory uses gold for Mythlings, blue for Equipment, green for Consumables and amber for
+  Materials. Material Sell uses the amber primary-action treatment.
 - Shop mappings are Materials/amber, Featured/pink, and Upgrades/violet. Purchase actions inherit
   the active Shop category color when an eligible offer exists.
 - Disabled actions use the neutral disabled treatment, not a faded category fill.
@@ -368,7 +367,9 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
 ## Menu empty states
 
-- When a tab has no items or offers, replace the grid/details composition with one centered,
+- Empty Inventory tabs keep their usual grid of free slots. Hide the details and item actions
+  while there is no selection. Keep controller focus on the tab.
+- When a Shop tab has no offers, replace the grid/details composition with one centered,
   full-body empty state. Do not leave blank artwork, placeholder statistics, or action controls
   visible.
 - Use the category's icon and semantic color, a direct title, and one concise acquisition hint.
@@ -380,16 +381,6 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 - Treat loading, synchronization failure, and confirmed empty results as different states. Do not
   flash the empty state before the first authoritative snapshot resolves. After a failure, retain
   any last confirmed view and show that it is unavailable or awaiting synchronization.
-
-Approved Inventory copy:
-
-- Mythlings: **No Mythlings yet** — Capture Mythlings in the Arena.
-- Equipment: **No Equipment yet** — Craft Equipment at your Crafting Station.
-- Materials: **No Materials yet** — Collect Materials from your Shrines.
-
-Add Shop acquisition hints when purchases are available. The Studio preview uses this copy.
-
-- Consumables: **No Consumables yet** — No potions are currently available.
 
 Approved Shop copy:
 

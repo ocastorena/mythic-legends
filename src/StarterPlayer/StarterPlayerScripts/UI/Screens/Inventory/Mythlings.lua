@@ -42,7 +42,6 @@ function Mythlings.Create(
 	end
 	local actions = Actions.Create(gui, data, controller, click)
 	local active = false
-	local count = 0
 	local slots: { [string]: number } = {}
 	local list: CardList.List<Shared.MythlingEntry>
 	local ordered: { GuiButton } = {}
@@ -66,7 +65,7 @@ function Mythlings.Create(
 		details.Layout(phone, size)
 		local columns = gallery.Arrange(size, phone)
 		if active then
-			tab.NextSelectionDown = list:GetSelectedCard() or defaultDown
+			tab.NextSelectionDown = list:GetSelectedCard() or tab
 		end
 		Gallery.Link(ordered, columns, tab, if split then details.Info else nil)
 		linkDetails()
@@ -133,7 +132,6 @@ function Mythlings.Create(
 		for id in owned do
 			table.insert(ids, id)
 		end
-		count = #ids
 		table.sort(ids, function(a, b)
 			local first, second = owned[a], owned[b]
 			if first.claimedAt ~= second.claimedAt then
@@ -159,7 +157,9 @@ function Mythlings.Create(
 		end
 		arrange()
 		scroll.CanvasPosition = position
-		if focusId then
+		if not details.Root.Visible and focused and focused:IsDescendantOf(details.Root) then
+			focus(tab)
+		elseif focusId then
 			focus(list:GetCard(focusId) or list:GetSelectedCard() or tab)
 		end
 	end
@@ -213,9 +213,7 @@ function Mythlings.Create(
 		then
 			return
 		end
-		if count == 0 then
-			focus(tab)
-		elseif page.Visible then
+		if page.Visible then
 			focus(list:GetSelectedCard() or tab)
 		end
 	end
@@ -249,7 +247,7 @@ function Mythlings.Create(
 		HandleKey = function(key: Enum.KeyCode): boolean
 			local current = GuiService.SelectedObject
 			if
-				count == 0
+				not list:GetSelectedId()
 				or (
 					actions.Root.Visible
 					and (not current or not current:IsDescendantOf(actions.Root))
@@ -273,9 +271,6 @@ function Mythlings.Create(
 		Layout = arrange,
 		SetActive = setActive,
 		Dismiss = dismiss,
-		IsEmpty = function()
-			return count == 0
-		end,
 		HasPopup = function()
 			return actions.Root.Visible
 		end,
