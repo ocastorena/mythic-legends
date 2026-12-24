@@ -180,7 +180,7 @@ function Equipment.Create(
 			if id == focusId then
 				refocus = card
 			end
-			Gallery.BindFocus(gallery, card, function()
+			Gallery.BindFocus(gallery, card, details.Primary, details.Info, function()
 				if
 					active
 					and selectedCard ~= card
@@ -287,13 +287,13 @@ function Equipment.Create(
 		HasPopup = function()
 			return actions.IsOpen()
 		end,
+		FocusPopup = actions.Focus,
 		Dismiss = function()
 			if actions.IsOpen() then
 				actions.Close()
-			else
-				return false
+				return true
 			end
-			return true
+			return details.Information.Dismiss() or Gallery.ReturnToCard(details.Root, tab)
 		end,
 	}
 end

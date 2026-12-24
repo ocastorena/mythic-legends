@@ -304,7 +304,7 @@ playtest and unpublished save in version 3667 followed that review.
 | Arena | The solo session started with 12 contests across all five active Commons. Sparcub entered escort and a new Spriglet restored 12 available contests. |
 | Traversal | Bridge0 and BaseIsland0 originally allowed jumps into the void. Both reproductions passed after the wall work below. Studio still reported a 60-player limit for eight Base islands. |
 | Progression | The caught Sparcub was level 1 with 0 XP and `legacyPrototype = true`. [Capture handling](../src/ServerScriptService/Services/InventoryService/Mythlings.lua) sets this flag for the current pool. [Shrine accounting](../src/ServerScriptService/Shared/ShrineAccounting.lua) excludes those copies from workers. Adding a menu alone cannot fix this. |
-| Base and menus | The Base had two unlocked Shrine slots in state, four prototype stand prompts, and no Base or Station interaction attachment. The six-slot Hotbar was visible. [Shop](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Shop.lua) displays empty tabs and disables purchase. |
+| Base and menus | The Base had two unlocked Shrine slots in state, four prototype stand prompts, and no Base or Station interaction attachment. The six-slot Hotbar was visible. [Shop](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Shop/init.lua) had empty tabs at review time. It now displays read-only offers and upgrade previews. |
 | Content | Five of 18 launch forms have active templates. Studio's Equipment folder contains the wooden pair. The server already has [commands and validation](TECHNICAL_DESIGN.md#implementation-alignment) for much of the remaining loop. |
 
 ## 1. Make the first trip safe and rewarding

@@ -11,6 +11,8 @@ local Art = require(Config.Mythlings)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Toast = require(Ui.State.ToastBus)
+local MenuState = require(Ui.State.MenuState)
+local Gallery = require(script.Parent.Gallery)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
 local ConfirmationLayout = require(script.Parent.ConfirmationLayout)
@@ -47,6 +49,7 @@ function Actions.Create(
 	ConfirmationLayout.BindConfirmation(gui, modal)
 	local quote: Types.MythlingAction? = nil
 	local pending = false
+	local focusRequested = false
 	local returnFocus: GuiObject? = nil
 	local function close()
 		modal:Close()
@@ -56,13 +59,32 @@ function Actions.Create(
 	modal.Root:GetPropertyChangedSignal("Visible"):Connect(function()
 		if not modal.Root.Visible then
 			quote = nil
-			if returnFocus and returnFocus.Parent and gui.Enabled and returnFocus.Visible then
+			if
+				returnFocus
+				and returnFocus.Parent
+				and gui.Enabled
+				and MenuState.GetActiveName() == "Inventory"
+				and focusRequested
+				and returnFocus.Visible
+				and returnFocus.Selectable
+			then
 				GuiService.SelectedObject = returnFocus
 			end
 			returnFocus = nil
+			focusRequested = false
 		end
 	end)
-	local function show(kind: string, id: string, entry: Shared.MythlingEntry, assigned: boolean)
+	local function focus()
+		focusRequested = true
+		GuiService.SelectedObject = cancel
+	end
+	local function show(
+		kind: string,
+		id: string,
+		entry: Shared.MythlingEntry,
+		assigned: boolean,
+		source: GuiButton
+	)
 		if pending then
 			return
 		end
@@ -136,10 +158,10 @@ function Actions.Create(
 		end
 		cancel.NextSelectionRight = if confirm.Visible then confirm else cancel
 		local selected = GuiService.SelectedObject
-		returnFocus = if selected and selected:IsDescendantOf(gui) then selected else nil
+		returnFocus = source
 		modal:Open()
-		if returnFocus then
-			GuiService.SelectedObject = cancel
+		if Gallery.Gamepad() or (selected and selected:IsDescendantOf(gui)) then
+			focus()
 		end
 	end
 
@@ -182,6 +204,6 @@ function Actions.Create(
 			Toast.Show("Could not confirm. Check your inventory and try again.")
 		end
 	end)
-	return { Show = show, Close = close, Root = modal.Root }
+	return { Show = show, Close = close, Root = modal.Root, Focus = focus }
 end
 return Actions

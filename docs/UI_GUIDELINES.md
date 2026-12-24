@@ -316,6 +316,11 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 - While using a controller, show the platform button glyphs on Inventory and Shop.
   Hide the Shop glyph when a nearby interaction uses the same button. Opening Shop
   focuses Featured once the panel is in view. Keep directional focus inside the menu.
+- A/Cross on an Inventory card moves focus to the available primary action or Info.
+  A separate activation is required to use that control. In Shop, A/Cross opens
+  the highlighted offer's preview. B/Circle dismisses one layer at a time, restoring
+  the originating control or card before closing the menu from the grid. Keep
+  LB/RB tab changes out of confirmations and secondary menus.
 - When the development Hotbar is visible, show one gold outline at the selected slot,
   including empty slots. D-pad navigation in menus leaves the Hotbar selection alone.
 - Base, Shrine, and Crafting Station menus use the same movement-lock behavior as Inventory:

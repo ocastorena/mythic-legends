@@ -19,7 +19,7 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
 		tab.NextSelectionUp = tab
 	end
 	local hints = Primitives.NewLabel("Controls", actions)
-	hints.Text = "A Select    B Close    LB/RB Tabs"
+	hints.Text = "A Select    B Back    LB/RB Tabs"
 	hints.TextSize = 13
 	hints.TextXAlignment = Enum.TextXAlignment.Right
 	hints.Size = UDim2.fromOffset(190, 28)

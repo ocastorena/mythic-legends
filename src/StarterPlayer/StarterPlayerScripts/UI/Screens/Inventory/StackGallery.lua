@@ -17,6 +17,7 @@ function StackGallery.Bind<T>(
 		read Root: GuiObject,
 		read InfoButton: TextButton,
 	},
+	primary: TextButton,
 	list: CardList.List<T>,
 	toggle: () -> (),
 	layoutDetails: (boolean, Vector2) -> ()
@@ -65,7 +66,7 @@ function StackGallery.Bind<T>(
 			if card then
 				table.insert(ordered, card)
 				card.LayoutOrder = #ordered
-				Gallery.BindFocus(gallery, card, function()
+				Gallery.BindFocus(gallery, card, primary, details.InfoButton, function()
 					if list:GetSelectedCard() ~= card then
 						list:Select(id)
 						layout()

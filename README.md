@@ -155,6 +155,18 @@ between them, pressing the same button again to close, and backing out with
 Upgrades. Near a Shrine, the Shop shortcut icon should disappear while its prompt
 uses X/Square. Hold to interact, back out and leave prompt range to restore Shop.
 
+Use the D-pad or left stick to browse cards and **LB/RB** to cycle tabs. In
+Inventory, press **A/Cross** on Equipment to enter the selected card's actions.
+Check that this first press leaves the loadout unchanged. From a Material card,
+press A twice to open Sell with Cancel focused. Press B to return to Sell, B
+again to restore the same card, then B to close. Check empty slots are skipped.
+
+In Shop, use Down or A on the active tab to reach its offers. Inspect a Material,
+the Featured set and a capacity upgrade with A. B should return to the original
+card, then close Shop. The current previews only read server quotes. Verify that
+Gold, stock and ownership stay unchanged. Also try selecting by touch and
+continuing with the controller.
+
 With the six-slot tray visible and menus closed, press D-pad left from no selection
 to highlight slot 6. Right wraps to 1. Repeated presses move the gold outline one
 slot at a time. Check that holding does not repeat, browsing empty slots leaves

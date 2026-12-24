@@ -124,6 +124,11 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	})
 
 	panel.Columns.Visible = false
+	panel.Card.SelectionGroup = true
+	panel.Card.SelectionBehaviorUp = Enum.SelectionBehavior.Stop
+	panel.Card.SelectionBehaviorDown = Enum.SelectionBehavior.Stop
+	panel.Card.SelectionBehaviorLeft = Enum.SelectionBehavior.Stop
+	panel.Card.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 	local inventoryScale = Instance.new("UIScale")
 	inventoryScale.Name = "ResponsiveContentScale"
 	inventoryScale.Scale = inventoryContentScale(
@@ -135,6 +140,13 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local equipmentTab = panel.Tabs.Equipment
 	local consumablesTab = panel.Tabs.Consumables
 	local materialsTab = panel.Tabs.Materials
+	local tabs = { mythlingsTab, equipmentTab, consumablesTab, materialsTab }
+	for index, tab in tabs do
+		tab.NextSelectionLeft = tabs[index - 1] or tab
+		tab.NextSelectionRight = tabs[index + 1] or tab
+		-- The active view replaces Down with its selected card when available.
+		tab.NextSelectionDown = tab
+	end
 
 	--------------------------------------------------------------------------------
 	-- Grids
@@ -209,47 +221,28 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			then
 				guiService.SelectedObject = nil
 			end
-			local overflow = selectedTab and viewsByTab[selectedTab].Overflow
-			if overflow and overflow.Root.Visible then
-				if input.PreferredInput == Enum.PreferredInput.Gamepad then
-					overflow.Focus()
-				end
+			local tab = selectedTab
+			if
+				not inventoryGui.Enabled
+				or MenuState.GetActiveName() ~= PANEL_NAME
+				or input.PreferredInput ~= Enum.PreferredInput.Gamepad
+				or not tab
+			then
 				return
 			end
-			if
-				inventoryGui.Enabled
-				and (materialView.HasPopup() or consumableView.HasPopup())
-				and input.PreferredInput == Enum.PreferredInput.Gamepad
-			then
-				if consumableView.HasPopup() then
-					consumableView.FocusPopup()
-				else
-					materialView.FocusPopup()
-				end
-			elseif
-				inventoryGui.Enabled
-				and (selectedTab == materialsTab or selectedTab == consumablesTab)
-				and input.PreferredInput == Enum.PreferredInput.Gamepad
-			then
-				if selectedTab == materialsTab then
-					materialView.Focus()
-				else
-					consumableView.Focus()
-				end
-			elseif
-				inventoryGui.Enabled
-				and selectedTab == equipmentTab
-				and not equipment.HasPopup()
-				and input.PreferredInput == Enum.PreferredInput.Gamepad
-			then
+			local view = viewsByTab[tab]
+			if view.Overflow.Root.Visible then
+				view.Overflow.Focus()
+			elseif view.HasPopup() then
+				view.FocusPopup()
+			elseif tab == equipmentTab then
 				equipment.SetActive(true)
-			elseif
-				inventoryGui.Enabled
-				and selectedTab == mythlingsTab
-				and not mythlings.HasPopup()
-				and input.PreferredInput == Enum.PreferredInput.Gamepad
-			then
+			elseif tab == mythlingsTab then
 				mythlings.SetActive(true)
+			elseif tab == materialsTab then
+				materialView.Focus()
+			else
+				consumableView.Focus()
 			end
 		end)
 	)
@@ -266,6 +259,9 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 
 	local function selectTab(tab: TextButton, skipAnimation: boolean?)
 		if selectedTab == tab and not skipAnimation then
+			if guiService.SelectedObject == tab and Gallery.Gamepad() then
+				guiService.SelectedObject = tab.NextSelectionDown or tab
+			end
 			return
 		end
 
@@ -350,7 +346,14 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	table.insert(
 		scope,
 		input.InputBegan:Connect(function(event)
-			if not inventoryGui.Enabled or guiService.MenuIsOpen or input:GetFocusedTextBox() then
+			local tab = selectedTab
+			if
+				not inventoryGui.Enabled
+				or MenuState.GetActiveName() ~= PANEL_NAME
+				or not tab
+				or guiService.MenuIsOpen
+				or input:GetFocusedTextBox()
+			then
 				return
 			end
 			-- A click can follow mapped D-pad input without a PreferredInput change.
@@ -365,90 +368,40 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				return
 			end
 			local key = event.KeyCode
-			local overflow = selectedTab and viewsByTab[selectedTab].Overflow
-			if overflow and overflow.Root.Visible then
-				if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
-					overflow.Close()
+			local back = key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace
+			local view = viewsByTab[tab]
+			if view.Overflow.Root.Visible then
+				if back then
+					view.Overflow.Close()
 				elseif event.UserInputType == Enum.UserInputType.Keyboard then
-					overflow.HandleKey(key)
+					view.Overflow.HandleKey(key)
 				end
 				return
 			end
-			if
-				(materialView.HasPopup() or consumableView.HasPopup())
+			-- Native gamepads already navigate links and activate the selected button.
+			if event.UserInputType == Enum.UserInputType.Keyboard and view.HandleKey(key) then
+				return
+			end
+			if back then
+				if not view.Dismiss() then
+					MenuState.Close(PANEL_NAME)
+				end
+			elseif
+				not view.HasPopup()
 				and (key == Enum.KeyCode.ButtonL1 or key == Enum.KeyCode.ButtonR1)
 			then
-				return
-			end
-			if selectedTab == equipmentTab then
-				if
-					event.UserInputType == Enum.UserInputType.Keyboard and equipment.HandleKey(key)
-				then
-					return
-				end
-				if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
-					if not equipment.Dismiss() then
-						MenuState.Close(PANEL_NAME)
-					end
-				elseif not equipment.HasPopup() then
-					if key == Enum.KeyCode.ButtonL1 then
-						selectTab(mythlingsTab)
-					elseif key == Enum.KeyCode.ButtonR1 then
-						selectTab(consumablesTab)
-					end
-				end
-			elseif selectedTab == mythlingsTab then
-				if
-					event.UserInputType == Enum.UserInputType.Keyboard and mythlings.HandleKey(key)
-				then
-					return
-				end
-				if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
-					if not mythlings.Dismiss() then
-						MenuState.Close(PANEL_NAME)
-					end
-				elseif not mythlings.HasPopup() then
-					if key == Enum.KeyCode.ButtonR1 then
-						selectTab(equipmentTab)
-					elseif key == Enum.KeyCode.ButtonL1 then
-						selectTab(materialsTab)
-					end
-				end
-			else
-				local view = if selectedTab == materialsTab then materialView else consumableView
-				if event.UserInputType == Enum.UserInputType.Keyboard and view.HandleKey(key) then
-					return
-				end
-				if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
-					if not view.Dismiss() then
-						MenuState.Close(PANEL_NAME)
-					end
-				elseif key == Enum.KeyCode.ButtonL1 then
-					selectTab(
-						if selectedTab == consumablesTab then equipmentTab else consumablesTab
-					)
-				elseif key == Enum.KeyCode.ButtonR1 then
-					selectTab(if selectedTab == consumablesTab then materialsTab else mythlingsTab)
-				end
+				local index = table.find(tabs, tab) or 1
+				local direction = if key == Enum.KeyCode.ButtonL1 then -1 else 1
+				selectTab(tabs[(index - 1 + direction) % #tabs + 1])
 			end
 		end)
 	)
 
-	ButtonUtil.HookClick(mythlingsTab, function()
-		selectTab(mythlingsTab)
-	end)
-
-	ButtonUtil.HookClick(materialsTab, function()
-		selectTab(materialsTab)
-	end)
-
-	ButtonUtil.HookClick(equipmentTab, function()
-		selectTab(equipmentTab)
-	end)
-
-	ButtonUtil.HookClick(consumablesTab, function()
-		selectTab(consumablesTab)
-	end)
+	for _, tab in tabs do
+		ButtonUtil.HookClick(tab, function()
+			selectTab(tab)
+		end)
+	end
 
 	-- Cloned card templates inherit the shared scale attributes, and Panel preserves them
 	-- when a viewport change supplies a new device text root.

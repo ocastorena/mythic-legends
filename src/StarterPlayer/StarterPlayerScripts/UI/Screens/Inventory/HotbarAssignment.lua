@@ -102,6 +102,7 @@ function HotbarAssignment.Create(
 	local buttons: { TextButton } = {}
 	local portraits: { ImageLabel } = {}
 	local selected = ""
+	local currentSlot: number? = nil
 	local destination: number? = nil
 	local function focus()
 		local selectedControl = GuiService.SelectedObject
@@ -174,6 +175,7 @@ function HotbarAssignment.Create(
 	end
 	local function open(id: string, current: number?)
 		selected = id
+		currentSlot = current
 		destination = nil
 		title.Text = if current then "Move to another slot" else "Add to Hotbar"
 		hint.Text = `{Potions[id].name}  ·  Choose a slot`
@@ -197,6 +199,17 @@ function HotbarAssignment.Create(
 		overlay.Visible = true
 		focus()
 	end
+	local function dismiss()
+		local index = destination
+		if not index then
+			close()
+			return
+		end
+		open(selected, currentSlot)
+		if Gallery.Gamepad() then
+			GuiService.SelectedObject = buttons[index]
+		end
+	end
 	click(cancel, close)
 	click(overlay, close)
 	click(confirm, function()
@@ -205,7 +218,14 @@ function HotbarAssignment.Create(
 			close()
 		end
 	end)
-	return { Root = overlay, Card = card, Open = open, Close = close, Focus = focus }
+	return {
+		Root = overlay,
+		Card = card,
+		Open = open,
+		Close = close,
+		Dismiss = dismiss,
+		Focus = focus,
+	}
 end
 
 return HotbarAssignment

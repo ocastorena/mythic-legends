@@ -105,7 +105,7 @@ function Mythlings.Create(
 			level.Visible = entry.level ~= nil
 			local assigned = card:FindFirstChild("EquippedCheck") :: TextLabel
 			assigned.Visible = slots[id] ~= nil or entry.standId ~= nil
-			Gallery.BindFocus(gallery, card, function()
+			Gallery.BindFocus(gallery, card, details.Evolve, details.Info, function()
 				if active and not actions.Root.Visible then
 					list:Select(id)
 				end
@@ -174,7 +174,13 @@ function Mythlings.Create(
 		local id = list:GetSelectedId()
 		local entry = id and list:GetData(id)
 		if id and entry then
-			actions.Show(kind, id, entry, slots[id] ~= nil or entry.standId ~= nil)
+			actions.Show(
+				kind,
+				id,
+				entry,
+				slots[id] ~= nil or entry.standId ~= nil,
+				if kind == "Sell" then details.More else details.Evolve
+			)
 		end
 	end
 	ButtonUtil.HookClick(details.Info, details.Information.Toggle)
@@ -235,10 +241,9 @@ function Mythlings.Create(
 	local function dismiss(): boolean
 		if actions.Root.Visible then
 			actions.Close()
-		else
-			return false
+			return true
 		end
-		return true
+		return details.Information.Dismiss() or Gallery.ReturnToCard(details.Root, tab)
 	end
 	return {
 		Overflow = overflow,
@@ -271,6 +276,7 @@ function Mythlings.Create(
 		Layout = arrange,
 		SetActive = setActive,
 		Dismiss = dismiss,
+		FocusPopup = actions.Focus,
 		HasPopup = function()
 			return actions.Root.Visible
 		end,

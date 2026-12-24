@@ -60,6 +60,10 @@ export type StandControllerApi = {
 	BindSession: (StandSessionProps) -> StandSession,
 }
 export type HudShortcuts = { inventory: InputAction, shop: InputAction }
+export type ShopViewSession = {
+	Open: ((SharedTypes.ShopView?) -> ()) -> (),
+	Close: () -> (),
+}
 export type HotbarSlotView = {
 	button: ImageButton,
 	icon: ImageLabel,

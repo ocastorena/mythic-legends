@@ -270,7 +270,9 @@ available through its existing free action.
   guard and release to lower the Shield. Touch combat stays available on a paired phone.
   Movement, camera and jump use Roblox's standard controls. Y/Triangle toggles Inventory
   and X/Square toggles Shop. A visible world prompt using X/Square takes priority.
-  B/Circle goes back. While a menu is open, the D-pad navigates that menu.
+  Inside Inventory and Shop, use the D-pad or left stick to move, LB/RB (L1/R1) to
+  change tabs and A/Cross to select. B/Circle goes back one level, then closes the
+  menu. Selecting a card alone never spends resources or changes Equipment.
 - **Hotbar selection** — When the six-slot tray is visible, each D-pad left or right
   press selects the adjacent slot, wrapping at the ends. No confirmation is needed.
   Empty slots leave Equipment alone. The development tray supports selection before

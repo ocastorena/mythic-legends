@@ -91,6 +91,13 @@ function InfoToggle.Create(button: TextButton, stats: GuiObject, accent: Color3)
 		Toggle = function()
 			display(not panel.Visible)
 		end,
+		Dismiss = function(): boolean
+			if not panel.Visible then
+				return false
+			end
+			display(false)
+			return true
+		end,
 		Reset = function()
 			display(false)
 		end,

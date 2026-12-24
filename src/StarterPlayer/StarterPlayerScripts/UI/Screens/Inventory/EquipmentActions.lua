@@ -10,6 +10,7 @@ local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
 local Panel = require(Ui.Components.Panel)
 local Toast = require(Ui.State.ToastBus)
+local MenuState = require(Ui.State.MenuState)
 local ConfirmationLayout = require(script.Parent.ConfirmationLayout)
 local Details = require(script.Parent.EquipmentDetails)
 local Actions = {}
@@ -84,12 +85,22 @@ function Actions.Create(
 	modal.Root:GetPropertyChangedSignal("Visible"):Connect(function()
 		if not modal.Root.Visible then
 			quote = nil
-			if restore and selected and gui.Enabled and restore.Visible then
+			if
+				restore
+				and selected
+				and gui.Enabled
+				and restore.Visible
+				and MenuState.GetActiveName() == "Inventory"
+			then
 				GuiService.SelectedObject = restore
 			end
 			restore = nil
 		end
 	end)
+	local function focus()
+		restore = details.More
+		GuiService.SelectedObject = cancel
+	end
 	local function openSale(gear: Shared.ResolvedEquipment)
 		local tint = if gear.element
 			then Theme.ElementColor(gear.element)
@@ -99,10 +110,10 @@ function Actions.Create(
 		subtitle.TextColor3 = tint
 		modal.IconDisc.BackgroundColor3 = tint
 		modal.IconDisc.Image = gear.thumbnail
-		restore = if GuiService.SelectedObject then details.More else nil
+		local selectedControl = GuiService.SelectedObject
 		modal:Open()
-		if restore then
-			GuiService.SelectedObject = cancel
+		if selectedControl then
+			focus()
 		end
 	end
 	local function revision(): number?
@@ -199,6 +210,7 @@ function Actions.Create(
 			return modal.Root.Visible
 		end,
 		Close = close,
+		Focus = focus,
 		Destroy = session.Destroy,
 	}
 end

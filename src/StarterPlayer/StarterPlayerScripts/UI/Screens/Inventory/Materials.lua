@@ -63,10 +63,19 @@ function Materials.Create(
 			details.Show(entry.id, Definitions[entry.id], entry.total)
 		end,
 	})
-	local view = StackGallery.Bind(gallery, scale, tab, details, list, toggle, function(phone, size)
-		details.Layout(phone, size)
-		sell.NextSelectionLeft = list:GetSelectedCard() or tab
-	end)
+	local view = StackGallery.Bind(
+		gallery,
+		scale,
+		tab,
+		details,
+		sell,
+		list,
+		toggle,
+		function(phone, size)
+			details.Layout(phone, size)
+			sell.NextSelectionLeft = list:GetSelectedCard() or tab
+		end
+	)
 	local quantity = Quantity.Create(gui, data, controller, click, function(source)
 		GuiService.SelectedObject = if details.Root.Visible
 				and list:GetSelectedId()
@@ -99,7 +108,7 @@ function Materials.Create(
 			quantity.Dismiss()
 			return true
 		end
-		return false
+		return details.Information.Dismiss() or Gallery.ReturnToCard(details.Root, tab)
 	end
 	local function handleKey(key: Enum.KeyCode): boolean
 		local focused = GuiService.SelectedObject

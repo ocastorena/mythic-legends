@@ -128,7 +128,7 @@ function Details.Art(parent: GuiObject, item: Item)
 	return preview, weapon.profile, guard.profile
 end
 
-local function effectText(effect: Shared.ElementalSwordEffect): string
+function Details.EffectText(effect: Shared.ElementalSwordEffect): string
 	if effect.kind == "Burn" then
 		local amount = effect.shieldDrainPerSecond * effect.durationSeconds
 		local unit = if amount == 1 then "charge" else "charges"
@@ -319,7 +319,7 @@ function Details.Create(parent: GuiObject)
 			then "None"
 			elseif effect.kind == "Refund" then "Restore"
 			else effect.kind
-		description.Text = if effect then effectText(effect) else ""
+		description.Text = if effect then Details.EffectText(effect) else ""
 		firstCaption.Text = "Attack cooldown"
 		firstValue.Text = `{sword.cooldownSeconds}s`
 		secondCaption.Text = "Shield strength"

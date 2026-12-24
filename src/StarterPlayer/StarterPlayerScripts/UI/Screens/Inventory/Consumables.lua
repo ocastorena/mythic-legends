@@ -119,6 +119,7 @@ function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 		scale,
 		tab,
 		details,
+		primary,
 		list,
 		details.Information.Toggle,
 		function(phone, size)
@@ -179,10 +180,10 @@ function Consumables.Create(panel: Panel.Panel, gui: ScreenGui, scale: UIScale)
 	click(info, details.Information.Toggle)
 	local function dismiss()
 		if popup.Root.Visible then
-			popup.Close()
+			popup.Dismiss()
 			return true
 		end
-		return false
+		return details.Information.Dismiss() or Gallery.ReturnToCard(details.Root, tab)
 	end
 	local function handleKey(key: Enum.KeyCode): boolean
 		if not popup.Root.Visible and view.HandleKey(key) then

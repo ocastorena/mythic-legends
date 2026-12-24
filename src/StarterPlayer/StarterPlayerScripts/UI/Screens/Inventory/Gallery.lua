@@ -114,8 +114,28 @@ end
 
 -- A controller can leave the grid for an action without ever pressing A on the
 -- card. Keep the preview and action target in sync for both native and mapped input.
-function Gallery.BindFocus(gallery: View, card: GuiButton, selectCard: () -> ())
+function Gallery.BindFocus(
+	gallery: View,
+	card: GuiButton,
+	primary: GuiButton,
+	info: GuiButton,
+	selectCard: () -> ()
+)
 	local scroll = gallery.Scroll
+	-- A moves into the preview. Only a separate activation on an action may run it.
+	card.Activated:Connect(function(input: InputObject)
+		if
+			input.KeyCode == Enum.KeyCode.ButtonA
+			and GuiService.SelectedObject == card
+			and gallery.Root.Visible
+		then
+			GuiService.SelectedObject = if primary.Visible
+					and primary.Selectable
+					and primary.Active
+				then primary
+				else info
+		end
+	end)
 	card.SelectionGained:Connect(function()
 		if
 			GuiService.SelectedObject ~= card
@@ -145,6 +165,15 @@ function Gallery.BindFocus(gallery: View, card: GuiButton, selectCard: () -> ())
 			end
 		end)
 	end)
+end
+
+function Gallery.ReturnToCard(details: GuiObject, tab: GuiButton): boolean
+	local focused = GuiService.SelectedObject
+	if not focused or not focused:IsDescendantOf(details) then
+		return false
+	end
+	GuiService.SelectedObject = tab.NextSelectionDown or tab
+	return true
 end
 
 function Gallery.Highlight(card: GuiButton, selected: boolean)

@@ -15,6 +15,7 @@ local Toast = require(script.Parent:WaitForChild("Overlays"):WaitForChild("Toast
 
 export type Props = {
 	shortcuts: Types.HudShortcuts,
+	shopView: Types.ShopViewSession,
 	localData: Types.LocalDataApi,
 	inventoryController: Types.InventoryControllerApi,
 	standController: Types.StandControllerApi,
@@ -26,7 +27,7 @@ local function App(scope: Fusion.Scope<typeof(Fusion)>, props: Props): { ScreenG
 	local modalBackdrop = ModalBackdrop(scope)
 	local toast = Toast(scope)
 	local inventory = Inventory(scope, props)
-	local shop = Shop(scope)
+	local shop = Shop(scope, props)
 	local stand = Stand(scope, props)
 	local hotbar = Hotbar(scope, props)
 	local combatActions = CombatActions(scope, props)

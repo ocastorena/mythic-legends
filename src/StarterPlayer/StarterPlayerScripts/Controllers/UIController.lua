@@ -9,6 +9,7 @@ local Types = require(script.Parent.Parent.Types)
 local LocalData = require(script.Parent.Parent:WaitForChild("State"):WaitForChild("LocalData"))
 local App = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("App"))
 local HudGamepad = require(script.Parent.HudGamepad)
+local ShopView = require(script.Parent.ShopView)
 local InventoryController = require(script.Parent:WaitForChild("InventoryController"))
 local StandController = require(script.Parent:WaitForChild("StandController"))
 local HotbarController = require(script.Parent:WaitForChild("HotbarController"))
@@ -91,8 +92,11 @@ function UIController.Start()
 	if not uiScope then
 		local scope = Fusion.scoped(Fusion)
 		uiScope = scope
+		local shopView = ShopView.new()
+		lifetime:Add(shopView.Destroy)
 		App(scope, {
 			shortcuts = HudGamepad.Bind(lifetime, HotbarController.Cycle),
+			shopView = shopView,
 			localData = (context :: Types.ClientContext).LocalData,
 			inventoryController = InventoryController,
 			standController = StandController,

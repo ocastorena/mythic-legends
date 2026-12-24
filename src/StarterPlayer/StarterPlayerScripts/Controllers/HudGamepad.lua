@@ -42,10 +42,9 @@ function HudGamepad.Bind(owner: Trove.Trove, cycle: (number) -> ()): Types.HudSh
 		MenuState.Toggle("Shop")
 	end)
 	bind("Back", Enum.KeyCode.ButtonB, function()
-		-- Inventory handles Back itself, including nested confirmations.
-		local active = MenuState.GetActiveName()
-		if active == "Shop" or active == "Stand" then
-			MenuState.Close(active)
+		-- Inventory and Shop each dismiss their innermost view first.
+		if MenuState.GetActiveName() == "Stand" then
+			MenuState.Close("Stand")
 		end
 	end)
 
