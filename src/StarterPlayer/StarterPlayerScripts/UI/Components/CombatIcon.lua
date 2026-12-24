@@ -3,9 +3,11 @@
 
 local Types = require(script.Parent.Parent.Parent.Types)
 local Theme = require(script.Parent.Parent.Theme)
+local ShieldRing = require(script.Parent.ShieldRing)
 local ShieldPressure = require(game:GetService("ReplicatedStorage").Shared.ShieldPressure)
 
 local CombatIcon = {}
+CombatIcon.RingWidth = ShieldRing.Width
 
 -- The native touch sheet contains the arrow inside each 144px jump sprite.
 -- Only sample the four strips around its central 48px square.
@@ -115,9 +117,11 @@ local function shield(center: Frame)
 end
 
 function CombatIcon.MountShield(button: ImageButton): Types.GuardButtonRenderer
+	local inset = ShieldRing.Width
 	local outer = Instance.new("CanvasGroup")
 	outer.Name = "TouchArt"
-	outer.Size = UDim2.fromScale(1, 1)
+	outer.Position = UDim2.fromOffset(inset, inset)
+	outer.Size = UDim2.new(1, -2 * inset, 1, -2 * inset)
 	outer.BackgroundTransparency = 1
 	outer.Parent = button
 	local top = strip(outer, "Top", Vector2.zero, Vector2.new(144, 48))
@@ -130,7 +134,8 @@ function CombatIcon.MountShield(button: ImageButton): Types.GuardButtonRenderer
 	center.Parent = outer
 	local paint = shield(center)
 
-	-- Make the last affordable block readable without relying on color or motion.
+	local drawRing = ShieldRing.Mount(button)
+	-- Make the last usable block readable without relying on color or motion.
 	local lastBlock = Instance.new("TextLabel")
 	lastBlock.Name = "LastBlock"
 	lastBlock.BackgroundTransparency = 1
@@ -150,7 +155,7 @@ function CombatIcon.MountShield(button: ImageButton): Types.GuardButtonRenderer
 	pending.BackgroundTransparency = 1
 	pending.AnchorPoint = Vector2.new(0.5, 0.5)
 	pending.Position = UDim2.fromScale(0.5, 0.5)
-	pending.Size = UDim2.new(1, -6, 1, -6)
+	pending.Size = UDim2.new(1, -6 - 2 * inset, 1, -6 - 2 * inset)
 	pending.ZIndex = 2
 	pending.Visible = false
 	Theme.Pill(pending)
@@ -159,7 +164,7 @@ function CombatIcon.MountShield(button: ImageButton): Types.GuardButtonRenderer
 
 	-- Round the shared edges once to avoid gaps at phone and tablet sizes.
 	local function resize()
-		local size = math.round(button.AbsoluteSize.X)
+		local size = math.max(0, math.round(button.AbsoluteSize.X) - 2 * inset)
 		local rim = math.round(size / 3)
 		local middle = size - 2 * rim
 		top.Size = UDim2.fromOffset(size, rim)
@@ -177,7 +182,9 @@ function CombatIcon.MountShield(button: ImageButton): Types.GuardButtonRenderer
 
 	local current: Types.GuardButtonState? = nil
 	local currentPressure = 0
-	local function show(state: Types.GuardButtonState, pressure: number)
+	local function show(state: Types.GuardButtonState, strength: number, capacity: number)
+		local pressure = ShieldPressure.Level(strength, capacity)
+		drawRing(strength, capacity, ShieldPressure.Color(pressure))
 		if state == "Unavailable" then
 			pressure = 0
 		end
@@ -197,7 +204,7 @@ function CombatIcon.MountShield(button: ImageButton): Types.GuardButtonRenderer
 		right.ImageRectOffset = origin + Vector2.new(96, 48)
 		paint(guarding, ShieldPressure.Color(pressure))
 	end
-	show("Unavailable", 0)
+	show("Unavailable", 0, 0)
 	return show
 end
 

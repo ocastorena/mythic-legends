@@ -23,7 +23,7 @@ describe("SwingAuthorization", function()
 		local character: Model
 		local attacks: SwingAuthorization.Attacks
 		local state: CombatState.State
-		local tuning = { cost = 20, durationSeconds = 0.72, cooldownSeconds = 1 }
+		local tuning = { durationSeconds = 0.72, cooldownSeconds = 1 }
 		local ready = chain.followUpSeconds
 		local grace = chain.arrivalGraceSeconds
 		local function attack(
@@ -50,16 +50,16 @@ describe("SwingAuthorization", function()
 		JestGlobals.beforeEach(function()
 			character = Instance.new("Model")
 			attacks = { lastSequence = 0 }
-			state = CombatState.New(0, { maximum = 100, spawn = 100, recoveryPerSecond = 10 })
+			state = CombatState.New(0, { capacity = 3, rechargeSeconds = 3 })
 		end)
 		JestGlobals.afterEach(function()
 			character:Destroy()
 		end)
 
-		it("pays twice after a miss and requires normal recovery after the sweep", function()
+		it("chains after a miss and requires normal recovery after the sweep", function()
 			expect(attack(0, 1)).toBe(true)
 			expect(attack(ready, 2, 1)).toBe(true)
-			expect(state.stamina).toBeCloseTo(60 + 10 * ready)
+			expect(state.strength).toBe(3)
 			expect(state.swingEndsAt).toBe(ready + tuning.durationSeconds)
 			expect(attack(ready * 2, 3, 2)).toBe(false)
 			expect(attack(ready * 2, 3, 1)).toBe(false)
@@ -68,7 +68,7 @@ describe("SwingAuthorization", function()
 			expect(attack(ready + 1 + ready, 4, 3)).toBe(true)
 		end)
 
-		it("accepts only a fresh link to the same paid sword", function()
+		it("accepts only a fresh link to the same equipped sword", function()
 			expect(attack(0, 1, 1)).toBe(false)
 			expect(attack(0, 1)).toBe(true)
 			expect(attack(0.2, 2, 1)).toBe(false)
@@ -77,7 +77,7 @@ describe("SwingAuthorization", function()
 			expect(attack(ready, 1, 1)).toBe(false)
 			expect(attack(ready, 2, 3)).toBe(false)
 			expect(attack(ready, 2, 1, "other")).toBe(false)
-			expect(state.stamina).toBeCloseTo(80 + 10 * ready)
+			expect(state.strength).toBe(3)
 			expect(attack(ready, 2, 1)).toBe(true)
 			local second = assert(attacks.current, "Expected an authorized follow-up")
 			expect(claim(second, 1, equipped, 12, ready)).toBe(false)
@@ -94,7 +94,7 @@ describe("SwingAuthorization", function()
 			expect(attack(at, 2, 1)).toBe(true)
 		end)
 
-		it("rejects late links without turning them into paid openers", function()
+		it("rejects late links without turning them into openers", function()
 			expect(attack(0, 1)).toBe(true)
 			local late = chain.expiresSeconds + grace + 0.01
 			expect(attack(late, 2, 1)).toBe(false)
@@ -113,7 +113,7 @@ describe("SwingAuthorization", function()
 			expect(attack(ready, pending.request.sequence, pending.request.previousSequence)).toBe(
 				true
 			)
-			expect(state.stamina).toBeCloseTo(60 + 10 * ready)
+			expect(state.strength).toBe(3)
 		end)
 
 		it("waits out network jitter once and never borrows future recovery", function()
@@ -122,7 +122,7 @@ describe("SwingAuthorization", function()
 			expect(attack(early, 2, 1)).toBe(false)
 			expect(attack(early, 3, 1)).toBe(false)
 			expect(SwingAuthorization.Advance(attacks, early)).toBeNil()
-			expect(state.stamina).toBeCloseTo(80 + 10 * early)
+			expect(state.strength).toBe(3)
 			local pending =
 				assert(SwingAuthorization.Advance(attacks, ready), "Expected the early cut")
 			expect(pending.request.sequence).toBe(2)
@@ -150,25 +150,28 @@ describe("SwingAuthorization", function()
 			expect(attack(1, 4, 1)).toBe(false)
 		end)
 
-		it("checks Stamina again at activation and leaves guard mutually exclusive", function()
-			state.stamina = 25
-			expect(attack(0, 1)).toBe(true)
-			expect(attack(ready, 2, 1)).toBe(false)
-			expect(state.stamina).toBeCloseTo(5 + 10 * ready)
-			state.stamina = 100
-			local shield = {
-				cost = 30,
-				minimum = 30,
-				raiseSeconds = 0.12,
-				raiseTimeoutSeconds = 0.8,
-				lowerSeconds = 0.15,
-				lowerTimeoutSeconds = 0.8,
-			}
-			expect(CombatState.BeginGuard(state, ready, 1, shield)).toBe(false)
-			expect(CombatState.BeginGuard(state, tuning.durationSeconds, 2, shield)).toBe(true)
-			expect(attack(0.8, 3, 1)).toBe(false)
-			expect(state.stamina).toBe(100)
-		end)
+		it(
+			"permits a full chain with a broken shield and keeps guard mutually exclusive",
+			function()
+				state.strength = 0
+				expect(attack(0, 1)).toBe(true)
+				expect(attack(ready, 2, 1)).toBe(true)
+				expect(state.strength).toBeCloseTo(ready / 3)
+				state.strength = 3
+				local shield = {
+					raiseSeconds = 0.12,
+					raiseTimeoutSeconds = 0.8,
+					lowerSeconds = 0.15,
+					lowerTimeoutSeconds = 0.8,
+				}
+				expect(CombatState.BeginGuard(state, ready, 1, shield)).toBe(false)
+				expect(CombatState.BeginGuard(state, ready + tuning.durationSeconds, 2, shield)).toBe(
+					true
+				)
+				expect(attack(ready + 1.1, 3)).toBe(false)
+				expect(state.strength).toBe(3)
+			end
+		)
 	end)
 
 	it("admits seven different opponents once each even with interleaved duplicates", function()

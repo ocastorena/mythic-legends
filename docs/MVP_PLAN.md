@@ -17,13 +17,21 @@ The [remaining combat additions](#combat-after-the-mvp) follow the MVP.
 - [x] **Keep sword contact separate.** The invisible queryable part keeps its original
   180 ms expansion. Two scripted clients saw a hit during raising and a block after
   activation. A separate duel showed two ripples, one fracture and a clean hit on both
-  clients. The three paid blocks left 70, 40 and 10 Stamina. No shell remained after break.
-- [x] **Increase Shield pressure as Stamina falls.** Two clients on a simulated landscape
-  phone ran the [pressure test](../tools/StudioShieldPressure.lua) at 124 and 404 ms ping
-  with jitter and packet loss. The three blocks pushed the defender 7.92, 8.92 and 9.90
-  studs on the server. Client travel agreed within 0.01 studs. The attacker saw cyan,
-  amber and rose with increasing cracks. The defender saw the Stamina tint and a final
-  block warning on the touch Shield. Holding through recovery did not start a second guard.
+  clients. The third block ended guard. No shell remained after break.
+- [x] **Use Shield Strength for blocks only.** The wooden Shield has three charges.
+  Holding it pauses recovery without draining it. Each block spends one charge and
+  increases pressure. The final block protects before guard breaks. Attacks and chains
+  remain available at zero charges after lowering.
+  Two Studio clients ran the [pressure test](../tools/StudioShieldPressure.lua) on a
+  landscape iPhone 16 Pro Max simulator at 123 and 402 ms ping with jitter and loss.
+  The blocks moved the defender 7.92, 8.91–8.92 and 9.83–9.90 studs. Both runs confirmed
+  a two-cut attack during recharge, the first full charge at 3.05 seconds, paused partial
+  progress under guard and full recovery on release. A press on the ring raised guard.
+- [x] **Keep a counterattack through delayed guard release.** A voluntary release
+  now gives a timely tap until the matching lowering timeout if the ordinary buffer
+  would expire first. At 397 ms ping, the attacker saw protection end 511 ms after
+  tapping and landed one counterattack. All 14 sword and input trials passed on
+  a simulated mobile connection.
 - [x] **Enlarge the wooden Shield.** The Studio face mesh is 7% taller and wider.
   The handle, attachment offsets, depth and hitbox are unchanged. Checked the running
   grip, sword clearance, guard pose and back mount on the test avatar.
@@ -35,8 +43,8 @@ The [remaining combat additions](#combat-after-the-mvp) follow the MVP.
   release, two normal blocks and the final break.
 - [x] **Keep block feedback readable under latency.** Two- and four-client Studio
   tests covered 75 ms each way and simulated mobile delay, jitter and loss. The
-  ripple stayed on the sliding shell. At 40 Stamina the wooden Shield showed a
-  cracked rose rim. At 10 it shattered once and lowered. All four clients saw
+  ripple stayed on the sliding shell. The wooden Shield showed a cracked
+  rose rim before its final block, then shattered once and lowered. All four clients saw
   the correct outcomes when the same swing launched a second opponent. Replaying
   the old guard's break notification left the next guard intact.
 - [ ] Compare manual guard timing from both sides of a duel under latency and check
@@ -157,7 +165,7 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
 
 - [x] **Distinguish the final block.** Unpublished Studio version 3686 adds a collapsing
   cyan shell, fractures, fragments and recoil when a paid block ends protection. A scripted
-  three-client Studio test confirmed Stamina at 70, 40 and 10. The attacker, defender and
+  three-client Studio test confirmed all three blocks. The attacker, defender and
   observer each saw two ripples, one fracture, no impact for the miss and one clean hit.
   Only participants received camera movement. Duplicate reports produced no extra effects.
 - [x] **Reduce post-impact bounce.** Ten solo trials produced one landing each. Stopping
@@ -168,10 +176,9 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   each counted seven sword impacts, seven landings, two normal blocks and one fracture.
   No effects remained at cleanup. Server-observed unblocked travel ranged from 55.3 to
   63.7 studs. The three Shield slides measured roughly 9.6 studs each.
-- [x] **Show low Stamina.** On the Galaxy A06 landscape simulator the wooden sword became
-  available at 20 and guard at 30. The HUD now relies on meter color and button dimming. The tests
-  exercised combat requests and replicated results, leaving manual blade aiming, timing
-  under latency and physical-device performance for release testing.
+- [x] **Show available blocks on mobile.** The Shield button ring shows complete charges
+  as thick colored segments and partial recovery as a thin white arc. The ring remains
+  visible while broken. A static exclamation mark warns of the final block.
 
 ### Sword & Shield playtests
 
@@ -185,8 +192,7 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   Three scripted Studio sessions with the iPhone 16
   Pro Max simulator and network simulation off recorded 26 swings before release. Holds,
   drags and simultaneous touches produced no extra swings. A second press at 934 ms was
-  ignored through release. A fresh press at 1,034 ms worked. Guard, a modal and simulated
-  low Stamina prevented attacks.
+  ignored through release. A fresh press at 1,034 ms worked. Guard and open menus prevented attacks.
 - [x] **Separate blade contact from confirmed hits.** Attacker, defender and observer each
   received one full sound and effect per accepted impact across ten clean hits, four ordinary
   blocks and two final blocks. Two simulated stale contacts produced only the attacker's
@@ -210,7 +216,7 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
 - [x] **Verify crowded sword fights in Studio.** Four clients used 75 ms delay each way and the
   Standard Mobile preset. Across 25 touch swings the server confirmed 23 unblocked hits and
   six blocks, including two final blocks. Both races for the same defender gave one launch.
-  The nine swings that reached multiple defenders each cost 20 Stamina. The two three-target
+  Nine swings reached multiple defenders. The two three-target
   swings each produced three distinct animation pauses. Misses, blocks and rejected reports
   added none. A bystander's accessory no longer blocked contact. A solid wall still did.
   All clients logged the expected reaction, sound and effect for their role. A separate
@@ -262,8 +268,8 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   Try quick double taps and off-center running targets. Check that the opener leaves
   movement and camera control intact and the sweep follows the player's new facing.
   Ask testers to call out hit, block or miss with sound off. Check that they can follow
-  their own avatar and still see ring progress and Stamina.
-- [ ] Check attack and guard markers, contact geometry, movement, Stamina, immunity, recovery
+  their own avatar and still see ring progress and Shield Strength.
+- [ ] Check attack and guard markers, contact geometry, movement, Shield Strength, immunity, recovery
   and capture against the combat rules. Verify one hit per opponent per swing, the final paid
   block and knockback out of a ring. Check interrupted clips, reset and respawn for lingering effects.
 

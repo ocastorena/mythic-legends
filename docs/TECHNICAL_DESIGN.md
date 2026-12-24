@@ -210,7 +210,7 @@ linear/angular velocity without resetting character or player data.
 Only one teleport may be pending per player. Streaming is requested with a bounded timeout when
 enabled; character identity, marker identity/transform, destination validity, and service lifecycle
 are checked again after the yield. Reset, disconnect, or shutdown invalidates the pending move.
-Stamina, action deadlines, elemental effects, and capture state stay with their owning services;
+Shield strength, action deadlines, elemental effects, and capture state stay with their owning services;
 ordinary position-based Arena/ring checks handle the new location.
 
 `AdminCommandService.Blockstorm` implements only the existing Blockstorm presentation. The service
@@ -240,14 +240,14 @@ for a server-confirmed result before changing authoritative UI state.
    ProfileStore session is active. The owning service applies runtime-only mutations without adding
    them to the profile. The server then returns or replicates the authoritative result.
 4. The client updates inventory, Gold, Shrine output, Crafting Jobs, capture state, Equipment,
-   Stamina, and elemental effect state only from that confirmed result. Future Consumable buffs
+   Shield strength, and elemental effect state only from that confirmed result. Future Consumable buffs
    follow the same rule.
 5. A rejection does not spend costs or grant the requested result and supplies a player-facing
    reason when appropriate, such as `InventoryFull`, insufficient Gold/Materials, invalid selection,
-   unavailable capacity, or not-in-Arena. Independent elapsed production, completed jobs, or Stamina
-   accounting may still advance.
+   unavailable capacity, or not-in-Arena. Independent production, completed jobs and Shield
+   recovery can still advance.
 
-Capture meters, Stamina, active Shield state, temporary knockback immunity, elemental effect state
+Capture meters, Shield strength, active Shield state, temporary knockback immunity, elemental effect state
 and deadlines, and active Arena contests are server-owned runtime state. They are not persistent;
 they clear on disconnect or server shutdown. Reset clears the affected character's active/pending
 effects and all capture progress. Arena transitions and Equipment changes preserve already-applied
@@ -341,7 +341,7 @@ The logical message names used below are mapped to the existing endpoints:
 | Logical message | Existing endpoint | Direction |
 | --- | --- | --- |
 | `MeleeSwing` | `Network.Combat.StartAttack` | Attacking client to server |
-| Paid swing acknowledgement | `Network.Combat.StartAttack` | Server to attacking client |
+| Accepted swing acknowledgement | `Network.Combat.StartAttack` | Server to attacking client |
 | `HitReport` | `Network.Combat.ReportHit` | Attacking client to server |
 | Immunity rejection | `Network.Combat.ReportHit` | Server to reporting client |
 | Guard request/release | `Network.Combat.SetShieldGuard` | Owning client to server |
@@ -353,7 +353,7 @@ The logical names are explanatory labels, not additional remotes to create.
 `StartAttack` carries `{ sequence, character, previousSequence?, aimYaw? }`. Only an opener
 can supply a yaw in radians. It sends no target ID. Only a follow-up names the opener's
 sequence. The owner receives `(character, sequence, isFollowUp, unlockAt)`. The last value is
-the paid swing's end time on the server clock. `ReportHit` carries
+the accepted swing's end time on the server clock. `ReportHit` carries
 `{ sequence, character, targetUserId, targetCharacter }`. Both character references must match the
 current characters when the server validates the request. An otherwise valid report rejected
 for immunity returns `(character, sequence, targetCharacter)` only to the attacker.
@@ -373,16 +373,17 @@ last release. Forced lowering clears held intent and requires a fresh press.
 During the final `CombatRuntime.guard.bufferSeconds` of a swing or while lowering, keep
 one eligible hold locally for at most `bufferTimeoutSeconds`. Cancel an unsent follow-up
 immediately. Wait for the local swing lock, playing track, matching server deadline
-(falling back to `SwingLocked`), and full lowering. Recheck the exact mounted Shield and
-Stamina before sending one `Begin`. Losing focus, opening a menu, leaving the Arena,
+(falling back to `SwingLocked`), and full lowering. Recheck the exact mounted Shield
+and at least one complete charge before sending one `Begin`. Losing focus, opening a menu, leaving the Arena,
 changing Equipment or releasing the last input clears the queue. An unstarted hold sends
-no guard messages and leaves movement and Stamina recovery unchanged.
+no guard messages and leaves movement and Shield recovery unchanged.
 
 The server publishes character `GuardPhase` (`Lowered`, `Raising`, `Guarding`, `Lowering`),
 `GuardSequence`, `ShieldGuarding` (actual protection), and `SwingLocked`. `GuardRequestSequence`
 records a processed Begin request; `GuardRejectedSequence` identifies a rejected press in one
 attribute, avoiding a split sequence/boolean acknowledgment. Client prediction grants no protection.
-The client reflects insufficient Stamina and requires a fresh press after rejection or guard break.
+The server publishes `ShieldStrength` and `MaxShieldStrength` on the player. The client
+requires a fresh press after a rejection or guard break, even when strength recovers.
 Once the raise marker has been sent, the client allows one extra measured round trip for
 confirmation, capped at the configured raise timeout. This keeps a held Shield from lowering
 on a slow connection. Release, cancellation and explicit rejection still take effect immediately.
@@ -455,7 +456,7 @@ request state; stopping removes all four handlers, and retained callbacks reject
 After a fresh successful `changed` commit, reconcile only the current live R15 character: force
 guard protection off, invalidate the previous swing authorization, and rebuild attachments from
 current saved state. Replayed receipts and unchanged selections skip these runtime effects. Keep
-the existing accounting object, Stamina, attack cooldown, unfinished swing lock, immunity, sequences,
+the existing accounting object, remaining Shield fraction, attack cooldown, unfinished swing lock, immunity, sequences,
 and any already-running lowering deadline. Combat timing stays in its monotonic `os.clock` domain;
 the persistence transaction timestamp never advances or resets combat deadlines. Dead-character
 presentation remains cleared until the next character initialization.
@@ -474,7 +475,7 @@ Unbound items cannot mount or authorize combat and never borrow wooden assets.
 The loadout rules already use the definition's `handsRequired` value. Two-handed weapon content,
 its authored grip and its attacks are future work. Validate compatibility even while sheathed.
 A two-handed primary excludes left-hand actions. Keep previously owned sets in Inventory until explicitly
-selected again. Preserve existing Stamina and timing rules.
+selected again. Preserve existing Shield strength and timing rules.
 
 ### Attacking client
 
@@ -485,22 +486,23 @@ selected again. Preserve existing Stamina and timing rules.
    thumbstick finger can stay down. Tune tap duration and travel in `CombatRuntime.attackTap`.
 2. The client sends one `StartAttack` activation with a monotonically increasing sequence,
    immediately plays the visible swing animation, and opens its contact window from animation
-   markers, with a configured timing fallback when an animation lacks those markers. A player with
-   insufficient Stamina or an active Shield guard cannot begin a weapon action.
+   markers, with a configured timing fallback when an animation lacks those markers. A player
+   needs a fully lowered Shield to attack. A depleted Shield does not block attacks.
    At the vertical opener's start,
    [SwordAim](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordAim.lua)
    chooses one upper-body yaw. Among eligible opponents in reach and in the forward
    cone with clear sight, prefer the most centered, including guarding players.
    Limit relative lateral lead and rotation using `CombatRuntime.swordOpener`.
    A separate tap or click can queue one horizontal sweep immediately, even on a miss.
-   Wait for the opener's payment acknowledgement and the end of its track, including
+   Wait for the opener's server acknowledgement and the end of its track, including
    hit-stop. Recheck eligibility before sending the linked request with `previousSequence`.
    Expired inputs never turn into a new opener.
    For a fresh opener, `CombatRuntime.attackRecovery` allows one tap or click in the
    final 150 ms of cooldown, including during voluntary Shield lowering. A recent
-   manual release also permits the input when cooldown is over. Wait up to 450 ms
-   for the matching guard to finish lowering, the swing to finish and cooldown to
-   expire. Recheck the original weapon mount, Stamina and Arena status before starting.
+   manual release also permits the input when cooldown is over. Normally the queue
+   expires after 450 ms. A tap accepted during voluntary lowering can wait until
+   that guard's lowering timeout if later. The matching guard must finish lowering
+   and the swing lock and cooldown must expire. Recheck the weapon mount and Arena.
    A fresh guard, menu, loss of focus, character or Equipment change clears the input.
    Movement and aim remain live until the attack starts.
 3. During that window, the client sweeps the visible sword blade through interpolated grip poses
@@ -514,9 +516,8 @@ selected again. Preserve existing Stamina and timing rules.
    tap. Send a separate `HitReport` per touched player using the same swing sequence. Remember
    user IDs across samples and frames so repeated limb or bubble contact sends no further
    reports. The glint position stays local.
-6. A swing that finds no blade contact sends no hit report, but its activation still consumes the
-   weapon's configured Stamina cost. Walking near another player without activating the sword must
-   never produce a hit.
+6. A swing without contact sends no hit report. It still starts normal recovery and cooldown.
+   Walking near another player without activating the sword must never produce a hit.
 
 Before welding a sword, `CombatService.EquipmentPresentation` aligns the mounted Hitbox's local
 Z axis from the authored Trail's guard to its tip. The narrowest authored box dimension supplies
@@ -563,24 +564,22 @@ the character, IDs, model, Hitbox, and motor; re-resolution compares those ident
 newly derived metadata table. Delayed attack and guard activation callbacks reject stale selections.
 Changes to either hand's definition, instance, or finish invalidate local actions without resetting
 attack deadlines or sequences. Guard release and lowering cleanup remain valid after selection loss
-and retain the original guard profile's timing. The server still owns Stamina, hit acceptance,
+and retain the original guard profile's timing. The server still owns Shield strength, hit acceptance,
 and elemental effects.
 This integration does not change GUI rendering or bind provisional crafted assets.
 
 ### Server validation and relay
 
 The server does not independently scan an arc, rewind player positions, replace the reported target,
-or manufacture an alternative hit. It first validates each `StartAttack`, including that the attacker
-is not guarding, deducts its configured Stamina cost whether the swing later hits or misses, starts
-the weapon cooldown, and records a short-lived authorization for that sequence. It then either
-accepts a matching reported attacker-target pair or rejects it. The server rejects conflicting
-action requests so simultaneous Attack and Shield input cannot grant both a swing and protection;
-rejected swing requests do not consume Stamina.
+or manufacture an alternative hit. Each accepted `StartAttack` requires a fully lowered Shield,
+starts the weapon cooldown and creates a short-lived authorization for that sequence. The server
+then accepts or rejects matching attacker-target reports. It rejects conflicting guard and sword
+requests, so a player cannot swing while protected.
 
-Initial wooden and first-crafted swords cost 20 Stamina per accepted activation, hit or miss.
-Settle recovery before checking affordability. The normal cooldown is one second from activation.
-Only the linked sweep can shorten the opener's recovery, between 0.55 and 1.2 seconds after
-payment. `SwingAuthorization` matches the sequence and mounted selection. Guard, unmount,
+Neither the opener nor the linked sweep spends Shield strength. Their timing rules apply even
+when the Shield is empty. The normal cooldown is one second from activation. Only a linked
+sweep can shorten the opener's recovery, between 0.55 and 1.2 seconds after its start.
+`SwingAuthorization` matches the sequence and mounted selection. Guard, unmount,
 Arena exit and character replacement invalidate the link. A sweep cannot open a third cut.
 For network jitter, hold one request arriving up to 150 ms early until its server deadline
 and revalidate it then. Allow 85 ms of grace at expiry. Each accepted start replies to its
@@ -607,11 +606,10 @@ claims that target before the immunity, distance and sight checks. This prevents
 immunity expires or a character respawns. Other targets on the same swing remain eligible.
 The report limiter supports seven opponents per shortest swing interval with a burst of fourteen.
 
-For each accepted target, the server assigns its own hit ID without deducting the attack cost
-again, settles relevant combat accounting, and resolves whether the hit is
-blocked. It resolves the configured launch and eligible elemental effect, records the target's
-temporary knockback immunity, relays the launch to the target client, and broadcasts the confirmed
-impact presentation. Each hit's launch, effect, and any Dark Stamina return resolve once. The server
+For each accepted target, the server assigns a hit ID, settles combat accounting and checks
+for a block. It resolves the launch or slide, applies eligible elemental effects, records
+temporary knockback immunity, relays the reaction to the target client and broadcasts the
+confirmed impact. Each hit, including any Dark restoration, resolves once. The server
 never applies health damage.
 
 For a full 360° Shield, a valid attacker directly above or below the defender still falls
@@ -625,7 +623,7 @@ attacker is guarding. Equipment changes, Arena exit, or character replacement al
 outstanding hit authorizations and clear incompatible action state; switching Equipment cannot reuse
 a previous swing's authorization.
 
-Changing Equipment must not refund spent Stamina or reset the accepted attack's cooldown or action
+Changing Equipment must not refill Shield strength or reset the accepted attack's cooldown or action
 lock, or skip a remaining guard transition. Clear invalid hit/visual state while retaining those
 timing limits; an Equip request cannot be used to attack faster or raise a Shield before the
 accepted swing ends.
@@ -638,16 +636,17 @@ path. Resolve the effect from the authorized Equipment's definition/finish IDs, 
 name or client-supplied effect. Keep effect parameters in configuration and snapshot the accepted
 effect's parameters and server deadlines into runtime state; Equipment changes cannot rewrite them.
 
-- A miss, rejected hit, immunity rejection, or paid Shield block applies no new elemental effect,
-  including Dark's refund. A final paid block remains a block even when its cost then forces the
-  Shield down. Blocking never clears a negative effect already running on the defender.
+- Misses, rejected hits, immunity rejections and Shield blocks grant no elemental effect,
+  including Dark restoration. The last available block still prevents a new effect before
+  guard drops. Blocking leaves an existing negative effect in place.
 - Fire, Water, Earth, and Light share one negative-effect slot per affected character. The first
   eligible accepted effect occupies it; later timed effects are ignored without replacing,
   extending, stacking, or queuing. A pending Earth root also occupies this slot. Ignoring the new
   effect does not reject the accepted hit's normal knockback or immunity.
-- Fire drains Stamina through the shared accounting path while ordinary recovery still follows
-  guard state. Water modifies voluntary walking speed. Light modifies the affected attacker's
-  total outgoing horizontal weapon force. Initialize their rates and durations from GDD tuning.
+- Fire drains `shieldDrainPerSecond` charges per second, initially 0.5 for two seconds.
+  A fully lowered Shield continues normal recovery during the burn. Water modifies voluntary
+  walking speed. Light modifies the affected attacker's total outgoing horizontal weapon force.
+  Read their rates and durations from the effect configuration.
 - Earth reserves the slot until the first server-observed landing after that hit's knockback,
   then roots voluntary walking/jumping for 0.75 seconds. Do not interpret the pre-launch grounded
   frame as that landing. Its pending deadline is three seconds after the accepted hit; no landing
@@ -660,11 +659,11 @@ effect's parameters and server deadlines into runtime state; Equipment changes c
   guard/effect state when an effect expires; do not restore stale movement values over another rule.
 - Air adds 15% horizontal force to the same unblocked hit. If its attacker is affected by Light,
   multiply the entire horizontal force by 0.80 after the Air bonus: `1.15 * 0.80 = 0.92` of normal.
-  Neither changes vertical launch, blocked-hit slides, or Shield costs. Air does not create a
+  Neither changes vertical launch, blocked-hit slides, or charges per block. Air does not create a
   second hit or bypass immunity.
-- Dark returns three Stamina to the attacker once per accepted unblocked hit, capped at maximum,
-  after the full 20-Stamina swing payment. Air and Dark are immediate benefits and remain eligible
-  against a target whose negative-effect slot is occupied.
+- Dark restores `shieldRestore` charges to the attacker, initially 0.1 per accepted unblocked
+  opponent, up to capacity. Air and Dark apply immediately even when the affected character's
+  negative-effect slot is occupied.
 - Both participants must be inside the Arena for a new hit. Existing effects and their landing,
   expiry, and Earth recovery deadlines continue across either player's Arena transition or
   Equipment change. Fire may drain outside and a pending Earth root may activate there. Reset or
@@ -672,30 +671,30 @@ effect's parameters and server deadlines into runtime state; Equipment changes c
   original attacker does not clear effects already on another character. Bind callbacks to the
   affected character identity so an old timer cannot modify its replacement.
 - Publish confirmed active/pending status and relevant deadlines for presentation. Outside the
-  Arena, retain readable effect feedback and Stamina while Fire remains; attack/guard stay disabled.
+  Arena, keep effects readable and disable attacks and guard.
   Clients may render visuals and countdowns, but cannot authorize effects or determine expiry.
 
 #### Elemental-effect runtime implementation
 
-`CombatState` owns the one chronological Stamina/effect timeline. Its `negativeEffect` is an immutable
+`CombatState` owns the shared Shield and effect timeline. Its `negativeEffect` is an immutable
 scalar snapshot with effect ID, kind, pending/active phase, unique monotonic token, accepted-hit start,
 current deadline, and the relevant configured parameters. Expiry is resolved at the original deadline
 even during a delayed update. `earthProtectedUntil` is separate from the one-effect slot. Effect-only
-cleanup retains paid action deadlines and Stamina; a new actual character initializes its own state.
+cleanup retains active deadlines and Shield strength. A new character starts with its own state.
 
 `Advance` integrates the net lowered-recovery-minus-Fire rate over each interval and splits at guard
 transitions, effect expiry, and analytical guard-minimum crossings. A burn ending exactly at the guard
 minimum does not force lowering; any subsequent positive burning interval does. The engine never
 credits guarded time afterward or caps regeneration separately before subtracting the burn.
 `ApplyNegative` rejects replacement/extension while any timed effect is pending or active and observes
-Earth-only protection. `Refund` settles first and caps the accepted Dark credit at maximum.
+Earth-only protection. `RestoreShield` settles first and caps the Dark restoration at capacity.
 
 Private `ElementalHits.ApplyAcceptedHit` resolves the outcome for each eligible opponent after
-the server checks the swing, loadout, Arena, immunity, distance, sight and paid block. Only an
+the server checks the swing, loadout, Arena, immunity, distance, sight and guard. Only an
 unblocked hit applies the authorized named sword's effect metadata, never a client effect
 ID. Its returned multiplier changes only the existing horizontal launch; upward launch, tumble,
-Shield slide, block cost, and immunity use their unchanged owners. One swing cannot grant another
-effect or refund for the same target. Plain sword hits still receive an outgoing Light modifier.
+Shield slide, charge use, and immunity use their unchanged owners. One swing cannot grant another
+effect or restoration for the same target. Plain sword hits still receive an outgoing Light modifier.
 
 `EarthLanding.Sample` observes the affected current character each Heartbeat while Earth is pending.
 It uses self-excluded, collidable-only server raycasts in the root's collision group. The upright
@@ -716,8 +715,8 @@ effects and owned overrides; ClaimService independently clears that character's 
 Original-attacker departure does not traverse another character's state.
 
 Confirmed character attributes are `CombatEffectId`, `CombatEffectKind`, `CombatEffectPhase`,
-`CombatEffectToken`, `CombatEffectStartedAt`, `CombatEffectExpiresAt`, `EarthProtectedUntil`, and
-`HasStaminaBurn`. Empty effects use empty strings/zero/false. Published deadlines are converted to
+`CombatEffectToken`, `CombatEffectStartedAt`, `CombatEffectExpiresAt` and `EarthProtectedUntil`.
+Empty effects use empty strings and zero. Published deadlines are converted to
 server time for consumers without feeding those values back into monotonic `os.clock` accounting.
 Publication continues outside the Arena. GUI/visual consumers remain separate work; no new remote,
 model substitution, or crafted-asset readiness claim is made here. Deterministic
@@ -788,7 +787,7 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   The client requires the matching live character, even if the previous character has
   disappeared from replication. The horizontal velocity orients the burst and turn after
   players cross. The white core holds through the first hit pause, then gold points and
-  orange sparks separate. Only a paid block that ends protection includes
+  orange sparks separate. Only an accepted block that ends protection includes
   `exhaustedBubbleSize` and `exhaustedGuardSequence`. The client retires the shell for
   that guard even if the impact arrives before the guard flag clears. A newer guard keeps
   its own shell. The client replaces the normal ripple with a
@@ -806,12 +805,12 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   The controller leaves camera rotation, subject and controls to Roblox. It restores only
   the position and field of view it still owns before each follow update and on cleanup.
   First person, VR, Scriptable cameras and Reduce Motion skip these effects.
-- The Stamina meter changes color at the equipped profiles' swing cost and guard minimum.
-  The touch Shield outlines queued and raising holds and highlights confirmed protection.
-  It shows the current pressure tint when available and adds a static exclamation mark for
-  the last affordable block. The meter mirrors the tint during confirmed guard.
-  The meter remains visible
-  during a continuing Fire effect outside the Arena without enabling new actions there.
+- [ShieldRing](../src/StarterPlayer/StarterPlayerScripts/UI/Components/ShieldRing.lua)
+  surrounds the touch Shield button with a segment per charge. The colored arc shows
+  whole charges. The white arc shows partial recovery from replicated strength, including
+  while the button is disabled. The pressure tint and a static exclamation mark warn of the
+  last block. The separate outline indicates a queued or raising hold. Only server-confirmed
+  guard shows the pressed symbol. No separate bar or HUD binding is required.
 - [ActionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ActionPose.lua)
   drives the wooden pair's R15 poses for the local player and observers.
   During grounded movement, each arm holding drawn Equipment keeps a small fraction of its
@@ -861,10 +860,10 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   Humanoid. Loss of support, replacement and timeout discard buffered intent. Never move the
   character onto a lower floor. `CombatRuntime.landing` owns the thresholds and input window.
 - During launch the local controller defers one fresh opener or a held guard until recovery
-  finishes. The existing input paths recheck the same mounted equipment, Stamina, action
-  locks and Arena membership. The held Shield wins over a queued opener. Releasing it before
-  recovery sends no guard request. The queue neither spends Stamina nor grants protection.
-  Preserve any already paid swing and its contact window. Server action validation, ordinary
+  finishes. Recheck mounted Equipment, action locks and Arena membership. Check available
+  charges only for guard. A held Shield takes priority over a queued opener. Releasing
+  before recovery sends no guard request. A queued input neither spends a charge nor grants
+  protection. Preserve any accepted swing and its contact window. Server validation, ordinary
   jumps and Shield slides are unchanged. The matching local landing signal includes impact
   severity. Observers use visible descent. A new action or resumed walking releases the
   temporary landing pose without waiting for a replicated action lock.
@@ -874,12 +873,12 @@ connected-player/tumbling behavior still needs multiplayer verification with app
 ### Security boundary
 
 Because the attacking client chooses the target, an exploit can fabricate plausible sword reports
-within the server's distance, cooldown, Combat Loadout, Stamina, immunity, and Arena checks. This
+within the server's distance, cooldown, Combat Loadout, immunity, and Arena checks. This
 risk is accepted for the MVP and must be revisited if competitive stakes increase. Lightweight rate
 monitoring and server telemetry may be added without restoring an independent server hit scan.
 
 The client-reported exception ends at the positional combat reaction. Capture Ring membership,
-capture meters, contest resolution, Mythling awards, Stamina accounting, Shield eligibility,
+capture meters, contest resolution, Mythling awards, Shield accounting and eligibility,
 elemental effect selection/limits/timing, persistent progression, and all rewards remain
 server-authoritative. Approved elemental effects do not expand client authority beyond reporting
 contact and applying the confirmed physical reaction.
@@ -889,12 +888,12 @@ client physics tamper-proof. A client that ignores displacement can affect its p
 contest. Do not describe this architecture as fully exploit-resistant. Any later mitigation must
 preserve the approved contact-reporting boundary unless the design is explicitly revised.
 
-## Stamina and guard accounting
+## Shield strength and guard accounting
 
-The GDD's [Shield actions](GDD.md#shield-actions) define the guard threshold, full-cost defender
-blocks, action exclusion, and the rule that Stamina does not regenerate while the Shield is raised.
-Server runtime state owns Stamina and guard eligibility; animation, client input, and displayed
-values cannot authorize protection.
+The GDD's [Shield actions](GDD.md#shield-actions) define the charge rules. Strength belongs
+to the current character's server runtime. Clients cannot spend, restore or grant charges.
+Only guard requires a complete charge. Sword attacks rely on authorized timing and action
+exclusion even when guard is depleted.
 
 The current implementation isolates deterministic accounting in
 [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua). A completed hit
@@ -903,43 +902,35 @@ lock and 1-second start interval separately. Initial guard transitions use a 120
 minimum, a 100 ms lower minimum and a 0.8-second timeout in each direction. Early markers wait
 for the minimum. Missing raise markers force an unprotected lowering, and missing lower markers
 finish cleanup at the timeout.
-Lazy settlement splits at those deadlines before adding any lowered-time recovery. These transition
-values remain trial tuning; they do not change the approved Stamina costs or recovery rate.
+Lazy settlement splits at those deadlines before adding lowered-time recovery.
 
-- Initialize maximum Stamina and character-spawn Stamina to 100 and eligible regeneration to
-  10 Stamina per second. A new character after reset receives the configured spawn value;
-  entering/re-entering the Arena or changing Equipment must not refill the current character.
-  Recovery continues during sword actions while the Shield is fully lowered. It stops throughout
-  raising, guarding, and lowering, with no post-lowering delay or retroactive guarded-time credit.
+- `Equipment.combat.shieldRechargeSeconds` must be positive and finite. Each Shield profile
+  supplies a positive whole `shieldCapacity` in blocks, initially three for wood and four
+  for all crafted variants, including Featured copies. Strength is a fractional number
+  of charges clamped to that capacity.
+- Initialize the first equipped Shield at full strength for each character. On a capacity
+  change, `CombatState.SetCapacity` settles elapsed time before multiplying the current
+  strength by the ratio of new to old capacity. Unequipping preserves the existing runtime
+  balance. Re-equipping, crossing the Arena boundary or releasing guard cannot refill it.
+- Recover one charge per three seconds fully lowered, including during sword attacks.
+  Raising, guarding and lowering pause recovery without erasing its fractional progress.
+  Holding alone causes no drain. A full charge is necessary both to start and to keep guard.
 - When processing guard requests, protection markers, and incoming hits, grant Shield protection
   only for an owned, equipped Shield and a compatible Loadout. Remove protection immediately if
   eligibility is lost, regardless of delayed callbacks. The two-handed compatibility
   contract uses this same path; ordinary unshielded hits remain valid.
-- Validate positive configured `impactStaminaCost` and `minimumGuardStamina`, with
-  `impactStaminaCost <= minimumGuardStamina <= maximumStamina`. Resolve costs and the threshold from
-  Equipment metadata and the maximum from combat configuration.
-  Initialize the wooden Shield's cost and minimum to 30 each and the first-crafted Shield's to
-  25 each, shared across all six variants and acquisition routes.
-- Configure the initial full-Stamina guard targets through those existing values: three accepted
-  paid blocks for the wooden starter Shield and four for the first-crafted Shield definition shared
-  by all six elemental variants. Featured copies use the same definition and values. With maximum
-  Stamina `M`, impact cost `C`, minimum guard threshold `G`, and target block count `N`, require
-  `M - (N - 1) * C >= G` and `M - N * C < G`, alongside `C <= G <= M` and positive values.
-  This permits the final full-cost block, then immediately removes protection and begins lowering.
-  It does not require Stamina to reach zero. Validate using continuous guard with no recovery and
-  accepted hits separated by immunity and no other drain, such as Fire; rejected hits cannot spend
-  block Stamina. Do not add a
-  durability field, hit allowance, or resettable block counter. Current Stamina determines every
-  block's eligibility, including after re-equipping or raising from partial Stamina.
-- [ShieldPressure](../src/ReplicatedStorage/Shared/ShieldPressure.lua) derives the pressure
-  level from the current Shield. For an eligible guard, reserve the minimum for the final
-  block. The count of additional blocks is `floor((Stamina - G) / C)`. Divide that by
-  the same count at maximum Stamina and subtract the result from one. A Shield that can
-  afford only one block at maximum always uses full pressure.
-  `CombatState.Block` returns the level after settling recovery and Fire and before payment.
-  Only a successful block scales `slideKnockback` from `CombatRuntime.guard.freshSlideFraction`
-  to the full profile value. The existing reaction carries this velocity to the client.
-  Guard cost, contact geometry, immunity, slide duration and braking are unchanged.
+- `CombatState.Block` settles elapsed time and validates active protection and at least
+  one charge. A successful block spends exactly one charge. It still grants the Shield
+  slide and immunity when the remainder falls below one and forces immediate lowering.
+  Preserve the remainder. Recovery cannot start a new guard without a fresh eligible press.
+  Rejected contacts and ordinary body collisions consume nothing.
+- [ShieldPressure](../src/ReplicatedStorage/Shared/ShieldPressure.lua) uses the number
+  of full charges available just before payment. For capacity above one, divide
+  `capacity - floor(strength)` by `capacity - 1`. A one-charge Shield always uses
+  maximum pressure when ready. Only a successful block scales `slideKnockback` from
+  `CombatRuntime.guard.freshSlideFraction` to the full profile value. The existing
+  reaction carries the velocity to the client. Contact geometry, immunity, slide
+  duration and braking remain unchanged.
 - Serialize Loadout changes, attack authorization, guard activation/release, elemental effect
   application/expiry, and incoming-hit resolution against the same combat state. Raising, raised, and lowering guard states reject
   attacks, independently of whether protection remains eligible. An active swing rejects guard
@@ -947,14 +938,14 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   active during an attack.
 - The server recognizes eligible protection at the authored `GuardRaised` marker and normally
   removes it at `GuardLowered`. A marker callback is timing input, not authority to override current
-  eligibility. Insufficient Stamina, leaving the Arena, or unequipping removes protection
+  eligibility. Insufficient strength, leaving the Arena, or unequipping removes protection
   immediately; delayed visuals must not extend it.
 - The server's invisible `ShieldBubble` preserves the original 180 ms sword-contact expansion.
   [GuardShell](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardShell.lua)
   draws a nonqueryable shell once both the part and `ShieldGuarding` are present. It stays
   welded to the bubble outside the character hierarchy so immunity outlines the avatar. The shell
   expands from 85% to full diameter in 50 ms, instantly with Reduce Motion, and disappears on
-  loss of either signal. Replicated Stamina and the equipped profile drive the same
+  loss of either signal. Replicated strength and capacity drive the same
   pressure calculation on every client. The cyan rim turns amber with one crack under
   pressure and two above half pressure. With one block left it turns rose with three
   cracks. The rim flexes more on impact as pressure rises. Only a confirmed final block
@@ -971,45 +962,24 @@ values remain trial tuning; they do not change the approved Stamina costs or rec
   smaller brace, omitting the rim pulse, expanding shock wave and flying pieces.
 - Bound raise/lower transitions with configured server-owned timing. Missing markers, interrupted
   animations, or lost client callbacks must reach a valid lowered/cleanup state within that bound;
-  they cannot leave an unprotected player permanently unable to attack or recover Stamina.
-- Before reading or spending Stamina, settle elapsed recovery and active Fire drain together using
-  the **previous** server-owned guard/effect state. Split accounting at effect and guard transitions,
-  clamp elapsed time to nonnegative, and clamp Stamina between zero and maximum. Apply the net rate
-  over each interval; separately capping recovery before subtracting Fire would produce the wrong
-  result at full Stamina. Advance the last-accounted time even when no Stamina is added.
-- Fire crossing the guard minimum immediately removes protection and starts normal forced lowering.
-  Resolve that threshold crossing and the resulting guard transitions chronologically, including
-  when settling elapsed time; Fire cannot leave an ineligible guard active until the next input.
-  Dark's accepted-hit return uses this same settled balance and never refunds a miss or blocked hit.
-- Before each guard-state transition, settle the interval up to the transition time under the old
-  state, then change the state. Raising, raised, and lowering intervals grant zero recovery until
-  the Shield is lowered; existing Fire drain still applies. Losing protection through depletion
-  must not by itself classify a still-raised
-  Shield as lowered for regeneration. Track raised lifecycle and protective eligibility distinctly
-  when they differ. Regeneration starts at the transition into fully lowered, at the configured
-  rate, with no additional recovery delay after either normal release or a guard break. Lazy updates
-  must never credit time spent guarding retroactively after release, depletion, Arena exit, or
-  unequip.
-- An accepted Shield block deducts the complete cost from the defender after settling runtime
-  accounting. Recheck eligibility immediately; remove protection if the remainder is below the
-  threshold. A fresh eligible request is required to guard again. Do not use partial-cost spending
-  or wait for a cosmetic effect to finish before removing an ineligible guard.
-- Apply the same accounting path to regular refreshes, guard requests, incoming hits, action
-  requests, effect application/expiry, and forced cleanup. Publish only the resulting server-confirmed values.
+  they cannot leave an unprotected player permanently unable to attack or recover strength.
+- For each refresh, action, incoming hit, effect change and forced cleanup, advance the
+  timeline under the previous guard and effect state. Split at transition deadlines, effect
+  expiry and Fire crossing the guard minimum. Apply the net recovery minus burn rate before
+  clamping, so a fully charged Shield at the start of a burn receives the right result.
+  Round only numerical noise at whole-charge boundaries. Advance the accounting clock even
+  when strength stays unchanged. Publish the server-confirmed values.
+- A burn dropping strength below one removes protection immediately and starts forced
+  lowering. Losing protection alone does not begin recovery. Start recovery on reaching
+  fully lowered, without an extra delay or retroactive credit for time spent guarding.
 
-Keep the approved initial values configurable. At maximum 100, the wooden Shield leaves 10 after
-three blocks and the crafted Shield leaves zero after four; both lose protection immediately.
-With the Shield fully lowered and no spending or elemental Stamina changes, validate two seconds from zero to an affordable
-20-Stamina attack and ten seconds from zero to full. For an action lock that permits one-second
-starts, continuous eligible recovery supports attacks at seconds 0 through 8 from full Stamina,
-rejects an unaffordable attack at second 9, and permits the next at second 10. Do not mistakenly
-validate this as a five-attack allowance or suspend recovery during swings to force that result.
-Guard transitions, attack contact/animation windows, immunity, and knockback remain to be tuned;
-never shorten an active lock to satisfy the arithmetic example. These block counts describe guard
-endurance, not guaranteed hits before leaving a ring; existing slide and body-collision rules apply.
-Also verify Fire's fully lowered 100-to-90 reference over two seconds, forced lowering when its
-drain crosses the guard minimum, and Dark charging 20 before returning three on an unblocked hit.
-Neither effect may grant recovery during a guard phase or make full-rate attacks sustainable.
+Validate unlimited sword swings at legal intervals with an empty Shield. From empty,
+three fully lowered seconds restore one block. A complete refill takes nine seconds on
+wood and twelve on a crafted Shield. Verify interruption at half a charge, guard breaking
+with a partial charge left and a fresh press after recovery. Ring displacement can occur
+before all charges are spent. Test the [configured effect values](GDD.md#initial-elemental-effect-tuning)
+with normal recovery and depletion, including a burn expiring at exactly one charge and
+Dark restoration capped at capacity.
 
 ## Arena population lifecycle
 
@@ -1185,7 +1155,7 @@ same target in quiet and full servers; player count does not scale availability.
   on them. Keep Capture Ring membership detection independent of the model's physical collision.
   Player bodies retain [Roblox's default character collision behavior](https://create.roblox.com/docs/workspace/collisions#disable-character-collisions)
   in the Arena. Let the normal physics response handle body contact without extra push forces,
-  custom contact resistance, or contact-specific Stamina costs. Do not change body-collision behavior
+  custom contact resistance, or charge loss on ordinary contact. Do not change body-collision behavior
   when guarding or weapon-knockback-immune; the existing restriction on voluntary walking/jumping
   while guarding still applies. Ordinary contact never creates a sword-hit authorization, Shield
   block charge, combat-impact effect, or immunity event.
@@ -2837,14 +2807,14 @@ defines:
   the form override first, then the rarity default. Set Common, Rare, and Epic lifetime defaults
   to 240 seconds for the first trial, with no overrides on the 18 launch forms. Retain optional
   named-form override support for future content; do not use capture duration as a lifetime default.
-- Equipment: id, category, visuals, knockback/protection behavior, cooldown, weapon Stamina cost or
-  Shield impact cost and minimum guard Stamina, Primary Weapon `handsRequired` (`1` for launch
+- Equipment: id, category, visuals, knockback/protection behavior, cooldown, Shield capacity
+  in blocks, Primary Weapon `handsRequired` (`1` for launch
   swords; `2` is reserved for future two-handed archetypes), sell eligibility/value, internal stage,
   Equipment type, and supported element variants. Each Stage 1 base
   Equipment definition owns the type's shared model and base gameplay values. Its variant metadata
   defines an ID, element, full item display name, fixed rarity, recolor, and, for swords, an approved
   elemental effect reference. All six swords retain the wooden sword's base statistics, timing,
-  costs, reach, and contact geometry; effects are their only gameplay difference. Shield variants
+  reach and contact geometry. Effects are their only gameplay difference. Shield variants
   share the crafted Shield's values and have no elemental effect. Use the GDD's named pairs:
   Fire/Vulcan, Water/Triton, Earth/Atlas, Air/Aura, Light/Sol, and Dark/Nyx, each with Sword and Shield.
   These are element-variant names, not shared progression-stage identifiers.
@@ -2858,17 +2828,12 @@ defines:
   the shared base statistics or add another effect multiplier across element variants.
   When two-handed archetypes arrive in a future update, their configured knockback implements the
   GDD's [stronger-force tradeoff](GDD.md#equipment-compatibility) at the same Equipment stage. Handedness
-  does not itself multiply attack Stamina cost, cooldown, or the defending Shield's impact cost,
-  bypass eligible protection, or force a guard break; resolve those values from their owning
-  definitions under the existing combat rules.
-- Player combat: maximum Stamina, regeneration rate, immunity duration, swing/guard transition
-  timing and fallbacks, configured spawn Stamina, and bounded validation tolerances.
-  Initially set maximum/spawn Stamina to 100 and lowered-state recovery to 10 per second. Equipment
-  definitions own the initial 20-Stamina sword cost, normal one-second sword cooldown,
-  wooden Shield cost/minimum of 30, and crafted Shield cost/minimum of 25. Variant metadata and
-  acquisition routes cannot override these shared base gameplay values. `CombatRuntime.swordChain`
-  sets the shared timing exception for a single linked sweep. Configured elemental effects
-  are applied through the accepted-hit contract, not by changing an item's base Stamina cost.
+  does not change the cooldown or charges spent per block, bypass protection or force a break.
+- Player combat: Shield recharge time, immunity duration, swing/guard transition timing and
+  fallbacks, and bounded validation tolerances. Use the [initial Shield strength and attack
+  tuning](GDD.md#initial-shield-strength-and-attack-tuning). Variant metadata and acquisition
+  routes cannot override shared gameplay values. `CombatRuntime.swordChain` sets the timing
+  exception for a single linked sweep. Elemental effects use the accepted-hit contract.
 - Elemental sword effect: stable ID, role, magnitude, duration, and applicable landing/recovery
   timings. Initialize Fire/Water/Earth/Air/Light/Dark from the GDD's
   [initial effect tuning](GDD.md#initial-elemental-effect-tuning). Only the six approved roles are
@@ -2910,12 +2875,12 @@ from these fields. UI resolves actual display names, rarity, and statistics; evo
 the configured next-form reference. Mythling XP levels and Shrine levels remain visible under the
 [UI Guidelines](UI_GUIDELINES.md).
 
-Validate configuration references and launch invariants before enabling their systems: starter
-Equipment capacity must hold both protected items plus the first recipe's output (at least three
-slots for a one-item recipe), guard thresholds must be affordable at maximum Stamina, evolution
-targets must retain the element and form an acyclic progression, and enabled recipes, structures,
-and spawn pools must resolve to valid launch definitions. Numeric values remain configurable;
-invalid metadata must not create an unfinishable job or an invalid grant.
+Validate configuration references and launch invariants before enabling their systems.
+Starting Equipment capacity must hold the protected set plus the first recipe's output.
+Shield capacity must be a positive whole number and recharge time must be positive and finite.
+Evolution targets must retain the element and form an acyclic progression. Enabled recipes,
+structures and spawn pools must resolve to valid launch definitions. Numeric values remain
+configurable. Invalid metadata must not create an unfinishable job or an invalid grant.
 
 Validate the GDD's [launch Mythling roster](GDD.md#launch-mythling-roster) as an MVP catalogue
 constraint: six chains, exactly one per element, with three distinct form IDs at stages 1/2/3.
@@ -2980,7 +2945,7 @@ Recipe results must reference a finish supported by that Equipment definition; a
 resolve that type's same base gameplay values. Each sword variant references exactly its approved
 elemental effect, while wooden starter gear and all Shields have none. Validate effect magnitudes
 and durations against the GDD's starting values, finite positive timing parameters, matching
-elements, first-effect-wins behavior, and Dark's unsustainable full-rate attack budget. Crafted and
+elements, first-effect-wins behavior and Dark's capped Shield restoration. Crafted and
 Featured copies resolve identical effects. Each enabled named item or variant must resolve one
 valid configured rarity: Common for the wooden starter definitions and Rare for all six first-crafted
 variants of each launch Equipment type. Epic, Legendary, and Mythical Equipment are excluded from new
@@ -3218,7 +3183,7 @@ The two inventory definitions in `Shared.Configurations.Equipment.definitions` a
 combat and preview definitions. The compatibility `profiles` map still exposes only the wooden
 components. Server resolution and client input use exact mounted identities.
 The crafted definitions share base gameplay by type, with swords retaining
-the wooden sword's values and crafted Shields owning their configured impact cost/guard minimum.
+the wooden sword's values and crafted Shields owning their configured charge capacity.
 
 Each crafted definition has six named `finishes`, keyed `fire`, `water`, `earth`, `air`, `light`, and
 `dark`. A finish owns its name, description, fixed rarity, element, optional thumbnail, and sword
@@ -3486,7 +3451,7 @@ to resolve it, without a separate rarity roll or saved copy of the static value.
 | Crafting Station | `craftingStationId`, included Base placement, eligible recipes, single-job launch limit | Stable permanent instance ID and definition ID | World presentation and current menu/session references |
 | Recipe and Crafting Job | `recipeId`, fixed inputs, Gold cost, result definition/finish/quantity, duration, unlock requirement | Job ID, recipe/station instance IDs, status, start/completion time, promised result including finish, actual paid costs, output/refund reservations | Completion scheduling while a server is live |
 | Arena spawn rules | Rarity-weighted pool, capturable-population target, refill window, positions, rarity-default lifetimes and optional named-form overrides, capture rates | None | Capturable Mythlings and Capture Rings including start/expiry timestamps and overtime, initial-population readiness, pending replenishment |
-| Player combat | Equipment/effect tuning and animation/VFX references | Equipment ownership and Combat Loadout | Stamina, hit sequence/recent hit IDs, immunity, cooldowns, active Shield, knockback, active/pending negative effect and deadlines, Earth recovery deadline |
+| Player combat | Equipment/effect tuning and animation/VFX references | Equipment ownership and Combat Loadout | Shield strength, hit sequence/recent hit IDs, immunity, cooldowns, active Shield, knockback, active/pending negative effect and deadlines, Earth recovery deadline |
 | Mutation resolution | Request validation and retention rules | Bounded request IDs and recorded results | Per-profile serialization and pending save tracking |
 
 The server validates every client request that changes inventory, currency, Equipment, production,
@@ -3757,10 +3722,10 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Mythling sales | `InventoryService.SellMythling` and its admitted Inventory endpoint delegate to private [MythlingSaleCommand](../src/ServerScriptService/Services/InventoryService/MythlingSaleCommand.lua). It composes [MythlingSales](../src/ServerScriptService/Services/InventoryService/MythlingSales.lua) and the shared worker-removal bridge with canonical sale definitions inside one revision-bound `DataService.Transact`. Unassignment and stale form/price checks protect the selected deletion and Gold grant; final-copy sales remain allowed. All earned Shrine work and surviving workers' XP are retained, while the sold instance's pending XP retires. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. The legacy `DeleteMythling` endpoint returns nonmutating `UnsupportedAction` after admission, without unassignment or ownership access; it is not a sale API. Materials and crafting reservations remain unchanged. No menu, acquisition grant, or schema migration is added. |
 | Equipment sales | `InventoryService.SellEquipment` and its admitted Inventory endpoint delegate to private [EquipmentSaleCommand](../src/ServerScriptService/Services/InventoryService/EquipmentSaleCommand.lua). One revision-bound transaction checks ownership, exact definition/finish/price, starter protection, and all hand references before removing the selected item and crediting configured Gold while preserving refund headroom. | Equipment asks for confirmation before selling an eligible unequipped item. Verify connected-player dispatch and durable retention separately. |
 | Equipment catalogue | [Equipment](../src/ReplicatedStorage/Shared/Configurations/Equipment.lua) defines the wooden set and six named elemental sets through shared bases and explicit finishes. [EquipmentCatalog](../src/ReplicatedStorage/Shared/EquipmentCatalog.lua) resolves fixed item metadata by IDs; recipes/effects have separate static owners and startup validation. Headless crafting, Shop grants, server combat, and client attack/guard input use canonical definitions. Private [EquipmentSelection](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/EquipmentSelection.lua) binds predicted actions to exact replicated identities and mounted objects; preview/VFX consumers retain the compatibility map. | Bind approved assets separately; empty crafted model names cannot authorize combat and never select a wooden fallback. Live multiplayer and animation/replication behavior remain unverified. Inventory reads stats from the catalogue. |
-| Atomic loadout | [LoadoutCommands](../src/ServerScriptService/Services/CombatService/LoadoutCommands.lua) implements revision-bound EquipEquipment/UnequipEquipment through the public CombatService API and matching canonical remotes. [LoadoutRequests](../src/ServerScriptService/Services/CombatService/LoadoutRequests.lua) shares admission across these routes, read-only GetLoadout, and legacy Equip; all three mutation routes share the configured cooldown. The legacy endpoint retains its snapshot response and server-generated request identity. [LoadoutUtil](../src/ServerScriptService/Services/CombatService/LoadoutUtil.lua) binds saved, mounted, guard, and swing identities to instance/definition/finish. Fresh changed commits retain Stamina, action deadlines, and elemental effects; replay/no-op results skip runtime reconciliation. | Inventory equips one owned set and derives both mounts from the same ID. Verify live multiplayer transitions, resets and durable selections separately. Unbound crafted models remain unavailable for combat. |
+| Atomic loadout | [LoadoutCommands](../src/ServerScriptService/Services/CombatService/LoadoutCommands.lua) implements revision-bound EquipEquipment/UnequipEquipment through the public CombatService API and matching canonical remotes. [LoadoutRequests](../src/ServerScriptService/Services/CombatService/LoadoutRequests.lua) shares admission across these routes, read-only GetLoadout, and legacy Equip; all three mutation routes share the configured cooldown. The legacy endpoint retains its snapshot response and server-generated request identity. [LoadoutUtil](../src/ServerScriptService/Services/CombatService/LoadoutUtil.lua) binds saved, mounted, guard, and swing identities to instance/definition/finish. Fresh changed commits retain the Shield strength fraction, action deadlines, and elemental effects; replay/no-op results skip runtime reconciliation. | Inventory equips one owned set and derives both mounts from the same ID. Verify live multiplayer transitions, resets and durable selections separately. Unbound crafted models remain unavailable for combat. |
 | Crafting Jobs | [CraftingService](../src/ServerScriptService/Services/CraftingService/init.lua) supplies admitted GetStation/StartJob/CancelJob remotes through [CraftingRequests](../src/ServerScriptService/Services/CraftingService/CraftingRequests.lua). Commands retain revision-bound receipt replay; BaseService checks fresh actions against the caller's live Base and configured Station anchor. [CraftingJobs](../src/ServerScriptService/Services/CraftingService/CraftingJobs.lua) owns detached views, recorded promises, capacity reservations, and exactly-once resolution. Automatic settlement never requires proximity. | Place the explicit authored Station anchor and add its prompt/menu integration separately. Legacy reservation-only jobs remain opaque and block starts when active; no refund history is invented. No GUI, model fallback, or auto-equip is added. Verify connected-player interactions and durable retention independently of session-atomic tests. |
-| Stamina and Shield | [CombatService](../src/ServerScriptService/Services/CombatService/init.lua) uses server-owned guard phases and swing deadlines, lowered-only recovery, full-cost blocks, minimum guard Stamina, and immediate protection loss. [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua) accounts for Fire drain alongside recovery and guard transitions. Marker sequences and transition timeouts bound cleanup; loadout changes retain these accounting deadlines and never refill Stamina. Client input resolves canonical variants and preserves release/lowering cleanup after a selection changes. | Tune authored animations and transition timing in multiplayer/touch playtests. Approved crafted asset bindings and live effect/guard interaction validation remain outstanding. |
-| Elemental combat | [ElementalHits](../src/ServerScriptService/Services/CombatService/ElementalHits.lua) integrates the six configured effects after accepted-hit and block decisions. CombatState owns snapshotted deadlines, first-effect-wins occupancy, Earth landing/recovery state, and immediate Air/Light/Dark arithmetic. [EarthLanding](../src/ServerScriptService/Services/CombatService/EarthLanding.lua) supplies bounded server support observations; [MovementRestrictions](../src/ServerScriptService/Services/CombatService/MovementRestrictions.lua) composes current voluntary movement rules without changing forced motion or collisions. | Verify server-observed takeoff/landing, effect persistence, movement composition, and force/Stamina behavior in live multiplayer. Client effect presentation and approved crafted bindings remain separate; this implementation adds no GUI or asset activation. |
+| Shield strength and guard | [CombatService](../src/ServerScriptService/Services/CombatService/init.lua) owns guard phases, swing deadlines and charge publication. [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua) tracks whole blocks and fractional recharge alongside Fire and guard transitions. Loadout changes preserve the remaining strength fraction and action deadlines. | Verify touch input and the segmented recovery ring in multiplayer. Crafted asset bindings and live elemental testing follow the MVP. |
+| Elemental combat | [ElementalHits](../src/ServerScriptService/Services/CombatService/ElementalHits.lua) integrates the six configured effects after accepted-hit and block decisions. CombatState owns snapshotted deadlines, first-effect-wins occupancy, Earth landing/recovery state, and immediate Air/Light/Dark arithmetic. [EarthLanding](../src/ServerScriptService/Services/CombatService/EarthLanding.lua) supplies bounded server support observations; [MovementRestrictions](../src/ServerScriptService/Services/CombatService/MovementRestrictions.lua) composes current voluntary movement rules without changing forced motion or collisions. | Verify server-observed takeoff/landing, effect persistence, movement composition, and knockback and Shield strength in live multiplayer. Client effect presentation and approved crafted bindings remain separate; this implementation adds no GUI or asset activation. |
 | Arena spawning | [MythlingSpawnService](../src/ServerScriptService/Services/MythlingSpawnService/init.lua) compiles detached canonical and prototype pools through [SpawnSelection](../src/ServerScriptService/Services/MythlingSpawnService/SpawnSelection.lua), with weighted rarity and uniform sorted forms. [SpawnLifetimeUtil](../src/ServerScriptService/Services/MythlingSpawnService/SpawnLifetimeUtil.lua) validates both catalogues' defaults/overrides, capture slack, and safe activation deadlines. Live selection draws uniformly from the six verified Common prototypes. The service prefills six before capture, retains each replacement selection across retries with a three-second deadline, and fixes lifetimes at activation; ClaimService owns expiry/overtime. See [policy details](#arena-spawn-selection-and-lifetime-policy). | Author approved model/radius bindings, activate the neutral launch IDs, and verify their configured 75%/20%/5% distribution and equal element chances in play. Deadline and headless selection validation do not establish asset readiness or sufficient map arrival time. Configure the published experience for eight players; the inspected development place still allows 60. Validate full-server refill and boundary clearance before release. |
 | Capture meters | [ClaimService](../src/ServerScriptService/Services/ClaimService/init.lua) retains independent meters with equal-rate decay, finite-height membership, visit tie priority, capacity checks, reset cleanup, and ordered completion/expiry. Full inventories retain occupancy without progress. | Validate multiplayer displacement and tie cases on the authored map alongside the launch roster. Connect the server-only capacity purchase to its player-facing flow and complete the remaining progression loop separately. |
 | Menus and deferred features | [UI screens](../src/StarterPlayer/StarterPlayerScripts/UI/Screens) include `Stand` and `Hotbar`; the prototype inventory/data layer includes Consumables. | Launch UI follows [UI guidelines](UI_GUIDELINES.md): Shrine terminology, three Inventory categories, no Consumables/Hotbar placeholders, and jobs shown at their station. Preserve saved prototype data while deferring those surfaces. |
@@ -3768,8 +3733,8 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Feature endpoints and transactions | [default.project.json](../default.project.json) exposes typed Shop and Crafting endpoints, eight canonical Base routes including Shrine read/assignment/removal/upgrade/dismantling, separate Production.CollectShrine, six Inventory actions, and retryable Combat EquipEquipment/UnequipEquipment resolved by [RemoteUtil](../src/ServerScriptService/Infrastructure/RemoteUtil.lua). All eight Base routes share twelve/four admission; canonical Production collection has its own twelve/four budget, with legacy budgets unchanged. Adapters admit genuine connected callers before protected work and forward unchanged requests/results to command owners; the retained delete endpoint never mutates. | Supply required authored access bindings and integrate GUI callers separately. Existing server commands and disposable endpoint tests do not by themselves establish positive connected-player dispatch or durable-save guarantees. Preserve bounded results without exposing private receipts, profiles, or extra loadout snapshots. |
 | Authored gameplay assets | [MainServer](../src/ServerScriptService/MainServer.server.lua) requires authored `Workspace.World.Arena.Markers.Bounds`, Base Islands, and model templates that are not supplied by a clean source build. | Use the existing authored development place for gameplay checks. A successful Rojo build verifies source mappings, not asset completeness or playable readiness; see [README](../README.md#getting-started). |
 
-`HUDGui`, `StaminaGui`, `InventoryGui`, `ShopGui`, `StandGui`, `HotbarGui`, `CombatActionGui`,
+`HUDGui`, `InventoryGui`, `ShopGui`, `StandGui`, `HotbarGui`, `CombatActionGui`,
 `ModalBackdropGui`, and `ToastGui` are current application-owned roots under `PlayerGui`.
-`StaminaGui` is composed by the HUD; its display layer must not require an active Hotbar. Legacy
-`StandGui`/`HotbarGui` names record prototype status rather than authorizing launch features.
+The Shield ring belongs to `CombatActionGui`. The legacy `StandGui` and `HotbarGui` names
+record prototype status rather than authorizing launch features.
 `StarterGui` remains intentionally empty and strictly Rojo-owned.

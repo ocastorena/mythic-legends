@@ -7,11 +7,9 @@ local ShieldPressure = require(game:GetService("ReplicatedStorage").Shared.Shiel
 
 export type Phase = "Lowered" | "Raising" | "Guarding" | "Lowering"
 export type Marker = "Raised" | "Lowered"
-export type Tuning = { maximum: number, spawn: number, recoveryPerSecond: number }
-export type AttackTuning = { cost: number, cooldownSeconds: number, durationSeconds: number }
+export type Tuning = { capacity: number?, rechargeSeconds: number }
+export type AttackTuning = { cooldownSeconds: number, durationSeconds: number }
 export type ShieldTuning = {
-	cost: number,
-	minimum: number,
 	raiseSeconds: number,
 	raiseTimeoutSeconds: number,
 	lowerSeconds: number,
@@ -24,7 +22,7 @@ export type NegativeEffect = {
 	token: number,
 	startedAt: number,
 	expiresAt: number,
-	staminaPerSecond: number?,
+	shieldDrainPerSecond: number?,
 	walkSpeedMultiplier: number?,
 	horizontalMultiplier: number?,
 	rootSeconds: number?,
@@ -38,9 +36,9 @@ export type Movement = {
 	blockRotation: boolean,
 }
 export type State = {
-	stamina: number,
-	maximum: number,
-	recoveryPerSecond: number,
+	strength: number,
+	capacity: number,
+	rechargeSeconds: number,
 	phase: Phase,
 	protecting: boolean,
 	swingEndsAt: number,
@@ -59,17 +57,17 @@ export type State = {
 local CombatState = {}
 local ROUNDING_EPSILON = 2 ^ -52
 
+-- Fractional charges can move a mathematical tie by a few floating-point steps.
+local function sameInstant(a: number, b: number): boolean
+	return math.abs(a - b) <= 64 * ROUNDING_EPSILON * math.max(1, math.abs(a), math.abs(b))
+end
+
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value > -math.huge and value < math.huge
 end
 
-local function validShield(tuning: ShieldTuning, maximum: number): boolean
-	return isFinite(tuning.cost)
-		and isFinite(tuning.minimum)
-		and tuning.cost > 0
-		and tuning.minimum >= tuning.cost
-		and tuning.minimum <= maximum
-		and isFinite(tuning.raiseSeconds)
+local function validShield(tuning: ShieldTuning): boolean
+	return isFinite(tuning.raiseSeconds)
 		and isFinite(tuning.raiseTimeoutSeconds)
 		and tuning.raiseSeconds >= 0
 		and tuning.raiseTimeoutSeconds >= tuning.raiseSeconds
@@ -101,20 +99,19 @@ end
 
 function CombatState.New(now: number, tuning: Tuning): State
 	assert(isFinite(now), "[CombatState] Invalid initial timestamp")
+	local capacity = tuning.capacity or 0
 	assert(
-		isFinite(tuning.maximum)
-			and tuning.maximum > 0
-			and isFinite(tuning.spawn)
-			and tuning.spawn >= 0
-			and tuning.spawn <= tuning.maximum
-			and isFinite(tuning.recoveryPerSecond)
-			and tuning.recoveryPerSecond >= 0,
-		"[CombatState] Invalid Stamina tuning"
+		isFinite(capacity)
+			and capacity >= 0
+			and capacity % 1 == 0
+			and isFinite(tuning.rechargeSeconds)
+			and tuning.rechargeSeconds > 0,
+		"[CombatState] Invalid shield tuning"
 	)
 	return {
-		stamina = tuning.spawn,
-		maximum = tuning.maximum,
-		recoveryPerSecond = tuning.recoveryPerSecond,
+		strength = capacity,
+		capacity = capacity,
+		rechargeSeconds = tuning.rechargeSeconds,
 		phase = "Lowered",
 		protecting = false,
 		swingEndsAt = now,
@@ -136,9 +133,9 @@ function CombatState.Advance(state: State, now: number)
 		return
 	end
 	local target = math.max(now, state.lastUpdatedAt)
-	-- Every interval has one net Stamina rate. Split at effect/guard deadlines and the first
+	-- Strength is measured in blocks. Split at effect/guard deadlines and the first
 	-- burn-driven minimum crossing, so lazy updates cannot credit guard time as recovery or
-	-- subtract a burn only after regeneration has already been capped at maximum.
+	-- subtract a burn only after regeneration has already been capped at capacity.
 	while true do
 		local at = state.lastUpdatedAt
 		local effect = state.negativeEffect
@@ -162,9 +159,9 @@ function CombatState.Advance(state: State, now: number)
 				at,
 				state.phaseStartedAt + (if state.queuedMarker then minimum else timeout)
 			)
-			if transitionAt <= at then
+			if transitionAt <= at or sameInstant(transitionAt, at) then
 				if isRaising then
-					if state.queuedMarker and state.stamina >= shield.minimum then
+					if state.queuedMarker and state.strength >= 1 then
 						state.phase = "Guarding"
 						state.phaseStartedAt = at
 						state.protecting = true
@@ -190,7 +187,7 @@ function CombatState.Advance(state: State, now: number)
 			nextAt = math.min(nextAt, effect.expiresAt)
 		end
 		local burnRate = if effect and effect.kind == "Burn"
-			then effect.staminaPerSecond or 0
+			then effect.shieldDrainPerSecond or 0
 			else 0
 		local reachesMinimum = false
 		if
@@ -199,11 +196,10 @@ function CombatState.Advance(state: State, now: number)
 			and state.phase ~= "Lowered"
 			and (state.phase ~= "Lowering" or state.protecting)
 		then
-			local crossingAt = at + math.max(0, state.stamina - shield.minimum) / burnRate
+			local crossingAt = at + math.max(0, state.strength - 1) / burnRate
 			-- Repeated integrations can place the same mathematical boundary a few machine
 			-- steps apart. Normalize that arithmetic tie, not a gameplay grace interval.
-			local roundoff = 64 * ROUNDING_EPSILON * math.max(1, math.abs(at), math.abs(nextAt))
-			if crossingAt > at and math.abs(crossingAt - nextAt) <= roundoff then
+			if crossingAt > at and sameInstant(crossingAt, nextAt) then
 				crossingAt = nextAt
 			end
 			if crossingAt <= at then
@@ -217,15 +213,37 @@ function CombatState.Advance(state: State, now: number)
 				reachesMinimum = true
 			end
 		end
-		local recovery = if state.phase == "Lowered" then state.recoveryPerSecond else 0
-		state.stamina =
-			math.clamp(state.stamina + (nextAt - at) * (recovery - burnRate), 0, state.maximum)
+		local recovery = if state.phase == "Lowered" then 1 / state.rechargeSeconds else 0
+		state.strength =
+			math.clamp(state.strength + (nextAt - at) * (recovery - burnRate), 0, state.capacity)
+		-- Split Heartbeats can leave an exact recharge a few ulps short.
+		local nearest = math.round(state.strength)
+		if math.abs(state.strength - nearest) < 1e-10 then
+			state.strength = nearest
+		end
 		if reachesMinimum and shield then
 			-- Avoid a rounding-only sub-threshold value when Fire ends exactly at the minimum.
-			state.stamina = shield.minimum
+			state.strength = 1
 		end
 		state.lastUpdatedAt = nextAt
 	end
+end
+
+-- Unequipping leaves the meter intact. A different capacity carries the same
+-- fraction of strength, including a partially recharged or broken shield.
+function CombatState.SetCapacity(state: State, now: number, capacity: number)
+	assert(
+		isFinite(capacity) and capacity > 0 and capacity % 1 == 0,
+		"[CombatState] Invalid shield capacity"
+	)
+	CombatState.Advance(state, now)
+	if state.capacity == capacity then
+		return
+	end
+	state.strength = if state.capacity > 0
+		then state.strength * capacity / state.capacity
+		else capacity
+	state.capacity = capacity
 end
 
 local function positive(value: unknown): boolean
@@ -266,7 +284,7 @@ function CombatState.ApplyNegative(
 	local at = state.lastUpdatedAt
 	local effect: NegativeEffect
 	if tuning.kind == "Burn" then
-		if not positive(tuning.staminaPerSecond) or not positive(tuning.durationSeconds) then
+		if not positive(tuning.shieldDrainPerSecond) or not positive(tuning.durationSeconds) then
 			return false
 		end
 		local expiresAt = deadline(at, tuning.durationSeconds)
@@ -280,7 +298,7 @@ function CombatState.ApplyNegative(
 			token = state.effectSequence + 1,
 			startedAt = at,
 			expiresAt = expiresAt,
-			staminaPerSecond = tuning.staminaPerSecond,
+			shieldDrainPerSecond = tuning.shieldDrainPerSecond,
 		}
 	elseif tuning.kind == "Slow" then
 		if not multiplier(tuning.walkSpeedMultiplier) or not positive(tuning.durationSeconds) then
@@ -404,12 +422,12 @@ function CombatState.ObserveEarth(
 	return true
 end
 
-function CombatState.Refund(state: State, now: number, amount: number)
+function CombatState.RestoreShield(state: State, now: number, amount: number)
 	CombatState.Advance(state, now)
 	if not isFinite(now) or not isFinite(amount) or amount < 0 then
 		return
 	end
-	state.stamina += math.min(amount, state.maximum - state.stamina)
+	state.strength += math.min(amount, state.capacity - state.strength)
 end
 
 function CombatState.GetHorizontalMultiplier(state: State, now: number): number
@@ -460,8 +478,6 @@ function CombatState.TryAttack(
 	local readyAt = followUpAt or math.max(state.swingEndsAt, state.nextAttackAt)
 	if
 		not isFinite(now)
-		or not isFinite(tuning.cost)
-		or tuning.cost < 0
 		or not isFinite(tuning.cooldownSeconds)
 		or tuning.cooldownSeconds < 0
 		or not isFinite(tuning.durationSeconds)
@@ -469,11 +485,9 @@ function CombatState.TryAttack(
 		or state.phase ~= "Lowered"
 		or not isFinite(readyAt)
 		or at < readyAt
-		or state.stamina < tuning.cost
 	then
 		return false
 	end
-	state.stamina -= tuning.cost
 	state.nextAttackAt = at + tuning.cooldownSeconds
 	state.swingEndsAt = at + tuning.durationSeconds
 	return true
@@ -489,21 +503,19 @@ function CombatState.BeginGuard(
 	if not isFinite(sequence) or sequence % 1 ~= 0 or sequence <= state.lastGuardSequence then
 		return false
 	end
-	-- A rejected held input cannot become a fresh guard when Stamina or an action lock recovers.
+	-- A rejected held input cannot become a fresh guard when a charge or action lock recovers.
 	state.lastGuardSequence = sequence
 	local at = state.lastUpdatedAt
 	if
 		not isFinite(now)
-		or not validShield(tuning, state.maximum)
+		or not validShield(tuning)
 		or state.phase ~= "Lowered"
 		or at < state.swingEndsAt
-		or state.stamina < tuning.minimum
+		or state.strength < 1
 	then
 		return false
 	end
 	state.shield = {
-		cost = tuning.cost,
-		minimum = tuning.minimum,
 		raiseSeconds = tuning.raiseSeconds,
 		raiseTimeoutSeconds = tuning.raiseTimeoutSeconds,
 		lowerSeconds = tuning.lowerSeconds,
@@ -557,15 +569,15 @@ function CombatState.Block(state: State, now: number): (boolean, number)
 	if not isFinite(now) or not shield or not state.protecting then
 		return false, 0
 	end
-	if state.stamina < shield.minimum or state.stamina < shield.cost then
+	if state.strength < 1 then
 		startLowering(state, state.lastUpdatedAt, true)
 		CombatState.Advance(state, state.lastUpdatedAt)
 		return false, 0
 	end
-	-- Price the slide after any burn tick and before the block spends Stamina.
-	local pressure = ShieldPressure.Level(state.stamina, state.maximum, shield.cost, shield.minimum)
-	state.stamina -= shield.cost
-	if state.stamina < shield.minimum then
+	-- Use pre-impact strength so the last block gets the strongest slide.
+	local pressure = ShieldPressure.Level(state.strength, state.capacity)
+	state.strength -= 1
+	if state.strength < 1 then
 		startLowering(state, state.lastUpdatedAt, true)
 		CombatState.Advance(state, state.lastUpdatedAt)
 	end

@@ -25,7 +25,7 @@ the visual direction; it does not require every depicted creature or structure.
 
 - Arena capture: eight players maximum, with a target of six capturable Mythlings in both quiet
   and full servers; replace captured or despawned Mythlings within three seconds.
-- Non-lethal positional combat uses Stamina, knockback, and temporary immunity. **Sword & Shield**
+- Non-lethal positional combat uses Shield strength, knockback, and temporary immunity. **Sword & Shield**
   is the only launch weapon archetype. The wooden starter set supports Arena combat with
   pressure on repeated blocks. The starter and six Stage 1 elemental sets each occupy one
   Equipment slot. Rarity is independent of stage. Elemental recipes and Featured offers stay
@@ -101,7 +101,7 @@ damage.
 | Crafting Station | A permanent facility included with every Base that runs one time-based Equipment job at a time at launch; expanded queues are planned for a future update. |
 | Combat Loadout | The player's equipped item, which determines what they hold in both hands. |
 | Hotbar | A planned post-launch set of six Consumable slots; it does not hold Equipment and is not displayed in the MVP. |
-| Stamina | A player resource consumed by Arena weapon actions and Shield impacts; it recovers gradually only while the Shield is lowered. |
+| Shield strength | The number of charges left for blocking. Each block spends one charge. Charges recover while the Shield is fully lowered. |
 
 Stage numbers in this document and content configuration explain progression only. Players see
 named Mythling forms and Equipment, their rarity, and relevant statistics. Evolution and future
@@ -212,7 +212,7 @@ restart their profile, regrant the starter set, or interrupt their Shrine and Cr
 Public prototype chat commands also allow `/admin teleport <element>` and `/admin teleport base`.
 They move only the requesting player to an authored island landing point or their own Base spawn.
 An island without a landing marker is unavailable. Teleporting does not respawn the character,
-refill Stamina, reset action limits, clear active or pending effects, or change progression. Leaving
+refill Shield strength, reset action limits, clear active or pending effects, or change progression. Leaving
 a Capture Ring uses ordinary boundary rules. The command does not grant new combat actions outside
 the Arena.
 
@@ -280,10 +280,9 @@ available through its existing free action.
 - Gold and Inventory/Shop buttons are always visible. Base, Shrine, and Crafting Station menus use
   nearby Proximity Prompts. While these management menus are open, voluntary movement is locked,
   as with Inventory, until the menu closes. Production and started crafting continue normally.
-  The Arena adds Attack/Shield controls and Stamina; the Shield control
-  indicates insufficient Stamina. Active or pending elemental effects remain readable outside the
-  Arena, and Stamina stays visible while an existing Fire effect continues there. Combat controls
-  remain unavailable outside the Arena. No Hotbar is displayed at launch.
+  In the Arena, tap the playfield to attack on mobile. A segmented ring around the Shield button
+  shows remaining charges and progress toward the next block. Combat controls disappear outside
+  the Arena. Active or pending elemental effects remain readable there. No Hotbar appears at launch.
 - Capture progress is displayed above the contested Mythling, with the player's own meter prominent
   and the leading rival's progress shown when contested. Arena actions must be reachable while
   moving and must not require precise taps on a Mythling.
@@ -308,10 +307,9 @@ Players can equip **one Sword & Shield at a time** or leave both hands empty.
 - Guard remains unavailable while a two-handed weapon is equipped, including when sheathed.
   Players can equip a Sword & Shield to replace it. Nothing previously held returns automatically.
 - At the same Equipment stage, two-handed weapons offer stronger knockback in exchange for losing
-  Shield access. Start with that tradeoff; slower attacks or higher attack Stamina costs are not
-  automatic requirements and should be added only if testing shows they are needed.
-- Shields retain meaningful knockback protection against two-handed weapons. Stronger attack force
-  does not automatically break guard or increase the Shield's configured impact Stamina cost.
+  Shield access. Consider slower attacks only if playtests show they are needed.
+- Shields retain meaningful protection against two-handed weapons. A stronger hit still spends
+  one charge on a successful block and follows the same guard break rules.
 
 Additional archetypes arrive after launch. Compatibility and the stronger-knockback benefit are
 settled; the choice of archetypes, such as a staff or hammer, their update order, exact values, and
@@ -405,9 +403,9 @@ still starts at level 1 with 0 XP.
 
 - Wild Mythling models do not physically block players or provide a surface to stand on. Player
   bodies use Roblox's default physical collision behavior in the Arena, including normal blocking
-  and displacement from contact. There is no custom walking-push mechanic, push strength, or contact
-  Stamina cost. Guarding and temporary weapon-knockback immunity do not change these body collisions;
-  ordinary contact does not count as a weapon hit, Shield block, or immunity trigger.
+  and displacement from contact. There are no custom walking-push forces. Guard and temporary
+  weapon-knockback immunity leave these collisions unchanged. Ordinary contact cannot spend
+  Shield strength, count as a weapon hit or Shield block, or trigger immunity.
 - Each Mythling is an independent contest; capture progress is never shared between players or
   between Mythlings. Moving to another ring leaves earlier meters decaying normally.
 - Use one server-verified membership rule for capture progress, uninterrupted-visit tie priority,
@@ -449,7 +447,7 @@ Leaving sheathes mounted gear and disables attack and guard without
 changing the saved Loadout or clearing existing elemental effects. The approved [client-reported sword
 architecture](TECHNICAL_DESIGN.md#client-reported-sword-combat) prioritizes responsive visible
 contact and is not fully exploit-resistant. Preserve that exception; do not substitute a server hit
-scan. Capture, Stamina, eligibility, possessions, and rewards remain server-authoritative.
+scan. Capture, Shield strength, eligibility, possessions, and rewards remain server-authoritative.
 
 #### Weapon actions
 
@@ -462,7 +460,7 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
   the opponent, turns the camera or redirects movement.
 - A second input can chain into a horizontal sweep across roughly 140° in front of the
   player, including after a miss or a block. Players can turn between cuts.
-  Each swing costs 20 Stamina and resolves contact independently.
+  Each swing resolves contact independently.
   Keep normal immunity, so hitting someone once does not guarantee a second hit.
 - A fresh tap or click can queue the sweep immediately after the first release. Remember
   only one input. The sweep can start from 0.55 through 1.20 seconds after the opener,
@@ -474,11 +472,10 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
   guard or a forced guard break cannot queue an attack.
 - Movement stays available throughout sword recovery. A held movement direction
   resumes when the Shield finishes lowering, subject to existing movement restrictions.
-- A player needs enough Stamina, a ready weapon cooldown, and no active Shield action to attack. An
-  activated swing consumes its full Stamina cost even when it misses; rejected actions do not
-  consume Stamina.
+- Sword attacks consume no resource. Even with an empty Shield, a player can swing as soon as
+  the weapon cooldown, recovery and guard transitions allow it.
 - Sword contact follows the visible blade during the swing's contact window. One swing can reach
-  multiple opponents, once each, for a single attack cost. Each defender's guard and immunity
+  multiple opponents, once each. Each defender's guard and immunity
   resolve independently. A Shield protects its wearer. Solid scenery still blocks the sword.
   Merely approaching another player without swinging cannot produce a hit.
 - Attacks produce immediate local swing and contact feedback. A confirmed hit applies one knockback
@@ -499,15 +496,15 @@ scan. Capture, Stamina, eligibility, possessions, and rewards remain server-auth
 - Short drops have a light landing and 0.10 seconds of recovery. Hard landings have a
   deeper crouch, more dust, a stronger thud and 0.20 seconds of recovery including the skid.
   Held movement resumes through the standard controls when recovery ends, subject to guard
-  and elemental restrictions. The usual Stamina, cooldown and guard rules still apply.
+  and elemental restrictions. The usual cooldown and guard rules still apply.
   Normal jumps and blocked Shield slides skip this launch recovery.
-- After a launch or paid Shield block, all players see a soft white outline on the immune
+- After a launch or Shield block, all players see a soft white outline on the immune
   character. It pulses gently and fades as protection ends. Reduce Motion keeps the outline
   steady before the fade. A blade crossing an immune opponent shows two pale streaks to the
-  attacker, without a hit pause, impact sound, or additional block cost.
+  attacker, without a hit pause, impact sound, or loss of a Shield charge.
 - A confirmed unblocked hit briefly pauses the attacker's swing animation. Several hits on one
   swing produce a short stutter, with visible blade movement between pauses. Movement, launch,
-  guard, Stamina and cooldown clocks continue normally.
+  guard, Shield recovery and cooldown clocks continue normally.
 - Cosmetic effects never change capture progress, hit eligibility, immunity, or rewards.
 
 #### Elemental sword effects
@@ -518,23 +515,23 @@ playtests follow model and animation integration after the MVP.
 Each first-crafted elemental sword has **one automatic effect on an accepted, unblocked hit**,
 subject to the overlap rules below.
 The plain wooden sword has no elemental effect. All swords retain the same base reach, contact
-geometry, attack timing, Stamina cost, and horizontal/vertical knockback; an elemental effect is
+geometry, attack timing, and horizontal/vertical knockback. An elemental effect is
 the crafted sword's advantage. Equal base statistics do not mean identical final combat behavior.
 Crafted and Featured copies of the same named sword have the same effect.
 
 | Element | Effect | Combat role |
 | --- | --- | --- |
-| Fire | A brief burn drains the opponent's Stamina over time, with visible flames. | Pressure their ability to attack and guard. |
+| Fire | A brief burn drains the opponent's Shield strength over time, with visible flames. | Weaken their next guard. |
 | Water | Briefly slows the opponent's walking. | Delay their return to a Capture Ring. |
 | Earth | Vines briefly prevent walking and jumping after the opponent lands. They can still attack, guard, and be moved by knockback. | Temporarily hold the opponent's position without anchoring them against displacement. |
 | Air | Adds horizontal push to the same accepted hit. | Push the opponent farther from the Capture Ring. |
 | Light | Briefly reduces the opponent's outgoing horizontal weapon knockback. | Weaken their ability to displace other players. |
-| Dark | Returns a small portion of the attacker's spent Stamina. | Reward successful hits with better endurance. |
+| Dark | Restores a fraction of a Shield charge to the attacker. | Reward successful hits with faster defensive recovery. |
 
 - Effects use the existing Attack action, with no extra buttons or special reactions between elements.
-  Misses, rejected hits, and hits rejected during knockback immunity grant no effect or Stamina
-  return. A successful Shield block prevents the new effect, including Dark's benefit to the
-  attacker; it does not cleanse an effect already applied by an earlier unblocked hit.
+  Misses, rejected hits and contacts during knockback immunity grant no effect. A successful
+  block also prevents a new effect, including Dark's benefit to the attacker. Existing effects
+  continue through a block.
 - Each player can have **one lingering negative effect at a time**: Fire, Water, Earth, or Light.
   The first accepted effect wins, regardless of element or attacker. Later timed effects are
   ignored; they cannot replace, stack with, extend, or queue behind the current effect. Ignoring
@@ -543,7 +540,7 @@ Crafted and Featured copies of the same named sword have the same effect.
   Repeated hits cannot extend its landing deadline or queue another root. After the root ends,
   a brief recovery window prevents another Earth root from any attacker. That window blocks Earth
   only; another timed effect can apply if the player has no active or pending negative effect.
-- Air's extra push and Dark's Stamina return are immediate effects and do not occupy this limit.
+- Air's extra push and Dark's Shield restoration are immediate effects outside this limit.
   They can still apply when the target has a timed effect, subject to the same accepted,
   unblocked-hit requirement and knockback-immunity checks.
 - Water and Earth restrict voluntary movement only. They do not stop forced knockback or change
@@ -551,15 +548,13 @@ Crafted and Featured copies of the same named sword have the same effect.
   progress still follow the ordinary position and eligibility rules.
 - Water changes walking speed only. A pending Earth root permits steering until landing.
   Active roots and Shield use prevent steering without canceling any existing launch momentum.
-- Fire drains Stamina while normal recovery still follows the existing Shield rules. It can reduce
-  net recovery while fully lowered; it does not independently switch regeneration off. Stamina
-  cannot fall below zero, and falling below the guard minimum forces the Shield to lower normally.
+- Fire drains Shield strength even as a lowered Shield recovers. Strength stays at or above
+  zero. If a burn leaves less than one charge during guard, the Shield must lower.
+  Holding guard causes no drain of its own.
 - Air's additional push is part of the original hit's reaction, not a second hit or an immunity
   bypass. Light reduces the complete outgoing horizontal weapon force, including Air's bonus.
-  Neither effect changes upward launch, Shield slides, or the defender's Shield block cost.
-- Dark returns Stamina only after an accepted, unblocked hit and never above maximum. Its return
-  must stay small enough that repeated successful attacks at the one-second cadence still consume
-  Stamina overall after normal recovery; it cannot make continuous full-rate attacks sustainable.
+  Neither effect changes upward launch, Shield slides, or the number of charges spent per block.
+- Dark restores Shield strength only on an accepted, unblocked hit. It cannot exceed capacity.
 - Leaving or re-entering the Arena does not clear, pause, or restart active or pending elemental
   effects or their timers. Fire continues ticking outside the Arena, and an already pending Earth
   root can activate on landing there. Earth's landing timeout and post-root recovery window also
@@ -584,12 +579,12 @@ copies. They are trial values to validate with actual knockback, ring sizes, and
 
 | Element | Initial effect value | Timing |
 | --- | --- | --- |
-| Fire | Drain 15 Stamina per second; 30 total before regeneration. | 2 seconds from the accepted hit. |
+| Fire | Drain 0.5 Shield charges per second, one total before recovery. | 2 seconds from the accepted hit. |
 | Water | Reduce walking speed by 25%. | 2 seconds from the accepted hit. |
 | Earth | Prevent walking and jumping for 0.75 seconds. | Starts on landing after the hit's knockback. |
 | Air | Add 15% to horizontal weapon knockback. | Part of the same accepted hit. |
 | Light | Reduce outgoing horizontal weapon knockback by 20%, including any Air bonus. | 2 seconds from the accepted hit. |
-| Dark | Return 3 Stamina to the attacker, capped at maximum Stamina. | Once per accepted, unblocked hit. |
+| Dark | Restore 0.1 Shield charges to the attacker, capped at capacity. | Once per accepted, unblocked hit. |
 
 - Fire, Water, and Light timers start on the hit and continue during airborne movement. Earth
   starts its root on the first landing after that hit's knockback, not on the grounded frame
@@ -598,18 +593,15 @@ copies. They are trial values to validate with actual knockback, ring sizes, and
 - After Earth's root ends, **3 seconds of protection against another Earth root** begin. Other
   timed effects can still apply when the negative-effect limit is free. A pending root that
   expires without activating does not grant this post-root recovery window.
-- Fire does not disable normal recovery. With no other actions or effects, a fully lowered player
-  starting at 100 Stamina loses 30 to the burn and recovers 20 over its two seconds, ending at 90.
-  Guard phases grant no recovery, and all existing guard-minimum and zero-Stamina limits apply.
+- Over two seconds of Fire, a fully lowered wooden Shield starting at three charges loses one
+  charge and recovers two thirds, leaving 2⅔ charges. Two complete blocks remain available.
 - Light scales the total horizontal push after Air's bonus. An Air sword used while its attacker
   is affected by Light therefore produces `1.15 × 0.80 = 0.92` times the ordinary horizontal force.
   These percentages describe force; actual travel distance depends on movement and collisions.
-- Dark still requires the full 20 Stamina to start the attack. It returns 3 per accepted
-  unblocked opponent up to maximum Stamina. A single unblocked hit costs 17 before recovery,
-  two cost 14 and a swing with no unblocked hits costs 20. Check crowded fights for balance
-  because four unblocked opponents plus one second of normal recovery can cover a swing.
+- Dark restores 0.1 charges per unblocked opponent. Two unblocked hits on the same swing
+  restore 0.2 charges, subject to capacity. A miss or block restores nothing.
 
-Pay particular attention to Fire's Stamina pressure and Earth's movement restriction during
+Pay particular attention to Fire's Shield pressure and Earth's movement restriction during
 validation. The initial values do not establish that the six effects are equally strong.
 
 #### Shield actions
@@ -621,87 +613,55 @@ validation. The initial values do not establish that the six effects are equally
   swipe. Finish the current swing before raising. A fresh hold while lowering also waits
   for that transition to finish. Releasing early cancels the hold without restoring the
   swipe. A guard break requires a fresh press.
-- Guard requires a configured positive minimum Stamina, at least the full block cost. Below that
-  threshold, the Shield cannot be raised or remain protective. No partial-cost or zero-Stamina
-  block.
-- **Stamina recovers only while fully lowered.** Raising, guarding, and lowering grant no recovery;
-  time spent in those states can never be credited afterward. Recovery begins as soon as lowering
-  finishes, including after a guard break, with no additional delay.
-- Protection follows animation transitions, but insufficient Stamina, Arena exit, or unequip removes
-  it immediately. The bubble reflects actual protection, not an unfinished lowering animation.
-- An eligible Shield absorbs weapon hits from any direction. Each accepted block spends the **defender's**
-  full impact cost, slides them away from the hit, grants temporary immunity, and sparks on the
-  bubble. The attacker separately pays their weapon cost.
-- **Shield pressure** increases the ground given up on each block. The server checks how
-  many full blocks the defender can still afford just before payment. A fresh Shield slides
-  at 80% of its configured speed. Each lost block increases that speed in equal steps until
-  the last affordable block reaches 100%. The wooden Shield starts at 32, then 36, then 40
-  studs per second. The slide duration and guard coverage stay the same.
-- The shell turns amber and cracks as pressure builds. Rose with three cracks means one
-  block remains. The touch Shield shows an exclamation mark at that point. Lowering guard
-  lets Stamina recover, easing pressure as each additional block becomes affordable.
-- A paid block that leaves too little Stamina immediately removes protection and lowers the Shield.
-  Guard can resume only after recovery and a fresh input. Without eligible protection, normal
-  unshielded knockback applies, subject to immunity.
-- Guard prevents voluntary walking and jumping; forced sliding still applies.
+- Guard needs one complete Shield charge. Holding guard alone never spends strength.
+  Raising, guarding and lowering pause recovery and preserve any partial charge.
+- Each accepted block uses one charge. An eligible Shield absorbs hits from any direction,
+  slides the defender away from the attacker, grants temporary knockback immunity and sparks
+  on contact. Rejected hits, including contacts during immunity, use no charges.
+- If less than one charge remains after a block, that hit still receives full protection,
+  the usual Shield slide and immunity. The Shield breaks and immediately loses protection.
+  The defender needs one complete charge and a fresh press to guard again. Holding through
+  recovery cannot automatically restart guard.
+- Protection follows animation transitions. Insufficient strength, Arena exit or unequip
+  removes protection immediately. Guard prevents voluntary walking and jumping. Forced
+  sliding still applies, so even a successful block can push a defender out of a Capture Ring.
+- **Shield strength recovers only while fully lowered**, including during sword attacks.
+  Recovery begins as soon as lowering finishes, even after a break. Lowering, raising again,
+  crossing the Arena boundary or swapping Equipment cannot reset progress or refill the Shield.
+  Changing capacity preserves the fraction of maximum strength left.
+- **Shield pressure** depends on the number of complete charges just before impact. A full
+  Shield slides at 80% of its configured speed. Each lost block increases that speed in equal
+  steps to 100% on the last available block. On wood the three speeds are 32, 36 and 40 studs
+  per second. Slide duration and guard coverage stay the same.
+- The shell turns amber and cracks as pressure builds. Rose with three cracks means one block
+  remains. The touch Shield shows an exclamation mark at that point. Its segmented ring tracks
+  charges and recovery even with guard down. Each completed segment restores one usable block.
 
-Use these initial guard targets when starting at **full Stamina**, keeping the same Shield raised
-continuously with no intervening recovery or other Stamina drain, such as an existing Fire burn:
+The server validates guard eligibility and tracks strength as specified in
+[Technical Design](TECHNICAL_DESIGN.md#shield-strength-and-guard-accounting).
 
-| Shield | Accepted blocks before Stamina forces lowering |
-| --- | --- |
-| Wooden starter Shield | 3 |
-| First-crafted elemental Shield, all six variants | 4 |
+#### Initial Shield strength and attack tuning
 
-The final counted hit is still fully blocked and produces the normal reduced slide and temporary
-immunity; its Stamina cost then leaves the player below the guard threshold, forcing the Shield
-down. Hits rejected during immunity do not spend block Stamina or count toward these totals.
-These are Stamina-balance targets, not Equipment durability or a separate block-charge system.
-All six crafted Shield variants share the same values, including copies bought from Featured.
-Blocking can still push a player out of a Capture Ring before reaching the stated count.
-The initial values below produce these targets without adding a separate block allowance.
-
-The server validates guard eligibility and enforces Stamina consumption and regeneration as
-specified in [Technical Design](TECHNICAL_DESIGN.md#stamina-and-guard-accounting).
-
-#### Initial Stamina and attack tuning
-
-Use these configurable starting values for wooden starter Equipment and all six first-crafted
-elemental variants, including Featured copies:
+These starting values apply to the wooden set and all six crafted variants, including Featured
+copies. Each Shield starts full on character spawn or respawn.
 
 | Setting | Initial value |
 | --- | --- |
-| Maximum Stamina | 100 |
-| Stamina on character spawn, including respawn after reset | 100 |
-| Sword attack cost | 20 |
+| Wooden Shield capacity | 3 charges |
+| First-crafted Shield capacity | 4 charges |
+| Time to recover one charge while fully lowered | 3 seconds |
 | Minimum interval between sword starts | 1 second normally, 0.55 seconds for the linked sweep |
 | Sword recovery before guard | 0.60 seconds from each start and until the swing finishes |
 | Shield raise and lower minimums | 0.12 seconds to raise, 0.10 seconds to lower |
-| Recovery while the Shield is fully lowered | 10 Stamina per second |
-| Wooden Shield block cost and minimum guard Stamina | 30 each |
-| First-crafted Shield block cost and minimum guard Stamina | 25 each |
 
-The wooden Shield's three paid blocks leave 10 Stamina, below its 30-Stamina guard requirement;
-the crafted Shield's four blocks leave zero. The final block still protects before the Shield
-lowers. Raising or keeping a Shield active always requires enough Stamina for its next full block.
+From empty, a fully lowered Shield can block again after three seconds. Without additional
+hits or effects it takes nine seconds to refill a wooden Shield and twelve for a crafted
+Shield. For example, lowering a wooden Shield at one charge for 1.5 seconds restores half a
+charge. Re-raising pauses recovery at 1.5 charges, enough for one block. That block breaks
+guard with half a charge left. Another 1.5 seconds fully lowered makes guard available again.
 
-Recovery continues during sword attacks while the Shield is fully lowered. With no further
-spending, recovering from zero takes two seconds to afford an attack and ten seconds to fill the
-bar. These times begin once the Shield is fully lowered; raising, guarding, and lowering recover
-nothing. A miss still spends the accepted swing's 20 Stamina, and rejected actions spend none.
-
-At one accepted swing each second from full Stamina, with continuous recovery and no intervening
-guard, other costs, or elemental Stamina changes, nine swings can start at seconds 0 through 8.
-The next request at second 9 lacks Stamina; another swing becomes affordable at second 10.
-This reference assumes the swing's
-action lock permits that cadence. The normal one-second interval is measured start to start.
-Only the second cut of a chain may shorten the opener's recovery. Attacks at this
-one-second cadence cannot continue indefinitely on recovery alone; slower, paced attacks can
-remain sustainable.
-
-Initialize Stamina on character spawn; Arena entry/re-entry and Equipment changes do not refill
-it or reset action limits. Swing contact windows, guard transition durations, immunity, and
-knockback still require tuning together in the Arena.
+Sword intervals are measured start to start. Only the second cut of a chain may shorten
+the opener's recovery. Arena entry and Equipment changes preserve action limits.
 
 ## 7. Bases, shrines, and production
 
@@ -925,7 +885,7 @@ Each elemental variant has its own name and appearance. Its name identifies the 
 | Dark | Nyx Sword & Shield |
 
 The sword in each crafted set adds an elemental effect while retaining the wooden sword's
-base statistics. From full Stamina, the Shield in a crafted set allows four paid blocks and
+base statistics. A fully charged crafted Shield allows four consecutive blocks and
 the starter Shield allows three under the baseline conditions in [Shield actions](#shield-actions).
 Tune these advantages to retain the beginner capture route in the acceptance criteria.
 **Stage 1 is the MVP's highest Equipment stage.** Stage 2 and later upgrades arrive in future
@@ -950,7 +910,7 @@ Epic, Legendary, and Mythical Equipment are future content. These are assignment
 not a universal formula linking upgrade position to rarity. Future upgrades need not increase rarity
 at every step; their item definitions and rarity assignments require a separate content decision.
 
-All six Stage 1 swords share the wooden sword's base statistics, timing, Stamina cost, and contact
+All six Stage 1 swords share the wooden sword's base statistics, timing and contact
 geometry. Each adds its element's [sword effect](#elemental-sword-effects). All six Stage 1 Shields
 share one set of gameplay values and behavior, with no elemental Shield abilities. Variants reuse
 the base sword and Shield models with recolors and relevant effect visuals. Future upgraded stages
@@ -1240,7 +1200,7 @@ work for it beyond using data-driven content patterns.
 
 Owned Mythlings and progression, Materials, Gold, Equipment/Loadout, Inventory upgrades, current
 Shop purchase allowances, Base/Shrine state, unlocks, and active Crafting Jobs persist. Offline
-production and crafting follow their rules. Capture meters, Stamina, Shield state, immunity,
+production and crafting follow their rules. Capture meters, Shield strength, guard state, immunity,
 elemental combat effects, and live contests are temporary; disconnect or server shutdown clears
 them. Reset follows the Base-spawn rule in player flow and clears that character's active and
 pending elemental effects and all capture progress. Crossing the Arena boundary or changing
@@ -1253,7 +1213,7 @@ in Inventory. Converting the pair does not grant another copy or charge the play
 
 The server validates possessions, currency, eligibility, and rewards. Pending UI is allowed;
 unconfirmed grants cannot appear owned. Rejections do not spend costs or grant the requested result,
-though normal elapsed production/Stamina accounting may advance. Retries cannot duplicate rewards or
+though normal production and Shield recovery may advance. Retries cannot duplicate rewards or
 refunds. Preserve the documented combat exception.
 
 [Technical Design](TECHNICAL_DESIGN.md) owns configuration schemas, save data, transactions, and
@@ -1304,7 +1264,7 @@ checks belong in Technical Design and README.
    reset/disconnect cleanup, exact ties, and exactly one award. Check completion at the countdown
    deadline, empty-ring despawn, overtime with preserved meters, new entrants, full-inventory
    occupants, and the last occupant leaving/resetting/disconnecting. Overtime still counts toward
-   availability; ended contests cannot resume. Exercise misses, single and multi-hit swings, full-cost blocks,
+   availability; ended contests cannot resume. Exercise misses, single and multi-hit swings, blocks,
    and normal jumps within the ring, including the sole occupant jumping at expiry or in overtime.
    Verify that these jumps preserve capture progress and tie priority. Crossing the horizontal
    edge or exceeding the finite vertical allowance starts normal decay and ends that visit;
@@ -1313,30 +1273,27 @@ checks belong in Technical Design and README.
    Confirm no guarded-time recovery, overlapping attack/protection, or health damage. Verify recovery
    starts as soon as lowering finishes after release or guard break, with fresh eligible input
    required to guard again.
-   From full Stamina, with no existing Fire burn or other Stamina change, hold the same Shield
-   continuously and verify automatic lowering after three
-   accepted blocks with the wooden starter Shield. Verify four for every first-crafted elemental
-   variant, including Featured copies, in automated tests until live integration. Check each
-   increase in slide speed and the last-block warning. Space valid hits beyond immunity.
-   Rejected hits spend no Stamina. The final block still protects and slides before guard becomes
-   unavailable. Repeat from partially spent Stamina; do not grant a fresh block allowance on raise
-   or equip. Ring displacement remains independent of the full-Stamina block count.
-   Verify the [initial Stamina values](#initial-stamina-and-attack-tuning): 100 maximum/spawn,
-   20 per accepted sword swing, 30/25 block costs and matching guard thresholds, and 10 per second
-   recovery only when fully lowered. Check recovery during attacks, paid misses, zero recovery
-   during every guard phase, start-to-start cooldown enforcement, and no refill from Arena entry
-   or Equipment changes. Check the nine-swing reference without elemental Stamina changes and with
-   action timing that permits one-second starts, then verify animation locks and immunity separately;
+   Verify the [initial Shield and attack tuning](#initial-shield-strength-and-attack-tuning).
+   From full strength, hold guard without taking hits and confirm no drain. Space hits beyond
+   immunity. Check each increase in slide speed and the last-block warning. A wooden Shield
+   blocks three times. Verify four blocks on all crafted and Featured copies in automated
+   tests until live integration. Rejected hits cost no charges. The last block still protects
+   and slides before guard becomes unavailable. Ring displacement remains independent of capacity.
+   Check the segmented touch ring while lowering, re-raising mid-charge and recovering from
+   a break. Each three seconds fully lowered adds one charge. Preserve fractional progress
+   through repeated holds, Arena re-entry and Equipment swaps. Confirm that attacks and
+   misses neither spend strength nor interrupt recovery. Test swings with an empty Shield
+   and verify that weapon cooldowns, guard transitions and animation locks still apply.
    attempted swings are not guaranteed hits.
    Verify every [elemental sword effect](#elemental-sword-effects) on accepted unblocked hits,
    including identical behavior for crafted and Featured copies. Blocked/rejected hits grant no
-   new effect or Dark Stamina return. Check Fire alongside normal recovery and guard depletion,
+   new effect or Dark restoration. Check Fire alongside normal recovery and guard depletion,
    Water/Earth without blocking forced movement, Earth after landing with no queued/repeated roots
    during its recovery window, Air as one hit reaction, Light weakening outgoing horizontal force
-   without changing upward launch, Shield slides, or block costs, and Dark's cap and sustained-attack
-   constraint. Verify the [initial elemental effect values](#initial-elemental-effect-tuning),
-   including Fire's 100-to-90 fully lowered reference, Earth's landing deadline and post-root recovery,
-   Light's reduction of Air's complete horizontal push, and Dark charging 20 before returning 3.
+   without changing upward launch, Shield slides, or charges per block. Verify the
+   [initial elemental effect values](#initial-elemental-effect-tuning), including Fire's
+   fully lowered example, Earth's landing deadline and post-root recovery, Light's reduction
+   of Air's complete horizontal push and Dark's capped restoration per unblocked opponent.
    Across different elements and attackers, verify only the first timed negative effect applies, with no replacement,
    stacking, extension, or queue; ignored effects must not cancel normal hit knockback or immunity.
    A pending Earth root occupies the same limit until it ends or times out. Its recovery window
@@ -1344,7 +1301,7 @@ checks belong in Technical Design and README.
    Dark still apply on eligible hits against affected targets. Repeated Arena exits/re-entries near
    a Capture Ring and Equipment changes by either player must not clear, pause, or restart active
    effects, pending roots, landing timeouts, or root recovery windows. Check ongoing Fire and Earth
-   landing outside the Arena, with readable status feedback and Stamina visible during Fire.
+   landing outside the Arena, with readable status feedback.
    Reject new hits when either participant is outside the Arena; guard remains unavailable outside.
    Reset/disconnect must clear the affected character's active and pending effects and all capture
    progress.
@@ -1479,14 +1436,13 @@ checks belong in Technical Design and README.
   progression targets, upgrade saving targets, and approximately daily developed-Epic collection.
 - Equipment knockback/protection values, attack contact windows, full swing and guard transition
   durations, temporary immunity, and cosmetic effects. Validate them with the approved
-  [initial Stamina and attack tuning](#initial-stamina-and-attack-tuning) and three/four-block
-  Shield targets. Initial Stamina, costs, thresholds, recovery rate, and sword cooldown are set.
+  [initial Shield strength and attack tuning](#initial-shield-strength-and-attack-tuning),
+  including the three- and four-block targets and partial charge recovery.
 - Validate the [initial elemental effect values](#initial-elemental-effect-tuning), including
   Earth's landing timeout and recovery window, alongside ordinary combat and capture timing. Keep
   the approved six effect roles, unblocked-hit requirement, first-effect-wins limit for timed
-  negative effects (including pending Earth roots), immediate Air/Dark benefits, and Dark's
-  sustained-attack constraint. Arena transitions and Equipment changes preserve existing effects
-  and their timers.
+  negative effects (including pending Earth roots), immediate Air/Dark benefits and Shield
+  strength cap. Arena transitions and Equipment changes preserve existing effects and their timers.
 - Validate the starting Mythling payouts, Material prices, Equipment prices, and recipe quantities
   in [initial economy tuning](#initial-economy-tuning). The [Shop's initial tuning](#shop) fixes an
   shared hourly refresh, 10 of each Material, and one Featured Sword & Shield per player.

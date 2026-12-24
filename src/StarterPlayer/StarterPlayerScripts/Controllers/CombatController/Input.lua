@@ -11,7 +11,6 @@ local chain = runtime.swordChain
 local AttackTap = require(script.Parent.AttackTap)
 local AttackRecovery = require(script.Parent.AttackRecovery)
 local GuardBuffer = require(script.Parent.GuardBuffer)
-local Stamina = require(script.Parent.Stamina)
 local SwordAim = require(script.Parent.SwordAim)
 local SwordSweep = require(script.Parent.SwordSweep)
 local BladeTrail = require(script.Parent.BladeTrail)
@@ -98,7 +97,7 @@ function Input.Start()
 		sequence: number,
 		selection: EquipmentSelection.Selection,
 		startedAt: number,
-		paid: boolean,
+		accepted: boolean,
 		buffered: boolean,
 	}? =
 		nil
@@ -287,13 +286,9 @@ function Input.Start()
 			)
 	end
 
-	local function hasGuardStamina(profile: SharedTypes.EquipmentProfile): boolean
-		local stamina = localPlayer:GetAttribute("CombatStamina")
-		local minimum = profile.minimumGuardStamina or profile.impactStaminaCost
-		return type(stamina) == "number"
-			and type(minimum) == "number"
-			and minimum > 0
-			and stamina >= minimum
+	local function shieldStrength(): number
+		local strength = localPlayer:GetAttribute("ShieldStrength")
+		return if type(strength) == "number" then strength else 0
 	end
 
 	local function delayGuard(seconds: number, callback: () -> ())
@@ -312,8 +307,8 @@ function Input.Start()
 	end
 
 	local function discardBufferedInput()
-		-- A new hit or lost landing invalidates intent, not an already paid
-		-- attack, its contacts, Stamina cost or the normal cooldown.
+		-- A new hit or lost landing invalidates intent, not an already accepted
+		-- attack, its contacts or the normal cooldown.
 		opener = nil
 		queuedOpener = nil
 		releasedGuardAt = nil
@@ -493,7 +488,7 @@ function Input.Start()
 			return nil
 		end
 		local selection = EquipmentSelection.Resolve(character, "Left")
-		if not selection or not hasGuardStamina(selection.item.profile) then
+		if not selection or shieldStrength() < 1 then
 			return nil
 		end
 		return selection
@@ -618,7 +613,7 @@ function Input.Start()
 		if not selection then
 			return
 		end
-		-- Drop only an unsent second cut. Keep the paid swing, contacts and recovery intact.
+		-- Drop only an unsent second cut. Keep the accepted swing, contacts and recovery intact.
 		opener = nil
 		queuedOpener = nil
 		releasedGuardAt = nil
@@ -694,7 +689,7 @@ function Input.Start()
 				and sequence == first.sequence
 				and first.selection.character == character
 			then
-				first.paid = true
+				first.accepted = true
 			end
 		end
 	)
@@ -711,16 +706,7 @@ function Input.Start()
 		then
 			return nil
 		end
-		local selection = EquipmentSelection.Resolve(character, "Right")
-		local stamina = localPlayer:GetAttribute("CombatStamina")
-		if
-			not selection
-			or type(stamina) ~= "number"
-			or stamina + 0.001 < (selection.item.profile.staminaCost or 0)
-		then
-			return nil
-		end
-		return selection
+		return EquipmentSelection.Resolve(character, "Right")
 	end
 
 	local function getReadyWeapon(
@@ -767,16 +753,20 @@ function Input.Start()
 	local function attack(character: Model, buffered: boolean)
 		local selection, action = getReadyWeapon(character, buffered)
 		if not selection then
-			-- A queued swipe cannot wait for Stamina to regenerate or guard to end.
+			-- A queued swipe cannot wait for guard to end.
 			if buffered then
 				opener = nil
 			end
 			return
 		end
 		if action == "Queue" then
+			local lowering = releasedGuardAt ~= nil and not isFullyLowered(character)
 			queuedOpener = {
 				selection = selection,
-				expiresAt = os.clock() + runtime.attackRecovery.maxWaitSeconds,
+				expiresAt = AttackRecovery.QueueDeadline(
+					os.clock(),
+					if lowering then waitForLowerUntil else nil
+				),
 			}
 			return
 		end
@@ -785,7 +775,7 @@ function Input.Start()
 		if
 			first
 			and (
-				not first.paid
+				not first.accepted
 				or os.clock() < first.startedAt + chain.followUpSeconds
 				or (activeAttackTrack and activeAttackTrack.IsPlaying)
 			)
@@ -811,7 +801,7 @@ function Input.Start()
 				sequence = sequence,
 				selection = selection,
 				startedAt = now,
-				paid = false,
+				accepted = false,
 				buffered = false,
 			}
 		end
@@ -908,7 +898,7 @@ function Input.Start()
 		end
 		activeAttackTrack = track
 		if not track then
-			-- No visible swing to sample. The server still owns the accepted swing cost.
+			-- No visible swing to sample. The confirmed cooldown still applies.
 			clearActiveAttack()
 			return
 		end
@@ -1147,6 +1137,8 @@ function Input.Start()
 			root.Visible = true
 			local state: Types.GuardButtonState = "Unavailable"
 			local mounted = shield
+			local strength = shieldStrength()
+			local capacity = if mounted then mounted.item.profile.shieldCapacity or 0 else 0
 			if
 				isGuardRequested
 				and guardPhase == "Guarding"
@@ -1160,13 +1152,13 @@ function Input.Start()
 				mounted
 				and mounted.character == character
 				and Knockback.Phase(character) ~= "Flight"
-				and hasGuardStamina(mounted.item.profile)
+				and strength >= 1
 				and GuardBuffer.InWindow(os.clock(), attackLockedUntil)
 			then
 				state = "Ready"
 			end
 			shieldButton.Interactable = state ~= "Unavailable"
-			view.setActionState(state, Stamina.GuardPressure())
+			view.setActionState(state, strength, capacity)
 		end)
 		view.relayout()
 	end

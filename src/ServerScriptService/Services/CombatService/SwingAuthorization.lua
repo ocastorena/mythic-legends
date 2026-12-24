@@ -1,6 +1,6 @@
 --!strict
 -- ServerScriptService/Services/CombatService/SwingAuthorization
--- A paid swing admits one report per opponent, independently of the hit outcome.
+-- An accepted swing admits one report per opponent, independently of the hit outcome.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -76,7 +76,7 @@ function SwingAuthorization.TryStart(
 	end
 	local followUpAt: number? = nil
 	if request.previousSequence ~= nil then
-		-- Link to the paid opener independently of whether it contacted anyone.
+		-- Link to the accepted opener independently of whether it contacted anyone.
 		-- Its hit-report deadline is separate from the follow-up window.
 		local opener = attacks.current
 		if

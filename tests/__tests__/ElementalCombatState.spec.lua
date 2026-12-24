@@ -13,23 +13,21 @@ local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGloba
 local TIMED = { "fire_burn", "water_slow", "earth_root", "light_weaken" }
 local sword = Equipment.definitions.wooden_sword
 local ATTACK: CombatState.AttackTuning = {
-	cost = sword.staminaCost :: number,
 	cooldownSeconds = sword.cooldownSeconds :: number,
 	durationSeconds = 0.5,
 }
 
-local function newState(spawn: number?): CombatState.State
-	return CombatState.New(0, {
-		maximum = Equipment.combat.staminaMaximum,
-		spawn = if spawn ~= nil then spawn else Equipment.combat.staminaSpawn,
-		recoveryPerSecond = Equipment.combat.staminaRegenPerSecond,
+local function newState(strength: number?): CombatState.State
+	local state = CombatState.New(0, {
+		capacity = Equipment.definitions.wooden_shield.shieldCapacity,
+		rechargeSeconds = Equipment.combat.shieldRechargeSeconds,
 	})
+	state.strength = strength or state.capacity
+	return state
 end
 
 local function shield(): CombatState.ShieldTuning
 	return {
-		cost = 30,
-		minimum = 30,
 		raiseSeconds = 0.25,
 		raiseTimeoutSeconds = 1,
 		lowerSeconds = 0.25,
@@ -61,7 +59,7 @@ local function root(state: CombatState.State): number
 	return token
 end
 
-describe("Elemental CombatState Stamina accounting", function()
+describe("Elemental CombatState Shield Strength accounting", function()
 	it("integrates Fire and ordinary recovery as one partition-invariant net rate", function()
 		local lazy, frequent = newState(), newState()
 		apply(lazy, 0, "fire_burn")
@@ -70,22 +68,22 @@ describe("Elemental CombatState Stamina accounting", function()
 			CombatState.Advance(frequent, at)
 		end
 		CombatState.Advance(lazy, 2)
-		expect(lazy.stamina).toBe(90)
-		expect(frequent.stamina).toBeCloseTo(lazy.stamina, 10)
+		expect(lazy.strength).toBeCloseTo(3 - 1 / 3, 10)
+		expect(frequent.strength).toBeCloseTo(lazy.strength, 10)
 		expect(CombatState.GetEffect(lazy, 2)).toBeNil()
 		CombatState.Advance(lazy, 1)
 		CombatState.Advance(lazy, 2)
-		expect(lazy.stamina).toBe(90)
+		expect(lazy.strength).toBeCloseTo(3 - 1 / 3, 10)
 		CombatState.Advance(lazy, 2.5)
-		expect(lazy.stamina).toBe(95)
+		expect(lazy.strength).toBeCloseTo(3 - 1 / 6, 10)
 		CombatState.Advance(lazy, 20)
-		expect(lazy.stamina).toBe(100)
+		expect(lazy.strength).toBeCloseTo(3, 10)
 		local empty = newState(0)
 		apply(empty, 0, "fire_burn")
 		CombatState.Advance(empty, 2)
-		expect(empty.stamina).toBe(0)
+		expect(empty.strength).toBe(0)
 		CombatState.Advance(empty, 3)
-		expect(empty.stamina).toBe(10)
+		expect(empty.strength).toBeCloseTo(1 / 3, 10)
 	end)
 
 	it(
@@ -97,13 +95,13 @@ describe("Elemental CombatState Stamina accounting", function()
 					prepare: (CombatState.State) -> (),
 					samples: { number },
 					at: number,
-					stamina: number,
+					strength: number,
 					loweredAt: number,
 				}
 			} =
 				{
 					{
-						spawn = 33,
+						spawn = 1.1,
 						prepare = function(state)
 							expect(CombatState.BeginGuard(state, 0, 1, shield())).toBe(true)
 							expect(CombatState.Marker(state, 0, 1, "Raised")).toBe(true)
@@ -111,22 +109,22 @@ describe("Elemental CombatState Stamina accounting", function()
 						end,
 						samples = { 0.1, 0.2, 0.3, 0.9, 0.95, 1.5, 2 },
 						at = 2,
-						stamina = 13.5,
+						strength = 13.5 / 30,
 						loweredAt = 0.95,
 					},
 					{
-						spawn = 45,
+						spawn = 1.5,
 						prepare = function(state)
 							raise(state)
 							apply(state, 0.25, "fire_burn")
 						end,
 						samples = { 0.5, 1, 1.25, 1.4, 1.9, 2, 2.25 },
 						at = 2.25,
-						stamina = 17.5,
+						strength = 17.5 / 30,
 						loweredAt = 2,
 					},
 					{
-						spawn = 33,
+						spawn = 1.1,
 						prepare = function(state)
 							raise(state)
 							CombatState.ReleaseGuard(state, 1, 1, false)
@@ -134,7 +132,7 @@ describe("Elemental CombatState Stamina accounting", function()
 						end,
 						samples = { 1.1, 1.2, 1.3, 1.7, 1.75, 2, 3 },
 						at = 3,
-						stamina = 15.5,
+						strength = 15.5 / 30,
 						loweredAt = 1.75,
 					},
 				}
@@ -147,7 +145,7 @@ describe("Elemental CombatState Stamina accounting", function()
 				end
 				CombatState.Advance(lazy, scenario.at)
 				for _, state in { lazy, frequent } do
-					expect(state.stamina).toBeCloseTo(scenario.stamina, 10)
+					expect(state.strength).toBeCloseTo(scenario.strength, 10)
 					expect(state.phaseStartedAt).toBeCloseTo(scenario.loweredAt, 10)
 					expect(state.phase).toBe("Lowered")
 					expect(state.protecting).toBe(false)
@@ -160,17 +158,17 @@ describe("Elemental CombatState Stamina accounting", function()
 	it(
 		"removes depleted protection before another block without shortening forced lowering",
 		function()
-			local state = newState(33)
+			local state = newState(1.1)
 			raise(state)
 			apply(state, 0.25, "fire_burn")
 			CombatState.Advance(state, 0.451)
 			expect(state.phase).toBe("Lowering")
 			expect(state.protecting).toBe(false)
 			expect(state.phaseStartedAt).toBeCloseTo(0.45, 10)
-			local before = state.stamina
+			local before = state.strength
 			local blocked = CombatState.Block(state, 0.451)
 			expect(blocked).toBe(false)
-			expect(state.stamina).toBe(before)
+			expect(state.strength).toBe(before)
 			CombatState.ReleaseGuard(state, 0.5, nil, true)
 			expect(state.phaseStartedAt).toBeCloseTo(0.45, 10)
 			CombatState.Advance(state, 1.19)
@@ -179,50 +177,42 @@ describe("Elemental CombatState Stamina accounting", function()
 			expect(state.phase).toBe("Lowered")
 			-- Fractional refresh partitions must not turn an expiry/minimum tie into guard loss.
 			for _, step in { 2, 0.03, 0.07 } do
-				local exact = newState(60)
+				local exact = newState(2)
 				raise(exact)
 				apply(exact, 0.25, "fire_burn")
 				for index = 1, math.floor(2 / step) do
 					CombatState.Advance(exact, 0.25 + index * step)
 				end
 				CombatState.Advance(exact, 2.25)
-				expect(exact.stamina).toBeCloseTo(30, 10)
+				expect(exact.strength).toBeCloseTo(1, 10)
 				expect(exact.phase).toBe("Guarding")
 				expect(exact.protecting).toBe(true)
 				expect(CombatState.GetEffect(exact, 2.25)).toBeNil()
 				local paid, pressure = CombatState.Block(exact, 2.25)
 				expect(paid).toBe(true)
 				expect(pressure).toBe(1)
-				expect(exact.stamina).toBeCloseTo(0, 10)
+				expect(exact.strength).toBeCloseTo(0, 10)
 			end
 		end
 	)
 
-	it(
-		"charges the full swing before Dark refunds and never invents guard recovery or exceeds maximum",
-		function()
-			local poor = newState(17)
-			expect(CombatState.TryAttack(poor, 0, ATTACK)).toBe(false)
-			expect(poor.stamina).toBe(17)
-			local state = newState(20)
-			apply(state, 0, "light_weaken")
-			expect(CombatState.TryAttack(state, 0, ATTACK)).toBe(true)
-			expect(state.stamina).toBe(0)
-			CombatState.Refund(state, 0, 3)
-			expect(state.stamina).toBe(3)
-			expect(effect(state, 0).effectId).toBe("light_weaken")
-			expect(CombatState.TryAttack(state, 1, ATTACK)).toBe(false)
-			expect(state.stamina).toBe(13)
-			local guarding = newState(60)
-			raise(guarding)
-			CombatState.Refund(guarding, 5, 3)
-			expect(guarding.stamina).toBe(63)
-			expect(guarding.phase).toBe("Guarding")
-			local full = newState(99)
-			CombatState.Refund(full, 0, 3)
-			expect(full.stamina).toBe(100)
-		end
-	)
+	it("allows attacks with no charges and caps Dark restoration at full strength", function()
+		local state = newState(0)
+		expect(CombatState.TryAttack(state, 0, ATTACK)).toBe(true)
+		expect(state.strength).toBe(0)
+		CombatState.RestoreShield(state, 0, 0.1)
+		expect(state.strength).toBe(0.1)
+		expect(CombatState.TryAttack(state, 0.5, ATTACK)).toBe(false)
+		expect(CombatState.TryAttack(state, 1, ATTACK)).toBe(true)
+		expect(state.strength).toBeCloseTo(0.1 + 1 / 3)
+		local guarding = newState(2)
+		raise(guarding)
+		CombatState.RestoreShield(guarding, 5, 0.1)
+		expect(guarding.strength).toBeCloseTo(2.1)
+		local full = newState(2.99)
+		CombatState.RestoreShield(full, 0, 0.1)
+		expect(full.strength).toBe(3)
+	end)
 end)
 
 describe("Elemental CombatState overlap and deadlines", function()
@@ -397,22 +387,22 @@ describe("Elemental CombatState projections and cleanup", function()
 			local burn = table.clone(Effects.fire_burn)
 			expect(CombatState.ApplyNegative(fire, 0, "fire_burn", burn)).toBe(true)
 			local rawBurn = burn :: any
-			rawBurn.staminaPerSecond = 100
+			rawBurn.shieldDrainPerSecond = 100
 			rawBurn.durationSeconds = 100
 			CombatState.Advance(fire, 2)
-			expect(fire.stamina).toBe(90)
+			expect(fire.strength).toBeCloseTo(3 - 1 / 3, 10)
 		end
 	)
 
 	it(
-		"clears effects without refilling Stamina, resetting paid action timing, or reusing tokens",
+		"clears effects without refilling Shield Strength, resetting action timing, or reusing tokens",
 		function()
 			local state = newState()
 			expect(CombatState.TryAttack(state, 0, ATTACK)).toBe(true)
 			apply(state, 0, "fire_burn")
 			local token = effect(state, 0).token
 			CombatState.ClearEffects(state, 0.1)
-			expect(state.stamina).toBe(79.5)
+			expect(state.strength).toBeCloseTo(3 - 0.1 / 6, 10)
 			expect(state.nextAttackAt).toBe(1)
 			expect(state.swingEndsAt).toBe(0.5)
 			expect(CombatState.GetEffect(state, 0.1)).toBeNil()

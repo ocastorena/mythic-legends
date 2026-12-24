@@ -1,6 +1,6 @@
 --!strict
 -- ServerScriptService/Services/CombatService
--- Server-owned R15 loadouts, Arena state, Stamina, guard validation, and hit authorization.
+-- Server-owned R15 loadouts, Arena state, Shield Strength, guard validation, and hit authorization.
 
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
@@ -138,9 +138,7 @@ local function getRuntime(player: Player): CombatRuntime
 	end
 	local created: CombatRuntime = {
 		accounting = CombatState.New(os.clock(), {
-			maximum = Equipment.combat.staminaMaximum,
-			spawn = Equipment.combat.staminaSpawn,
-			recoveryPerSecond = Equipment.combat.staminaRegenPerSecond,
+			rechargeSeconds = Equipment.combat.shieldRechargeSeconds,
 		}),
 		immunityUntil = 0,
 		guardShield = nil,
@@ -228,22 +226,13 @@ local function getGuardProfile(player: Player): (LoadoutUtil.Selection?, Types.E
 end
 
 local function shieldTuning(profile: Types.EquipmentProfile): CombatState.ShieldTuning?
-	local cost, minimum = profile.impactStaminaCost, profile.minimumGuardStamina
+	local capacity = profile.shieldCapacity
 	local raise, raiseTimeout = profile.raiseSeconds, profile.raiseTimeoutSeconds
 	local lower, lowerTimeout = profile.lowerSeconds, profile.lowerTimeoutSeconds
-	if
-		not cost
-		or not minimum
-		or not raise
-		or not raiseTimeout
-		or not lower
-		or not lowerTimeout
-	then
+	if not capacity or not raise or not raiseTimeout or not lower or not lowerTimeout then
 		return nil
 	end
 	return {
-		cost = cost,
-		minimum = minimum,
 		raiseSeconds = raise,
 		raiseTimeoutSeconds = raiseTimeout,
 		lowerSeconds = lower,
@@ -283,7 +272,6 @@ local function publishRuntime(player: Player, runtime: CombatRuntime, now: numbe
 				then serverNow + state.earthProtectedUntil - now
 				else 0
 		)
-		currentCharacter:SetAttribute("HasStaminaBurn", effect ~= nil and effect.kind == "Burn")
 		currentCharacter:SetAttribute("GuardSequence", state.guardSequence)
 		currentCharacter:SetAttribute("GuardPhase", state.phase)
 		currentCharacter:SetAttribute("SwingLocked", now < state.swingEndsAt)
@@ -296,8 +284,8 @@ local function publishRuntime(player: Player, runtime: CombatRuntime, now: numbe
 			clearShieldBubble(currentCharacter)
 		end
 	end
-	player:SetAttribute("CombatStamina", state.stamina)
-	player:SetAttribute("MaxCombatStamina", state.maximum)
+	player:SetAttribute("ShieldStrength", state.strength)
+	player:SetAttribute("MaxShieldStrength", state.capacity)
 	player:SetAttribute("KnockbackImmune", now < runtime.immunityUntil)
 end
 
@@ -358,7 +346,15 @@ local function applyResolvedLoadout(player: Player, character: Model)
 		return
 	end
 	LoadoutUtil.WriteAttributes(character, data)
-	SwingAuthorization.Clear(getRuntime(player).attacks)
+	local runtime = getRuntime(player)
+	SwingAuthorization.Clear(runtime.attacks)
+	local shield = LoadoutUtil.Resolve(data, "Shield")
+	local capacity = shield and shield.item.profile.shieldCapacity
+	if capacity then
+		local now = os.clock()
+		CombatState.SetCapacity(runtime.accounting, now, capacity)
+		publishRuntime(player, runtime, now)
+	end
 	presentation.Rebuild(character)
 end
 
@@ -482,7 +478,6 @@ local function handleMeleeSwing(
 			then yaw
 			else nil,
 	}
-	local staminaCost = getNumber(profile.staminaCost, 0, 0, 1_000)
 	local cooldown = getNumber(
 		profile.cooldownSeconds,
 		Equipment.presentationDefaults.cooldownSeconds,
@@ -504,7 +499,6 @@ local function handleMeleeSwing(
 			request,
 			selection,
 			{
-				cost = staminaCost,
 				cooldownSeconds = cooldown,
 				durationSeconds = duration,
 			},
@@ -755,7 +749,6 @@ local function clearEffectAttributes(character: Model)
 	do
 		character:SetAttribute(name, 0)
 	end
-	character:SetAttribute("HasStaminaBurn", false)
 end
 
 local function clearAffectedCharacter(player: Player, character: Model)
@@ -1064,7 +1057,7 @@ function CombatService.Start()
 				handleMeleeSwing(player, pending.request, pending.selection)
 			end
 			-- A marker can arrive just before its minimum. Publish on the first eligible
-			-- frame instead of waiting up to another full Stamina observation interval.
+			-- frame instead of waiting up to another full state observation interval.
 			local state = runtime.accounting
 			local shield = state.shield
 			if state.queuedMarker and shield then

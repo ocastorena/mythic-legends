@@ -37,8 +37,8 @@ function GuardBuffer.CanWait(
 		and EquipmentSelection.Same(pending.selection, current)
 end
 
--- Use the matching paid swing's server deadline when available. The replicated
--- lock bit can stay true until the next periodic Stamina update.
+-- Use the matching accepted swing's server deadline when available. The replicated
+-- lock bit can stay true until the next periodic combat update.
 function GuardBuffer.Recovered(
 	localRemaining: number,
 	playing: boolean,

@@ -7,6 +7,12 @@ local tuning =
 
 local AttackRecovery = {}
 
+-- Keep an accepted tap through the matching voluntary release. A slow round
+-- trip can outlast the normal input buffer even when the player tapped on time.
+function AttackRecovery.QueueDeadline(now: number, loweringUntil: number?): number
+	return math.max(now + tuning.maxWaitSeconds, loweringUntil or now)
+end
+
 function AttackRecovery.Decide(
 	now: number,
 	nextStartAt: number,
@@ -15,7 +21,7 @@ function AttackRecovery.Decide(
 	landing: boolean?
 ): ("Start" | "Queue")?
 	-- A single late tap may span both recovery clocks. The normal deadline
-	-- and equipment/Stamina checks still have to pass at dispatch.
+	-- and equipment checks still have to pass at dispatch.
 	if landing then
 		return if nextStartAt < now + tuning.maxWaitSeconds then "Queue" else nil
 	end

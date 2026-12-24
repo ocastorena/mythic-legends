@@ -147,8 +147,8 @@ latency check. The script leaves those settings unchanged.
 
 The test starts two local clients and taps the playfield through simulated touch input.
 Before each trial the server and attacking client independently verify three settled frames
-at the starting positions. The attacker waits for loading to finish, the sword to be equipped,
-the guard and swing locks to clear, and enough Stamina for a swing.
+at the starting positions. The attacker waits for loading to finish, the sword to be equipped
+and the guard and swing locks to clear.
 Each player's first swing at 4.5 studs must produce one report and one confirmed hit. A swing
 at 7 studs must start and produce neither. The next trials use a running opponent and jumps
 at close and long range. The attacker waits to see the movement before tapping.
@@ -186,10 +186,12 @@ Wait for cleanup before saving. If Studio was interrupted, check for that script
 Using the same landscape phone and network settings, run
 [StudioShieldPressure.lua](tools/StudioShieldPressure.lua) from the Edit mode Command Bar.
 One client holds the wooden Shield while the other closes the gap and taps three times.
-Check for one guard, three payments leaving 70, 40 and 10 Stamina and slides of about
-7.9, 8.9 and 9.9 studs. The runner checks the attacker's view of the shell, the defender's
-touch warning and Stamina meter, protection on the last block and recovery without an
-automatic raise. It compares settled travel on the client and server. Wait for
+The three blocks leave two, one and zero charges and slide the defender about 7.9, 8.9 and
+9.9 studs. The runner checks both clients, including the pressure colors, ring divisions,
+last-block warning, final protection and server travel. While the shield is broken, the
+defender uses a second finger for a two-cut combo. The first full charge returns after
+three lowered seconds. Pressing the outer ring then raises guard again and pauses partial
+recovery. Releasing resumes the ring through full strength. Wait for
 `Workspace.Runtime.PressureTrial` to be removed before saving.
 
 ### Studio playtest inventory
@@ -371,7 +373,7 @@ See the [request/result contract](docs/TECHNICAL_DESIGN.md#atomic-loadout-implem
 
 Only a fresh successful selection change updates the current live character: it invalidates the
 old swing authorization, removes guard protection, and rebuilds attachments without resetting
-Stamina, cooldowns, swing locks, or an existing lowering deadline. Replays and unchanged selections
+Shield Strength, cooldowns, swing locks, or an existing lowering deadline. Replays and unchanged selections
 skip those runtime effects. Server actions require the exact owned instance, definition, finish,
 and matching hand-mounted model. Client attack/guard input uses private `EquipmentSelection` to
 bind prediction to the same instance/definition/finish and mounted model, Hitbox, and hand Motor6D.
@@ -1153,11 +1155,12 @@ and endpoint cleanup. Connected-player transport and durable saves remain separa
 
 Accepted, unblocked server hits now resolve the sword's configured effect from its authorized
 definition/finish. Fire, Water, pending/active Earth, and Light share one first-wins slot. Air scales
-only the same hit's horizontal launch, followed by any outgoing Light reduction; Dark refunds three
-Stamina only after the full swing cost and accepted hit. Paid blocks, including guard-breaking final
-blocks, grant neither a new effect nor a Dark refund.
+only the same hit's horizontal launch, followed by any outgoing Light reduction. Dark restores
+one tenth of a shield charge per accepted unblocked hit, capped at capacity. Even a final block
+prevents the new effect. Sword swings require no charges.
 
-Fire and ordinary recovery share one chronological accounting path, including guard-minimum loss,
+Fire drains half a charge per second for two seconds. Fire and ordinary recharge share
+one chronological accounting path, including loss of the last complete charge,
 guard transitions, effect expiry, and zero/maximum limits. Earth requires a strictly post-hit airborne
 observation followed by a later server-observed supported landing before its fixed timeout. Its
 completed root grants the configured Earth-only recovery window. Water/Earth change voluntary
@@ -1165,7 +1168,8 @@ movement without anchoring, collision changes, or cancellation of forced knockba
 
 Effects survive Arena/equipment changes and original-attacker departure, but affected-character
 death/removal clears them. Character attributes expose confirmed effect identity, phase, token,
-server-time deadlines, Earth protection, and `HasStaminaBurn` for the separate presentation work.
+server-time deadlines and Earth protection. Player attributes expose fractional `ShieldStrength`
+and `MaxShieldStrength` for the guard shell and touch control.
 All authority remains in monotonic server accounting; no client landing signal sets a deadline.
 
 Run the verification commands above for partitioned accounting, overlaps, exact deadlines, composed
@@ -1198,7 +1202,7 @@ that the island is not ready until its marker exists. Model names and request/la
 in `src/ReplicatedStorage/Shared/Configurations/AdminCommands.lua`; update those names when replacing
 island models. Missing destinations never fall back to an arbitrary model pivot. Teleports check
 ground and overhead clearance, account for avatar height, request streaming when enabled, and cancel
-if the character or destination changes while waiting. They do not reset Stamina, effects, capture
+if the character or destination changes while waiting. They do not reset Shield Strength, effects, capture
 state, or progression; ordinary Arena/ring boundary checks continue to apply.
 
 For more help, check out [the Rojo documentation](https://rojo.space/docs).

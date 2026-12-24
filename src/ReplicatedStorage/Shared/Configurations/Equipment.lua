@@ -26,9 +26,8 @@ local PRESENTATION_DEFAULTS = {
 local Equipment: Types.EquipmentConfiguration = {
 	presentationDefaults = PRESENTATION_DEFAULTS,
 	combat = {
-		staminaMaximum = 100,
-		staminaSpawn = 100,
-		staminaRegenPerSecond = 10,
+		-- Time with guard fully lowered to recover one block.
+		shieldRechargeSeconds = 3,
 		knockbackImmunitySeconds = 0.65,
 		arenaHeightAllowanceStuds = 20,
 	},
@@ -44,7 +43,6 @@ local Equipment: Types.EquipmentConfiguration = {
 			modelName = "WoodenSword",
 			thumbnail = "",
 
-			staminaCost = 20,
 			cooldownSeconds = PRESENTATION_DEFAULTS.cooldownSeconds,
 			swingDurationSeconds = PRESENTATION_DEFAULTS.swingDurationSeconds,
 			animationId = "rbxassetid://126682224103556",
@@ -68,15 +66,14 @@ local Equipment: Types.EquipmentConfiguration = {
 
 		wooden_shield = {
 			displayName = "Wooden Shield",
-			description = "A sturdy starter shield that trades Stamina for protection.",
+			description = "A sturdy starter shield that recharges while lowered.",
 			rarity = "Common",
 			kind = "Shield",
 			equipmentType = "Shield",
 			modelName = "WoodenShield",
 			thumbnail = "",
 
-			impactStaminaCost = 30,
-			minimumGuardStamina = 30,
+			shieldCapacity = 3,
 			raiseSeconds = PRESENTATION_DEFAULTS.raiseSeconds,
 			raiseTimeoutSeconds = PRESENTATION_DEFAULTS.raiseTimeoutSeconds,
 			lowerSeconds = PRESENTATION_DEFAULTS.lowerSeconds,
@@ -152,14 +149,13 @@ elementalSword.finishes = {
 
 local elementalShield: Types.EquipmentDefinition = table.clone(woodenShield)
 elementalShield.displayName = "Elemental Shield"
-elementalShield.description = "A crafted Shield with improved Stamina efficiency."
+elementalShield.description = "A crafted shield with extra strength for blocking hits."
 elementalShield.rarity = "Rare"
 elementalShield.stage = 1
 elementalShield.modelName = ""
 elementalShield.thumbnail = ""
 elementalShield.sale = { gold = 25 }
-elementalShield.impactStaminaCost = 25
-elementalShield.minimumGuardStamina = 25
+elementalShield.shieldCapacity = 4
 elementalShield.finishes = {
 	fire = {
 		displayName = "Vulcan Shield",
@@ -242,7 +238,7 @@ Equipment.definitions.wooden_sword_shield = swordAndShield(
 Equipment.definitions.elemental_sword_shield = swordAndShield(
 	"elemental_sword",
 	"elemental_shield",
-	"An elemental sword and a matching shield that uses less Stamina to block."
+	"An elemental sword and a matching shield with extra strength for blocking hits."
 )
 
 return FreezeUtil.DeepFreeze(Equipment)

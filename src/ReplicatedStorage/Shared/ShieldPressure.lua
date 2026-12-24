@@ -1,27 +1,19 @@
 --!strict
 -- ReplicatedStorage/Shared/ShieldPressure
--- Derive pressure from the same Stamina and minimum used to authorize each block.
+-- Only complete charges can block. Partial recovery stays on the button ring.
 
 local guard = require(script.Parent.Configurations.CombatRuntime).guard
 local ShieldPressure = {}
 
-function ShieldPressure.Level(
-	stamina: number,
-	maximum: number,
-	cost: number,
-	minimum: number
-): number
-	if cost <= 0 or minimum < cost or stamina < minimum or maximum < minimum then
+function ShieldPressure.Level(strength: number, capacity: number): number
+	local available = math.floor(strength)
+	if available < 1 or capacity < 1 then
 		return 0
 	end
-	-- Reserve the minimum for the last affordable block. Any excess buys
-	-- additional full blocks. Releasing or switching gear stores no pressure.
-	local spare = math.floor((stamina - minimum) / cost)
-	local full = math.floor((maximum - minimum) / cost)
-	if full == 0 then
+	if capacity == 1 then
 		return 1
 	end
-	return 1 - math.clamp(spare / full, 0, 1)
+	return math.clamp((capacity - available) / (capacity - 1), 0, 1)
 end
 
 function ShieldPressure.SlideScale(level: number): number

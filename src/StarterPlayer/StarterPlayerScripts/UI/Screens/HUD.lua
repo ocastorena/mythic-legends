@@ -20,11 +20,9 @@ local GOLD_ICON = "rbxassetid://112895221053745"
 local SHOP_ICON = "rbxassetid://13429538917"
 local SHOP_TINT = Color3.fromHex("00ff69")
 local BUTTON_GAP = 8
-local HOTBAR_WIDTH = 6 * Theme.metric.hotbarSlot + 5 * Theme.metric.hotbarGap
 
 export type Props = {
 	localData: Types.LocalDataApi,
-	combatController: Types.CombatControllerApi,
 }
 
 local function formatGold(amount: number): string
@@ -58,45 +56,6 @@ local function HUD(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenGui
 	end)
 	table.insert(scope, unsubscribeMenuState)
 	local currency = LocalDataValue.Observe(scope, props.localData, "currency", {})
-	local staminaFill = scope:New("Frame")({
-		Name = "Fill",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(0, 255, 90),
-		BorderSizePixel = 0,
-		[scope.Children] = {
-			scope:New("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-		},
-	}) :: Frame
-	local staminaMeter = scope:New("Frame")({
-		Name = "StaminaMeter",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -68),
-		Size = UDim2.new(0.42, 0, 0, 8),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = 0.75,
-		BorderSizePixel = 0,
-		Visible = false,
-		[scope.Children] = {
-			scope:New("UISizeConstraint")({ MaxSize = Vector2.new(HOTBAR_WIDTH, 8) }),
-			staminaFill :: Instance,
-			scope:New("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-		},
-	}) :: Frame
-	local unbindStamina = props.combatController.BindStaminaView({
-		container = staminaMeter,
-		fill = staminaFill,
-	})
-	table.insert(scope, unbindStamina)
-	scope:New("ScreenGui")({
-		Name = "StaminaGui",
-		DisplayOrder = Theme.layer.stamina,
-		IgnoreGuiInset = true,
-		ResetOnSpawn = false,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		ScreenInsets = Enum.ScreenInsets.None,
-		Parent = playerGui,
-		[scope.Children] = { staminaMeter },
-	})
 
 	local cluster = scope:New("Frame")({
 		Name = "Cluster",

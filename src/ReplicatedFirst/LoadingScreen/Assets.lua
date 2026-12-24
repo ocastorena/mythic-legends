@@ -108,7 +108,7 @@ function Assets.Collect(
 	end
 	appendVisibleUi(loadingGui)
 	-- Only roots that can be visible immediately after the loading screen closes.
-	for _, name in { "HUDGui", "HotbarGui", "StaminaGui", "CombatActionGui" } do
+	for _, name in { "HUDGui", "HotbarGui", "CombatActionGui" } do
 		local root = playerGui:FindFirstChild(name)
 		if root and root:IsA("ScreenGui") then
 			appendVisibleUi(root)

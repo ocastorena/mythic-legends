@@ -14,7 +14,7 @@ local starter = assert(Catalog.Resolve("wooden_sword_shield"))
 local crafted = assert(Catalog.Resolve("elemental_sword_shield", "fire"))
 
 it(
-	"shows attack and block costs together and only offers sale for an unequipped crafted copy",
+	"shows sword timing and shield capacity and only offers sale for unequipped crafted sets",
 	function()
 		local page = Instance.new("Frame")
 		local details = Details.Create(page)
@@ -25,14 +25,16 @@ it(
 		details.Show("starter", starter, false)
 		details.Layout(true, Vector2.new(638, 200))
 		expect(text("Hero", "ItemName")).toBe("Wooden Sword & Shield")
-		expect(text("Stat1", "Value")).toBe("20 Stamina")
-		expect(text("Stat2", "Value")).toBe("30 Stamina")
+		expect(text("Stat1", "Caption")).toBe("Attack cooldown")
+		expect(text("Stat1", "Value")).toBe("1s")
+		expect(text("Stat2", "Caption")).toBe("Shield strength")
+		expect(text("Stat2", "Value")).toBe("3 blocks")
 		expect(text("Stat3", "Value")).toBe("None")
 		expect(details.More.Visible).toBe(false)
 		details.Show("copy", crafted, false)
 		details.Layout(true, Vector2.new(638, 200))
 		expect(text("Hero", "ItemName")).toBe("Vulcan Sword & Shield")
-		expect(text("Stat2", "Value")).toBe("25 Stamina")
+		expect(text("Stat2", "Value")).toBe("4 blocks")
 		expect(text("Stat3", "Value")).toBe("Burn")
 		expect(details.More.Visible).toBe(true)
 		details.Show("copy", crafted, true)

@@ -148,14 +148,14 @@ describe("Teleport arrival", function()
 						else nil
 				end,
 			}
-			character:SetAttribute("CombatStamina", 37)
+			character:SetAttribute("ShieldStrength", 1.5)
 			character:SetAttribute("TestEffectDeadline", 42)
 			local arrival = Teleportation.GetArrival(character, marker, world, config)
 			expect(arrival ~= nil).toBe(true)
 			Teleportation.MoveCharacter(character, arrival :: CFrame)
 			expect((root.Position - Vector3.new(10, 3.7, 20)).Magnitude < 0.001).toBe(true)
 			expect(root.CFrame.LookVector:Dot(marker.CFrame.LookVector) > 0.999).toBe(true)
-			expect(character:GetAttribute("CombatStamina")).toBe(37)
+			expect(character:GetAttribute("ShieldStrength")).toBe(1.5)
 			expect(character:GetAttribute("TestEffectDeadline")).toBe(42)
 			expect(humanoid.HipHeight).toBe(2)
 		end

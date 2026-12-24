@@ -99,13 +99,12 @@ describe("Equipment catalogue", function()
 			expect(resolved.effectId).toBeNil()
 		end
 		expect(Equipment.profiles.wooden_sword.modelName).toBe("WoodenSword")
-		expect(Equipment.profiles.wooden_sword.staminaCost).toBe(20)
+		expect(Equipment.combat.shieldRechargeSeconds).toBe(3)
 		expect(Equipment.profiles.wooden_sword.cooldownSeconds).toBe(1)
 		expect(Equipment.profiles.wooden_sword.planarKnockback).toBe(36)
 		expect(Equipment.profiles.wooden_sword.verticalKnockback).toBe(48)
 		expect(Equipment.profiles.wooden_shield.modelName).toBe("WoodenShield")
-		expect(Equipment.profiles.wooden_shield.impactStaminaCost).toBe(30)
-		expect(Equipment.profiles.wooden_shield.minimumGuardStamina).toBe(30)
+		expect(Equipment.profiles.wooden_shield.shieldCapacity).toBe(3)
 		expect(Equipment.profiles.elemental_sword).toBeNil()
 		expect(Equipment.profiles.elemental_shield).toBeNil()
 	end)
@@ -140,7 +139,6 @@ describe("Equipment catalogue", function()
 		expect(sword.hitMarkers).toEqual(Equipment.profiles.wooden_sword.hitMarkers)
 		for _, field in
 			{
-				"staminaCost",
 				"cooldownSeconds",
 				"swingDurationSeconds",
 				"hitStartFallbackSeconds",
@@ -159,8 +157,7 @@ describe("Equipment catalogue", function()
 		do
 			expect((sword :: any)[field]).toBe((Equipment.profiles.wooden_sword :: any)[field])
 		end
-		expect(shield.impactStaminaCost).toBe(25)
-		expect(shield.minimumGuardStamina).toBe(25)
+		expect(shield.shieldCapacity).toBe(4)
 	end)
 
 	it("resolves the starter as one protected item with both original combat profiles", function()
@@ -214,7 +211,7 @@ describe("Equipment catalogue", function()
 			fire_burn = {
 				element = "Fire",
 				kind = "Burn",
-				staminaPerSecond = 15,
+				shieldDrainPerSecond = 0.5,
 				durationSeconds = 2,
 			},
 			water_slow = {
@@ -237,7 +234,7 @@ describe("Equipment catalogue", function()
 				horizontalMultiplier = 0.8,
 				durationSeconds = 2,
 			},
-			dark_refund = { element = "Dark", kind = "Refund", stamina = 3 },
+			dark_refund = { element = "Dark", kind = "Refund", shieldRestore = 0.1 },
 		}
 		expect(count(Effects)).toBe(6)
 		for id, tuning in expected do
@@ -269,7 +266,7 @@ describe("Equipment catalogue", function()
 				"[EquipmentCatalog.spec] Missing Atlas Sword"
 			)
 			expectFrozen(result)
-			expect((result :: any).staminaCost).toBeNil()
+			expect((result :: any).cooldownSeconds).toBeNil()
 			expect((result :: any).planarKnockback).toBeNil()
 			expect(result.profile).toBe(Equipment.definitions.elemental_sword)
 		end
@@ -379,16 +376,17 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 					c.equipment.definitions.elemental_sword,
 				}
 			do
-				sword.staminaCost = 24
 				sword.cooldownSeconds = 1.1
 			end
-			c.effects.fire_burn.staminaPerSecond = 12
+			c.equipment.combat.shieldRechargeSeconds = 2.5
+			c.equipment.definitions.elemental_shield.shieldCapacity = 5
+			c.effects.fire_burn.shieldDrainPerSecond = 0.4
 			c.effects.fire_burn.durationSeconds = 1.5
 			c.effects.water_slow.walkSpeedMultiplier = 0.8
 			c.effects.earth_root.rootSeconds = 0.6
 			c.effects.air_knockback.horizontalMultiplier = 1.2
 			c.effects.light_weaken.horizontalMultiplier = 0.85
-			c.effects.dark_refund.stamina = 4
+			c.effects.dark_refund.shieldRestore = 0.2
 			c.equipment.definitions.elemental_sword.sale.gold = 30
 			c.equipment.definitions.elemental_shield.sale.gold = 30
 			c.equipment.definitions.elemental_sword_shield.sale.gold = 60
@@ -495,9 +493,9 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 			end,
 		},
 		{
-			label = "crafted sword changes shared Stamina",
+			label = "crafted sword changes shared cooldown",
 			change = function(c)
-				c.equipment.definitions.elemental_sword.staminaCost += 1
+				c.equipment.definitions.elemental_sword.cooldownSeconds += 1
 			end,
 		},
 		{
@@ -507,9 +505,27 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 			end,
 		},
 		{
-			label = "Shield minimum cannot pay a block",
+			label = "Shield capacity allows a partial block",
 			change = function(c)
-				c.equipment.definitions.elemental_shield.minimumGuardStamina = 24
+				c.equipment.definitions.elemental_shield.shieldCapacity = 3.5
+			end,
+		},
+		{
+			label = "Shield has no charges",
+			change = function(c)
+				c.equipment.definitions.elemental_shield.shieldCapacity = 0
+			end,
+		},
+		{
+			label = "Shield recharge takes no time",
+			change = function(c)
+				c.equipment.combat.shieldRechargeSeconds = 0
+			end,
+		},
+		{
+			label = "Shield recharge is not finite",
+			change = function(c)
+				c.equipment.combat.shieldRechargeSeconds = math.huge
 			end,
 		},
 		{
@@ -533,7 +549,7 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 		{
 			label = "finish overrides base gameplay",
 			change = function(c)
-				c.equipment.definitions.elemental_sword.finishes.fire.staminaCost = 1
+				c.equipment.definitions.elemental_shield.finishes.fire.shieldCapacity = 1
 			end,
 		},
 		{
@@ -597,9 +613,15 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 			end,
 		},
 		{
-			label = "Dark sustains full-rate attacks after recovery",
+			label = "Dark does not restore shield strength",
 			change = function(c)
-				c.effects.dark_refund.stamina = 10
+				c.effects.dark_refund.shieldRestore = 0
+			end,
+		},
+		{
+			label = "Fire increases shield strength",
+			change = function(c)
+				c.effects.fire_burn.shieldDrainPerSecond = -0.5
 			end,
 		},
 		{
@@ -767,13 +789,13 @@ describe("EquipmentCatalogUtil.ValidateLaunch", function()
 		{
 			label = "sword definition gains Shield gameplay",
 			change = function(c)
-				c.equipment.definitions.elemental_sword.impactStaminaCost = 25
+				c.equipment.definitions.elemental_sword.shieldCapacity = 3
 			end,
 		},
 		{
 			label = "Shield definition gains sword gameplay",
 			change = function(c)
-				c.equipment.definitions.elemental_shield.staminaCost = 20
+				c.equipment.definitions.elemental_shield.cooldownSeconds = 1
 			end,
 		},
 	}

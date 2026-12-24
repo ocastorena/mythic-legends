@@ -145,11 +145,11 @@ local function landing(motion: string): string
 			touch:SendTouch(2, Enum.UserInputState.End, center)
 		end
 	end
-	local walked, protected, paid = 0, false, false
+	local walked, protected, swung = 0, false, false
 	repeat
 		step:Wait()
 		assert(os.clock() - requestTime < 3, "Landing did not restore control")
-		paid = paid or character:GetAttribute("SwingLocked") == true
+		swung = swung or character:GetAttribute("SwingLocked") == true
 		protected = protected or character:GetAttribute("ShieldGuarding") == true
 		if expectsAttack and restored > 0 and walked == 0 then
 			local along = part.AssemblyLinearVelocity:Dot(humanoid.MoveDirection)
@@ -183,7 +183,7 @@ local function landing(motion: string): string
 	assert(restored - contact < (if light then 0.19 else 0.33), summary .. " (slow recovery)")
 	assert((animated > 0) == expected and (not expected or animated >= restored), summary .. " (local animation)")
 	assert(not expected or animated - restored < 0.15, summary .. " (late action)")
-	assert(paid == expectsAttack and protected == expectsGuard, summary .. " (server action)")
+	assert(swung == expectsAttack and protected == expectsGuard, summary .. " (server action)")
 	if expectsAttack then
 		assert(walked > 0 and walked - restored < 0.35, "Held thumbstick did not restore movement")
 		summary ..= string.format("  Walking %+.0f ms", (walked - restored) * 1000)
@@ -236,10 +236,9 @@ local function moveTarget(motion: string)
 	end)
 end
 
-local function swing(target: Player, offset: Vector3, motion: string)
+local function swing(target: Player, offset: Vector3, motion: string, expectedHits: number)
 	local function ready()
 		local character = player.Character
-		local stamina = player:GetAttribute("CombatStamina")
 		local camera = workspace.CurrentCamera
 		return game:IsLoaded()
 				and not player.PlayerGui:FindFirstChild("LoadingScreen")
@@ -249,8 +248,6 @@ local function swing(target: Player, offset: Vector3, motion: string)
 				and character:GetAttribute("RightEquipped") == "wooden_sword"
 				and character:GetAttribute("GuardPhase") == "Lowered"
 				and character:GetAttribute("SwingLocked") ~= true
-				and type(stamina) == "number"
-				and stamina >= (sword.staminaCost or 0)
 				and aligned(player, target, offset)
 			or false
 	end
@@ -391,6 +388,13 @@ local function swing(target: Player, offset: Vector3, motion: string)
 		end
 	end
 	task.wait(1.5)
+	-- Under mobile delay the contact reply and immunity attribute can arrive
+	-- in separate packets, especially after waiting for a guard to lower.
+	if expectedHits > 0 and (hits < expectedHits or not observed) then
+		settled(function()
+			return hits >= expectedHits and observed
+		end, 1)
+	end
 	-- The linked swipe can land late in this observation window. Check the
 	-- first complete simulation step after its actual server deadline.
 	local expires = defender:GetAttribute("KnockbackImmuneUntil")
@@ -410,7 +414,7 @@ local function swing(target: Player, offset: Vector3, motion: string)
 	return hits
 end
 
-channel.OnClientEvent:Connect(function(target: Player?, offset: Vector3, motion: string)
+channel.OnClientEvent:Connect(function(target: Player?, offset: Vector3, motion: string, expectedHits: number?)
 	if not target then
 		if motion:sub(1, 4) == "Land" then
 			local ok, result = pcall(landing, motion)
@@ -420,7 +424,7 @@ channel.OnClientEvent:Connect(function(target: Player?, offset: Vector3, motion:
 		moveTarget(motion)
 		return
 	end
-	local ok, result = pcall(swing, target, offset, motion)
+	local ok, result = pcall(swing, target, offset, motion, expectedHits or 0)
 	channel:FireServer(ok, result)
 end)
 channel:FireServer(true, "Ready")
@@ -601,7 +605,7 @@ local function run()
 		if trial.motion == "Steer" or landingTrial then
 			channel:FireClient(target, nil, Vector3.zero, trial.motion)
 		end
-		channel:FireClient(attacker, target, offset, trial.motion)
+		channel:FireClient(attacker, target, offset, trial.motion, trial.hits)
 		repeat
 			task.wait()
 			if trial.motion == "Steer" and defender.Position.Y > origin.Y + 1 then

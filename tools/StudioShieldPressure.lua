@@ -26,6 +26,12 @@ local function root(player: Player): BasePart
 	local character = assert(player.Character, "Missing fighter")
 	return character:WaitForChild("HumanoidRootPart") :: BasePart
 end
+
+local function strength(player: Player): number
+	local value = player:GetAttribute("ShieldStrength")
+	assert(type(value) == "number", "Missing Shield strength")
+	return value
+end
 ]==]
 
 local clientSource = shared
@@ -82,8 +88,19 @@ local function defend()
 	local character = assert(player.Character, "Missing defender")
 	local button = player.PlayerGui.CombatActionGui.CombatActions.SecondaryShieldButton
 	local warning = button.TouchArt.Symbol.LastBlock
-	local meter = player.PlayerGui.StaminaGui.StaminaMeter
+	local ring = button.StrengthRing
+	local function angle(): number
+		local arc = if ring.Recovery.Left.Visible then ring.Recovery.Left else ring.Recovery.Right
+		return arc.Arc.UIStroke.UIGradient.Rotation
+	end
 	local impacts, reactions = {}, {}
+	local cuts = {}
+	local startAttack = combat:WaitForChild("StartAttack") :: RemoteEvent
+	startAttack.OnClientEvent:Connect(function(owner, _sequence, horizontal)
+		if owner == character then
+			table.insert(cuts, horizontal)
+		end
+	end)
 	local body = root(player)
 	impact.OnClientEvent:Connect(function(info)
 		table.insert(impacts, info)
@@ -92,7 +109,11 @@ local function defend()
 		table.insert(reactions, info)
 	end)
 	settled(function()
-		return button.Parent.Visible and button.Interactable
+		return button.Parent.Visible
+			and button.Interactable
+			and player:GetAttribute("MaxShieldStrength") == 3
+			and ring.Visible
+			and #ring.Dividers:GetChildren() == 3
 	end, "Shield button unavailable in Arena")
 	local center = button.AbsolutePosition + button.AbsoluteSize / 2
 	local startZ = body.Position.Z
@@ -105,8 +126,10 @@ local function defend()
 				and #reactions == count
 				and character:GetAttribute("ShieldGuarding") == not broken
 				and warning.Visible == (count == 2)
-				and meter.Visible
-				and (count == 0 or broken or meter.Fill.BackgroundColor3 == shades[count + 1])
+				and math.floor(strength(player)) == 3 - count
+				and ring.Visible
+				and ring.Ready.Right.Visible == not broken
+				and ring.Recovery.Left.Visible == (count < 2)
 				and (
 					not broken
 					or character:GetAttribute("GuardPhase") == "Lowered"
@@ -141,19 +164,68 @@ local function defend()
 			startZ = body.Position.Z
 		end
 		if broken then
-			-- Regaining the minimum while still holding must not start another guard.
+			-- The old finger stays on the broken Shield. A second finger can still
+			-- chain both cuts while the first charge fills behind a disabled button.
+			settled(function()
+				return not button.Interactable
+					and not button.Pending.Visible
+					and ring.Recovery.Right.Visible
+					and angle() > 0
+					and angle() < 120
+					and strength(player) < 1
+			end, "No partial ring while guard was unavailable")
+			tap()
+			task.wait(0.075)
+			tap()
+			-- Recovering the first charge must not raise again without a fresh press.
 			settled(function()
 				return character:GetAttribute("GuardPhase") == "Lowered"
 					and button.Interactable
 					and warning.Visible
 					and not button.Pending.Visible
-					and player:GetAttribute("CombatStamina") >= 30
+					and ring.Ready.Right.Visible
+					and strength(player) >= 1
+					and strength(player) < 2
 			end, "Last-block warning did not return after recovery")
+			assert(#cuts == 2 and not cuts[1] and cuts[2], "Missing accepted opener or sweep")
 		end
 		channel:FireServer(count, travel)
 	end
-	-- The final check above runs while the finger is still down.
 	touch:SendTouch(2, Enum.UserInputState.End, center)
+	task.wait(0.3)
+	-- Press the outer recovery rim, outside the original shield icon.
+	local rim = center + Vector2.new(button.AbsoluteSize.X / 2 - 3, 0)
+	touch:SendTouch(3, Enum.UserInputState.Begin, rim)
+	settled(function()
+		return character:GetAttribute("ShieldGuarding") == true
+			and warning.Visible
+			and strength(player) >= 1
+			and strength(player) < 2
+	end, "Fresh press did not raise with one available block")
+	local frozen = strength(player)
+	task.wait(0.25)
+	local frozenAngle = angle()
+	task.wait(3.25)
+	assert(
+		character:GetAttribute("ShieldGuarding") == true
+			and strength(player) == frozen
+			and angle() == frozenAngle,
+		"Holding guard changed Shield strength or ring progress"
+	)
+	touch:SendTouch(3, Enum.UserInputState.End, rim)
+	settled(function()
+		return character:GetAttribute("GuardPhase") == "Lowered"
+			and strength(player) > frozen
+			and strength(player) < 2
+			and angle() > frozenAngle
+	end, "Releasing did not resume partial recovery")
+	settled(function()
+		return strength(player) == 3
+			and ring.Ready.Left.Visible
+			and not warning.Visible
+			and button.Interactable
+	end, "Shield did not fully recharge")
+	channel:FireServer(4, frozen)
 end
 
 channel.OnClientEvent:Connect(function(target: Player?, block: number)
@@ -196,7 +268,7 @@ local function run()
 	channel.Parent = storage
 	local ready: { Player } = {}
 	local confirmed = -1
-	local clientTravel = 0
+	local clientTravel, heldStrength = 0, 0
 	local failure: string? = nil
 	channel.OnServerEvent:Connect(function(player, result, travel)
 		if type(result) == "string" then
@@ -205,7 +277,11 @@ local function run()
 			table.insert(ready, player)
 		elseif player == ready[2] then
 			confirmed = result
-			clientTravel = travel
+			if confirmed == 4 then
+				heldStrength = travel
+			else
+				clientTravel = travel
+			end
 		end
 	end)
 	repeat
@@ -235,12 +311,28 @@ local function run()
 			starts += 1
 		end
 	end)
-	local last = 100
-	defender:GetAttributeChangedSignal("CombatStamina"):Connect(function()
-		local value = defender:GetAttribute("CombatStamina")
-		if type(value) == "number" and value < last then
+	local last = strength(defender)
+	assert(last == 3, "Defender did not spawn with three charges")
+	local loweredAt, firstCharge = 0, 0
+	character:GetAttributeChangedSignal("GuardPhase"):Connect(function()
+		if character:GetAttribute("GuardPhase") == "Lowered" and loweredAt == 0 then
+			loweredAt = os.clock()
+		end
+	end)
+	defender:GetAttributeChangedSignal("ShieldStrength"):Connect(function()
+		local value = strength(defender)
+		if value < last then
 			table.insert(payments, value)
-			last = value
+		elseif last < 1 and value >= 1 then
+			firstCharge = os.clock() - loweredAt
+		end
+		last = value
+	end)
+	local emptySwings = 0
+	local startAttack = combat:WaitForChild("StartAttack") :: RemoteEvent
+	startAttack.OnServerEvent:Connect(function(player)
+		if player == defender and strength(defender) < 1 then
+			emptySwings += 1
 		end
 	end)
 	local function waitForBlock(count: number)
@@ -272,7 +364,8 @@ local function run()
 		end
 		channel:FireClient(attacker, defender, index)
 		waitForBlock(index)
-		assert(payments[index] == 100 - 30 * index, "Wrong Stamina payment")
+		assert(payments[index] == 3 - index, "Expected one charge spent per block")
+		assert(strength(attacker) == 3, "Attacking spent Shield strength")
 		local untilTime = character:GetAttribute("KnockbackImmuneUntil")
 		assert(type(untilTime) == "number" and untilTime > previousUntil, "No new immunity")
 		previousUntil = untilTime
@@ -284,7 +377,7 @@ local function run()
 		end, "Server did not converge on local travel of " .. clientTravel .. " studs")
 		local distance = before.Z - b.Position.Z
 		local summary = string.format(
-			"Block %d  Stamina %d  Slide %.2f studs  Client %.2f studs",
+			"Block %d  Charges %d  Slide %.2f studs  Client %.2f studs",
 			index,
 			payments[index],
 			distance,
@@ -294,6 +387,23 @@ local function run()
 		table.insert(results, summary)
 		task.wait(0.55) -- Let the previous swing's chain window expire.
 	end
+	progress = "re-raise and recovery"
+	repeat
+		task.wait()
+		assert(not failure, failure or "")
+	until confirmed == 4
+	assert(emptySwings == 2, "Expected two swings with an empty Shield, got " .. emptySwings)
+	assert(starts == 2 and #payments == 3, "Auto-raised or spent a charge without a hit")
+	assert(strength(defender) == 3, "Missing full recovery on server")
+	assert(math.abs(firstCharge - 3) < 0.3, "Unexpected first recharge interval " .. firstCharge)
+	table.insert(
+		results,
+		string.format(
+			"Two swings at zero charges. One charge in %.2fs. Held at %.2f. Recharged to 3.",
+			firstCharge,
+			heldStrength
+		)
+	)
 	return table.concat(results, "\n")
 end
 

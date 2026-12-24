@@ -9,8 +9,8 @@ local ElementalSwordEffects: { [string]: Types.ElementalSwordEffect } = {
 	fire_burn = {
 		element = "Fire",
 		kind = "Burn",
-		description = "On an unblocked hit, burns the opponent's Stamina over time.",
-		staminaPerSecond = 15,
+		description = "Unblocked hits drain the opponent's shield strength over time.",
+		shieldDrainPerSecond = 0.5,
 		durationSeconds = 2,
 	},
 	water_slow = {
@@ -44,8 +44,8 @@ local ElementalSwordEffects: { [string]: Types.ElementalSwordEffect } = {
 	dark_refund = {
 		element = "Dark",
 		kind = "Refund",
-		description = "Returns a little Stamina after an unblocked hit, up to maximum. The full attack cost is still required upfront.",
-		stamina = 3,
+		description = "Unblocked hits restore a little of your shield strength.",
+		shieldRestore = 0.1,
 	},
 }
 

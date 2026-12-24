@@ -16,7 +16,7 @@ function ElementalHits.ApplyAcceptedHit(
 	blocked: boolean
 ): number
 	-- Existing burns/timers continue through a block. Neither Air nor Light scales Shield slides,
-	-- and even a final paid block prevents the new effect or Dark refund.
+	-- and even a final paid block prevents the new effect or Dark restoration.
 	CombatState.Advance(attacker, now)
 	CombatState.Advance(target, now)
 	if blocked then
@@ -28,7 +28,7 @@ function ElementalHits.ApplyAcceptedHit(
 		if effect.kind == "Push" then
 			horizontalMultiplier = effect.horizontalMultiplier
 		elseif effect.kind == "Refund" then
-			CombatState.Refund(attacker, now, effect.stamina)
+			CombatState.RestoreShield(attacker, now, effect.shieldRestore)
 		else
 			CombatState.ApplyNegative(target, now, effectId, effect)
 		end

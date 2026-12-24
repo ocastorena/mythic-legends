@@ -33,15 +33,14 @@ local RECIPE_FIELDS = {
 	durationSeconds = true,
 }
 local EFFECT_FIELDS: { [string]: { string } } = {
-	Burn = { "staminaPerSecond", "durationSeconds" },
+	Burn = { "shieldDrainPerSecond", "durationSeconds" },
 	Slow = { "walkSpeedMultiplier", "durationSeconds" },
 	Root = { "rootSeconds", "landingTimeoutSeconds", "recoverySeconds" },
 	Push = { "horizontalMultiplier" },
 	Weaken = { "horizontalMultiplier", "durationSeconds" },
-	Refund = { "stamina" },
+	Refund = { "shieldRestore" },
 }
 local SWORD_POSITIVE = {
-	"staminaCost",
 	"cooldownSeconds",
 	"swingDurationSeconds",
 	"contactWindowSeconds",
@@ -60,8 +59,7 @@ local SWORD_NONNEGATIVE = {
 	"airTrailSeconds",
 }
 local SHIELD_POSITIVE = {
-	"impactStaminaCost",
-	"minimumGuardStamina",
+	"shieldCapacity",
 	"raiseSeconds",
 	"raiseTimeoutSeconds",
 	"lowerSeconds",
@@ -141,7 +139,7 @@ local function hitMarkersMatch(left: Record, right: Record): boolean
 	return a.startSeconds == b.startSeconds and a.endSeconds == b.endSeconds
 end
 
-local function gameplay(definition: Record, isSword: boolean, maximum: number): boolean
+local function gameplay(definition: Record, isSword: boolean): boolean
 	for _, field in if isSword then SHIELD_POSITIVE else SWORD_POSITIVE do
 		if definition[field] ~= nil then
 			return false
@@ -174,7 +172,6 @@ local function gameplay(definition: Record, isSword: boolean, maximum: number): 
 			end
 		end
 		return type(definition.requireLineOfSight) == "boolean"
-			and (definition.staminaCost :: number) <= maximum
 			and (definition.hitStartFallbackSeconds :: number) + (definition.contactWindowSeconds :: number) <= (definition.swingDurationSeconds :: number)
 			and (definition.launchControlSeconds :: number) <= (definition.maximumReactionSeconds :: number)
 			and definition.landingRecoverySeconds :: number
@@ -188,14 +185,13 @@ local function gameplay(definition: Record, isSword: boolean, maximum: number): 
 	if definition.requireLineOfSight ~= nil then
 		return false
 	end
-	return (definition.impactStaminaCost :: number) <= (definition.minimumGuardStamina :: number)
-		and (definition.minimumGuardStamina :: number) <= maximum
+	return whole(definition.shieldCapacity)
 		and (definition.raiseSeconds :: number) <= (definition.raiseTimeoutSeconds :: number)
 		and (definition.lowerSeconds :: number) <= (definition.lowerTimeoutSeconds :: number)
 		and (definition.blockArcDegrees :: number) <= 360
 end
 
-local function validateEffects(effects: Record, sword: Record, combat: Record): string?
+local function validateEffects(effects: Record): string?
 	local found: { [string]: boolean } = {}
 	for _, spec in ELEMENTS do
 		local effect = record(effects[spec.effectId])
@@ -236,13 +232,6 @@ local function validateEffects(effects: Record, sword: Record, combat: Record): 
 		if not isId(id) or not found[id] then
 			return "InvalidEffectCatalog"
 		end
-	end
-	local refund = record(effects.dark_refund) :: Record
-	local interval = math.max(sword.cooldownSeconds :: number, sword.swingDurationSeconds :: number)
-	local recovered = (combat.staminaRegenPerSecond :: number) * interval
-	local totalReturn = recovered + (refund.stamina :: number)
-	if not finite(totalReturn) or totalReturn >= (sword.staminaCost :: number) then
-		return "SustainableDarkRefund"
 	end
 	return nil
 end
@@ -381,12 +370,7 @@ function EquipmentCatalogUtil.ValidateLaunch(
 		not definitions
 		or not profiles
 		or not combat
-		or not positive(combat.staminaMaximum)
-		or not finite(combat.staminaSpawn)
-		or (combat.staminaSpawn :: number) < 0
-		or (combat.staminaSpawn :: number) > (combat.staminaMaximum :: number)
-		or not finite(combat.staminaRegenPerSecond)
-		or (combat.staminaRegenPerSecond :: number) < 0
+		or not positive(combat.shieldRechargeSeconds)
 		or not positive(combat.knockbackImmunitySeconds)
 		or not positive(combat.arenaHeightAllowanceStuds)
 	then
@@ -442,7 +426,7 @@ function EquipmentCatalogUtil.ValidateLaunch(
 		elseif definition.components ~= nil then
 			return false, `InvalidEquipmentComponents:{id}`
 		end
-		if not gameplay(definition, isSword, combat.staminaMaximum :: number) then
+		if not gameplay(definition, isSword) then
 			return false, `InvalidGameplay:{id}`
 		end
 		if isCrafted then
@@ -468,7 +452,7 @@ function EquipmentCatalogUtil.ValidateLaunch(
 				or profile.sale ~= nil
 				or profile.effectId ~= nil
 				or profile.element ~= nil
-				or not gameplay(profile, isSword, combat.staminaMaximum :: number)
+				or not gameplay(profile, isSword)
 				or not fieldsMatch(profile, definition, PROFILE_METADATA)
 				or not fieldsMatch(
 					profile,
@@ -499,7 +483,6 @@ function EquipmentCatalogUtil.ValidateLaunch(
 			return false, "InvalidProfileCatalog"
 		end
 	end
-	local sword = record(definitions.elemental_sword) :: Record
 	local wooden = record(definitions.wooden_sword) :: Record
 	for _, id in { "elemental_sword", "wooden_sword_shield", "elemental_sword_shield" } do
 		local profile = definitions[id] :: Record
@@ -512,7 +495,7 @@ function EquipmentCatalogUtil.ValidateLaunch(
 			return false, "MismatchedSwordGameplay"
 		end
 	end
-	local problem = validateEffects(effects, sword, combat)
+	local problem = validateEffects(effects)
 		or validateRecipes(recipes, definitions, materials, stations)
 	return problem == nil, problem
 end

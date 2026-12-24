@@ -84,7 +84,9 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 			)
 		local origin = root.AbsolutePosition
 		local radialOffset = jumpSize / 2 + JUMP_GAP + actionSize / 2
-		shieldButton.Size = UDim2.fromOffset(actionSize, actionSize)
+		-- A press on the recovery rim must guard, never become a playfield attack.
+		local hitSize = actionSize + 2 * CombatIcon.RingWidth
+		shieldButton.Size = UDim2.fromOffset(hitSize, hitSize)
 		shieldButton.Position = UDim2.fromOffset(
 			jumpCenter.X - CLUSTER_INSET - origin.X,
 			jumpCenter.Y - radialOffset - origin.Y
@@ -95,9 +97,9 @@ local function CombatActions(scope: Fusion.Scope<typeof(Fusion)>, props: Props):
 		root = root,
 		shieldButton = shieldButton,
 		setTouchEnabled = setTouchEnabled,
-		setActionState = function(state, pressure)
+		setActionState = function(state, strength, capacity)
 			if showShield then
-				showShield(state, pressure)
+				showShield(state, strength, capacity)
 			end
 		end,
 		relayout = relayout,

@@ -438,11 +438,9 @@ end
 -- The HUD sits above both the scrim and the panels. It occupies the top bar strip, which
 -- no panel reaches, so being on top costs nothing and keeps the persistent chrome lit and
 -- clickable whenever a menu is open.
--- The hotbar and Stamina meter sit below the scrim: they are world chrome, so an open panel
--- dims them and blocks any input while leaving them visible as persistent combat context.
+-- The scrim dims the hotbar and blocks input while a panel is open.
 Theme.layer = {
 	hotbar = 0,
-	stamina = 0,
 	scrim = 1,
 	panel = 2,
 	hud = 5,

@@ -130,7 +130,9 @@ end
 
 local function effectText(effect: Shared.ElementalSwordEffect): string
 	if effect.kind == "Burn" then
-		return `Unblocked hits drain {effect.staminaPerSecond} Stamina per second for {effect.durationSeconds}s.`
+		local amount = effect.shieldDrainPerSecond * effect.durationSeconds
+		local unit = if amount == 1 then "charge" else "charges"
+		return `Unblocked hits drain {amount} shield {unit} over {effect.durationSeconds}s.`
 	elseif effect.kind == "Slow" then
 		return `Unblocked hits slow walking by {math.round((1 - effect.walkSpeedMultiplier) * 100)}% for {effect.durationSeconds}s.`
 	elseif effect.kind == "Root" then
@@ -142,7 +144,7 @@ local function effectText(effect: Shared.ElementalSwordEffect): string
 			(1 - effect.horizontalMultiplier) * 100
 		)}% for {effect.durationSeconds}s.`
 	else
-		return `Unblocked hits restore {effect.stamina} Stamina, up to your maximum.`
+		return `Unblocked hits restore {math.round(effect.shieldRestore * 100)}% of one shield charge.`
 	end
 end
 
@@ -306,22 +308,22 @@ function Details.Create(parent: GuiObject)
 			else tint:Lerp(Color3.new(1, 1, 1), 0.38)
 		rarity.Text = item.rarity
 		rarity.TextColor3 = Theme.RarityColor(item.rarity)
-		local cost = assert(shield.impactStaminaCost, "Missing impactStaminaCost")
-		local minimum = assert(shield.minimumGuardStamina, "Missing minimumGuardStamina")
-		local blocks =
-			math.max(0, 1 + math.floor((Equipment.combat.staminaMaximum - minimum) / cost))
+		local capacity = assert(shield.shieldCapacity, "Missing shieldCapacity")
 		information.Set(
 			instanceId,
-			`{item.description} Guard requires {minimum} Stamina.`,
+			`{item.description} Each block uses one charge. Recover one charge every {Equipment.combat.shieldRechargeSeconds}s while the shield is down.`,
 			if starter then "Kept when unequipped. No sale or discard." else nil
 		)
 		local effect = item.effectId and Effects[item.effectId]
-		mainValue.Text = if effect then effect.kind else "None"
+		mainValue.Text = if not effect
+			then "None"
+			elseif effect.kind == "Refund" then "Restore"
+			else effect.kind
 		description.Text = if effect then effectText(effect) else ""
-		firstCaption.Text = `Attack every {sword.cooldownSeconds}s`
-		firstValue.Text = `{sword.staminaCost} Stamina`
-		secondCaption.Text = `Block ({blocks} at full)`
-		secondValue.Text = `{cost} Stamina`
+		firstCaption.Text = "Attack cooldown"
+		firstValue.Text = `{sword.cooldownSeconds}s`
+		secondCaption.Text = "Shield strength"
+		secondValue.Text = if capacity == 1 then "1 block" else `{capacity} blocks`
 		actions()
 	end
 	return {

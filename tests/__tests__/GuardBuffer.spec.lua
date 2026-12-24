@@ -65,7 +65,7 @@ describe("Shield input buffer", function()
 		expect(GuardBuffer.Recovered(0, false, false, 0)).toBe(true)
 	end)
 
-	it("uses the paid swing deadline when the replicated lock is late", function()
+	it("uses the accepted swing deadline when the replicated lock is late", function()
 		expect(GuardBuffer.Recovered(0, false, false, 0.01)).toBe(false)
 		expect(GuardBuffer.Recovered(0, false, true, 0)).toBe(true)
 		expect(GuardBuffer.Recovered(0, false, true, nil)).toBe(false)

@@ -42,6 +42,18 @@ describe("Sword attack recovery", function()
 		expect(AttackRecovery.Decide(recovery.maxWaitSeconds, 0, false, 0)).toBeNil()
 	end)
 
+	it("keeps a timely counter through delayed lowering without extending other inputs", function()
+		local tap = 0.065
+		local lowered = 0.614
+		local timeout = Equipment.presentationDefaults.lowerTimeoutSeconds
+		expect(AttackRecovery.Decide(tap, 0, false, 0)).toBe("Queue")
+		expect(AttackRecovery.QueueDeadline(tap, timeout)).toBe(timeout)
+		expect(AttackRecovery.QueueDeadline(tap, nil) < lowered).toBe(true)
+		expect(AttackRecovery.QueueDeadline(tap, timeout) > lowered).toBe(true)
+		expect(AttackRecovery.Decide(lowered, 0, false, 0)).toBeNil()
+		expect(AttackRecovery.Decide(lowered, 0, true, 0)).toBe("Start")
+	end)
+
 	it("finishes both blade contact windows before the swing lock and cooldown end", function()
 		local sword = Equipment.profiles.wooden_sword
 		local markers = assert(sword.hitMarkers, "Missing wooden sword contact markers")

@@ -91,12 +91,12 @@ unless a feature-specific design explicitly overrides these conventions.
   each recipe costs 100 Gold and 10 matching Materials and takes one minute.
 - Show that all launch swords share the wooden sword's base statistics, with each crafted sword
   adding its element's automatic effect. Crafting, Shop, and Inventory previews briefly describe
-  that effect, following the [GDD effect definitions](GDD.md#elemental-sword-effects): Fire drains
-  Stamina, Water slows walking, Earth roots movement after landing, Air increases horizontal push,
-  Light weakens outgoing horizontal push, and Dark returns some attacker Stamina on an accepted,
+  that effect, following the [GDD effect definitions](GDD.md#elemental-sword-effects). Fire drains
+  Shield strength, Water slows walking, Earth roots movement after landing, Air increases horizontal
+  push, Light weakens outgoing horizontal push, and Dark restores Shield strength on an accepted,
   unblocked hit. Use configured values when showing magnitudes or durations. The wooden sword has
   no elemental effect. All crafted Shield variants share gameplay values and have no elemental
-  abilities; their improvement over the wooden Shield is Stamina efficiency. Future upgrades may
+  abilities. They hold one more charge than the wooden Shield. Future upgrades may
   develop different base statistics; their detailed UI remains to be designed.
 - Variant choices remain inspectable when unaffordable; disable Craft with the specific shortage
   or capacity reason. Spend only the selected variant recipe's listed inputs. A change in Inventory
@@ -182,23 +182,24 @@ unless a feature-specific design explicitly overrides these conventions.
   and retain the progress meters. Explain that the contest ends when someone captures the Mythling
   or everyone leaves the ring. Do not show negative time or invent another countdown; follow the
   server's contest state when removing the display.
-- The Shield control indicates when Stamina is below the configured guard minimum. A depleted Shield
-  must lose its protective presentation immediately when the server removes protection.
-  Outline a queued or raising Shield with a thin gold ring. Reserve the pressed symbol
-  for confirmed guard. Keep the button in place through recovery and lowering.
-  Tint the symbol amber under pressure, then rose with a static **!** when the next
-  block will break guard. Mirror the tint on the Stamina fill during confirmed guard
-  so a thumb covering the button cannot hide the warning. Increase visible cracks on
-  the shell for both fighters, including with Reduce Motion enabled.
+- Show Shield strength in a **segmented ring around the touch Shield button**. Each complete
+  segment means one available block. Distinguish empty, recovering and full segments without
+  relying on color alone. Keep the ring visible while guard is down or recovering from a
+  break. Dim the button when less than one charge remains. Omit a separate resource bar.
+- Keep the queued or raising outline distinct from the charge ring. Reserve the pressed symbol
+  for confirmed guard and remove the protective shell as soon as the server ends protection.
+  Tint the symbol amber under pressure, then rose with a static **!** when the next block will
+  break guard. Increase visible cracks on the shell for both fighters, including with Reduce
+  Motion enabled, so a thumb covering the control cannot hide the warning.
 - Ordinary player-body collisions use Roblox's normal physics response. Do not present them as
-  sword hits or Shield blocks, or show a contact Stamina cost or immunity activation.
+  sword hits or Shield blocks, or show a charge loss or immunity activation.
 - Attack and Shield controls reflect mutually exclusive actions: raising, holding, and lowering the
   Shield block attacks, and an active swing blocks Shield activation. Ending protection early must
   not make Attack appear available before lowering finishes.
 - Attack and Shield controls are available only in the Arena; new hits require both players to be
   inside. Leaving sheathes equipped items without changing the saved Loadout. Existing active or
-  pending elemental effects remain readable outside the Arena, and Stamina stays visible while
-  Fire continues there. Crossing the boundary or changing Equipment must not visually clear,
+  pending elemental effects remain readable outside the Arena, including an existing
+  Fire burn. Crossing the boundary or changing Equipment must not visually clear,
   pause, or restart those effects or their timers.
 - Elemental effects use the existing Attack control, with no extra ability buttons. Clearly
   distinguish Earth's pending root from its active movement restriction and its post-root recovery
@@ -209,13 +210,13 @@ unless a feature-specific design explicitly overrides these conventions.
   cannot replace, extend, or queue behind it. An ignored effect must not appear to activate or
   refresh, although the accepted hit still has normal knockback feedback. Air and Dark retain
   their immediate feedback when eligible. A Shield block prevents a new effect, including Dark's
-  return, without clearing an existing effect; misses and rejected hits show no granted benefit.
-- Following the [GDD Shield rules](GDD.md#shield-actions), the Stamina display must not animate
-  regeneration while the Shield is raising, raised, or lowering. Lowering must not visually credit
-  time spent guarding as recovered Stamina. Reflect server-confirmed recovery from the fully lowered transition without
-  adding a visual waiting period after release or guard break. Recovery continues during sword
-  attacks and cooldowns while the Shield is fully lowered; do not pause the display for those
-  actions or refill it on Equipment changes or Arena entry/re-entry.
+  restoration, without clearing an existing effect. Misses and rejected hits show no benefit.
+- Follow the [GDD Shield rules](GDD.md#shield-actions). A confirmed block spends one charge.
+  Holding guard alone causes no drain. Pause recovery during raising, guarding and lowering.
+  Keep fractional progress through those transitions. Resume the ring as soon as the Shield
+  is fully lowered, including after a break and during attacks. Equipment changes and Arena
+  re-entry preserve the fraction of maximum strength left. A completed segment makes guard
+  available again after a break, but a fresh press is required.
 - These are target launch rules; existing prototype screens must be aligned during implementation.
 
 ## Shop presentation
@@ -289,8 +290,8 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Selecting another card changes the preview alone.
 - Match the Mythlings preview, information button, headline, two stat tiles and action row.
   Show the sword's Elemental Effect with a brief description, or **None** on starter gear.
-  The attack tile shows Stamina cost and attack interval. The block tile shows Stamina cost per
-  block and the block count from full Stamina. Include minimum guard Stamina in **Info**.
+  Show the attack cooldown and Shield strength in blocks on the two stat tiles. Explain in
+  **Info** how much lowered time restores one charge and that blocking uses one charge.
   Keep the preview above the stats and actions on phones, as on larger screens.
 - On short landscape phones, fit details inside the safe area by tightening gaps and reducing
   artwork first. Reserve about 38% of the content width for the details column, normally

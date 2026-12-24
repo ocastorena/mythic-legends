@@ -130,7 +130,6 @@ export type EquipmentProfile = {
 	description: string,
 	kind: "PrimaryWeapon" | "Shield",
 	modelName: string,
-	staminaCost: number?,
 	cooldownSeconds: number?,
 	swingDurationSeconds: number?,
 	animationId: string?,
@@ -149,8 +148,7 @@ export type EquipmentProfile = {
 	landingRecoverySeconds: number?,
 	airTrailSeconds: number?,
 	impactSoundId: string?,
-	impactStaminaCost: number?,
-	minimumGuardStamina: number?,
+	shieldCapacity: number?,
 	raiseSeconds: number?,
 	raiseTimeoutSeconds: number?,
 	lowerSeconds: number?,
@@ -180,9 +178,7 @@ export type EquipmentConfiguration = {
 		shieldSlideFullSpeedFraction: number,
 	},
 	combat: {
-		staminaMaximum: number,
-		staminaSpawn: number,
-		staminaRegenPerSecond: number,
+		shieldRechargeSeconds: number,
 		knockbackImmunitySeconds: number,
 		arenaHeightAllowanceStuds: number,
 	},
@@ -236,7 +232,7 @@ export type ElementalSwordEffect =
 		element: "Fire",
 		kind: "Burn",
 		description: string,
-		staminaPerSecond: number,
+		shieldDrainPerSecond: number,
 		durationSeconds: number,
 	}
 	| {
@@ -271,7 +267,7 @@ export type ElementalSwordEffect =
 		element: "Dark",
 		kind: "Refund",
 		description: string,
-		stamina: number,
+		shieldRestore: number,
 	}
 
 export type TransactionValues = { [string]: string | number | boolean }

@@ -7,7 +7,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
-local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local guard = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).guard
 local ShieldPressure = require(ReplicatedStorage.Shared.ShieldPressure)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
@@ -83,20 +82,10 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 	local lastPunch = -1
 	local visible = true
 	local function update()
-		local stamina = player:GetAttribute("CombatStamina")
-		local maximum = player:GetAttribute("MaxCombatStamina")
-		local finish = character:GetAttribute("LeftEquipmentFinishId")
-		local item = EquipmentCatalog.Resolve(
-			character:GetAttribute("LeftEquipped"),
-			if finish == "" then nil else finish
-		)
-		local cost = item and item.profile.impactStaminaCost
-		local minimum = item and item.profile.minimumGuardStamina
-		local level = if type(stamina) == "number"
-				and type(maximum) == "number"
-				and type(cost) == "number"
-				and type(minimum) == "number"
-			then ShieldPressure.Level(stamina, maximum, cost, minimum)
+		local strength = player:GetAttribute("ShieldStrength")
+		local capacity = player:GetAttribute("MaxShieldStrength")
+		local level = if type(strength) == "number" and type(capacity) == "number"
+			then ShieldPressure.Level(strength, capacity)
 			else 0
 		if level == pressure then
 			return
@@ -141,11 +130,8 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 			end
 		end
 	end
-	scope:Connect(player:GetAttributeChangedSignal("CombatStamina"), update)
-	scope:Connect(player:GetAttributeChangedSignal("MaxCombatStamina"), update)
-	for _, name in { "LeftEquipped", "LeftEquipmentFinishId" } do
-		scope:Connect(character:GetAttributeChangedSignal(name), update)
-	end
+	scope:Connect(player:GetAttributeChangedSignal("ShieldStrength"), update)
+	scope:Connect(player:GetAttributeChangedSignal("MaxShieldStrength"), update)
 	update()
 	state.pulseAt = -math.huge
 	local function draw()

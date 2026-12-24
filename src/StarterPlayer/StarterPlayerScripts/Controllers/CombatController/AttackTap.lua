@@ -67,7 +67,7 @@ function AttackTap.Bind(owner: Trove.Trove, canStart: () -> boolean, attack: () 
 			if
 				object:IsA("GuiButton")
 				or object:IsA("TextBox")
-				or (screen and (screen.Name == "HUDGui" or screen.Name == "StaminaGui"))
+				or (screen and screen.Name == "HUDGui")
 				or object.Name == "DynamicThumbstickFrame"
 				or object.Name == "ThumbstickFrame"
 			then

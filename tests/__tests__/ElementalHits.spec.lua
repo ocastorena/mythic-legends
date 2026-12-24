@@ -12,7 +12,7 @@ local ElementalHits = require(ServerScriptService.Services.CombatService.Element
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 local function state()
-	return CombatState.New(0, { maximum = 100, spawn = 100, recoveryPerSecond = 10 })
+	return CombatState.New(0, { capacity = 3, rechargeSeconds = 3 })
 end
 
 describe("ElementalHits", function()
@@ -43,12 +43,12 @@ describe("ElementalHits", function()
 		function()
 			for id in Effects do
 				local attacker, target = state(), state()
-				attacker.stamina = 80
+				attacker.strength = 2
 				CombatState.ApplyNegative(attacker, 0, "light_weaken", Effects.light_weaken)
 				CombatState.ApplyNegative(target, 0, "fire_burn", Effects.fire_burn)
 				local retained = CombatState.GetEffect(target, 0)
 				expect(ElementalHits.ApplyAcceptedHit(attacker, target, 0, id, true)).toBe(1)
-				expect(attacker.stamina).toBe(80)
+				expect(attacker.strength).toBe(2)
 				expect(CombatState.GetEffect(target, 0)).toEqual(retained)
 			end
 		end
@@ -73,41 +73,24 @@ describe("ElementalHits", function()
 		end
 	)
 
-	it(
-		"charges full swing Stamina before a capped Dark refund even against an affected target",
-		function()
-			local attacker, target = state(), state()
-			attacker.stamina = 19
-			expect(
-				CombatState.TryAttack(
-					attacker,
-					0,
-					{ cost = 20, cooldownSeconds = 1, durationSeconds = 0.72 }
-				)
-			).toBe(false)
-			attacker.stamina = 20
-			expect(
-				CombatState.TryAttack(
-					attacker,
-					0,
-					{ cost = 20, cooldownSeconds = 1, durationSeconds = 0.72 }
-				)
-			).toBe(true)
-			CombatState.ApplyNegative(target, 0, "earth_root", Effects.earth_root)
-			expect(ElementalHits.ApplyAcceptedHit(attacker, target, 0, "dark_refund", false)).toBe(
-				1
-			)
-			expect(attacker.stamina).toBe(3)
-			expect(attacker.nextAttackAt).toBe(1)
-			expect(attacker.swingEndsAt).toBe(0.72)
-			expect((CombatState.GetEffect(target, 0) :: CombatState.NegativeEffect).phase).toBe(
-				"Pending"
-			)
-			attacker.stamina = 99
-			ElementalHits.ApplyAcceptedHit(attacker, target, 0, "dark_refund", false)
-			expect(attacker.stamina).toBe(100)
-		end
-	)
+	it("restores some Shield Strength on a Dark hit even against an affected target", function()
+		local attacker, target = state(), state()
+		attacker.strength = 0
+		expect(CombatState.TryAttack(attacker, 0, { cooldownSeconds = 1, durationSeconds = 0.72 })).toBe(
+			true
+		)
+		CombatState.ApplyNegative(target, 0, "earth_root", Effects.earth_root)
+		expect(ElementalHits.ApplyAcceptedHit(attacker, target, 0, "dark_refund", false)).toBe(1)
+		expect(attacker.strength).toBe(0.1)
+		expect(attacker.nextAttackAt).toBe(1)
+		expect(attacker.swingEndsAt).toBe(0.72)
+		expect((CombatState.GetEffect(target, 0) :: CombatState.NegativeEffect).phase).toBe(
+			"Pending"
+		)
+		attacker.strength = 2.99
+		ElementalHits.ApplyAcceptedHit(attacker, target, 0, "dark_refund", false)
+		expect(attacker.strength).toBe(3)
+	end)
 
 	it(
 		"ignores later timed effects without extending deadlines and leaves plain wooden hits effect-free",
@@ -117,10 +100,10 @@ describe("ElementalHits", function()
 			local retained = CombatState.GetEffect(target, 0)
 			ElementalHits.ApplyAcceptedHit(attacker, target, 1, "earth_root", false)
 			expect(CombatState.GetEffect(target, 1)).toEqual(retained)
-			expect(target.stamina).toBe(95)
+			expect(target.strength).toBeCloseTo(3 - 1 / 6)
 			ElementalHits.ApplyAcceptedHit(attacker, target, 2, nil, false)
 			expect(CombatState.GetEffect(target, 2)).toBeNil()
-			expect(target.stamina).toBe(90)
+			expect(target.strength).toBeCloseTo(3 - 1 / 3)
 		end
 	)
 end)

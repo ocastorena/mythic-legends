@@ -72,9 +72,12 @@ export type HotbarView = {
 	slots: { HotbarSlotView },
 }
 export type HotbarControllerApi = { BindView: (HotbarView) -> () -> () }
-export type StaminaView = { container: Frame, fill: Frame }
 export type GuardButtonState = "Unavailable" | "Ready" | "Pending" | "Guarding"
-export type GuardButtonRenderer = (state: GuardButtonState, pressure: number) -> ()
+export type GuardButtonRenderer = (
+	state: GuardButtonState,
+	strength: number,
+	capacity: number
+) -> ()
 export type CombatActionView = {
 	root: Frame,
 	shieldButton: ImageButton,
@@ -84,7 +87,6 @@ export type CombatActionView = {
 }
 export type CombatControllerApi = {
 	BindView: (CombatActionView) -> () -> (),
-	BindStaminaView: (StaminaView) -> () -> (),
 }
 export type ClientContext = { PlayerScripts: Instance, LocalData: LocalDataApi }
 export type Controller = {
