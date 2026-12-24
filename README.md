@@ -138,6 +138,17 @@ pass `-Studio <path>` only when it is outside the documented default location. T
 call live DataStores, invoke production remotes, depend on wall-clock time, or mutate Studio-authored
 content.
 
+### Studio controller check
+
+Select a landscape phone in Device Simulator and open **Controller Emulator**. In the
+Arena, pull **RT/R2** once for the opener. Release and pull again to chain the sweep.
+Holding the trigger should produce only one cut. Hold **LT/L2** to guard. Check that
+releasing the trigger and immediately pressing attack gives one counter after lowering.
+Verify that jumping with **A/Cross** and playfield taps still work. Hold guard on touch
+and controller together and release each in turn. Guard should end on the last release.
+Disconnect during a hold, reconnect with the triggers released and try both actions
+again. Verify that neither trigger starts combat in Inventory or outside the Arena.
+
 ### Studio sword contact check
 
 In the synced development place, select a landscape phone in Studio's device simulator.
@@ -193,6 +204,10 @@ defender uses a second finger for a two-cut combo. The first full charge returns
 three lowered seconds. Pressing the outer ring then raises guard again and pauses partial
 recovery. Releasing resumes the ring through full strength. Wait for
 `Workspace.Runtime.PressureTrial` to be removed before saving.
+
+Set `gamepadTrial` to `true` in the Command Bar copy to repeat the duel through
+the controller actions. This checks trigger mappings and drives the actions with
+scripted presses. Use Controller Emulator for physical input and disconnect checks.
 
 ### Studio playtest inventory
 

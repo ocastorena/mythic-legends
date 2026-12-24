@@ -20,6 +20,7 @@ export type Props = {
 local function createShield(root: Frame): ImageButton
 	local button = Instance.new("ImageButton")
 	button.Name = "SecondaryShieldButton"
+	button.Selectable = false
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
 	button.AutoButtonColor = false
 	button.BackgroundTransparency = 1

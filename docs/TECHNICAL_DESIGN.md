@@ -366,9 +366,15 @@ sender's current character. Send `Begin` when eligible and `Release` on the last
 a started guard, independently of animation loading. `Raised` and `Lowered` report animation
 markers for the same attempt. Messages from a previous character and stale markers cannot
 affect a later attempt. Release and lowering cleanup bypass the
-activation rate limit. Hold the right mouse button or `F` to guard. The client observes right
-mouse input without consuming camera drag. Overlapping holds share a guard sequence until the
-last release. Forced lowering clears held intent and requires a fresh press.
+activation rate limit. Hold LT/L2, the touch Shield, the right mouse button or `F` to guard.
+Right mouse input still allows camera drag. Overlapping holds share a guard sequence until
+the last release. Forced lowering clears held intent and requires a fresh press.
+
+[Gamepad](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Gamepad.lua)
+binds RT/R2 and LT/L2 as boolean actions in a client-owned input context. The separate
+press and release thresholds in `CombatRuntime.gamepad` allow one action per pull. Bind once
+for the controller lifetime across input modes. Disconnect cancels the gamepad hold and
+clears latched trigger states. Touch and desktop holds keep their own release events.
 
 During the final `CombatRuntime.guard.bufferSeconds` of a swing or while lowering, keep
 one eligible hold locally for at most `bufferTimeoutSeconds`. Cancel an unsent follow-up
@@ -479,7 +485,7 @@ selected again. Preserve existing Shield strength and timing rules.
 
 ### Attacking client
 
-1. Left mouse down and a completed playfield tap call the same attack function.
+1. Left mouse down, a right-trigger press and a completed playfield tap call the same attack function.
    [AttackTap](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/AttackTap.lua)
    checks eligibility on touch-down and release. Reject processed input, UI controls, holds,
    drags (even returning to the origin) and multi-finger camera gestures. A separate

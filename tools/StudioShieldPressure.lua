@@ -36,6 +36,8 @@ end
 
 local clientSource = shared
 	.. [==[
+-- Set true in the Command Bar copy to drive the two real controller actions.
+local gamepadTrial = false
 local player = players.LocalPlayer
 local channel = storage:WaitForChild("PressureTrial") :: RemoteEvent
 local impact = combat:WaitForChild("Impact") :: RemoteEvent
@@ -50,12 +52,47 @@ touch.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 local guard = require(storage.Shared.Configurations.CombatRuntime).guard
 local shades = { Color3.fromRGB(83, 215, 255), guard.wornColor, guard.criticalColor }
 
-local function tap()
+local function tapScreen()
 	local camera = assert(workspace.CurrentCamera, "Missing playfield camera")
 	local point = camera.ViewportSize * Vector2.new(0.6, 0.4)
 	touch:SendTouch(1, Enum.UserInputState.Begin, point)
 	task.wait(0.045)
 	touch:SendTouch(1, Enum.UserInputState.End, point)
+end
+
+-- Scriptable siblings exist only on the disposable clients. Keep the actual
+-- hardware bindings in place and check their mappings before firing actions.
+local function gamepadButton(name: string, key: Enum.KeyCode): InputBinding
+	local context = storage:WaitForChild("CombatGamepad", 10)
+	assert(context, "Missing controller input context")
+	local action = context:FindFirstChild(name) :: InputAction
+	local trigger = action:FindFirstChild("Trigger") :: InputBinding
+	assert(trigger.KeyCode == key and action.Type == Enum.InputActionType.Bool, name)
+	assert(trigger.ReleasedThreshold < trigger.PressedThreshold, "Overlapping thresholds")
+	local binding = Instance.new("InputBinding")
+	binding.Type = Enum.InputBindingType.Scriptable
+	binding.Parent = action
+	return binding
+end
+
+local swordButton: InputBinding? = nil
+local shieldButton: InputBinding? = nil
+local function tap()
+	if swordButton then
+		swordButton:Fire(true)
+		task.wait(0.08)
+		swordButton:Fire(false)
+	else
+		tapScreen()
+	end
+end
+
+local function guardInput(id: number, state: Enum.UserInputState, position: Vector2)
+	if shieldButton then
+		shieldButton:Fire(state == Enum.UserInputState.Begin)
+	else
+		touch:SendTouch(id, state, position)
+	end
 end
 
 local function attack(target: Player, block: number)
@@ -117,7 +154,7 @@ local function defend()
 	end, "Shield button unavailable in Arena")
 	local center = button.AbsolutePosition + button.AbsoluteSize / 2
 	local startZ = body.Position.Z
-	touch:SendTouch(2, Enum.UserInputState.Begin, center)
+	guardInput(2, Enum.UserInputState.Begin, center)
 	for count = 0, 3 do
 		local broken = count == 3
 		local travel = 0
@@ -164,8 +201,7 @@ local function defend()
 			startZ = body.Position.Z
 		end
 		if broken then
-			-- The old finger stays on the broken Shield. A second finger can still
-			-- chain both cuts while the first charge fills behind a disabled button.
+			-- Keep the original guard held and chain both cuts during recharge.
 			settled(function()
 				return not button.Interactable
 					and not button.Pending.Visible
@@ -191,11 +227,11 @@ local function defend()
 		end
 		channel:FireServer(count, travel)
 	end
-	touch:SendTouch(2, Enum.UserInputState.End, center)
+	guardInput(2, Enum.UserInputState.End, center)
 	task.wait(0.3)
 	-- Press the outer recovery rim, outside the original shield icon.
 	local rim = center + Vector2.new(button.AbsoluteSize.X / 2 - 3, 0)
-	touch:SendTouch(3, Enum.UserInputState.Begin, rim)
+	guardInput(3, Enum.UserInputState.Begin, rim)
 	settled(function()
 		return character:GetAttribute("ShieldGuarding") == true
 			and warning.Visible
@@ -212,7 +248,7 @@ local function defend()
 			and angle() == frozenAngle,
 		"Holding guard changed Shield strength or ring progress"
 	)
-	touch:SendTouch(3, Enum.UserInputState.End, rim)
+	guardInput(3, Enum.UserInputState.End, rim)
 	settled(function()
 		return character:GetAttribute("GuardPhase") == "Lowered"
 			and strength(player) > frozen
@@ -246,7 +282,11 @@ local ok, reason = pcall(function()
 		return game:IsLoaded() and not player.PlayerGui:FindFirstChild("LoadingScreen")
 	end, "Client did not load")
 	-- Wake touch outside the Arena. Simulated clients may need the first input to enable it.
-	tap()
+	tapScreen()
+	if gamepadTrial then
+		swordButton = gamepadButton("Attack", Enum.KeyCode.ButtonR2)
+		shieldButton = gamepadButton("Guard", Enum.KeyCode.ButtonL2)
+	end
 	settled(function()
 		return gui.Enabled
 	end, "Select a phone in Studio's device simulator")

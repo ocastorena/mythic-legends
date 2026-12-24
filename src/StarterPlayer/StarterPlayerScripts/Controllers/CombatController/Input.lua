@@ -11,6 +11,7 @@ local chain = runtime.swordChain
 local AttackTap = require(script.Parent.AttackTap)
 local AttackRecovery = require(script.Parent.AttackRecovery)
 local GuardBuffer = require(script.Parent.GuardBuffer)
+local Gamepad = require(script.Parent.Gamepad)
 local SwordAim = require(script.Parent.SwordAim)
 local SwordSweep = require(script.Parent.SwordSweep)
 local BladeTrail = require(script.Parent.BladeTrail)
@@ -107,7 +108,9 @@ function Input.Start()
 	local activeGuardSequence: number? = nil
 	local waitForLowerUntil = 0
 	local hasGuardAcknowledgement = false
-	local guardHolds: { [Enum.UserInputType]: InputObject } = {}
+	type GuardHold = InputObject | "Gamepad"
+	type GuardSource = Enum.UserInputType | "Gamepad"
+	local guardHolds: { [GuardSource]: GuardHold } = {}
 	local pendingGuard: GuardBuffer.Pending? = nil
 	local guardToken = 0
 	local activeGuardRaiseTrack: AnimationTrack? = nil
@@ -462,14 +465,22 @@ function Input.Start()
 		end
 	end
 
-	local function releaseGuard(input: InputObject)
-		local source = input.UserInputType
+	local function guardSource(input: GuardHold): GuardSource
+		return if input == "Gamepad" then "Gamepad" else input.UserInputType
+	end
+
+	local function releaseGuard(input: GuardHold, cancelled: boolean?)
+		local source = guardSource(input)
 		if guardHolds[source] ~= input then
 			return
 		end
 		guardHolds[source] = nil
 		if not next(guardHolds) then
-			if isGuardRequested and input.UserInputState == Enum.UserInputState.End then
+			if
+				isGuardRequested
+				and not cancelled
+				and (input == "Gamepad" or input.UserInputState == Enum.UserInputState.End)
+			then
 				releasedGuardAt = os.clock()
 			end
 			endGuard(getCharacter(), true)
@@ -600,8 +611,8 @@ function Input.Start()
 		end
 	end
 
-	local function pressGuard(character: Model, input: InputObject)
-		local source = input.UserInputType
+	local function pressGuard(character: Model, input: GuardHold)
+		local source = guardSource(input)
 		if guardHolds[source] then
 			return
 		end
@@ -628,6 +639,9 @@ function Input.Start()
 	local function updateGuardInput(character: Model)
 		-- Cancellation and off-button releases must beat a queued raise on this frame.
 		for _, input in guardHolds do
+			if input == "Gamepad" then
+				continue
+			end
 			if
 				input.UserInputState == Enum.UserInputState.End
 				or input.UserInputState == Enum.UserInputState.Cancel
@@ -1197,7 +1211,22 @@ function Input.Start()
 		end
 	)
 
-	lifecycleTrove:Connect(UserInputService.InputEnded, releaseGuard)
+	lifecycleTrove:Connect(UserInputService.InputEnded, function(input: InputObject)
+		releaseGuard(input)
+	end)
+	Gamepad.Bind(lifecycleTrove, function()
+		local character = getCharacter()
+		if character then
+			attack(character, false)
+		end
+	end, function()
+		local character = getCharacter()
+		if character then
+			pressGuard(character, "Gamepad")
+		end
+	end, function(cancelled)
+		releaseGuard("Gamepad", cancelled)
+	end)
 	local function cancelActions()
 		discardBufferedInput()
 		endGuard(getCharacter(), true)

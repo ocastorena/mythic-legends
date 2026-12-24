@@ -14,7 +14,7 @@ claim that every feature is implemented.
 collect Materials → craft Equipment, upgrade the Base, and evolve Mythlings. Selling extra captures
 is the main early Gold source; selling collected surplus Materials provides additional Gold.
 
-Design first for landscape mobile, with keyboard/mouse at launch and gamepad later. The intended
+Design first for landscape mobile, with keyboard, mouse and gamepad combat at launch. The intended
 audience is family-friendly Roblox Kids/Select players. Use bright, readable, low-poly fantasy: a
 circular public Arena in a sky-island world with distinct elemental landmarks. Concept art guides
 the visual direction; it does not require every depicted creature or structure.
@@ -58,7 +58,6 @@ the visual direction; it does not require every depicted creature or structure.
 - Combat Consumables, their inventory tab, and the six-slot Consumable Hotbar.
 - Expanded crafting with waiting-job queues, Crafting Station upgrades, additional stations, and
   Consumable recipes.
-- Gamepad controls.
 
 These remain on the roadmap. Add their systems, UI, and save requirements with their updates; launch
 must not expose placeholders or depend on them. Retained crafting and Consumable design is in
@@ -267,8 +266,10 @@ available through its existing free action.
 - **Keyboard/mouse:** Left click attacks with the equipped Primary Weapon. Hold the right mouse
   button or `F` to guard with the equipped Shield in the Arena. Right-drag still rotates
   the camera, including during guard. There are no launch Hotbar bindings.
-- **Gamepad (later):** right-trigger attack and left-trigger Shield hold are planned for a future
-  update. D-pad Hotbar cycling belongs to the later Consumables update.
+- **Gamepad** — Pull RT/R2 once to attack and pull again to chain the sweep. Hold LT/L2 to
+  guard and release to lower the Shield. Touch combat stays available on a paired phone.
+  Movement, camera and jump use Roblox's standard controls. D-pad Hotbar cycling belongs
+  to the later Consumables update.
 - Players equip or unequip the entire Sword & Shield from one Inventory card. See
   [Equipment compatibility](#equipment-compatibility). Equipment never occupies a Hotbar slot.
 - In the Arena, the player attacks with the right-hand sword and guards with the left-hand Shield.
@@ -451,9 +452,9 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
 
 #### Weapon actions
 
-- Left mouse down or a short mobile playfield tap starts one swing. Mobile waits for lift
-  to distinguish a tap from a camera drag. Holding, pinching, dragging and using UI controls
-  do not attack.
+- Left mouse down, a right-trigger press or a short mobile playfield tap starts one swing.
+  Holding the trigger does not repeat attacks. Touch input waits for lift to distinguish
+  a tap from a camera drag. Long presses, pinches, drags and taps on UI controls do not attack.
 - The vertical opener draws quickly. On both mobile and desktop, the upper body can turn
   slightly toward a nearby opponent in clear view ahead, even if they are guarding.
   Aim accounts for a little sideways movement when the swing starts. It never tracks
@@ -1471,7 +1472,7 @@ checks belong in Technical Design and README.
   cooldowns, and disconnect behavior.
 - Waiting-job queues, Crafting Station upgrade benefits, acquisition and placement of additional
   stations outside Shrine build slots, and Consumable recipes.
-- Gamepad controls and accessibility verification.
+- Additional gamepad navigation and accessibility verification.
 - Mythling treats, combat health/attack, and a separate brawl/PvP mode.
 - Rare-Material acquisition, recipes, scarcity, and storage-unit costs, including whether a future
   Luck system supplies them.
