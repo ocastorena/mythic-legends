@@ -464,12 +464,14 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   a tap from a camera drag. Long presses, pinches, drags and taps on UI controls do not attack.
 - All four sword attacks play at 1.5× speed. Guard recovery and the 50 ms impact
   pause are independent of playback speed.
-- The vertical opener draws quickly. On both mobile and desktop, the upper body can turn
+- The opener draws quickly and cuts diagonally down toward the shield side.
+  On both mobile and desktop, the upper body can turn
   slightly toward a nearby opponent in clear view ahead, even if they are guarding.
   Aim accounts for a little sideways movement when the swing starts. It never tracks
   the opponent, turns the camera or redirects movement.
-- A second press sweeps horizontally across roughly 140° in front of the player. A third
-  press cuts diagonally upward. Players can turn between cuts and continue after a miss
+- A second press reverses into a roughly 140° horizontal sweep from the shield side
+  to the sword side. A third press cuts diagonally upward from there.
+  Players can turn between cuts and continue after a miss
   or block. Each swing resolves independently against normal immunity.
 - Queue one new press at a time. Each follow-up can start 0.33 to 1.20 seconds after the
   previous cut starts. Misses can blend into the next cut once the blade clears its

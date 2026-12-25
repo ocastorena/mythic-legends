@@ -494,12 +494,12 @@ selected again. Preserve existing Shield strength and timing rules.
    immediately plays the visible swing animation, and opens its contact window from animation
    markers, with a configured timing fallback when an animation lacks those markers. A player
    needs a fully lowered Shield to attack. A depleted Shield does not block attacks.
-   At the vertical opener's start,
+   At the descending diagonal opener's start,
    [SwordAim](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordAim.lua)
    chooses one upper-body yaw. Among eligible opponents in reach and in the forward
    cone with clear sight, prefer the most centered, including guarding players.
    Limit relative lateral lead and rotation using `CombatRuntime.swordOpener`.
-   A new press can queue the horizontal sweep after the opener and then a rising diagonal
+   A new press can queue the reverse horizontal sweep after the opener and then a rising diagonal
    cut, even on a miss. A press during a voluntary jump chooses a downward slam instead.
    Wait for the previous cut's server acknowledgement and minimum link interval.
    After the last blade sample, a cut with no contact reports can blend into the next
@@ -846,23 +846,20 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   normal stride. Empty arms, sheathed Equipment and jumping retain the avatar's normal motion.
   The carry pose yields to guard and fades with the sword animation outside the contact window.
   [SwingAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwingAnimation.lua)
-  leads the wind-up with the torso and clears its wind-up offset before the trail begins.
-  The separate aiming rotation stays through contact, including in Reduce Motion. The
-  cross-body finish starts after the sample that crosses `HitEnd` and holds with the clip
-  during hit-stop. Reduce Motion halves these additive rotations.
+  composes the standing cuts with locomotion and keeps the opener's aim through
+  the sample crossing `HitEnd`. A linked draw starts at the last visible pose.
+  Otherwise the pose eases back to the avatar animation without extending the action lock.
   [SwordSweep](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordSweep.lua)
-  drives the R15 torso, arms and wrist through the horizontal, rising and downward cuts.
-  A distinct low weight on the existing swing track identifies each cut to observers
-  while the track carries clip time and pauses. The mounted blade
-  follows the same path in Reduce Motion, which keeps the shorter edge trail.
+  keys the descending diagonal, reverse sweep and rising cut on the existing track.
+  Each finish shares a pose with the next draw. The wrist rotation is solved from the
+  interpolated torso, shoulder, elbow and desired blade orientation. The actual mounted
+  sword still drives contact and trails. Track weight identifies the move to observers.
+  Clip time, markers and hit-stop are shared with the input and contact code.
   [SwordStance](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordStance.lua)
-  layers the three standing cuts onto the same clock. The lead knee bends into the opener,
-  the pelvis pivots through the sweep and the legs extend into the rising finish. The
-  waist counters the animated pelvis through the last contact sample so the mounted sword
-  keeps its authored arc. The stance softens during movement and in Reduce Motion. It
-  leaves the character root and jump slam alone. A linked draw blends from the visible
-  finish. Otherwise the pose eases back to the avatar animation. This release adds no
-  action lock, contact time or input delay.
+  supplies the pelvis, knee and foot keys. The torso travels with the weight shift,
+  countering pelvis rotation so the chest heading applies once. Movement softens the
+  stance. Reduce Motion softens the pivot and shortens the trail while retaining the
+  blade path. The standing keys leave the character root and jump slam alone.
   [GuardAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardAnimation.lua)
   supplies full-body R15 keys for the lift, extension, planted brace and breathing loop.
   One joint writer spans guard transitions. Release blends from the last visible pose into

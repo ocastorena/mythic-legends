@@ -33,35 +33,38 @@ describe("Sword poses", function()
 		end
 	)
 
-	it("travels across the front at a level pitch for the entire active window", function()
+	it("sweeps back from the shield side through the configured arc at waist height", function()
 		local first, last = chain.sweepStartSeconds, chain.sweepEndSeconds
-		local right = blade("Sweep", first)
-		expect(right.X > 0.7).toBe(true)
-		local previous = right
+		local left = blade("Sweep", first)
+		expect(left.X < -0.7).toBe(true)
+		local previous = left
 		for i = 1, 20 do
 			local direction = blade("Sweep", first + (last - first) * i / 20)
-			expect(direction.X < previous.X).toBe(true)
-			expect(math.abs(direction.Y - right.Y) < 0.001).toBe(true)
+			expect(direction.X > previous.X).toBe(true)
 			expect(math.abs(direction.Y) < 0.15).toBe(true)
 			previous = direction
 		end
-		expect(previous.X < -0.7).toBe(true)
+		expect(previous.X > 0.7).toBe(true)
 		local xz = Vector3.new(1, 0, 1)
-		local degrees = math.deg(math.acos((right * xz).Unit:Dot((previous * xz).Unit)))
+		local degrees = math.deg(math.acos((left * xz).Unit:Dot((previous * xz).Unit)))
 		expect(math.abs(degrees - chain.sweepDegrees) < 0.01).toBe(true)
 	end)
 
 	it("cuts diagonally up and back across the front on the third swing", function()
 		local first, last = chain.finisherStartSeconds, chain.finisherEndSeconds
 		local direction = blade("Finisher", first)
-		expect(direction.X < -0.7 and direction.Y < -0.4).toBe(true)
+		expect(direction.X > 0.6 and direction.Y < -0.35).toBe(true)
 		for i = 1, 20 do
 			local nextDirection = blade("Finisher", first + (last - first) * i / 20)
-			expect(nextDirection.X > direction.X and nextDirection.Y > direction.Y).toBe(true)
+			-- As the tip rises its horizontal projection shortens. Measure the
+			-- turn around the player independently of that change in elevation.
+			local yaw = math.atan2(-direction.X, -direction.Z)
+			local nextYaw = math.atan2(-nextDirection.X, -nextDirection.Z)
+			expect(nextYaw > yaw and nextDirection.Y > direction.Y).toBe(true)
 			expect(nextDirection.Z < 0).toBe(true)
 			direction = nextDirection
 		end
-		expect(direction.X > 0.35 and direction.Y > 0.65).toBe(true)
+		expect(direction.X < -0.55 and direction.Y > 0.65).toBe(true)
 		expect(blade("Finisher", (first + last) / 2).Z < -0.95).toBe(true)
 	end)
 
@@ -79,7 +82,7 @@ describe("Sword poses", function()
 		expect((direction - blade("Slam", last)).Magnitude < 0.001).toBe(true)
 	end)
 
-	it("preserves the held pose through hit-stop and blends out before the clip ends", function()
+	it("preserves the held pose through hit-stop and leaves the slam independent", function()
 		local cuts: { SwordSweep.Cut } = { "Sweep", "Finisher", "Slam" }
 		for _, move in cuts do
 			local first, last = SwordSweep.Window(move)
@@ -88,10 +91,10 @@ describe("Sword poses", function()
 			local b = SwordSweep.Sample((first + last) / 2, move)
 			local _, finish = SwordSweep.Sample(16 / 30, move)
 			expect(start).toBe(0)
-			expect(finish).toBe(0)
+			expect(finish).toBe(if move == "Slam" then 0 else 1)
 			expect(a.RightWrist).toBe(b.RightWrist)
-			expect(a.Root).toBeNil()
-			expect(a.RightHip).toBeNil()
+			expect(a.Root ~= nil).toBe(move ~= "Slam")
+			expect(a.RightHip ~= nil).toBe(move ~= "Slam")
 		end
 	end)
 end)

@@ -18,7 +18,6 @@ local ImmunityFeedback = require(script.Parent.ImmunityFeedback)
 local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 local PresentationBus = require(script.Parent.PresentationBus)
 local SwingAnimation = require(script.Parent.SwingAnimation)
-local SwordStance = require(script.Parent.SwordStance)
 local SwordSweep = require(script.Parent.SwordSweep)
 
 type Clip = "Swing" | "Raise" | "Hold" | "Lower"
@@ -261,7 +260,7 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 		if continuing then
 			return
 		end
-		local link = SwordStance.Link(lastCut, move, pose)
+		local swing = SwingAnimation.Begin(lastCut, move, pose)
 		active:Clean()
 		table.clear(lastGuard)
 		table.clear(pose)
@@ -276,7 +275,6 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 			"LeftElbow",
 			"LeftWrist",
 		}
-		local swing: SwingAnimation.State = {}
 		local aimYaw = nextTrack:GetAttribute("SwordAimYaw")
 		local reduced = nextClip == "Swing" and Motion.IsReduced()
 		if move ~= "Slam" then
@@ -287,7 +285,6 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 		local channels = bindChannels(active, character, names)
 		local bridge = if move and move ~= "Slam" then pelvisBridge(channels) else nil
 		local plant = plantWeight(humanoid)
-		local endSample: number? = nil
 		-- Cover the short gap between a settled cut and the next buffered draw.
 		local hold = if move == "Opener" or move == "Sweep" then 0.05 else 0
 		local elapsed = 0
@@ -307,7 +304,7 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 				or (
 					not track.IsPlaying
 					and (
-						(clip == "Swing" and (not endSample or paused))
+						(clip == "Swing" and (not swing.endSample or paused))
 						or clip == "Lower"
 						or waiting
 					)
@@ -386,50 +383,20 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 						aimYaw = character:GetAttribute("SwordAimYaw")
 					end
 				end
-				local a, b, alpha = SwingAnimation.Sample(swing, t)
-				endSample = swing.endSample
-				local turnYaw = if type(aimYaw) == "number"
-					then aimYaw * SwingAnimation.AimWeight(swing, t)
-					else 0
-				for name, base in pose do
-					local start, finish = a[name], b[name]
-					local aiming = name == "Waist" and turnYaw ~= 0
-					if start or finish or aiming then
-						local offset = (start or CFrame.identity):Lerp(
-							finish or CFrame.identity,
-							alpha
-						)
-						if reduced then
-							offset = CFrame.new():Lerp(offset, 0.5)
-						end
-						if aiming then
-							offset = CFrame.Angles(0, turnYaw, 0) * offset
-						end
-						pose[name] = CFrame.new(base.Position) * offset * base.Rotation
-					end
-				end
-			else
-				local draw = SwordStance.DrawTime(link, t, dt * track.Speed)
-				local cut, weight = SwordSweep.Sample(draw, move)
-				for name, target in cut do
-					local base = pose[name]
-					if base then
-						pose[name] = base:Lerp(CFrame.new(base.Position) * target, weight)
-					end
-				end
-				if move ~= "Slam" and not endSample then
-					local _, stop = SwordSweep.Window(move)
-					if t >= stop then
-						endSample = t
-					end
-				end
 			end
-			if move ~= "Slam" then
-				if track.Speed ~= 0 then
-					plant += math.clamp(plantWeight(humanoid) - plant, -dt * 10, dt * 10)
-				end
-				SwordStance.Apply(pose, move, t, endSample, bridge, plant, reduced, link)
+			if move ~= "Slam" and track.Speed ~= 0 then
+				plant += math.clamp(plantWeight(humanoid) - plant, -dt * 10, dt * 10)
 			end
+			SwingAnimation.Apply(
+				swing,
+				pose,
+				move,
+				t,
+				bridge,
+				plant,
+				reduced,
+				if type(aimYaw) == "number" then aimYaw else 0
+			)
 			writePose(channels, pose)
 		end)
 	end

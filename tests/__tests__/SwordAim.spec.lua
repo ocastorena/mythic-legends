@@ -15,7 +15,7 @@ local markers = assert(sword.hitMarkers, "The wooden swing requires its contact 
 local reach = assert(sword.reachStuds, "The wooden sword requires a reach")
 
 local function weight(state: SwingAnimation.State, time: number): number
-	SwingAnimation.Sample(state, time)
+	SwingAnimation.Apply(state, {}, "Opener", time, nil, 0, false, 0)
 	return SwingAnimation.AimWeight(state, time)
 end
 

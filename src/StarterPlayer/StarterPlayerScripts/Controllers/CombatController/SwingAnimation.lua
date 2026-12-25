@@ -1,68 +1,41 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwingAnimation
--- Additive upper-body keys around the wooden sword's authored contact arc.
+-- Compose the sampled sword pose with locomotion, upper-body aim and a linked draw.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local trailStart =
 	require(ReplicatedStorage.Shared.Configurations.CombatRuntime).bladeTrail.startSeconds
-local sword = require(ReplicatedStorage.Shared.Configurations.Equipment).profiles.wooden_sword
-local markers = assert(sword.hitMarkers, "The wooden swing requires its contact markers")
+local SwordSweep = require(script.Parent.SwordSweep)
 
 type Pose = { [string]: CFrame }
-export type State = { endSample: number? }
-
+export type State = { endSample: number?, from: Pose? }
 local SwingAnimation = {}
-local REST: Pose = {}
 local SETTLE_SECONDS = 0.525
-
-local function turn(x: number, y: number, z: number): CFrame
-	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
-end
-
--- Lead the draw with the chest, then bring the sword elbow up behind it.
--- Counterturn the neck to keep sight of the opponent throughout the coil.
-local DRAW: Pose = {
-	Waist = turn(-4, -19, -4),
-	Neck = turn(3, 15, 3),
-	RightShoulder = turn(-4, -3, 8),
-	RightElbow = turn(8, 0, 0),
-	RightWrist = turn(4, 0, -3),
-	LeftShoulder = turn(22, -2, -14),
-	LeftElbow = turn(17, 0, 0),
-}
-local COIL: Pose = {
-	Waist = turn(6, -33, -10),
-	Neck = turn(-5, 26, 7),
-	RightShoulder = turn(-13, -8, 26),
-	RightElbow = turn(22, 0, 0),
-	RightWrist = turn(12, 1, -10),
-	LeftShoulder = turn(34, -6, -21),
-	LeftElbow = turn(25, 2, 0),
-}
-
--- Finish across the body. The shield arm swings clear, then the torso
--- recovers ahead of the wrist so the blade trails the return to idle.
-local FOLLOW: Pose = {
-	Waist = turn(-14, 29, 8),
-	Neck = turn(10, -23, -6),
-	RightShoulder = turn(8, 14, -12),
-	RightElbow = turn(7, 0, 0),
-	RightWrist = turn(-17, 1, 8),
-	LeftShoulder = turn(-22, -5, -31),
-	LeftElbow = turn(11, 0, 0),
-}
-local SETTLE: Pose = {
-	Waist = turn(-3, 6, 1),
-	Neck = turn(2, -5, 0),
-	RightShoulder = turn(4, 9, -5),
-	RightElbow = turn(13, 0, 0),
-	RightWrist = turn(-14, 0, 4),
-	LeftShoulder = turn(-7, -1, -12),
-	LeftElbow = turn(6, 0, 0),
+local LEGS: { [string]: boolean } = {
+	LeftHip = true,
+	RightHip = true,
+	LeftKnee = true,
+	RightKnee = true,
+	LeftAnkle = true,
+	RightAnkle = true,
 }
 
 local function smooth(t: number): number
 	return t * t * (3 - 2 * t)
+end
+
+function SwingAnimation.Begin(
+	previous: SharedTypes.SwordMove?,
+	move: SharedTypes.SwordMove?,
+	pose: Pose
+): State
+	if
+		(previous == "Opener" and move == "Sweep") or (previous == "Sweep" and move == "Finisher")
+	then
+		return { from = table.clone(pose) }
+	end
+	return {}
 end
 
 -- The same turn must be present on both samples straddling HitEnd.
@@ -78,37 +51,75 @@ function SwingAnimation.AimWeight(state: State, t: number): number
 	return smooth((SETTLE_SECONDS - t) / (SETTLE_SECONDS - finish))
 end
 
-function SwingAnimation.Sample(state: State, t: number): (Pose, Pose, number)
-	-- Clear the draw before TrailStart (frame 6). No offsets on either
-	-- endpoint of the segment that crosses HitEnd, even on a slow frame.
-	if t <= 0 then
-		return REST, REST, 0
-	elseif t < 0.055 then
-		return REST, DRAW, smooth(t / 0.055)
-	elseif t < 0.115 then
-		return DRAW, COIL, smooth((t - 0.055) / 0.06)
-	elseif t < 0.19 then
-		return COIL, REST, smooth((t - 0.115) / 0.075)
-	elseif t < markers.endSeconds then
-		return REST, REST, 0
+-- The server still receives contact from the mounted sword. Reduce Motion
+-- can soften the leg pivot but must not change the attacking hand's path.
+function SwingAnimation.Apply(
+	state: State,
+	pose: Pose,
+	move: SharedTypes.SwordMove,
+	t: number,
+	bridge: CFrame?,
+	plant: number,
+	reduced: boolean,
+	aimYaw: number
+)
+	local keys, weight = SwordSweep.Sample(t, move)
+	local _, stop = SwordSweep.Window(move)
+	if move ~= "Slam" and t >= stop and not state.endSample then
+		state.endSample = t
 	end
-
-	-- Timing stays in clip space. The pose holds while hit-stop pauses
-	-- the track and settles before the final key at frame 16.
-	local start = state.endSample or t
-	state.endSample = start
-	if t <= start or t >= SETTLE_SECONDS then
-		return REST, REST, 0
+	local from = state.from
+	local alpha = if from then 1 else weight
+	local root, keyRoot = pose.Root, keys.Root
+	local legWeight = 0
+	local hipCounter = CFrame.identity
+	local counter = CFrame.identity
+	if bridge and root and pose.Waist and keyRoot then
+		legWeight = plant * alpha
+		local turn = CFrame.new():Lerp(keyRoot.Rotation, legWeight)
+		if reduced then
+			-- Reduce the twist, keeping the knees bent enough for the same
+			-- drop and the feet pointed along their planted headings.
+			local soft = CFrame.new():Lerp(turn, 0.55)
+			hipCounter = soft:Inverse() * turn
+			turn = soft
+		end
+		local shift = CFrame.new(keyRoot.Position * legWeight)
+		pose.Root = root * shift * turn
+		-- Let the body travel with the hips but apply the chest heading only
+		-- once, even with non-aligned attachment frames on the lower torso.
+		counter = bridge:Inverse() * turn:Inverse() * bridge
 	end
-	local phase = (t - start) / (SETTLE_SECONDS - start)
-	if phase < 0.24 then
-		return REST, FOLLOW, smooth(phase / 0.24)
-	elseif phase < 0.44 then
-		return FOLLOW, FOLLOW, 0
-	elseif phase < 0.78 then
-		return FOLLOW, SETTLE, smooth((phase - 0.44) / 0.34)
+	for name, key in keys do
+		local base = pose[name]
+		if not base or name == "Root" then
+			continue
+		end
+		if name == "Waist" and move == "Opener" then
+			local yaw = aimYaw * SwingAnimation.AimWeight(state, t)
+			key = CFrame.Angles(0, yaw, 0) * key
+		end
+		local amount = if LEGS[name] then legWeight else alpha
+		local target = base:Lerp(CFrame.new(base.Position) * key, amount)
+		if name == "Waist" then
+			pose[name] = counter * target
+		elseif name == "LeftHip" or name == "RightHip" then
+			pose[name] = hipCounter * target
+		else
+			pose[name] = target
+		end
 	end
-	return SETTLE, REST, smooth((phase - 0.78) / 0.22)
+	if from then
+		if weight >= 1 then
+			state.from = nil
+		else
+			for name, previous in from do
+				if pose[name] then
+					pose[name] = previous:Lerp(pose[name], weight)
+				end
+			end
+		end
+	end
 end
 
 return table.freeze(SwingAnimation)
