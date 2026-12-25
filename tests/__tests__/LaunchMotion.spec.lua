@@ -11,6 +11,22 @@ local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGloba
 
 local framePatterns = { { 1 / 60 }, { 1 / 30 }, { 0.013, 0.057, 0.041 }, { 0.4 } }
 
+describe("LaunchMotion.Facing", function()
+	it("keeps the heading at impact while discarding position, pitch and roll", function()
+		for _, angle in { 0, 0.47, math.pi / 2, math.pi, -2.1 } do
+			local yaw = CFrame.Angles(0, angle, 0)
+			for _, pitch in { 0, 0.8, -0.9, math.pi / 2, -math.pi / 2 } do
+				local roll = if math.abs(pitch) < 1 then 0.5 else 0
+				local frame = CFrame.new(4, 7, -3) * yaw * CFrame.Angles(pitch, 0, roll)
+				local facing = LaunchMotion.Facing(frame)
+				expect(facing.Position).toBe(Vector3.zero)
+				expect(facing.UpVector.Y).toBeCloseTo(1, 5)
+				expect(facing.LookVector:Dot(yaw.LookVector)).toBeCloseTo(1, 5)
+			end
+		end
+	end)
+end)
+
 describe("LaunchMotion.LaunchStep", function()
 	local step = LaunchMotion.LaunchStep
 	local target = Vector3.new(0, 48, -36)

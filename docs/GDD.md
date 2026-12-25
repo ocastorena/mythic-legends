@@ -498,6 +498,9 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
 - Attacks produce immediate local swing and contact feedback. A confirmed hit applies one knockback
   reaction and temporary knockback immunity, with no health damage. Immunity prevents further
   accepted weapon-knockback hits for its configured duration; normal body collisions still apply.
+- A launched player keeps the direction they faced at impact through the landing skid.
+  The body leans with the hit and recovers feet first. Steering changes only the flight
+  path. Normal turning resumes with movement control.
 - After the initial launch push, use the movement thumbstick or movement keys to steer slightly
   sideways in flight. A stronger sideways input produces a larger turn. The initial limit is
   16° over 0.36 seconds. A held input keeps its direction if the camera turns. Releasing
@@ -508,7 +511,7 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   on recovery. Hold Shield instead to start raising it on recovery. A fresh hold takes
   priority over a queued attack. Releasing before recovery cancels that hold.
   The input window opens about 0.16 seconds before touchdown and stays open through
-  the landing. Earlier taps during the tumble are ignored. A new launch or loss of
+  the landing. Earlier taps during flight are ignored. A new launch or loss of
   ground support cancels the previous landing input.
 - Short drops have a light landing and 0.10 seconds of recovery. Hard landings have a
   deeper crouch, more dust, a stronger thud and 0.20 seconds of recovery including the skid.

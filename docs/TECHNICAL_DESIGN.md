@@ -717,8 +717,8 @@ Earth-only protection. `RestoreShield` settles first and caps the Dark restorati
 Private `ElementalHits.ApplyAcceptedHit` resolves the outcome for each eligible opponent after
 the server checks the swing, loadout, Arena, immunity, distance, sight and guard. Only an
 unblocked hit applies the authorized named sword's effect metadata, never a client effect
-ID. Its returned multiplier changes only the existing horizontal launch; upward launch, tumble,
-Shield slide, charge use, and immunity use their unchanged owners. One swing cannot grant another
+ID. Its returned multiplier changes only the horizontal launch. The same owners still control
+lift, Shield slides, charge use and immunity. One swing cannot grant another
 effect or restoration for the same target. Plain sword hits still receive an outgoing Light modifier.
 
 `EarthLanding.Sample` observes the affected current character each Heartbeat while Earth is pending.
@@ -746,7 +746,7 @@ server time for consumers without feeding those values back into monotonic `os.c
 Publication continues outside the Arena. GUI/visual consumers remain separate work; no new remote,
 model substitution, or crafted-asset readiness claim is made here. Deterministic
 tests cover accounting, accepted-effect reduction, movement ownership, and support observations;
-connected-player/tumbling behavior still needs multiplayer verification with approved assets.
+connected-player launch behavior still needs multiplayer verification with approved assets.
 
 ### Target client and presentation
 
@@ -758,12 +758,18 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   step. If the floor cancels a fall during launch, the remaining lift stops at the authorized
   vertical speed. The Shield slide averages its full-speed and braking portions over each step
   and constrains only horizontal velocity through the last step.
+- The defender captures the horizontal facing at impact, before hit-stop. The reaction keeps
+  its existing `angularVelocity` field at zero for compatibility. On release the defender
+  clears residual spin and holds the captured heading with one `AlignOrientation` on the
+  launch attachment. It constrains only rotation. The launch force ends after the initial
+  pulse. The attachment and orientation persist through the skid and are removed together
+  on recovery, replacement, cancellation or timeout. Settling uses the same saved heading.
 - Directional influence runs on the launched client's simulation steps after the server-authorized
   push finishes. Use the current intended movement velocity divided by walking speed, projected
   sideways relative to the original launch. This keeps the thumbstick's analog strength and
   the camera-relative input of the standard controls. Anchor a held input to the original
   camera heading until the stick returns to neutral so follow-camera turns cannot reverse
-  steering during a tumble. Ignore input during guard transitions,
+  steering in flight. Ignore input during guard transitions,
   guard, active Earth roots, zero walking speed, menus and text entry.
   `CombatRuntime.directionalInfluence` sets a 14% lateral dead zone and a maximum turn of
   16° over 360 ms. The window elapses even with no input. Clip the final step and apply only
@@ -818,7 +824,7 @@ connected-player/tumbling behavior still needs multiplayer verification with app
 - The confirmed impact carries the target character, hit ID, accepted swing's `move` and
   the server's launch velocity. The move only selects the visual on the receiving client.
   The client requires the matching live character, even if the previous character has
-  disappeared from replication. The horizontal velocity orients the sparks and turn after
+  disappeared from replication. The horizontal velocity orients the sparks and lean after
   players cross. On unblocked standing hits a white and lime flash cuts down, across or up
   with the move, mirrored for the opposite view. The finisher has the longest flash. The
   slam and impacts with no recognized move use the radial burst. The white core holds
@@ -877,25 +883,31 @@ connected-player/tumbling behavior still needs multiplayer verification with app
 - After the confirmed hit pause, the client poses a temporary, noncolliding R15 copy near
   the camera. The live assembly retains its normal joints and mass distribution.
   [LaunchAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchAnimation.lua)
-  waits for local launch motion or replicated tumble, tilt or outgoing speed so an earlier
-  jump cannot start the turn. During replication gaps the flinch relaxes. The turn catches
-  up using projected forward travel without adding time already animated.
+  waits for vertical motion accompanied by launch control or sufficient speed along the
+  authorized launch direction. This separates a launch from an ordinary jump, even if a
+  remote update first arrives on descent. During replication gaps the flinch relaxes.
+  The pose catches up using projected forward travel without counting time twice.
   [ReactionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ReactionPose.lua)
-  samples the limbs and body tilt together. The torso folds, then opens along the launch.
-  At the apex the avatar draws one knee across, turns toward the live heading and extends
-  a boot. A raised floor can shorten this motion. The landing blends from the displayed
-  joints into a split stance. A hard impact holds the deeper bend briefly during the skid.
+  samples the limbs and body tilt together. The local copy leans along the launch while
+  preserving its horizontal facing, even on diagonal hits. At the apex the avatar draws
+  one knee across and extends a boot. A raised floor can shorten this motion.
+  The landing blends from the displayed joints into a split stance.
+  A hard impact holds the deeper bend briefly during the skid.
   On fixed support, the lower edge of the posed boots sets the copy's height. Recovery
   rechecks support through the skid so the copy can follow a fall from a ledge. A swing
   or Equipment change releases the pose. Shield slides use a brief brace without a flight trail.
-- A tapered ribbon and smoke follow the same observed flight. Bystanders see a shorter
-  ribbon and fewer puffs. The first supported descent or matching local landing signal
-  over a fixed floor ends emission and produces one directional dust burst. Reduce Motion
-  keeps a softer upright pose, a stationary strike and two quiet landing puffs. All of
-  these observations are cosmetic and independent of the server's Earth landing check.
+- A tapered ribbon and distance-spaced smoke follow the observed flight. The smoke
+  fades when the camera looks along the launch path. The first supported descent or
+  matching local landing signal over a fixed floor ends the trail. Hard landings fan
+  out along the ground using the last travel heading. Small puffs follow the skid
+  until recovery ends or support is lost. Short drops raise only two puffs.
+  Bystanders see a shorter trail, fewer particles and no skid. Reduce Motion keeps
+  a softer upright pose, a stationary strike and two still landing puffs without a
+  trail or burst. These visuals are independent of the server's Earth landing check.
 - The defender's [Knockback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Knockback.lua)
-  checks for a fixed floor within one step of a hard descent so it can soften the impact
-  before an inverted avatar rebounds. Horizontal motion and collisions continue through the
+  checks for a fixed floor within one step of a hard descent. It limits downward speed
+  through boot contact while a fixed floor still supports the skid. This keeps an upright
+  foot from catching a floor seam. Horizontal motion and collisions continue through the
   skid. [LandingRecovery](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LandingRecovery.lua)
   uses vertical speed and gravity to predict up to 160 ms of descent. A fixed floor within
   that range opens a local input window. Only observed support after simulation starts

@@ -36,21 +36,24 @@ describe("Launch reaction", function()
 		end
 	end)
 
-	it("ignores a vertical look and tracks the final heading without snapping", function()
-		local vertical = CFrame.Angles(math.pi / 2, 0, 0)
-		local goal = CFrame.Angles(0, math.pi - 0.01, 0)
-		for _, fps in { 30, 60, 120 } do
-			local dt = 1 / fps
-			local heading = ReactionPose.Heading(CFrame.identity, vertical, dt)
-			expect(heading).toBe(CFrame.identity)
-			for _ = 1, math.ceil(0.4 * fps) do
-				local nextHeading = ReactionPose.Heading(heading, goal, dt)
-				local _, angle = heading:ToObjectSpace(nextHeading):ToAxisAngle()
-				expect(angle < math.rad(1000) * dt).toBe(true)
-				expect(nextHeading.UpVector.Y).toBeCloseTo(1, 5)
-				heading = nextHeading
+	it("leans along the launch while keeping the original facing through landing", function()
+		local facing = CFrame.Angles(0, 1.1, 0)
+		for i = 0, 7 do
+			local push = CFrame.Angles(0, i * math.pi / 4, 0) * facing.LookVector
+			local axis = -push:Cross(Vector3.yAxis)
+			for _, phase in { 0, 0.23, 0.56, 0.70, 0.85, 1 } do
+				local first, second, t, bank = ReactionPose.Airborne(phase)
+				local pose = ReactionPose.Lean(facing, axis, bank)
+				local flat = pose.LookVector * Vector3.new(1, 0, 1)
+				expect(flat.Unit:Dot(facing.LookVector)).toBeCloseTo(1, 5)
+				expect(pose.UpVector:Dot(push)).toBeCloseTo(math.sin(math.rad(bank)), 5)
+				local waist = first.Waist:Lerp(second.Waist, t)
+				local neck = first.Neck:Lerp(second.Neck, t)
+				expect((pose * waist * neck).LookVector:Dot(facing.LookVector) > 0).toBe(true)
 			end
-			expect(heading.LookVector:Dot(goal.LookVector) > 0.999).toBe(true)
+			local landed = ReactionPose.Lean(facing, axis, 0)
+			expect(landed.LookVector:Dot(facing.LookVector)).toBeCloseTo(1, 5)
+			expect(landed.UpVector.Y).toBeCloseTo(1, 5)
 		end
 	end)
 end)

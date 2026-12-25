@@ -34,7 +34,7 @@ function ElementalHits.ApplyAcceptedHit(
 		end
 	end
 	-- Apply Light to the complete outgoing horizontal component after any Air bonus. The caller
-	-- keeps upward velocity, tumble, immunity, and the original accepted-hit identity unchanged.
+	-- keeps upward velocity, immunity, and the original accepted-hit identity unchanged.
 	return horizontalMultiplier * CombatState.GetHorizontalMultiplier(attacker, now)
 end
 

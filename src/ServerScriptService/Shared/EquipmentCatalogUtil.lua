@@ -53,7 +53,6 @@ local SWORD_POSITIVE = {
 local SWORD_NONNEGATIVE = {
 	"hitStartFallbackSeconds",
 	"serverToleranceStuds",
-	"tumbleAngularSpeed",
 	"landingRecoverySeconds",
 	"airTrailSeconds",
 }

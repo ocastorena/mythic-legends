@@ -551,7 +551,6 @@ local function sendImpact(
 	target: Player,
 	targetCharacter: Model,
 	launchVelocity: Vector3,
-	angularVelocity: Vector3,
 	controlSeconds: number,
 	reactionType: ImpactReactionType,
 	slideDurationSeconds: number,
@@ -569,7 +568,8 @@ local function sendImpact(
 		hitId = hitId,
 		character = targetCharacter,
 		launchVelocity = launchVelocity,
-		angularVelocity = angularVelocity,
+		-- Preserve the reaction payload for clients that still read launch spin.
+		angularVelocity = Vector3.zero,
 		controlSeconds = controlSeconds,
 		reactionType = reactionType,
 		slideDurationSeconds = slideDurationSeconds,
@@ -579,7 +579,7 @@ local function sendImpact(
 	combatReaction:FireClient(target, reaction)
 	combatImpact:FireAllClients({
 		hitId = hitId,
-		-- Orient the burst and tumble consistently, even after the players cross.
+		-- Orient the burst and recoil consistently, even after the players cross.
 		launchVelocity = launchVelocity,
 		targetUserId = target.UserId,
 		targetCharacter = targetCharacter,
@@ -694,7 +694,6 @@ local function applySwordHit(
 		else Vector3.zAxis
 	local blocked = false
 	local launchVelocity: Vector3
-	local angularVelocity = Vector3.zero
 	local controlSeconds: number
 	local reactionType: ImpactReactionType = "Launch"
 	local slideDurationSeconds = 0
@@ -735,10 +734,6 @@ local function applySwordHit(
 				* getNumber(profile.planarKnockback, 36, 0, 100)
 				* horizontalMultiplier
 			+ Vector3.yAxis * getNumber(profile.verticalKnockback, 48, 0, 100)
-		local tumbleAxis = Vector3.new(0, 1, 0):Cross(direction)
-		if tumbleAxis.Magnitude > 0.001 then
-			angularVelocity = tumbleAxis.Unit * getNumber(profile.tumbleAngularSpeed, 5.5, 0, 20)
-		end
 		controlSeconds = getNumber(profile.launchControlSeconds, 0.1, 0.05, 0.5)
 		maximumReactionSeconds = getNumber(profile.maximumReactionSeconds, 3.5, 0.1, 10)
 		landingRecoverySeconds = getNumber(profile.landingRecoverySeconds, 0.2, 0, 2)
@@ -764,7 +759,6 @@ local function applySwordHit(
 		target,
 		targetCharacter,
 		launchVelocity,
-		angularVelocity,
 		controlSeconds,
 		reactionType,
 		slideDurationSeconds,

@@ -1,7 +1,7 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ReactionRig
 -- Changing even a noncolliding limb on the live rig changes its inertia during
--- a tumble. Only pose a local, nonqueryable copy with an anchored root.
+-- a launch. Only pose a local, nonqueryable copy with an anchored root.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)

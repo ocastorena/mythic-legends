@@ -55,7 +55,6 @@ local Equipment: Types.EquipmentConfiguration = {
 			requireLineOfSight = true,
 			planarKnockback = 36,
 			verticalKnockback = 48,
-			tumbleAngularSpeed = 5.5,
 			launchControlSeconds = PRESENTATION_DEFAULTS.launchControlSeconds,
 			maximumReactionSeconds = PRESENTATION_DEFAULTS.maximumReactionSeconds,
 			landingRecoverySeconds = PRESENTATION_DEFAULTS.landingRecoverySeconds,

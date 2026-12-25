@@ -10,6 +10,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local GuardFeedback = require(script.Parent.GuardFeedback)
 local LaunchAnimation = require(script.Parent.LaunchAnimation)
+local LaunchMotion = require(script.Parent.LaunchMotion)
 local PresentationBus = require(script.Parent.PresentationBus)
 local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).presentationDefaults
@@ -43,8 +44,8 @@ local RECOIL: Key = {
 }
 
 local THROWN: Key = {
-	Waist = rot(15, -18, 12),
-	Neck = rot(9, 15, -8),
+	Waist = rot(10, -14, 12),
+	Neck = rot(-12, 14, -8),
 	LeftShoulder = rot(65, 12, -65),
 	RightShoulder = rot(-55, -26, 78),
 	LeftElbow = rot(24, 0, 0),
@@ -58,11 +59,11 @@ local THROWN: Key = {
 	RightAnkle = rot(-27, 0, 0),
 }
 
--- Pull one leg across the other at the apex. The head leads the turn
--- and the sword arm stays extended until the hips come back underneath.
-local TURN: Key = {
-	Waist = rot(-17, -30, 18),
-	Neck = rot(-15, -16, -12),
+-- Draw one knee across at the apex. Counter the chest twist with the neck
+-- so the head stays over the same shoulder through the reach.
+local TUCK: Key = {
+	Waist = rot(-10, -10, 12),
+	Neck = rot(5, 10, -10),
 	LeftShoulder = rot(24, 11, -34),
 	RightShoulder = rot(-42, -26, 92),
 	LeftElbow = rot(52, 0, 0),
@@ -165,23 +166,20 @@ function ReactionPose.Airborne(phase: number): (Key, Key, number, number)
 		return RECOIL, THROWN, snap, 57 * ease(phase / 0.23)
 	elseif phase < 0.70 then
 		local fold = ease((phase - 0.34) / 0.36)
-		return THROWN, TURN, fold, 57 + 13 * ease((phase - 0.23) / 0.47)
+		return THROWN, TUCK, fold, 57 + 13 * ease((phase - 0.23) / 0.47)
 	end
 	local open = ease((phase - 0.70) / 0.30)
-	return TURN, REACH, open, 70 - 58 * open
+	return TUCK, REACH, open, 70 - 58 * open
 end
 
--- Follow the live heading once its pitch clears vertical. Blending from
--- the last displayed heading avoids a half-turn after the boots plant.
-function ReactionPose.Heading(previous: CFrame, live: CFrame, dt: number): CFrame
-	local flat = live.LookVector * Vector3.new(1, 0, 1)
-	if flat.Magnitude < 0.28 then
-		return previous
-	end
-	local goal = CFrame.lookAlong(Vector3.zero, flat.Unit)
-	local _, angle = previous:ToObjectSpace(goal):ToAxisAngle()
-	local limit = math.rad(960) * dt / math.max(angle, 0.001)
-	return previous:Lerp(goal, math.min(limit, 1 - math.exp(-16 * dt)))
+-- A plain rotation about the launch axis also changes yaw on diagonal hits.
+-- Pitch the forward vector just enough to keep it perpendicular to the lean
+-- while preserving its horizontal direction. The bank stays below 90 degrees.
+function ReactionPose.Lean(facing: CFrame, axis: Vector3, bank: number): CFrame
+	local up = CFrame.fromAxisAngle(axis, math.rad(bank)).UpVector
+	local forward = facing.LookVector
+	local tilted = forward * up.Y - Vector3.yAxis * forward:Dot(up)
+	return CFrame.lookAlong(Vector3.zero, tilted, up)
 end
 
 -- Plant the feet, flex, then start rising during the recovery itself. Keep
@@ -273,12 +271,7 @@ function ReactionPose.Bind(
 	local touchdown: number? = nil
 	local rising: number? = nil
 
-	-- A second accepted hit can arrive mid-roll. Its starting tilt is not
-	-- the orientation we want to return to at touchdown.
-	local facing = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-	local upright = if facing.Magnitude > 0.001
-		then CFrame.lookAlong(Vector3.zero, facing.Unit)
-		else CFrame.identity
+	local upright = LaunchMotion.Facing(root.CFrame)
 	local compression = 0
 	local bank = 0
 	local contactBank = 0
@@ -293,15 +286,12 @@ function ReactionPose.Bind(
 		elseif flight then
 			elapsed += dt
 			local phase = flight.phase
-			if phase >= 0.56 or flight.landed then
-				upright = ReactionPose.Heading(upright, root.CFrame, dt)
-			end
 			if flight.landed then
 				local contact = touchdown or elapsed - dt
 				if not touchdown then
 					touchdown = contact
 					contactBank = bank
-					-- An early impact can cut the turn short. Start the compression
+					-- An early impact can cut the reach short. Start the compression
 					-- from the displayed joints, including the current ankle angles.
 					for _, ch in rig.channels do
 						if LAND[ch.name] then
@@ -364,7 +354,7 @@ function ReactionPose.Bind(
 		if flight then
 			-- Use the same phase as the limbs, even if a newer sample arrived
 			-- on Heartbeat. The real assembly remains under Knockback control.
-			rotation = CFrame.fromAxisAngle(flight.axis, math.rad(bank)) * upright
+			rotation = ReactionPose.Lean(upright, flight.axis, bank)
 			local floor = flight.floorY
 			if floor then
 				local left, right = rig.leftFoot, rig.rightFoot

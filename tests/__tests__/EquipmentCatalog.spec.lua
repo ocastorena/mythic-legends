@@ -148,7 +148,6 @@ describe("Equipment catalogue", function()
 				"requireLineOfSight",
 				"planarKnockback",
 				"verticalKnockback",
-				"tumbleAngularSpeed",
 				"launchControlSeconds",
 				"maximumReactionSeconds",
 				"landingRecoverySeconds",

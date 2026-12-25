@@ -228,7 +228,6 @@ return FreezeUtil.DeepFreeze({
 		minimumGroundNormalY = 0.45,
 		hardDescentSpeed = 26,
 		contactDescentSpeed = 4,
-		maximumGroundSpin = 12,
 		settleSeconds = 0.12,
 	},
 	earthLanding = {

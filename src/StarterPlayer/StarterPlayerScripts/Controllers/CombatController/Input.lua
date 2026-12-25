@@ -59,6 +59,7 @@ function Input.Start()
 	local Trove = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("Trove"))
 	local client = script.Parent.Parent.Parent
 	local Knockback = require(script.Parent.Knockback)
+	local LaunchMotion = require(script.Parent.LaunchMotion)
 	local MeleeHitbox = require(script.Parent.MeleeHitbox)
 	local HitStop = require(script.Parent.HitStop)
 	local HitFreeze = require(script.Parent.HitFreeze)
@@ -1111,6 +1112,11 @@ function Input.Start()
 		if not character or payload.character ~= character then
 			return
 		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then
+			return
+		end
+		local facing = LaunchMotion.Facing(root.CFrame)
 		lastReactionId = payload.hitId
 		local launchVelocity = payload.launchVelocity
 		local blocked = payload.reactionType == "ShieldSlide"
@@ -1141,9 +1147,7 @@ function Input.Start()
 			Knockback.Apply(
 				character,
 				launchVelocity,
-				if typeof(payload.angularVelocity) == "Vector3"
-					then payload.angularVelocity
-					else Vector3.zero,
+				facing,
 				numberOr(
 					payload.controlSeconds,
 					Equipment.presentationDefaults.launchControlSeconds

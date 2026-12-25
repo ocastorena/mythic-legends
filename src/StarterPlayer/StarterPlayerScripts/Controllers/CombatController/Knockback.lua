@@ -21,8 +21,7 @@ type ReactionState = {
 	wasAutoRotate: boolean,
 	wasPlatformStand: boolean,
 	isCleaned: boolean,
-	attachment: Attachment?,
-	force: VectorForce?,
+	facing: CFrame,
 	tasks: Trove.Trove,
 	recovery: LandingRecovery.State,
 	cancelInput: () -> (),
@@ -37,7 +36,6 @@ end
 
 local MAX_LAUNCH_SPEED = 140
 local MAX_VELOCITY_CORRECTION = 180
-local MAX_ANGULAR_SPEED = 20
 local TAKEOFF_SPEED = 2
 local GROUND_DISTANCE = 1.4
 local MAX_LANDING_VERTICAL_SPEED = 12
@@ -92,17 +90,6 @@ local function fixedFloor(
 	return nil
 end
 
-local function cleanupActuator(state: ReactionState)
-	if state.force and state.force.Parent then
-		state.force:Destroy()
-	end
-	if state.attachment and state.attachment.Parent then
-		state.attachment:Destroy()
-	end
-	state.force = nil
-	state.attachment = nil
-end
-
 local function recover(state: ReactionState, shouldSettle: boolean)
 	if state.isCleaned then
 		return
@@ -110,7 +97,6 @@ local function recover(state: ReactionState, shouldSettle: boolean)
 	state.isCleaned = true
 	state.tasks:Pop(coroutine.running())
 	state.tasks:Destroy()
-	cleanupActuator(state)
 	if activeStates[state.character] == state then
 		activeStates[state.character] = nil
 	end
@@ -128,15 +114,12 @@ local function recover(state: ReactionState, shouldSettle: boolean)
 		local floor = fixedFloor(state, groundParams(state.character, state.root), 0)
 		if floor then
 			grounded = true
-			local look =
-				Vector3.new(state.root.CFrame.LookVector.X, 0, state.root.CFrame.LookVector.Z)
-			look = if look.Magnitude > 0.001 then look.Unit else Vector3.new(0, 0, -1)
 			local position = Vector3.new(
 				state.root.Position.X,
 				floor.Position.Y + state.humanoid.HipHeight + state.root.Size.Y * 0.5,
 				state.root.Position.Z
 			)
-			state.root.CFrame = CFrame.lookAt(position, position + look)
+			state.root.CFrame = CFrame.new(position) * state.facing
 			state.root.AssemblyLinearVelocity = Vector3.zero
 		end
 	end
@@ -160,7 +143,7 @@ end
 function Knockback.Apply(
 	character: Model,
 	launchVelocity: Vector3,
-	angularVelocity: Vector3,
+	facing: CFrame,
 	durationSeconds: number,
 	maximumReactionSeconds: number,
 	landingRecoverySeconds: number,
@@ -173,11 +156,7 @@ function Knockback.Apply(
 	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 		return false
 	end
-	if
-		durationSeconds ~= durationSeconds
-		or not isFiniteVector(launchVelocity)
-		or not isFiniteVector(angularVelocity)
-	then
+	if durationSeconds ~= durationSeconds or not isFiniteVector(launchVelocity) then
 		return false
 	end
 
@@ -193,8 +172,7 @@ function Knockback.Apply(
 		wasAutoRotate = humanoid.AutoRotate,
 		wasPlatformStand = humanoid.PlatformStand,
 		isCleaned = false,
-		attachment = nil,
-		force = nil,
+		facing = facing,
 		tasks = Trove.new(),
 		recovery = LandingRecovery.New(landingRecoverySeconds),
 		cancelInput = cancelInput,
@@ -205,32 +183,37 @@ function Knockback.Apply(
 	humanoid.PlatformStand = true
 	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 
-	local attachment = Instance.new("Attachment")
+	-- The shove ends before the skid. Keep the orientation constraint for
+	-- the entire reaction so collisions and steering cannot turn the player.
+	root.AssemblyAngularVelocity = Vector3.zero
+	local attachment = state.tasks:Add(Instance.new("Attachment"))
 	attachment.Name = "CombatLaunchAttachment"
 	attachment.Parent = root
-	local vectorForce = Instance.new("VectorForce")
+	local orientation = state.tasks:Add(Instance.new("AlignOrientation"))
+	orientation.Name = "CombatLaunchFacing"
+	orientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	orientation.Attachment0 = attachment
+	orientation.RigidityEnabled = true
+	orientation.CFrame = facing
+	orientation.Parent = root
+
+	local vectorForce = state.tasks:Add(Instance.new("VectorForce"))
 	vectorForce.Name = "CombatLaunchForce"
 	vectorForce.Attachment0 = attachment
 	vectorForce.ApplyAtCenterOfMass = true
 	vectorForce.RelativeTo = Enum.ActuatorRelativeTo.World
 	vectorForce.Force = Vector3.zero
 	vectorForce.Parent = root
-	state.attachment = attachment
-	state.force = vectorForce
 
 	local desiredVelocity = if launchVelocity.Magnitude > MAX_LAUNCH_SPEED
 		then launchVelocity.Unit * MAX_LAUNCH_SPEED
 		else launchVelocity
-	local desiredAngular = if angularVelocity.Magnitude > MAX_ANGULAR_SPEED
-		then angularVelocity.Unit * MAX_ANGULAR_SPEED
-		else angularVelocity
 	local forceDuration = math.clamp(durationSeconds, 0.08, 0.25)
 
 	state.tasks:Add(task.defer(function()
 		if activeStates[character] ~= state or state.isCleaned then
 			return
 		end
-		root.AssemblyAngularVelocity = desiredAngular
 		local velocityDelta = desiredVelocity - root.AssemblyLinearVelocity
 		if velocityDelta.Magnitude > MAX_VELOCITY_CORRECTION then
 			velocityDelta = velocityDelta.Unit * MAX_VELOCITY_CORRECTION
@@ -260,7 +243,7 @@ function Knockback.Apply(
 			RunService.PostSimulation:Wait()
 			elapsed += simulationStep
 		end
-		cleanupActuator(state)
+		state.tasks:Remove(vectorForce)
 		state.tasks:Pop(coroutine.running())
 	end))
 
@@ -299,27 +282,32 @@ function Knockback.Apply(
 		local recovery = state.recovery
 		local notified = false
 		while activeStates[character] == state and not state.isCleaned do
-			-- An inverted avatar can strike the floor and rebound in one
-			-- physics step. Slow the descent before that step, preserving XZ.
 			local step = RunService.PreSimulation:Wait()
 			local before = root.AssemblyLinearVelocity
+			-- Support can register just before the boots touch. Keep the vertical
+			-- brake through contact so an upright foot can't catch a floor seam
+			-- at full speed. Recheck support in case the skid crosses a ledge.
+			local settling = recovery.contactTime ~= nil and recovery.hard
 			if
 				tookOff
-				and not state.force
-				and not recovery.contactTime
-				and before.Y <= -landing.hardDescentSpeed
+				and not vectorForce.Parent
+				and before.Y < -landing.contactDescentSpeed
+				and (
+					settling or (not recovery.contactTime and before.Y <= -landing.hardDescentSpeed)
+				)
 			then
-				local drop = -before.Y * step + 0.5 * workspace.Gravity * step * step
+				local drop = if settling
+					then 0
+					else -before.Y * step + 0.5 * workspace.Gravity * step * step
 				braking = fixedFloor(state, params, drop) ~= nil
 				if braking then
 					root.AssemblyLinearVelocity =
 						Vector3.new(before.X, -landing.contactDescentSpeed, before.Z)
-					root.AssemblyAngularVelocity = Vector3.zero
 				end
 			end
 
 			-- Remember held input during takeoff, but never steer the initial push.
-			if not state.force and influenceElapsed < influenceSeconds and step > 0 then
+			if not vectorForce.Parent and influenceElapsed < influenceSeconds and step > 0 then
 				if
 					not tookOff
 					or braking
@@ -348,15 +336,9 @@ function Knockback.Apply(
 			if not tookOff then
 				tookOff = velocity.Y >= TAKEOFF_SPEED or not hasGroundSupport(state, params)
 			end
-			if tookOff and not state.force then
+			if tookOff and not vectorForce.Parent then
 				local floor = fixedFloor(state, params, 0)
-				if braking and floor then
-					local spin = root.AssemblyAngularVelocity
-					if spin.Magnitude > landing.maximumGroundSpin then
-						root.AssemblyAngularVelocity = spin.Unit * landing.maximumGroundSpin
-					end
-				end
-				-- During a skid the tumbling root can change vertical direction
+				-- During a skid the root can change vertical direction
 				-- several times against the same floor. Only loss of support
 				-- interrupts the timer. Check for a rebound before standing up.
 				local descending = velocity.Y <= TAKEOFF_SPEED

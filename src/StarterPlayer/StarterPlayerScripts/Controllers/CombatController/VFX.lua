@@ -202,7 +202,10 @@ function VFX.Start()
 		local participant = if involved then localPlayer.Character else nil
 		local localTarget = character == participant
 		local landedAt: number? = nil
-		local trail: ((Vector3) -> ())? = nil
+		local skidSeconds = Equipment.presentationDefaults.landingRecoverySeconds
+		local dustDirection = planar.Unit
+		local skid: ((Vector3) -> ())? = nil
+		local trail: ((Vector3, Vector3) -> ())? = nil
 		local stopTrail: (() -> ())? = nil
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
@@ -213,7 +216,7 @@ function VFX.Start()
 		local timing = CombatRuntime.launchAnimation
 
 		-- Observe this client's flight once for both the performance and the trail.
-		-- A projected floor can guide the turn, but only real support raises dust.
+		-- A projected floor can guide the reach, but only real support raises dust.
 		scope:Connect(RunService.Heartbeat, function(dt: number)
 			elapsed += dt
 			if not root:IsDescendantOf(workspace) or humanoid.Health <= 0 then
@@ -240,16 +243,7 @@ function VFX.Start()
 				previous = root.Position
 			end
 			if not trail and state.hardLanding == nil then
-				local lifting = localTarget and humanoid.PlatformStand and velocity.Y > 2
-				if
-					not lifting
-					and not LaunchAnimation.HasLift(
-						flight,
-						velocity,
-						root.AssemblyAngularVelocity,
-						root.CFrame.UpVector.Y
-					)
-				then
+				if not LaunchAnimation.HasLift(flight, velocity, humanoid.PlatformStand) then
 					if elapsed > timing.takeoffTimeoutSeconds then
 						finish()
 					end
@@ -288,7 +282,17 @@ function VFX.Start()
 			if landedAt then
 				-- A skid can leave a ledge during recovery.
 				flight.floorY = if supported then supported.Position.Y else nil
+				if skid and supported and elapsed - landedAt < skidSeconds then
+					skid(supported.Position)
+				else
+					skid = nil
+				end
 				return
+			end
+			-- Follow steering and keep the last heading if contact has braked the root.
+			local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
+			if horizontal.Magnitude > 2 then
+				dustDirection = horizontal.Unit
 			end
 			LaunchAnimation.Advance(
 				flight,
@@ -315,10 +319,10 @@ function VFX.Start()
 				if not supported then
 					return
 				end
-				LaunchDust.Land(
+				skid = LaunchDust.Land(
 					scope,
 					supported,
-					planar.Unit,
+					dustDirection,
 					involved,
 					flight.reduced,
 					flight.hardLanding
@@ -335,7 +339,7 @@ function VFX.Start()
 					cameraCue("land", planar.Unit, true)
 				end
 			elseif trail then
-				trail(root.Position)
+				trail(root.Position, dustDirection)
 			end
 		end)
 	end

@@ -141,7 +141,6 @@ export type EquipmentProfile = {
 	requireLineOfSight: boolean?,
 	planarKnockback: number?,
 	verticalKnockback: number?,
-	tumbleAngularSpeed: number?,
 	launchControlSeconds: number?,
 	maximumReactionSeconds: number?,
 	landingRecoverySeconds: number?,

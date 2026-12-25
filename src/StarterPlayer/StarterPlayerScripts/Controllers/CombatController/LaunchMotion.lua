@@ -8,6 +8,16 @@ local maxTurn = math.rad(influence.maxDegrees)
 
 local LaunchMotion = {}
 
+-- Take the horizontal heading at impact, independent of the direction of travel.
+-- When looking straight up or down the right axis still gives us a heading.
+function LaunchMotion.Facing(frame: CFrame): CFrame
+	local forward = frame.LookVector * Vector3.new(1, 0, 1)
+	if forward.Magnitude < 0.001 then
+		forward = -frame.RightVector:Cross(Vector3.yAxis)
+	end
+	return CFrame.lookAlong(Vector3.zero, forward.Unit)
+end
+
 function LaunchMotion.LaunchStep(
 	delta: Vector3,
 	currentY: number,
