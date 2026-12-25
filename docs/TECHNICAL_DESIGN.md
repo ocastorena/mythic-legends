@@ -874,16 +874,20 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   plays the existing Shield tracks at negligible weight for marker timing and replication.
   Source marker times in `CombatRuntime.guard` must match the bound tracks. Playback speed
   maps them to the Equipment profile's raise and lower durations.
-- On confirmed impact, the client poses a temporary, noncolliding R15 copy near the camera.
-  The live assembly retains its normal joints and mass distribution. Recoil starts on
-  confirmation. [LaunchAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchAnimation.lua)
+- After the confirmed hit pause, the client poses a temporary, noncolliding R15 copy near
+  the camera. The live assembly retains its normal joints and mass distribution.
+  [LaunchAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchAnimation.lua)
   waits for local launch motion or replicated tumble, tilt or outgoing speed so an earlier
   jump cannot start the turn. During replication gaps the flinch relaxes. The turn catches
-  up using projected forward travel without adding time already animated. The arms open,
-  the knees tuck and the avatar unfolds feet first. The turn can finish early over a raised
-  floor. Recovery checks support throughout the skid so the visual rig follows a fall
-  from a ledge. A swing or Equipment change releases the pose. Shield slides use a brief
-  brace without a flight trail.
+  up using projected forward travel without adding time already animated.
+  [ReactionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ReactionPose.lua)
+  samples the limbs and body tilt together. The torso folds, then opens along the launch.
+  At the apex the avatar draws one knee across, turns toward the live heading and extends
+  a boot. A raised floor can shorten this motion. The landing blends from the displayed
+  joints into a split stance. A hard impact holds the deeper bend briefly during the skid.
+  On fixed support, the lower edge of the posed boots sets the copy's height. Recovery
+  rechecks support through the skid so the copy can follow a fall from a ledge. A swing
+  or Equipment change releases the pose. Shield slides use a brief brace without a flight trail.
 - A tapered ribbon and smoke follow the same observed flight. Bystanders see a shorter
   ribbon and fewer puffs. The first supported descent or matching local landing signal
   over a fixed floor ends emission and produces one directional dust burst. Reduce Motion

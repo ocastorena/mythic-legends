@@ -8,7 +8,12 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 
 type Joint = AnimationConstraint | Motor6D
 export type Channel = { name: string, source: Joint, visual: Joint }
-export type Rig = { root: BasePart, channels: { Channel } }
+export type Rig = {
+	root: BasePart,
+	channels: { Channel },
+	leftFoot: BasePart?,
+	rightFoot: BasePart?,
+}
 
 local ReactionRig = {}
 
@@ -19,6 +24,15 @@ local function isBodyItem(item: Instance): boolean
 		or item:IsA("Humanoid")
 		or item.Name == "EquippedEquipment"
 		or (item:IsA("BasePart") and item.Name ~= "ShieldBubble")
+end
+
+-- Measure the planted sole after the joints have posed. The previous
+-- root transform still carries the feet until PreRender places the copy.
+function ReactionRig.Sole(cf: CFrame, size: Vector3): number
+	local extent = math.abs(cf.RightVector.Y) * size.X
+		+ math.abs(cf.UpVector.Y) * size.Y
+		+ math.abs(cf.LookVector.Y) * size.Z
+	return cf.Position.Y - 0.5 * extent
 end
 
 function ReactionRig.Create(owner: Trove.Trove, character: Model): Rig?
@@ -127,7 +141,14 @@ function ReactionRig.Create(owner: Trove.Trove, character: Model): Rig?
 			block.Adornee = copy:FindFirstChild(part.Name, true) or copy
 		end
 	end
-	return { root = root, channels = channels }
+	local left = copy:FindFirstChild("LeftFoot")
+	local right = copy:FindFirstChild("RightFoot")
+	return {
+		root = root,
+		channels = channels,
+		leftFoot = if left and left:IsA("BasePart") then left else nil,
+		rightFoot = if right and right:IsA("BasePart") then right else nil,
+	}
 end
 
 return table.freeze(ReactionRig)

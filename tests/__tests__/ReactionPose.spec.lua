@@ -6,10 +6,68 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local CombatController = StarterPlayer.StarterPlayerScripts.Controllers.CombatController
 local GuardFeedback = require(CombatController.GuardFeedback)
+local ReactionRig = require(CombatController.ReactionRig)
 local ReactionPose = require(CombatController.ReactionPose)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
+describe("Launch reaction", function()
+	it("opens sharply, holds the thrown silhouette and reaches before touchdown", function()
+		local _, _, _, start = ReactionPose.Airborne(0)
+		local _, _, _, release = ReactionPose.Airborne(0.23)
+		local _, _, _, apex = ReactionPose.Airborne(0.55)
+		local _, reach, blend, landing = ReactionPose.Airborne(1)
+		expect(start).toBe(0)
+		expect(release > 45 and apex >= release and apex < 90).toBe(true)
+		expect(landing < release and blend == 1).toBe(true)
+		expect(reach.RightHip.LookVector.Y > 0 and reach.LeftHip.LookVector.Y < 0).toBe(true)
+	end)
+
+	it("connects the torso, boots and blade across the airborne keys", function()
+		for _, phase in { 0.23, 0.70 } do
+			local _, before, t, bank = ReactionPose.Airborne(phase - 0.00001)
+			local after, _, u, nextBank = ReactionPose.Airborne(phase)
+			expect(t).toBeCloseTo(1, 4)
+			expect(u).toBeCloseTo(0, 4)
+			expect(bank).toBeCloseTo(nextBank, 4)
+			for _, name in { "Waist", "LeftAnkle", "RightAnkle", "RightWrist" } do
+				expect(before[name]).toBeDefined()
+				expect(before[name]).toBe(after[name])
+			end
+		end
+	end)
+
+	it("ignores a vertical look and tracks the final heading without snapping", function()
+		local vertical = CFrame.Angles(math.pi / 2, 0, 0)
+		local goal = CFrame.Angles(0, math.pi - 0.01, 0)
+		for _, fps in { 30, 60, 120 } do
+			local dt = 1 / fps
+			local heading = ReactionPose.Heading(CFrame.identity, vertical, dt)
+			expect(heading).toBe(CFrame.identity)
+			for _ = 1, math.ceil(0.4 * fps) do
+				local nextHeading = ReactionPose.Heading(heading, goal, dt)
+				local _, angle = heading:ToObjectSpace(nextHeading):ToAxisAngle()
+				expect(angle < math.rad(1000) * dt).toBe(true)
+				expect(nextHeading.UpVector.Y).toBeCloseTo(1, 5)
+				heading = nextHeading
+			end
+			expect(heading.LookVector:Dot(goal.LookVector) > 0.999).toBe(true)
+		end
+	end)
+end)
+
 describe("Launch landing pose", function()
+	it("plants the lower edge of a pitched boot, including the toe", function()
+		local size = Vector3.new(0.8, 0.6, 1.2)
+		local center = CFrame.new(0, 0.3, 0)
+		expect(ReactionRig.Sole(center, size)).toBeCloseTo(0, 5)
+		local pitch = math.pi / 6
+		local expected = 0.3 - 0.3 * math.cos(pitch) - 0.6 * math.sin(pitch)
+		for _, sign in { -1, 1 } do
+			local boot = center * CFrame.Angles(sign * pitch, 0, 0)
+			expect(ReactionRig.Sole(boot, size)).toBeCloseTo(expected, 5)
+		end
+	end)
+
 	it("compresses lightly on short falls and rises inside both recovery intervals", function()
 		local config = ReplicatedStorage.Shared.Configurations
 		local runtime = require(config.CombatRuntime)
