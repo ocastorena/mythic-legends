@@ -802,13 +802,8 @@ local function observeJump(player: Player, runtime: CombatRuntime, now: number)
 	end
 	local state = runtime.slam
 	local motion = humanoid:GetState()
-	local rising = root.AssemblyLinearVelocity.Y
-			>= CombatRuntimeConfiguration.swordSlam.minRiseSpeed
-		and (
-			state.launchUntil ~= nil
-			or motion == Enum.HumanoidStateType.Jumping
-			or motion == Enum.HumanoidStateType.Freefall
-		)
+	local rising =
+		SwordSlam.IsRising(state, now, motion, root.Position.Y, root.AssemblyLinearVelocity.Y)
 	if not rising and not state.jump and not state.launchUntil then
 		return
 	end

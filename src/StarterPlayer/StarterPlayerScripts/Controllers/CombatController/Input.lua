@@ -110,6 +110,7 @@ function Input.Start()
 		selection: EquipmentSelection.Selection,
 		startedAt: number,
 		accepted: boolean,
+		canBlendOut: boolean,
 		move: "Opener" | "Sweep",
 		buffered: SharedTypes.SwordMove?,
 	}? =
@@ -816,7 +817,7 @@ function Input.Start()
 				not prior.accepted
 				or os.clock() < prior.startedAt + chain.followUpSeconds
 				or HitFreeze.Active(character)
-				or (activeAttackTrack and activeAttackTrack.IsPlaying)
+				or (not prior.canBlendOut and activeAttackTrack and activeAttackTrack.IsPlaying)
 			)
 		then
 			-- Keep one press per link while the previous swing finishes.
@@ -846,6 +847,7 @@ function Input.Start()
 				selection = selection,
 				startedAt = now,
 				accepted = false,
+				canBlendOut = false,
 				buffered = nil,
 			}
 		end
@@ -1068,6 +1070,11 @@ function Input.Start()
 				end
 			end
 			if ended or currentTime >= endTime then
+				-- Blend out a miss only after sampling the entire blade arc.
+				-- Reported contacts keep the track for confirmation and hit-stop.
+				if link and link.sequence == sequence and not next(reported) then
+					link.canBlendOut = true
+				end
 				closeContactWindow()
 				return
 			end

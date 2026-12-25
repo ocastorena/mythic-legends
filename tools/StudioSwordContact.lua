@@ -376,7 +376,8 @@ local function swing(target: Player, offset: Vector3, motion: string, expectedHi
 			local character = assert(player.Character, "Missing guard character")
 			repeat
 				step:Wait()
-			until button.Interactable and os.clock() - first >= 0.32 or os.clock() - first >= 0.46
+			until button.Interactable and os.clock() - first >= 0.25
+				or os.clock() - first >= chain.followUpSeconds - 0.04
 			touch:SendTouch(2, Enum.UserInputState.Begin, center)
 			local queued = settled(function()
 				return button.Pending.Visible and character:GetAttribute("SwingLocked") == true

@@ -462,8 +462,8 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
 - Left mouse down, a right-trigger press or a short mobile playfield tap starts one swing.
   Holding the trigger does not repeat attacks. Touch input waits for lift to distinguish
   a tap from a camera drag. Long presses, pinches, drags and taps on UI controls do not attack.
-- All four sword attacks play at double speed. The time between presses, recovery
-  before guarding and the 50 ms impact pause keep their existing timing.
+- All four sword attacks play at 1.5× speed. Guard recovery and the 50 ms impact
+  pause are independent of playback speed.
 - The vertical opener draws quickly. On both mobile and desktop, the upper body can turn
   slightly toward a nearby opponent in clear view ahead, even if they are guarding.
   Aim accounts for a little sideways movement when the swing starts. It never tracks
@@ -471,14 +471,16 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
 - A second press sweeps horizontally across roughly 140° in front of the player. A third
   press cuts diagonally upward. Players can turn between cuts and continue after a miss
   or block. Each swing resolves independently against normal immunity.
-- Queue one new press at a time. Each follow-up starts 0.55 to 1.20 seconds after the
-  previous cut starts, once its animation and hit-stop finish. Guard, Arena exit or
+- Queue one new press at a time. Each follow-up can start 0.33 to 1.20 seconds after the
+  previous cut starts. Misses can blend into the next cut once the blade clears its
+  arc. Hits and blocks finish their animation and hit-stop first. Guard, Arena exit or
   Equipment changes end the chain. After the third cut, the normal one-second cooldown applies.
 - Press attack during a jump to drive the sword down and accelerate the descent. This can
   replace the next cut and ends the chain. Allow one slam per jump. An enemy launch cannot
-  trigger it. Landing sends a short pulse 4.75 studs around the player. The blade and pulse
-  together can hit each opponent only once. Both moves use the same sword knockback, Shield
-  costs, immunity and elemental effects as the opener.
+  trigger it. Landing plays a sound and hits opponents within 4.75 studs without a
+  ground effect. The blade and landing together can hit each opponent only once.
+  Both use the same sword knockback, Shield costs, immunity and elemental effects
+  as the opener.
 - Remember one fresh attack during the last 0.15 seconds of normal cooldown or while
   the Shield finishes lowering after a deliberate release, provided the cooldown is
   already in that window or over. A new Shield hold takes priority. Tapping during
@@ -665,7 +667,7 @@ copies. Each Shield starts full on character spawn or respawn.
 | Wooden Shield capacity | 3 charges |
 | First-crafted Shield capacity | 4 charges |
 | Time to recover one charge while fully lowered | 3 seconds |
-| Minimum interval between sword starts | 1 second normally, 0.55 seconds for each linked attack |
+| Minimum interval between sword starts | 1 second normally, 0.33 seconds for each linked attack |
 | Sword recovery before guard | 0.60 seconds from each start and until the swing finishes |
 | Shield raise and lower minimums | 0.12 seconds to raise, 0.10 seconds to lower |
 

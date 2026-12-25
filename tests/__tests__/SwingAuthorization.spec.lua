@@ -235,7 +235,8 @@ describe("SwingAuthorization", function()
 		it("accepts only a fresh link to the same equipped sword", function()
 			expect(attack(0, 1, 1)).toBe(false)
 			expect(attack(0, 1)).toBe(true)
-			expect(attack(0.2, 2, 1)).toBe(false)
+			local tooEarly = ready - chain.earlyArrivalSeconds - 0.001
+			expect(attack(tooEarly, 2, 1)).toBe(false)
 			expect(attacks.pending).toBeNil()
 			expect(attack(ready, 2)).toBe(false)
 			expect(attack(ready, 1, 1)).toBe(false)
@@ -403,6 +404,28 @@ describe("SwingAuthorization", function()
 				expect(state.strength).toBe(3)
 			end
 		)
+	end)
+
+	it("recognizes a rising jump when the server sees height before velocity", function()
+		local air: SwordSlam.State = {}
+		local falling = Enum.HumanoidStateType.Freefall
+		expect(SwordSlam.IsRising(air, 0, falling, 2, 0)).toBe(false)
+		expect(SwordSlam.IsRising(air, 0.02, falling, 2.4, 0)).toBe(true)
+		expect(SwordSlam.IsRising(air, 0.04, falling, 2.4, 0)).toBe(false)
+		expect(SwordSlam.IsRising(air, 0.06, falling, 2.3, 0)).toBe(false)
+		expect(SwordSlam.IsRising(air, 0.08, falling, 2.35, 0)).toBe(false)
+	end)
+
+	it("never infers takeoff across gaps, ground contact or a launch", function()
+		local air: SwordSlam.State = {}
+		local falling = Enum.HumanoidStateType.Freefall
+		expect(SwordSlam.IsRising(air, 0, falling, 1, slam.minRiseSpeed)).toBe(true)
+		expect(SwordSlam.IsRising(air, 1, falling, 12, 0)).toBe(false)
+		expect(SwordSlam.IsRising(air, 1.02, Enum.HumanoidStateType.Running, 12, 0)).toBe(false)
+		expect(SwordSlam.IsRising(air, 1.04, falling, 13, 0)).toBe(false)
+		SwordSlam.Launched(air, 3.5)
+		expect(SwordSlam.IsRising(air, 1.06, falling, 14, 0)).toBe(false)
+		expect(SwordSlam.IsRising(air, 1.08, falling, 15, 0)).toBe(false)
 	end)
 
 	it("does not treat walking off a ledge or a delayed launch as a jump", function()

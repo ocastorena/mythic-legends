@@ -207,53 +207,6 @@ function LaunchDust.Start(
 	return sample, stop
 end
 
-function LaunchDust.Slam(
-	owner: Trove.Trove,
-	floor: RaycastResult,
-	radius: number,
-	involved: boolean,
-	reduced: boolean
-)
-	if not visible(floor.Position) then
-		return
-	end
-	local group = cluster(owner, "SlamLanding", FAN_SECONDS)
-	local origin = floor.Position + floor.Normal * 0.09
-	local plane = CFrame.lookAlong(origin, floor.Normal:Cross(Vector3.xAxis), floor.Normal)
-	-- A broken circle marks the actual landing reach even when nobody was hit.
-	local count = if involved then 16 else 12
-	for i = 1, count do
-		local ray = plane * CFrame.Angles(0, 2 * math.pi * i / count, 0)
-		local size = Vector3.new(4.9 * radius / count, 0.06, 0.16)
-		local arc = createPart(
-			group.folder,
-			"Rim",
-			ray + ray.LookVector * (if reduced then radius else radius * 0.65),
-			size,
-			HONEY
-		)
-		arc.Material = Enum.Material.Neon
-		arc.Transparency = if reduced or not involved then 0.52 else 0.18
-		local fade = TweenService:Create(arc, TweenInfo.new(0.26, Enum.EasingStyle.Quad), {
-			Position = origin + ray.LookVector * radius,
-			Transparency = 1,
-		})
-		group.scope:Add(fade)
-		fade:Play()
-		if not reduced and i % 2 == 0 then
-			puff(
-				group,
-				origin + ray.LookVector,
-				ray.LookVector * 2.6,
-				1.05,
-				CREAM,
-				FAN_SECONDS,
-				0.32
-			)
-		end
-	end
-end
-
 function LaunchDust.Land(
 	owner: Trove.Trove,
 	floor: RaycastResult,

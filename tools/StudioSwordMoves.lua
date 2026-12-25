@@ -73,14 +73,13 @@ end
 local start = combat:WaitForChild("StartAttack") :: RemoteEvent
 local moves: { string } = {}
 local sequence = 0
-local rings = 0
 
 -- The four cuts share an asset. Match tracks to accepted moves in start order
 -- and sample before follow-through easing or a confirmed hit can pause them.
 local runtime = require(storage.Shared.Configurations.CombatRuntime)
 local profiles = require(storage.Shared.Configurations.Equipment).profiles
 local shield = profiles.wooden_shield
-type Playback = { track: AnimationTrack, draw: number?, cut: number? }
+type Playback = { track: AnimationTrack, startedAt: number, draw: number?, cut: number? }
 local playback: { Playback } = {}
 local raiseSpeed, holdSpeed = 0, 0
 local function watchPlayback()
@@ -89,7 +88,7 @@ local function watchPlayback()
 	animator.AnimationPlayed:Connect(function(track)
 		local id = track.Animation and track.Animation.AnimationId
 		if id == profiles.wooden_sword.animationId then
-			table.insert(playback, { track = track })
+			table.insert(playback, { track = track, startedAt = os.clock() })
 		elseif id == shield.raiseAnimationId then
 			raiseSpeed = track.Speed
 		elseif id == shield.holdAnimationId then
@@ -111,7 +110,7 @@ end
 
 local function verifyPlayback()
 	local speed = runtime.swordPlaybackSpeed
-	assert(speed == 2 and #playback == #moves, "Expected one 2x clip per accepted attack")
+	assert(#playback == #moves, "Expected one clip per accepted attack")
 	for i, move in moves do
 		local draw = if move == "Opener" then speed * runtime.swordOpener.drawSpeed else speed
 		local sample = playback[i]
@@ -182,7 +181,7 @@ end
 
 workspace.ChildAdded:Connect(function(child)
 	if child.Name == "SlamLanding" then
-		rings += 1
+		channel:FireServer("Error", "Unexpected slam ground effect on " .. player.Name)
 	end
 end)
 start.OnClientEvent:Connect(function(owner, accepted, _followUp, _unlockAt, move)
@@ -213,7 +212,6 @@ local function attack(target: Player, move: string, offset: Vector3)
 	end, "Attacker did not see the starting pose")
 	table.clear(moves)
 	table.clear(playback)
-	rings = 0
 	if move == "Finisher" then
 		-- Face away through both contact windows. Only the third cut can connect.
 		pressAttack()
@@ -222,7 +220,10 @@ local function attack(target: Player, move: string, offset: Vector3)
 		settled(function()
 			return #moves >= 2
 		end, "No accepted sweep")
-		task.wait(0.4)
+		-- Queue the finisher before turning so the tap duration cannot delay it.
+		pressAttack()
+		local sweepEnd = runtime.swordChain.sweepEndSeconds / runtime.swordPlaybackSpeed
+		task.wait(math.max(0, playback[2].startedAt + sweepEnd + 0.02 - os.clock()))
 		body.CFrame = CFrame.new(body.Position)
 	elseif move == "Slam" or move == "LinkedSlam" then
 		if move == "LinkedSlam" then
@@ -240,14 +241,20 @@ local function attack(target: Player, move: string, offset: Vector3)
 		task.wait(0.13)
 		assert(humanoid.FloorMaterial == Enum.Material.Air, "Landed before tap")
 	end
-	pressAttack()
+	if move ~= "Finisher" then
+		pressAttack()
+	end
 	-- Include landing, possible duplicate confirmations and the full chain window.
 	task.wait(1.45)
 	verifyPlayback()
-	local slam = move == "Slam" or move == "LinkedSlam"
-	assert(rings == (if slam then 1 else 0), "Landing rings " .. rings)
-	assert(not workspace:FindFirstChild("SlamLanding"), "Stale landing ring")
-	channel:FireServer("Done", table.concat(moves, "/"), sequence)
+	local cadence = ""
+	if move == "Finisher" then
+		for i = 2, 3 do
+			local interval = playback[i].startedAt - playback[i - 1].startedAt
+			cadence ..= string.format("  %.0f ms", interval * 1000)
+		end
+	end
+	channel:FireServer("Done", table.concat(moves, "/"), sequence, cadence)
 end
 
 channel.OnClientEvent:Connect(function(target: Player?, move: string, offset: Vector3)
@@ -316,6 +323,7 @@ local function run()
 	local ready: { Player } = {}
 	local failure: string? = nil
 	local accepted: string? = nil
+	local cadence = ""
 	local guardReady = false
 	local sequence = 0
 	local hits, reactions, landings = {}, {}, {}
@@ -323,13 +331,13 @@ local function run()
 	type Release = { seconds: number, frames: number, drift: number, handDrift: number }
 	local releases: { [Player]: Release } = {}
 	local movement: { string } = {}
-	channel.OnServerEvent:Connect(function(player, event, value, last)
+	channel.OnServerEvent:Connect(function(player, event, value, last, intervals)
 		if event == "Error" then
 			failure = value
 		elseif event == "Ready" then
 			table.insert(ready, player)
 		elseif event == "Done" and player == ready[1] then
-			accepted, sequence = value, last
+			accepted, sequence, cadence = value, last, intervals
 		elseif event == "GuardReady" and player == ready[2] then
 			guardReady = true
 		elseif event == "Impact" and player == ready[1] then
@@ -445,7 +453,7 @@ local function run()
 			#reactions,
 			strength(defender)
 		)
-		table.insert(results, summary)
+		table.insert(results, summary .. cadence)
 		assert(#landings == (if slam then 1 else 0), summary .. "  Landings " .. #landings)
 		if landings[1] then
 			assert(landings[1].sequence == sequence, summary)

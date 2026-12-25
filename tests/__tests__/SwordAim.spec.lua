@@ -39,10 +39,10 @@ describe("Sword opener aiming", function()
 
 	it("shortens lateral prediction with the faster draw", function()
 		local speed = CombatRuntime.swordPlaybackSpeed
-		expect(speed).toBe(2)
-		-- A runner moving 10 studs/s crosses one stud before contact at 2x.
-		expect(SwordAim.Correction(Vector3.new(-1, 0, -4), 10, reach)).toBe(0)
-		expect(SwordAim.Correction(Vector3.new(1, 0, -4), -10, reach)).toBe(0)
+		expect(speed).toBe(1.5)
+		-- A runner moving 15 studs/s crosses two studs before contact at 1.5x.
+		expect(SwordAim.Correction(Vector3.new(-2, 0, -4), 15, reach)).toBe(0)
+		expect(SwordAim.Correction(Vector3.new(2, 0, -4), -15, reach)).toBe(0)
 	end)
 
 	it("ignores opponents outside the forward cone, reach or height allowance", function()

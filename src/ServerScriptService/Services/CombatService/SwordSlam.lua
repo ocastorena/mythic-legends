@@ -13,6 +13,8 @@ export type State = {
 	jump: Jump?,
 	launchUntil: number?,
 	launchAirborne: boolean?,
+	airHeight: number?,
+	airTime: number?,
 }
 
 function SwordSlam.Launched(state: State, deadline: number)
@@ -20,6 +22,34 @@ function SwordSlam.Launched(state: State, deadline: number)
 	state.jump = nil
 	state.launchUntil = deadline
 	state.launchAirborne = false
+	state.airHeight, state.airTime = nil, nil
+end
+
+function SwordSlam.IsRising(
+	state: State,
+	now: number,
+	motion: Enum.HumanoidStateType,
+	height: number,
+	velocityY: number
+): boolean
+	local airborne = motion == Enum.HumanoidStateType.Jumping
+		or motion == Enum.HumanoidStateType.Freefall
+	if state.launchUntil or not airborne then
+		state.airHeight, state.airTime = nil, nil
+		return state.launchUntil ~= nil and velocityY >= tuning.minRiseSpeed
+	end
+
+	-- The server can see the root climbing while replicated velocity is still zero.
+	-- Compare only consecutive airborne samples, never the step off a ledge.
+	local lastHeight, lastTime = state.airHeight, state.airTime
+	state.airHeight, state.airTime = height, now
+	if velocityY ~= 0 or not lastHeight or not lastTime then
+		return velocityY >= tuning.minRiseSpeed
+	end
+	local elapsed = now - lastTime
+	return elapsed > 0
+		and elapsed <= tuning.replicationGraceSeconds
+		and height - lastHeight >= tuning.minRiseSpeed * elapsed
 end
 
 function SwordSlam.IsSupported(

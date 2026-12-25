@@ -383,15 +383,7 @@ function VFX.Start()
 		if not floor or floor.Normal.Y <= landing.minimumGroundNormalY then
 			return
 		end
-		local involved = attacker == localPlayer
-		LaunchDust.Slam(
-			lifetime,
-			floor,
-			CombatRuntime.swordSlam.radiusStuds,
-			involved,
-			Motion.IsReduced()
-		)
-		play(lifetime, "land", floor.Position, involved, sequence, nil)
+		play(lifetime, "land", floor.Position, attacker == localPlayer, sequence, nil)
 	end
 
 	lifetime:Add(combatImpact.OnClientEvent:Connect(function(rawPayload: unknown)

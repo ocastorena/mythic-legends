@@ -3,7 +3,7 @@
 -- Server observation and combat presentation. Effect strengths live in ElementalSwordEffects.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
-local SWORD_PLAYBACK_SPEED = 2
+local SWORD_PLAYBACK_SPEED = 1.5
 
 export type ImpactCue = "contact" | "hit" | "block" | "exhausted" | "launch" | "land" | "softLand"
 export type CameraKick = "hit" | "block" | "exhausted" | "land"
@@ -121,7 +121,7 @@ return FreezeUtil.DeepFreeze({
 	},
 	-- Each follow-up requires a new press after the preceding swing starts.
 	swordChain = {
-		followUpSeconds = 0.55,
+		followUpSeconds = 0.33,
 		expiresSeconds = 1.2,
 		-- Early requests still wait for the full interval before acceptance.
 		earlyArrivalSeconds = 0.15,

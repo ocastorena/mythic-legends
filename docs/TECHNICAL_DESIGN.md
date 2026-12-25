@@ -501,8 +501,10 @@ selected again. Preserve existing Shield strength and timing rules.
    Limit relative lateral lead and rotation using `CombatRuntime.swordOpener`.
    A new press can queue the horizontal sweep after the opener and then a rising diagonal
    cut, even on a miss. A press during a voluntary jump chooses a downward slam instead.
-   Wait for the previous cut's server acknowledgement and the end of its track, including
-   hit-stop. Recheck eligibility before sending the linked request with `previousSequence`.
+   Wait for the previous cut's server acknowledgement and minimum link interval.
+   After the last blade sample, a cut with no contact reports can blend into the next
+   move. Otherwise wait for the track and hit-stop to finish. Recheck eligibility
+   before sending the linked request with `previousSequence`.
    Expired inputs never turn into a new opener.
    For a fresh opener, `CombatRuntime.attackRecovery` allows one tap or click in the
    final 150 ms of cooldown, including during voluntary Shield lowering. A recent
@@ -533,8 +535,8 @@ the cross-section. Swords without usable endpoints keep their authored box. Shie
 For the marked opener, `hitMarkers` on the sword profile records the clip times of
 `HitStart` and `HitEnd` (frames 8 and 10 at 30 fps for the wooden clip). Keep these times in
 sync when replacing the animation. `CombatRuntime.swordPlaybackSpeed` sets all four sword
-attacks to 2×. The marked opener draws at an additional 1.9× for the first five clip
-frames (3.8× total), then returns to 2× before contact. Blend time and lateral prediction
+attacks to 1.5×. The marked opener draws at an additional 1.9× for the first five clip
+frames (2.85× total), then returns to 1.5× before contact. Blend time and lateral prediction
 scale with playback. Guard transitions, attack intervals, hit-stop and slam landing
 deadlines stay in real seconds. The start marker enables
 contact. After simulation, the client clips the sweep to the marker times, including
@@ -587,7 +589,7 @@ then accepts or rejects matching attacker-target reports. It rejects conflicting
 requests, so a player cannot swing while protected.
 
 Sword attacks spend no Shield strength. The normal cooldown is one second from activation.
-The opener and sweep each allow one follow-up between 0.55 and 1.2 seconds after starting.
+The opener and sweep each allow one follow-up between 0.33 and 1.2 seconds after starting.
 `SwingAuthorization` matches the previous sequence and mounted selection. Guard, unmount,
 Arena exit and character replacement invalidate the link. The third cut and slam end the chain.
 For network jitter, hold one request arriving up to 150 ms early until its server deadline
@@ -599,8 +601,10 @@ its owner on `StartAttack` with the accepted move and recovery deadline.
 
 For a slam, the owner accelerates only its own descent at the start of blade contact.
 The server tracks takeoff and first support, allows 120 ms for movement and input to
-replicate out of order and consumes one slam per jump. A launch interrupts pending and active
-slams. On a valid landing the server sends `SlamLanding` on `Impact` and checks opponents
+replicate out of order and consumes one slam per jump. If replicated velocity is zero,
+the server can verify the minimum rise speed from consecutive airborne heights within
+that interval. A launch clears these samples and interrupts pending and active slams.
+On a valid landing the server sends `SlamLanding` on `Impact` and checks opponents
 within 4.75 horizontal studs and 3 vertical studs of the landing. This pulse and client blade
 reports share one target ledger and the same Arena, sight, immunity, guard, elemental and
 knockback checks. A player reached by both can only take one hit or spend one block.
