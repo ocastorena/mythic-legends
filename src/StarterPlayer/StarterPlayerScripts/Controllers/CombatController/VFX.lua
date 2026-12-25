@@ -102,7 +102,8 @@ function VFX.Start()
 		attacker: Model?,
 		planar: Vector3,
 		slide: GuardFeedback.Slide?,
-		involved: boolean
+		involved: boolean,
+		move: unknown
 	)
 		local part = getEffectPart(character)
 		if slide then
@@ -119,7 +120,7 @@ function VFX.Start()
 			return
 		end
 
-		ImpactBurst.Play(lifetime, part, attacker, slide, nil, involved, planar)
+		ImpactBurst.Play(lifetime, part, attacker, slide, nil, involved, planar, move)
 		if not involved or Motion.IsReduced() then
 			return
 		end
@@ -358,7 +359,16 @@ function VFX.Start()
 			elseif action == "LocalContact" and typeof(value) == "Vector3" then
 				local part = getEffectPart(character)
 				if part then
-					ImpactBurst.Play(lifetime, part, localPlayer.Character, nil, value, true, nil)
+					ImpactBurst.Play(
+						lifetime,
+						part,
+						localPlayer.Character,
+						nil,
+						value,
+						true,
+						nil,
+						nil
+					)
 					play(lifetime, "contact", value, true, 1, soundId)
 				end
 			end
@@ -458,7 +468,8 @@ function VFX.Start()
 				if attacker then attacker.Character else nil,
 				planar,
 				slide,
-				involved
+				involved,
+				payload.move
 			)
 		end
 		if involved then

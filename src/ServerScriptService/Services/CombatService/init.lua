@@ -558,7 +558,7 @@ local function sendImpact(
 	maximumReactionSeconds: number,
 	landingRecoverySeconds: number,
 	airTrailSeconds: number,
-	sequence: number,
+	swing: SwingAuthorization.Swing,
 	blocked: boolean,
 	guardExhausted: boolean,
 	profile: Types.EquipmentProfile
@@ -584,7 +584,9 @@ local function sendImpact(
 		targetUserId = target.UserId,
 		targetCharacter = targetCharacter,
 		attackerUserId = attacker.UserId,
-		sequence = sequence,
+		sequence = swing.sequence,
+		-- Give every viewer the same cut even if the next animation is already playing.
+		move = swing.move,
 		blocked = blocked,
 		-- The real bubble may already be gone when this message reaches an observer.
 		exhaustedBubbleSize = if guardExhausted then guard.diameterStuds else nil,
@@ -769,7 +771,7 @@ local function applySwordHit(
 		maximumReactionSeconds,
 		landingRecoverySeconds,
 		airTrailSeconds,
-		sequence,
+		authorization,
 		blocked,
 		blocked and not targetRuntime.accounting.protecting,
 		profile

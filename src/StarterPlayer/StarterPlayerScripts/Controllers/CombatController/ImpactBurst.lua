@@ -8,7 +8,6 @@ local RunService = game:GetService("RunService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local GuardFeedback = require(script.Parent.GuardFeedback)
-local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 local guard = CombatRuntime.guard
 
 local ImpactBurst = {}
@@ -25,10 +24,24 @@ local STRIKE = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.36, GOLD),
 	ColorSequenceKeypoint.new(1, AMBER),
 })
+local CUT = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, WHITE),
+	ColorSequenceKeypoint.new(0.22, Color3.fromRGB(203, 255, 48)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 248, 118)),
+})
+local SHARD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, WHITE),
+	ColorSequenceKeypoint.new(0.33, GOLD),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 58, 12)),
+})
 local BLOCK = ColorSequence.new(WHITE, CYAN)
 local FRACTURE = ColorSequence.new(WHITE, ROSE)
 local EMBER = ColorSequence.new(GOLD, AMBER)
 local STRIKE_TRANSPARENCY = NumberSequence.new(0.08)
+
+local function isReduced(): boolean
+	return require(script.Parent.Parent.Parent.UI.Motion).IsReduced()
+end
 
 local function fragment(root: Attachment, shape: Enum.PartType, color: Color3): Part
 	local part = Instance.new("Part")
@@ -65,13 +78,27 @@ local function beam(root: Attachment, a: Attachment, b: Attachment, color: Color
 	return line
 end
 
--- The long point follows the launch. Keep the shorter points asymmetric so
--- a crowd of strikes reads differently from the circular Shield ripples.
+-- Mirror the cut for a viewer facing the attacker. A side view foreshortens
+-- the blade, so keep enough diagonal to distinguish the two vertical cuts.
+function ImpactBurst.CutAngle(move: unknown, forward: Vector3, view: CFrame): number?
+	local across = forward:Cross(Vector3.yAxis):Dot(view.RightVector)
+	local right = if across < 0 then -1 else 1
+	if move == "Sweep" then
+		return math.atan2(0.12, right)
+	elseif move == "Opener" or move == "Finisher" then
+		local rise = if move == "Opener" then -0.94 else 0.82
+		return math.atan2(rise, -right * math.max(0.42, math.abs(across)))
+	end
+	return nil
+end
+
 local function strike(
 	root: Attachment,
 	scale: number,
 	involved: boolean,
-	reduced: boolean
+	reduced: boolean,
+	angle: number?,
+	finisher: boolean
 ): (number) -> ()
 	type Stroke = (number, number, number) -> ()
 	local function stroke(
@@ -80,10 +107,16 @@ local function strike(
 		width: number,
 		color: ColorSequence
 	): Stroke
-		local angle = math.rad(degrees)
-		local offset = Vector3.new(math.cos(angle), math.sin(angle), 0) * length * scale
+		local radians = math.rad(degrees)
+		local offset = Vector3.new(math.cos(radians), math.sin(radians), 0) * length * scale
 		local a, b = point(root), point(root)
 		local line = beam(root, a, b, color)
+		if color == CUT then
+			line.Name = "CutFlash"
+			line.Segments = 5
+		elseif color == SHARD then
+			line.Segments = 4
+		end
 		line.Transparency = STRIKE_TRANSPARENCY
 		return function(tail: number, tip: number, thickness: number)
 			a.Position = offset * tail
@@ -91,21 +124,55 @@ local function strike(
 			line.Width0 = width * scale * thickness
 		end
 	end
-	local points: { Stroke } = {
-		stroke(0, 5.2, 1.3, STRIKE),
-		stroke(34, 3.3, 0.77, STRIKE),
-		stroke(82, 2.1, 0.54, STRIKE),
-		stroke(139, 2.9, 0.72, STRIKE),
-		stroke(188, 2.3, 0.85, STRIKE),
-		stroke(237, 1.8, 0.48, STRIKE),
-		stroke(306, 3.5, 0.9, STRIKE),
-	}
+	-- Keep the gold spokes in the launch plane. The longer, two-sided
+	-- white-hot line cuts across them in the direction of the blade.
+	local points: { Stroke }
 	local core: { Stroke } = {}
 	local sparks: { Stroke } = {}
-	if involved and not reduced then
-		for i = 0, 3 do
-			table.insert(core, stroke(90 * i - 18, if i % 2 == 0 then 2.3 else 1.6, 1.05, SPARK))
+	local cut: { Stroke } = {}
+	local full = involved and not reduced
+	if angle then
+		local reach = if finisher then 5.8 else 4.65
+		cut = {
+			stroke(angle, reach, 0.76, CUT),
+			stroke(angle + 180, reach * 0.76, 0.76, CUT),
+		}
+		points = {
+			stroke(0, 3.95, 1.22, SHARD),
+			stroke(47, 2.15, 0.74, SHARD),
+			stroke(112, 1.73, 0.64, SHARD),
+			stroke(197, 2.16, 0.86, SHARD),
+			stroke(294, 2.88, 0.88, SHARD),
+		}
+		if full then
+			core = {
+				stroke(angle, reach * 0.93, 0.34, SPARK),
+				stroke(angle + 180, reach * 0.7, 0.34, SPARK),
+				stroke(angle + 88, 1.78, 0.84, SPARK),
+				stroke(angle - 92, 1.4, 0.84, SPARK),
+			}
 		end
+	else
+		-- The airborne slam keeps its radial impact.
+		points = {
+			stroke(0, 5.2, 1.3, STRIKE),
+			stroke(34, 3.3, 0.77, STRIKE),
+			stroke(82, 2.1, 0.54, STRIKE),
+			stroke(139, 2.9, 0.72, STRIKE),
+			stroke(188, 2.3, 0.85, STRIKE),
+			stroke(237, 1.8, 0.48, STRIKE),
+			stroke(306, 3.5, 0.9, STRIKE),
+		}
+		if full then
+			for i = 0, 3 do
+				table.insert(
+					core,
+					stroke(90 * i - 18, if i % 2 == 0 then 2.3 else 1.6, 1.05, SPARK)
+				)
+			end
+		end
+	end
+	if full then
 		sparks = {
 			stroke(16, 5.35, 0.32, EMBER),
 			stroke(-27, 4.5, 0.44, EMBER),
@@ -119,6 +186,10 @@ local function strike(
 		local fade = math.max(0, 1 - (t / 0.8) ^ 2)
 		for _, draw in points do
 			draw((1 - fade) ^ 2, 0.58 + 0.42 * spread, fade ^ 2)
+		end
+		local slash = 1 - math.clamp((t - 0.22) / 0.42, 0, 1)
+		for _, draw in cut do
+			draw((1 - slash) ^ 2, 0.72 + 0.28 * spread, slash ^ 2)
 		end
 		local flash = math.clamp((0.5 - t) / 0.3, 0, 1)
 		for _, draw in core do
@@ -174,7 +245,7 @@ function ImpactBurst.Glance(owner: Trove.Trove, position: Vector3)
 	root.Name = "ImmunityGlance"
 	root.Parent = workspace.Terrain
 	root.WorldCFrame = CFrame.new(position) * camera.CFrame.Rotation * CFrame.Angles(0, 0, 0.48)
-	local reduced = Motion.IsReduced()
+	local reduced = isReduced()
 	local strokes = {}
 	for _, side in { -1, 1 } do
 		local a, b = point(root), point(root)
@@ -227,7 +298,7 @@ function ImpactBurst.Exhaust(
 	local view = camera.CFrame
 	local side = -direction:Dot(view.RightVector)
 	root.WorldCFrame = CFrame.new(center) * view.Rotation
-	local reduced = Motion.IsReduced()
+	local reduced = isReduced()
 	local radius = diameter * 0.5
 	-- Keep cracks at the real bubble radius. Reserve the extra shell and
 	-- flying shards for the two players whose block exhausted the Shield.
@@ -318,7 +389,8 @@ function ImpactBurst.Play(
 	slide: GuardFeedback.Slide?,
 	contactPoint: Vector3?,
 	involved: boolean,
-	launchVelocity: Vector3?
+	launchVelocity: Vector3?,
+	move: unknown
 )
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -381,7 +453,7 @@ function ImpactBurst.Play(
 		end)
 	end
 
-	local reduced = Motion.IsReduced()
+	local reduced = isReduced()
 	if predicted then
 		for i = 0, 3 do
 			ray(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK)
@@ -394,7 +466,9 @@ function ImpactBurst.Play(
 			ray(45 * i, if i % 2 == 0 then 2.8 else 1.45, 0.42, BLOCK)
 		end
 	else
-		table.insert(steps, strike(root, scale, involved, reduced))
+		local cut = ImpactBurst.CutAngle(move, forward, view)
+		local angle = if cut then math.deg(cut - heading) else nil
+		table.insert(steps, strike(root, scale, involved, reduced, angle, move == "Finisher"))
 	end
 	local seconds = if slide and follows
 		then slide.duration + guard.slideWaitSeconds

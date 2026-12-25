@@ -14,7 +14,11 @@ local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).pres
 local tuning = CombatRuntime.bladeTrail
 
 local BladeTrail = {}
+local WIDTH: { [string]: number } = { Opener = 0.38, Sweep = 0.33, Finisher = 0.46, Slam = 0.68 }
 local IVORY = Color3.fromRGB(255, 255, 234)
+local BLUE = Color3.fromRGB(24, 103, 255)
+local SKY = Color3.fromRGB(70, 221, 255)
+local ICE = Color3.fromRGB(187, 247, 255)
 local GOLD = Color3.fromRGB(255, 196, 42)
 local AMBER = Color3.fromRGB(255, 110, 16)
 
@@ -46,79 +50,97 @@ function BladeTrail.Sample(
 	end
 end
 
--- Both endpoints are expressed in grip space, even if the attachments
--- live on different parts. The outline runs through the actual tip samples.
+local function smooth(t: number): number
+	local x = math.clamp(t, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+
+-- Grow from a fine tail into a broad crest. Leave some width at the moving
+-- blade until it clears the cut, then pinch both ends to points. No sample
+-- ages out during the swing, even on a long sweep or a paused track.
+function BladeTrail.Taper(progress: number, head: number, fade: number): number
+	local tail = smooth((progress - fade * 0.48) / 0.62)
+	local leading = smooth((head - progress) / 0.32)
+	local open = 0.52 * (1 - smooth((head - 0.65) / 0.35))
+	return tail * (open + (1 - open) * leading) * (1 - smooth(fade))
+end
+
+-- Use the direction of travel for the Bézier handles. Project the blade onto
+-- the perpendicular so the tip and the outer edge of the fill stay together.
+local function tipFrame(samples: { Sample }, i: number, tip: Vector3, blade: Vector3): CFrame
+	local grip = samples[i].grip
+	local p = grip * tip
+	local back = p - (samples[i - 1] or samples[i]).grip * tip
+	local ahead = (samples[i + 1] or samples[i]).grip * tip - p
+	local tangent = (if back.Magnitude > 0.001 then back.Unit else Vector3.zero)
+		+ (if ahead.Magnitude > 0.001 then ahead.Unit else Vector3.zero)
+	local up = grip:VectorToWorldSpace(blade)
+	local normal = tangent:Cross(up)
+	if normal.Magnitude < 0.001 then
+		normal = (if math.abs(up.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis):Cross(up)
+		return CFrame.fromMatrix(p, up:Cross(normal.Unit), up, normal.Unit)
+	end
+	local x = tangent.Unit
+	local z = normal.Unit
+	return CFrame.fromMatrix(p, x, z:Cross(x), z)
+end
+
+type Band = (number, CFrame, number, number) -> ()
+
 local function band(
 	root: Attachment,
-	guard: Vector3,
-	tip: Vector3,
-	fraction: number,
+	inset: number,
 	width: number,
 	opacity: number,
-	color: Color3,
+	from: Color3,
+	to: Color3,
 	faceCamera: boolean
-): ({ Sample }, number, number, number) -> ()
+): Band
 	local nodes: { Attachment } = {}
 	local beams: { Beam } = {}
-	local at = guard:Lerp(tip, fraction)
-	local blade = (tip - guard).Unit
-	local function extend(i: number)
-		local node = Instance.new("Attachment")
-		node.Parent = root
-		nodes[i] = node
-		if i == 1 then
-			return
-		end
-		local beam = Instance.new("Beam")
-		beam.Name = if faceCamera then "SlashEdge" else "SlashSweep"
-		beam.Attachment0 = nodes[i - 1]
-		beam.Attachment1 = node
-		beam.FaceCamera = faceCamera
-		beam.LightEmission = 0.32
-		beam.LightInfluence = 0
-		beam.Segments = 4
-		beam.Transparency = NumberSequence.new(1 - opacity)
-		local a = (i - 2) / tuning.segments
-		local b = (i - 1) / tuning.segments
-		beam.Color = ColorSequence.new(color:Lerp(IVORY, a * a), color:Lerp(IVORY, b * b))
-		beam.Parent = root
-		beams[i - 1] = beam
-	end
-
-	return function(samples, time, fade, firstChanged)
-		-- Only the new head and its neighboring tangent change. During the
-		-- fade all the points stay put and only the widths need updating.
-		for i = firstChanged, #samples do
-			local sample = samples[i]
-			if not nodes[i] then
-				extend(i)
-			end
-			local location = sample.grip * at
-			local prev = samples[i - 1] or sample
-			local nextSample = samples[i + 1] or sample
-			local tangent = nextSample.grip * at - prev.grip * at
-			local direction = sample.grip:VectorToWorldSpace(blade)
-			local normal = tangent:Cross(direction)
-			if normal.Magnitude > 0.001 then
-				local axis = tangent.Unit
-				nodes[i].WorldCFrame =
-					CFrame.fromMatrix(location, axis, normal.Unit:Cross(axis), normal.Unit)
-			else
-				nodes[i].WorldPosition = location
-			end
+	local lastWidth = 0
+	return function(i, frame, size, depth)
+		local node = nodes[i]
+		if not node then
+			node = Instance.new("Attachment")
+			node.Parent = root
+			nodes[i] = node
 			if i > 1 then
-				local curve = (location - prev.grip * at).Magnitude / 3
-				beams[i - 1].CurveSize0 = curve
-				beams[i - 1].CurveSize1 = curve
+				local beam = Instance.new("Beam")
+				beam.Name = if faceCamera then "SlashEdge" else "SlashSweep"
+				beam.Attachment0 = nodes[i - 1]
+				beam.Attachment1 = node
+				beam.FaceCamera = faceCamera
+				beam.LightEmission = 0.32
+				beam.LightInfluence = 0
+				beam.Segments = 4
+				beam.Transparency = NumberSequence.new(1 - opacity)
+				local a = (i - 2) / tuning.segments
+				local b = (i - 1) / tuning.segments
+				beam.Color = ColorSequence.new(from:Lerp(to, a * a), from:Lerp(to, b * b))
+				beam.Parent = root
+				beams[i - 1] = beam
 			end
 		end
-		local tail = 0
-		for i, beam in beams do
-			local life = math.clamp(1 - (time - samples[i + 1].time) / fade, 0, 1)
-			beam.Width0 = tail
-			tail = width * life * life * (3 - 2 * life)
-			beam.Width1 = tail
+		node.WorldCFrame = frame - frame.UpVector * (inset * depth)
+		-- The inside hairline follows a tighter curve than the tip. Set each
+		-- interior handle from its own neighbors once both are available.
+		if faceCamera and inset > 0 and i > 2 then
+			local tangent = node.Position - nodes[i - 2].Position
+			if tangent.Magnitude > 0.001 then
+				nodes[i - 1].Axis = tangent.Unit
+			end
 		end
+		local currentWidth = width * size
+		if i > 1 then
+			local beam = beams[i - 1]
+			local curve = (node.Position - nodes[i - 1].Position).Magnitude / 3
+			beam.CurveSize0 = curve
+			beam.CurveSize1 = curve
+			beam.Width0 = lastWidth
+			beam.Width1 = currentWidth
+		end
+		lastWidth = currentWidth
 	end
 end
 
@@ -189,22 +211,50 @@ function BladeTrail.Watch(
 	local root = scope:Add(Instance.new("Attachment"))
 	root.Name = "WoodenSlash"
 	local localSwing = character == Players.LocalPlayer.Character
-	local sweep = if reduced
-		then nil
-		else band(
-			root,
-			inner,
-			outer,
-			0.64,
-			length * 0.68,
-			if localSwing then 0.68 else 0.5,
-			GOLD,
-			false
+	local slam = move == "Slam"
+	local width = length * WIDTH[move]
+	local blade = (outer - inner).Unit
+	local bands: { Band } = {}
+	if not reduced then
+		table.insert(
+			bands,
+			band(
+				root,
+				if slam then length * 0.36 else width * 0.5,
+				width,
+				if localSwing then 0.65 else 0.48,
+				if slam then GOLD else BLUE,
+				if slam then IVORY else SKY,
+				false
+			)
 		)
-	local edge = band(root, inner, outer, 1, if reduced then 0.1 else 0.2, 0.98, IVORY, true)
-	local streak = if reduced or not localSwing
-		then nil
-		else band(root, inner, outer, 0.745, 0.07, 0.87, AMBER, true)
+		if localSwing then
+			table.insert(
+				bands,
+				band(
+					root,
+					if slam then length * 0.255 else width * 1.19,
+					0.07,
+					0.87,
+					if slam then AMBER else SKY,
+					IVORY,
+					true
+				)
+			)
+		end
+	end
+	table.insert(
+		bands,
+		band(
+			root,
+			0,
+			if reduced then 0.1 elseif slam or move == "Finisher" then 0.2 else 0.16,
+			0.98,
+			if slam then IVORY else ICE,
+			IVORY,
+			true
+		)
+	)
 	local samples: { Sample } = {}
 	local elapsed = 0
 	local lastPosition = body.Position
@@ -222,9 +272,10 @@ function BladeTrail.Watch(
 		lastPosition = body.Position
 		local current = grip.CFrame
 		local time = track.TimePosition
-		local firstChanged = #samples + 1
 		if previousTime < stop then
-			firstChanged = math.max(1, #samples - 1)
+			if time <= previousTime then
+				return
+			end
 			BladeTrail.Sample(samples, start, stop, previousTime, time, previous, current)
 			previousTime, previous = time, current
 		else
@@ -239,14 +290,20 @@ function BladeTrail.Watch(
 		if #samples < 2 then
 			return
 		end
-		local clock = math.min(time, stop) + elapsed
-		if sweep then
-			sweep(samples, clock, fade, firstChanged)
+		local head = (samples[#samples].time - start) / (stop - start)
+		for i, sample in samples do
+			local frame = tipFrame(samples, i, outer, blade)
+			local progress = (sample.time - start) / (stop - start)
+			local size = if slam
+				then (if i == 1
+					then 0
+					else smooth(1 - (math.min(time, stop) + elapsed - sample.time) / fade))
+				else BladeTrail.Taper(progress, head, elapsed / fade)
+			local depth = if slam then 1 else size
+			for _, draw in bands do
+				draw(i, frame, size, depth)
+			end
 		end
-		if streak then
-			streak(samples, clock, fade, firstChanged)
-		end
-		edge(samples, clock, fade, firstChanged)
 		if not root.Parent then
 			root.Parent = workspace.Terrain
 		end

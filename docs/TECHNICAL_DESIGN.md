@@ -788,7 +788,7 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   plays at the floor with the dust burst. `CombatRuntime.combatMix` controls distance,
   pitch variation by hit ID and the time limit for late loads. Overlapping impacts play
   progressively quieter, with separate counts for participants and observers.
-  Participants get the full burst and audio. Other players see smaller gold strikes and cyan
+  Participants get the full burst and audio. Other players see smaller strikes and cyan
   Shield ripples without a target flash and hear the same pitches at reduced volume. Tune both
   scales in `CombatRuntime.observerImpact`. A final block keeps its true fracture radius for
   everyone, with the collapsing shell, expanding white ring and flying shards reserved
@@ -797,8 +797,11 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   samples the mounted sword after joint updates on each client. Its curved bands follow the
   grip from `TrailStart` (frame 6) through `HitEnd` (frame 10) for the opener, or through
   each procedural cut's own interval, interpolating the last partial
-  frame just like contact. The bright edge traces the tip. Once the cut ends, the arc fades
-  in world space even during hit-stop. Observers see a lighter sweep without the inner streak.
+  frame just like contact. The three standing cuts build a blue crescent along the measured
+  tip. The sweep leaves the narrowest band and the rising finisher the widest. Both ends
+  taper as the cut completes, and the fill contracts toward the white edge during the fade.
+  The slam retains a rolling gold trail. Completed arcs fade in world space even during
+  hit-stop. Observers see a lighter sweep without the inner streak.
   Reduce Motion keeps a short, narrow edge only. Tune the arc in `CombatRuntime.bladeTrail`.
   The trail can play on a miss and never reports contact.
 - On a confirmed hit or block, `HitFreeze` holds each owner's movement and animation for
@@ -812,11 +815,15 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   briefly after the clip for a delayed slam landing. The next attack or guard clears the
   previous listener. A confirmed hit during a plunge adds at most its pause to the server
   landing deadline. Report, cooldown, immunity and Shield timers keep their original deadlines.
-- The confirmed impact carries the target character, hit ID and the server's launch velocity.
+- The confirmed impact carries the target character, hit ID, accepted swing's `move` and
+  the server's launch velocity. The move only selects the visual on the receiving client.
   The client requires the matching live character, even if the previous character has
-  disappeared from replication. The horizontal velocity orients the burst and turn after
-  players cross. The white core holds through the first hit pause, then gold points and
-  orange sparks separate. Only an accepted block that ends protection includes
+  disappeared from replication. The horizontal velocity orients the sparks and turn after
+  players cross. On unblocked standing hits a white and lime flash cuts down, across or up
+  with the move, mirrored for the opposite view. The finisher has the longest flash. The
+  slam and impacts with no recognized move use the radial burst. The white core holds
+  through the first hit pause, then gold points and orange sparks separate.
+  Only an accepted block that ends protection includes
   `exhaustedBubbleSize` and `exhaustedGuardSequence`. The client retires the shell for
   that guard even if the impact arrives before the guard flag clears. A newer guard keeps
   its own shell. The client replaces the normal ripple with a

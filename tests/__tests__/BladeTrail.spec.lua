@@ -24,6 +24,26 @@ local function advance(samples: { BladeTrail.Sample }, before: number, after: nu
 end
 
 describe("Sword trail", function()
+	it("draws a joined crest behind the blade and pinches both ends of a completed arc", function()
+		expect(BladeTrail.Taper(0, 1, 0)).toBe(0)
+		expect(BladeTrail.Taper(1, 1, 0)).toBe(0)
+		expect(BladeTrail.Taper(0.65, 1, 0)).toBeCloseTo(1)
+		expect(BladeTrail.Taper(0.5, 0.5, 0) > 0).toBe(true)
+	end)
+
+	it("dissolves from the tail without widening during recovery", function()
+		for i = 0, tuning.segments do
+			local t = i / tuning.segments
+			local last = 1
+			for step = 0, 10 do
+				local size = BladeTrail.Taper(t, 1, step / 10)
+				expect(size >= 0 and size <= last).toBe(true)
+				last = size
+			end
+			expect(last).toBe(0)
+		end
+	end)
+
 	it("samples the same arc from TrailStart through HitEnd at different frame rates", function()
 		for _, rate in { 15, 24, 30, 60, 144 } do
 			local samples: { BladeTrail.Sample } = {}
