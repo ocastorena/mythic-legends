@@ -8,9 +8,29 @@ local CombatController = StarterPlayer.StarterPlayerScripts.Controllers.CombatCo
 local GuardFeedback = require(CombatController.GuardFeedback)
 local ReactionRig = require(CombatController.ReactionRig)
 local ReactionPose = require(CombatController.ReactionPose)
+local SwordSweep = require(CombatController.SwordSweep)
+local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 describe("Launch reaction", function()
+	it("keeps a trading blade visible through contact and takes over during recovery", function()
+		local sword = assert(Equipment.profiles.wooden_sword.animationId, "Missing sword clip")
+		local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher" }
+		for _, move in moves do
+			local weight = SwordSweep.Weight(move)
+			local start, finish = SwordSweep.Window(move)
+			expect(ReactionPose.WaitForBlade(sword, weight, 0)).toBe(true)
+			expect(ReactionPose.WaitForBlade(sword, weight, start)).toBe(true)
+			expect(ReactionPose.WaitForBlade(sword, weight, finish - 0.001)).toBe(true)
+			expect(ReactionPose.WaitForBlade(sword, weight, finish)).toBe(false)
+			expect(ReactionPose.WaitForBlade(sword, weight, finish + 0.1)).toBe(false)
+		end
+		local guard =
+			assert(Equipment.profiles.wooden_shield.raiseAnimationId, "Missing guard clip")
+		expect(ReactionPose.WaitForBlade(guard, 1, 0)).toBe(false)
+	end)
+
 	it("opens sharply, holds the thrown silhouette and reaches before touchdown", function()
 		local _, _, _, start = ReactionPose.Airborne(0)
 		local _, _, _, release = ReactionPose.Airborne(0.23)

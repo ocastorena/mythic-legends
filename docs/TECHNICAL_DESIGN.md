@@ -891,6 +891,10 @@ connected-player launch behavior still needs multiplayer verification with appro
   maps them to the Equipment profile's raise and lower durations.
 - After the confirmed hit pause, the client poses a temporary, noncolliding R15 copy near
   the camera. The live assembly retains its normal joints and mass distribution.
+  If the defender is also swinging, keep the live blade visible through its final
+  contact sample. On the next animation step, blend the copy into the current flight
+  phase. Launch motion and dust continue during the handoff. The interrupted swing's
+  replicated lock and its eventual release cannot cancel the airborne pose.
   [LaunchAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchAnimation.lua)
   waits for vertical motion accompanied by launch control or sufficient speed along the
   authorized launch direction. This separates a launch from an ordinary jump, even if a
@@ -903,8 +907,9 @@ connected-player launch behavior still needs multiplayer verification with appro
   The landing blends from the displayed joints into a split stance.
   A hard impact holds the deeper bend briefly during the skid.
   On fixed support, the lower edge of the posed boots sets the copy's height. Recovery
-  rechecks support through the skid so the copy can follow a fall from a ledge. A swing
-  or Equipment change releases the pose.
+  rechecks support through the skid so the copy can follow a fall from a ledge.
+  A new attack or guard releases the landing pose. An Equipment change releases the
+  copy at any point.
 - On a Shield block the local copy holds the brace through hit stop. Absolute joint keys keep
   the running animation out of the forced slide. The shield arm folds under the hit and
   extends again as the feet brake. A final block opens the arms instead. A stationary

@@ -13,8 +13,10 @@ local GuardFeedback = require(script.Parent.GuardFeedback)
 local LaunchAnimation = require(script.Parent.LaunchAnimation)
 local LaunchMotion = require(script.Parent.LaunchMotion)
 local PresentationBus = require(script.Parent.PresentationBus)
+local SwordSweep = require(script.Parent.SwordSweep)
 local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
-local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).presentationDefaults
+local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
+local defaults = Equipment.presentationDefaults
 local timing = runtime.launchAnimation
 local ReactionRig = require(script.Parent.ReactionRig)
 
@@ -182,6 +184,37 @@ function ReactionPose.BlockWeights(
 	return blend, weight, compression * weight
 end
 
+-- Check the same clip clock as the mounted blade. PreAnimation sees the
+-- previous frame's final PostSimulation sample, including the HitEnd crossing.
+function ReactionPose.WaitForBlade(animationId: string, weight: number, time: number): boolean
+	if animationId ~= Equipment.profiles.wooden_sword.animationId then
+		return false
+	end
+	local _, finish = SwordSweep.Window(SwordSweep.Move(weight))
+	return time < finish
+end
+
+local function cutting(humanoid: Humanoid): boolean
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in animator:GetPlayingAnimationTracks() do
+			local animation = track.Animation
+			if
+				track.IsPlaying
+				and animation
+				and ReactionPose.WaitForBlade(
+					animation.AnimationId,
+					track.WeightTarget,
+					track.TimePosition
+				)
+			then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function ReactionPose.Bind(
 	owner: Trove.Trove,
 	character: Model,
@@ -196,16 +229,11 @@ function ReactionPose.Bind(
 		not camera
 		or (root.Position - camera.CFrame.Position).Magnitude > 140
 		or humanoid.RigType ~= Enum.HumanoidRigType.R15
-		or character:GetAttribute("SwingLocked") == true
+		or (slide and character:GetAttribute("SwingLocked") == true)
 	then
 		return
 	end
 	local scope = owner:Extend()
-	local rig = ReactionRig.Create(scope, character)
-	if not rig then
-		owner:Remove(scope)
-		return
-	end
 	local function stop()
 		owner:Remove(scope)
 	end
@@ -215,21 +243,46 @@ function ReactionPose.Bind(
 			flight.posing = false
 		end)
 	end
-	-- A release can feed a new action while the old skid is still braking.
+	-- A swing can be confirmed or unlock during its owner's launch. Only a
+	-- fresh action during the skid should take the visible pose back.
+	local function yieldToAction()
+		if slide or (flight and flight.landed) then
+			stop()
+		end
+	end
 	scope:Connect(PresentationBus.GetEvent(), function(action: string, target: Model)
-		if
-			action == "ActionStarted"
-			and target == character
-			and (slide or (flight and flight.landed))
-		then
+		if action == "ActionStarted" and target == character then
+			yieldToAction()
+		end
+	end)
+	scope:Connect(character:GetAttributeChangedSignal("SwingLocked"), function()
+		if character:GetAttribute("SwingLocked") == true then
+			yieldToAction()
+		end
+	end)
+	for _, name in { "CombatReady", "RightEquipmentInstanceId", "LeftEquipmentInstanceId" } do
+		scope:Connect(character:GetAttributeChangedSignal(name), stop)
+	end
+
+	-- Create the copy just before its first joint update. Keep a trading
+	-- sword visible through contact while the real launch and dust advance.
+	local visual: ReactionRig.Rig? = nil
+	local handoff: RBXScriptConnection
+	handoff = RunService.PreAnimation:Connect(function()
+		if not root:IsDescendantOf(workspace) then
+			stop()
+			return
+		end
+		if flight and cutting(humanoid) then
+			return
+		end
+		scope:Remove(handoff)
+		visual = ReactionRig.Create(scope, character)
+		if not visual then
 			stop()
 		end
 	end)
-	for _, name in
-		{ "SwingLocked", "CombatReady", "RightEquipmentInstanceId", "LeftEquipmentInstanceId" }
-	do
-		scope:Connect(character:GetAttributeChangedSignal(name), stop)
-	end
+	scope:Add(handoff)
 	local elapsed = 0
 	local touchdown: number? = nil
 	local rising: number? = nil
@@ -241,6 +294,10 @@ function ReactionPose.Bind(
 	local contactPose: Key = {}
 	local brace, catch, push, recover = GuardAnimation.Block(exhausted)
 	scope:Connect(RunService.PreSimulation, function(dt: number)
+		local rig = visual
+		if not rig then
+			return
+		end
 		local first, second = RECOIL, THROWN
 		local blend = 0
 		local weight = 0
@@ -288,6 +345,8 @@ function ReactionPose.Bind(
 			else
 				first, second, blend, bank = ReactionPose.Airborne(phase)
 				weight = ease(elapsed / 0.035)
+				-- The blade may have kept the live avatar upright through takeoff.
+				bank *= weight
 				-- Let the first flinch relax while a remote launch is in transit.
 				weight *= 1 - 0.8 * ease((elapsed - 0.12) / 0.15) * (1 - ease(phase / 0.1))
 			end
@@ -328,6 +387,10 @@ function ReactionPose.Bind(
 		end
 	end)
 	scope:Connect(RunService.PreRender, function()
+		local rig = visual
+		if not rig then
+			return
+		end
 		local rotation = root.CFrame.Rotation
 		local position = root.Position - Vector3.yAxis * compression
 		if slide and rig.leftFoot and rig.rightFoot then

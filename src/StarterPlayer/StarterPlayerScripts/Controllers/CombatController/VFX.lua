@@ -191,13 +191,7 @@ function VFX.Start()
 				involved,
 				slide.reduced
 			)
-			-- Create the visible copy just before its first joint update so the
-			-- default pose never appears between a held guard and the catch.
-			scope:Add(RunService.PreAnimation:Once(function()
-				if root:IsDescendantOf(workspace) then
-					ReactionPose.Bind(scope, character, humanoid, root, slide, exhausted, nil)
-				end
-			end))
+			ReactionPose.Bind(scope, character, humanoid, root, slide, exhausted, nil)
 			scope:Connect(RunService.Heartbeat, function(dt: number)
 				if not root:IsDescendantOf(workspace) then
 					finish()
