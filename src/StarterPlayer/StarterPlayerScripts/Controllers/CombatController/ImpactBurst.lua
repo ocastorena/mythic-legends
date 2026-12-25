@@ -11,6 +11,7 @@ local GuardFeedback = require(script.Parent.GuardFeedback)
 local guard = CombatRuntime.guard
 
 local ImpactBurst = {}
+local profiles = CombatRuntime.swordImpact
 local WHITE = Color3.fromRGB(255, 255, 247)
 local GOLD = Color3.fromRGB(255, 195, 35)
 local AMBER = Color3.fromRGB(255, 96, 12)
@@ -41,6 +42,80 @@ local STRIKE_TRANSPARENCY = NumberSequence.new(0.08)
 
 local function isReduced(): boolean
 	return require(script.Parent.Parent.Parent.UI.Motion).IsReduced()
+end
+
+function ImpactBurst.Profile(move: unknown): typeof(profiles.Opener)
+	if move == "Sweep" then
+		return profiles.Sweep
+	elseif move == "Finisher" then
+		return profiles.Finisher
+	end
+	return profiles.Opener
+end
+
+-- A sample can be buried inside a turning limb. Come forward along the
+-- same viewing ray to clear the box without moving the flash on screen.
+function ImpactBurst.VisiblePoint(
+	pose: CFrame,
+	size: Vector3,
+	hit: Vector3,
+	eye: Vector3,
+	defender: Instance?,
+	attacker: Model?
+): Vector3
+	local delta = eye - hit
+	if delta.Magnitude < 0.01 then
+		return hit
+	end
+	local ray = pose:VectorToObjectSpace(delta.Unit)
+	local p = pose:PointToObjectSpace(hit)
+	local function exit(origin: number, slope: number, extent: number): number
+		if math.abs(slope) < 0.0001 then
+			return math.huge
+		end
+		return (math.sign(slope) * extent * 0.5 - origin) / slope
+	end
+	local distance =
+		math.min(exit(p.X, ray.X, size.X), exit(p.Y, ray.Y, size.Y), exit(p.Z, ray.Z, size.Z))
+	-- A hand can be on the far side of a torso or held Shield. Keep the core
+	-- in front of overlapping fighters. Mounted gear is intentionally nonqueryable.
+	local function clearBody(model: Instance?)
+		local root = model and model:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then
+			return
+		end
+		local center = root.Position - hit
+		local depth = center:Dot(delta.Unit)
+		local radius = root.Size.X * 1.1
+		if (center - delta.Unit * depth).Magnitude <= radius then
+			distance = math.max(distance, depth + radius)
+		end
+	end
+	clearBody(defender)
+	clearBody(attacker)
+	return hit + delta.Unit * math.clamp(distance + 0.06, 0, delta.Magnitude * 0.45)
+end
+
+-- Resolve the nearest visible point along the ray through a blade sample,
+-- including a close swing that started inside the sphere.
+function ImpactBurst.ShieldPoint(
+	center: Vector3,
+	radius: number,
+	hit: Vector3,
+	eye: Vector3
+): Vector3?
+	local delta = eye - hit
+	if delta.Magnitude < 0.01 or (eye - center).Magnitude <= radius then
+		return nil
+	end
+	local direction = delta.Unit
+	local offset = hit - center
+	local along = offset:Dot(direction)
+	local square = radius * radius - offset:Dot(offset) + along * along
+	if square < 0 then
+		return nil
+	end
+	return hit + direction * (math.sqrt(square) - along)
 end
 
 local function fragment(root: Attachment, shape: Enum.PartType, color: Color3): Part
@@ -82,7 +157,9 @@ end
 -- the blade, so keep enough diagonal to distinguish the two vertical cuts.
 function ImpactBurst.CutAngle(move: unknown, forward: Vector3, view: CFrame): number?
 	local across = forward:Cross(Vector3.yAxis):Dot(view.RightVector)
-	local right = if across < 0 then -1 else 1
+	-- Exactly side-on, a few pixels of motion should not flip the entire cut.
+	local facing = if math.abs(across) < 0.15 then forward:Dot(view.RightVector) else across
+	local right = if facing < 0 then -1 else 1
 	if move == "Sweep" then
 		return math.atan2(0.12, right)
 	elseif move == "Opener" or move == "Finisher" then
@@ -95,9 +172,17 @@ end
 type Stroke = (number, number, number) -> ()
 
 local function strokeBuilder(root: Attachment, scale: number, transparency: NumberSequence?)
-	return function(degrees: number, length: number, width: number, color: ColorSequence): Stroke
+	return function(
+		degrees: number,
+		length: number,
+		width: number,
+		color: ColorSequence,
+		inset: number?
+	): Stroke
 		local radians = math.rad(degrees)
-		local offset = Vector3.new(math.cos(radians), math.sin(radians), 0) * length * scale
+		local axis = Vector3.new(math.cos(radians), math.sin(radians), 0)
+		local offset = axis * length * scale
+		local start = Vector3.new(-axis.Y, axis.X, 0) * ((inset or 0) * scale)
 		local a, b = point(root), point(root)
 		local line = beam(root, a, b, color)
 		if color == CUT then
@@ -110,8 +195,8 @@ local function strokeBuilder(root: Attachment, scale: number, transparency: Numb
 			line.Transparency = transparency
 		end
 		return function(tail: number, tip: number, thickness: number)
-			a.Position = offset * tail
-			b.Position = offset * tip
+			a.Position = start + offset * tail
+			b.Position = start + offset * tip
 			line.Width0 = width * scale * thickness
 		end
 	end
@@ -123,36 +208,72 @@ local function strike(
 	involved: boolean,
 	reduced: boolean,
 	angle: number?,
-	finisher: boolean
+	move: unknown
 ): (number) -> ()
 	local stroke = strokeBuilder(root, scale, STRIKE_TRANSPARENCY)
-	-- Keep the gold spokes in the launch plane. The longer, two-sided
-	-- white-hot line cuts across them in the direction of the blade.
+	local profile = ImpactBurst.Profile(move)
+	local sweep, finish = move == "Sweep", move == "Finisher"
 	local points: { Stroke }
 	local core: { Stroke } = {}
 	local sparks: { Stroke } = {}
 	local cut: { Stroke } = {}
 	local full = involved and not reduced
 	if angle then
-		local reach = if finisher then 5.8 else 4.65
+		local reach, tail, width = profile.reachStuds, profile.tailStuds, profile.widthStuds
 		cut = {
-			stroke(angle, reach, 0.76, CUT),
-			stroke(angle + 180, reach * 0.76, 0.76, CUT),
+			stroke(angle, reach, width, CUT),
+			stroke(angle + 180, tail, width, CUT),
 		}
-		points = {
-			stroke(0, 3.95, 1.22, SHARD),
-			stroke(47, 2.15, 0.74, SHARD),
-			stroke(112, 1.73, 0.64, SHARD),
-			stroke(197, 2.16, 0.86, SHARD),
-			stroke(294, 2.88, 0.88, SHARD),
-		}
+		if sweep then
+			-- A low, wide cross with two trailing lines parallel to the edge.
+			points = {
+				stroke(angle + 31, 2.95, 0.8, SHARD),
+				stroke(angle - 26, 3.5, 0.95, SHARD),
+				stroke(angle + 153, 2.15, 0.66, SHARD),
+				stroke(angle + 211, 2.56, 0.76, SHARD),
+			}
+		elseif finish then
+			-- Open the fan toward the rising tip. Leave the long axis white.
+			points = {
+				stroke(angle + 32, 3.75, 1.04, SHARD),
+				stroke(angle - 39, 4.28, 1.18, SHARD),
+				stroke(angle + 84, 2.42, 0.87, SHARD),
+				stroke(angle - 93, 2.95, 0.92, SHARD),
+				stroke(angle + 143, 2.58, 0.86, SHARD),
+				stroke(angle + 214, 2.08, 0.7, SHARD),
+			}
+		else
+			points = {
+				stroke(angle - 57, 2.38, 0.77, SHARD),
+				stroke(angle + 68, 1.86, 0.63, SHARD),
+				stroke(angle + 129, 1.44, 0.54, STRIKE),
+				stroke(angle + 234, 1.67, 0.6, STRIKE),
+			}
+		end
 		if full then
 			core = {
-				stroke(angle, reach * 0.93, 0.34, SPARK),
-				stroke(angle + 180, reach * 0.7, 0.34, SPARK),
-				stroke(angle + 88, 1.78, 0.84, SPARK),
-				stroke(angle - 92, 1.4, 0.84, SPARK),
+				stroke(angle, reach * 0.9, width * 0.46, SPARK),
+				stroke(angle + 180, tail * 0.9, width * 0.46, SPARK),
+				stroke(angle + 88, width * 2.1, width, SPARK),
+				stroke(angle - 92, width * 1.7, width, SPARK),
 			}
+			if sweep then
+				sparks = {
+					stroke(angle, 5.45, 0.21, CUT, 0.41),
+					stroke(angle, 4.32, 0.16, SPARK, -0.45),
+					stroke(angle + 183, 3.81, 0.23, EMBER, 0.32),
+				}
+			elseif finish then
+				sparks = {
+					stroke(angle + 12, 6.1, 0.36, CUT),
+					stroke(angle - 19, 5.65, 0.3, SPARK),
+					stroke(angle + 52, 4.53, 0.42, EMBER),
+					stroke(angle - 57, 5.12, 0.39, EMBER),
+				}
+			else
+				sparks =
+					{ stroke(angle - 16, 3.67, 0.22, EMBER), stroke(angle + 30, 2.9, 0.25, EMBER) }
+			end
 		end
 	else
 		-- A missing or unrecognized move has no reliable cut direction.
@@ -174,34 +295,27 @@ local function strike(
 			end
 		end
 	end
-	if full then
-		sparks = {
-			stroke(16, 5.35, 0.32, EMBER),
-			stroke(-27, 4.5, 0.44, EMBER),
-			stroke(158, 3.8, 0.32, EMBER),
-		}
-	end
+	local hold = CombatRuntime.hitStop.durationSeconds / profile.durationSeconds
 	return function(t: number)
-		-- Hold the white center through the first hit pause, then peel off
-		-- the small sparks as the spokes open a gap around the defender.
-		local spread = 1 - math.max(0, 1 - 2.6 * t) ^ 3
-		local fade = math.max(0, 1 - (t / 0.8) ^ 2)
+		-- Every core holds for the same freeze. Only the visual release varies.
+		local spread = 1 - (1 - math.min(1, t / hold)) ^ 3
+		local drift = math.clamp((t - hold) / (1 - hold), 0, 1)
+		local fade = math.max(0, 1 - (drift / 0.75) ^ 2)
 		for _, draw in points do
 			draw((1 - fade) ^ 2, 0.58 + 0.42 * spread, fade ^ 2)
 		end
-		local slash = 1 - math.clamp((t - 0.22) / 0.42, 0, 1)
+		local slash = math.max(0, 1 - drift / 0.62)
 		for _, draw in cut do
 			draw((1 - slash) ^ 2, 0.72 + 0.28 * spread, slash ^ 2)
 		end
-		local flash = math.clamp((0.5 - t) / 0.3, 0, 1)
+		local flash = math.max(0, 1 - drift / 0.36)
 		for _, draw in core do
 			draw(0, flash, flash)
 		end
-		local drift = math.max(0, (t - 0.2) / 0.8)
-		local tip = 1 - 0.55 * (1 - drift) ^ 2
+		local tip = 1 - (if sweep then 0.8 else 0.55) * (1 - drift) ^ 2
 		local size = 4 * drift * (1 - drift)
 		for _, draw in sparks do
-			draw(tip - 0.33 * size, tip, size)
+			draw(tip - (if sweep then 0.59 else 0.33) * size, tip, size)
 		end
 	end
 end
@@ -444,6 +558,40 @@ local function directionToAttacker(part: BasePart, attacker: Model?): Vector3
 	return part.CFrame.LookVector
 end
 
+-- The local blade tap is intentionally independent of server confirmation.
+function ImpactBurst.Glint(owner: Trove.Trove, position: Vector3)
+	local camera = workspace.CurrentCamera
+	if not camera or (camera.CFrame.Position - position).Magnitude > 140 then
+		return
+	end
+	local scope = owner:Extend()
+	local root = scope:Add(Instance.new("Attachment"))
+	root.Name = "ContactGlint"
+	root.Parent = workspace.Terrain
+	root.WorldCFrame = CFrame.new(position) * camera.CFrame.Rotation * CFrame.Angles(0, 0, 0.48)
+	local stroke = strokeBuilder(root, 1, nil)
+	local strokes: { Stroke } = {}
+	for i = 0, 3 do
+		table.insert(strokes, stroke(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK))
+	end
+	local reduced = isReduced()
+	local function draw(t: number)
+		for _, glint in strokes do
+			glint(t ^ 3, 1 - 0.56 * (1 - t) ^ 3, (1 - t) ^ 2)
+		end
+	end
+	draw(if reduced then 0.38 else 0)
+	local elapsed = 0
+	scope:Connect(RunService.Heartbeat, function(dt: number)
+		elapsed += dt
+		if elapsed >= 0.09 then
+			owner:Remove(scope)
+		elseif not reduced then
+			draw(elapsed / 0.09)
+		end
+	end)
+end
+
 function ImpactBurst.Play(
 	owner: Trove.Trove,
 	part: BasePart,
@@ -452,7 +600,8 @@ function ImpactBurst.Play(
 	contactPoint: Vector3?,
 	involved: boolean,
 	launchVelocity: Vector3?,
-	move: unknown
+	move: unknown,
+	crowded: boolean?
 )
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -473,7 +622,21 @@ function ImpactBurst.Play(
 	-- the visible hemisphere and lift the core clear of the foreground.
 	local near = toCamera.Unit
 	local side = outward:Dot(view.RightVector)
+	local shellSample = if slide and contactPoint
+		then part.CFrame:PointToObjectSpace(contactPoint)
+		else nil
 	local function surface(cf: CFrame): Vector3
+		if shellSample then
+			local visible = ImpactBurst.ShieldPoint(
+				part.Position,
+				part.Size.X * 0.5,
+				part.CFrame * shellSample,
+				cf.Position
+			)
+			if visible then
+				return visible
+			end
+		end
 		local eye = cf.Position - part.Position
 		local normal = (if eye.Magnitude > 0.01 then eye.Unit else near)
 			+ cf.RightVector * (outward:Dot(cf.RightVector) * 1.2)
@@ -483,18 +646,34 @@ function ImpactBurst.Play(
 	end
 	local chest = view.RightVector * (side * 0.8)
 		+ view.UpVector * (0.8 * math.abs(outward:Dot(near)))
-	local predicted = contactPoint ~= nil
 	local follows = slide ~= nil and part.Name == "GuardShell"
 	local scale = if involved then 1 else CombatRuntime.observerImpact.burstScale
-	local origin = if contactPoint
-		then contactPoint
-		elseif follows then surface(view)
+	if crowded then
+		scale *= profiles.overlapScale
+	end
+	local origin = if follows
+		then surface(view)
+		elseif contactPoint and not slide then ImpactBurst.VisiblePoint(
+			part.CFrame,
+			part.Size,
+			contactPoint,
+			view.Position,
+			part.Parent,
+			attacker
+		)
 		elseif part.Name == "ShieldFace" then part.Position + near * 0.28
 		else part.Position + chest + near * math.min(1.2, toCamera.Magnitude * 0.25)
 
+	if contactPoint and not slide then
+		-- Preserve the intended screen size even for a deeply occluded sample.
+		local distance = (contactPoint - view.Position).Magnitude
+		if distance > 0.01 then
+			scale *= (origin - view.Position).Magnitude / distance
+		end
+	end
 	local scope = owner:Extend()
 	local root = scope:Add(Instance.new("Attachment"))
-	root.Name = if predicted then "ContactGlint" elseif slide then "ShieldRipple" else "SwordImpact"
+	root.Name = if slide then "ShieldRipple" else "SwordImpact"
 	root.Parent = if follows then part else workspace.Terrain
 	-- Orient the longest rays along the projected launch, with a diagonal silhouette head-on.
 	local forward = -outward
@@ -504,16 +683,7 @@ function ImpactBurst.Play(
 	local steps: { (number) -> () } = {}
 	local flash: ((number) -> ())? = nil
 	local reduced = isReduced()
-	if predicted then
-		local stroke = strokeBuilder(root, scale, nil)
-		for i = 0, 3 do
-			local glint = stroke(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK)
-			table.insert(steps, function(t: number)
-				local travel = 1 - (1 - t) ^ 3
-				glint(t ^ 3, 0.44 + 0.56 * travel, (1 - t) ^ 2)
-			end)
-		end
-	elseif slide then
+	if slide then
 		local aspect = 1 - 0.51 * math.abs(side)
 		table.insert(steps, ripple(root, CYAN, 3.1 * scale, 0.36 * scale, aspect))
 		if involved and not reduced then
@@ -527,14 +697,13 @@ function ImpactBurst.Play(
 	else
 		local cut = ImpactBurst.CutAngle(move, forward, view)
 		local angle = if cut then math.deg(cut - heading) else nil
-		table.insert(steps, strike(root, scale, involved, reduced, angle, move == "Finisher"))
+		table.insert(steps, strike(root, scale, involved and not crowded, reduced, angle, move))
 	end
 	local seconds = if slide and follows
 		then slide.duration + guard.slideWaitSeconds
 		elseif reduced then 0.3
-		elseif predicted then 0.09
 		elseif slide then slide.duration
-		else 0.245
+		else ImpactBurst.Profile(move).durationSeconds
 	for _, draw in steps do
 		draw(if reduced then 0.38 else 0)
 	end

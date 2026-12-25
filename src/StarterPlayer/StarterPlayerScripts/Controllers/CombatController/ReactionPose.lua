@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 
 local GuardAnimation = require(script.Parent.GuardAnimation)
 local GuardFeedback = require(script.Parent.GuardFeedback)
@@ -28,8 +29,8 @@ local function rot(pitch: number, yaw: number, roll: number): CFrame
 	return CFrame.Angles(math.rad(pitch), math.rad(yaw), math.rad(roll))
 end
 
--- The hit folds the torso first. Keep the blade outside the knees, then
--- open the chest and let the boots and hands trail the throw.
+-- The descending opener folds the torso over a lifted knee. Keep the blade
+-- outside the legs as the shoulders come forward.
 local RECOIL: Key = {
 	Waist = rot(-29, 19, -14),
 	Neck = rot(-16, -11, 8),
@@ -45,6 +46,34 @@ local RECOIL: Key = {
 	LeftAnkle = rot(-16, 0, 0),
 	RightAnkle = rot(-22, 0, 0),
 }
+
+-- The reverse cut carries the shoulders across toward the shield. Let the
+-- sword arm trail wide and counter the turn with the neck and near knee.
+local SWEEP = table.clone(RECOIL)
+SWEEP.Waist = rot(-10, -25, 17)
+SWEEP.Neck = rot(-6, 14, -9)
+SWEEP.LeftShoulder = rot(38, 5, -27)
+SWEEP.RightShoulder = rot(-33, -19, 70)
+SWEEP.RightElbow = rot(25, 0, 0)
+SWEEP.LeftHip = rot(27, 12, -19)
+SWEEP.LeftKnee = rot(-49, 0, 0)
+SWEEP.RightHip = rot(17, -15, 21)
+SWEEP.RightKnee = rot(-39, 0, 0)
+
+-- The rising finish lifts the chest and opens both arms while the boots
+-- lag below the hips. All three reactions flow into the same throw.
+local FINISHER = table.clone(RECOIL)
+FINISHER.Waist = rot(14, 8, -8)
+FINISHER.Neck = rot(5, -7, 4)
+FINISHER.LeftShoulder = rot(48, 9, -68)
+FINISHER.RightShoulder = rot(-35, -20, 80)
+FINISHER.LeftElbow = rot(22, 0, 0)
+FINISHER.RightElbow = rot(17, 0, 0)
+FINISHER.LeftHip = rot(8, 5, -14)
+FINISHER.LeftKnee = rot(-32, 0, 0)
+FINISHER.RightHip = rot(-24, -8, 12)
+
+local RECOIL_BY_MOVE = { Opener = RECOIL, Sweep = SWEEP, Finisher = FINISHER }
 
 local THROWN: Key = {
 	Waist = rot(10, -14, 12),
@@ -122,10 +151,14 @@ end
 
 -- Pose and bank share one observation. The chest snaps open on release,
 -- hangs through the apex, then rolls toward a split, feet-first catch.
-function ReactionPose.Airborne(phase: number): (Key, Key, number, number)
+function ReactionPose.Airborne(
+	phase: number,
+	move: SharedTypes.SwordMove?
+): (Key, Key, number, number)
 	if phase < 0.23 then
+		local recoil = RECOIL_BY_MOVE[move or "Opener"]
 		local snap = ease((phase - 0.085) / 0.145)
-		return RECOIL, THROWN, snap, 57 * ease(phase / 0.23)
+		return recoil, THROWN, snap, 57 * ease(phase / 0.23)
 	elseif phase < 0.70 then
 		local fold = ease((phase - 0.34) / 0.36)
 		return THROWN, TUCK, fold, 57 + 13 * ease((phase - 0.23) / 0.47)
@@ -343,7 +376,7 @@ function ReactionPose.Bind(
 					compression *= remaining
 				end
 			else
-				first, second, blend, bank = ReactionPose.Airborne(phase)
+				first, second, blend, bank = ReactionPose.Airborne(phase, flight.move)
 				weight = ease(elapsed / 0.035)
 				-- The blade may have kept the live avatar upright through takeoff.
 				bank *= weight
@@ -358,7 +391,7 @@ function ReactionPose.Bind(
 		end
 		for _, ch in rig.channels do
 			local base = ch.source.Transform
-			local a, b = first[ch.name], second[ch.name]
+			local a: CFrame?, b: CFrame? = first[ch.name], second[ch.name]
 			if slide and a and b then
 				-- The live Animator can already be running under the guard layer.
 				-- Use the planted stance until a released guard finishes braking.

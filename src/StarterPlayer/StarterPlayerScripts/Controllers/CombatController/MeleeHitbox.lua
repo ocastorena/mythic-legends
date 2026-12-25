@@ -5,7 +5,9 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local CombatRuntime = require(Shared.Configurations.CombatRuntime)
+local SwordContact = require(Shared.SwordContact)
 local SwordSight = require(Shared.SwordSight)
+local Types = require(Shared.Types)
 
 local MeleeHitbox = {}
 
@@ -23,7 +25,12 @@ type Contact = {
 	userId: number,
 }
 
-export type TargetContact = Contact & { character: Model, point: Vector3, immune: boolean }
+export type TargetContact = Contact & {
+	character: Model,
+	point: Vector3,
+	immune: boolean,
+	anchor: Types.SwordContact?,
+}
 
 -- Keep each player's earliest contact. Order simultaneous reports consistently.
 function MeleeHitbox.IsCloser(candidate: Contact, best: Contact?): boolean
@@ -295,6 +302,17 @@ function MeleeHitbox.FindContacts(request: SweepRequest): { TargetContact }
 				point = MeleeHitbox.ContactPoint(blade, request.hitbox.Size, center),
 			}
 			if MeleeHitbox.IsCloser(contact, byTarget[target.UserId]) then
+				if not contact.immune then
+					-- Express the unpadded blade point in the limb pose used by the
+					-- overlap test, even when contact fell between rendered frames.
+					local pose = if previous and alpha < 1
+						then previous:Lerp(current, alpha)
+						else current
+					local sampledRadius = if previousRadius and shieldRadius
+						then previousRadius + (shieldRadius - previousRadius) * alpha
+						else nil
+					contact.anchor = SwordContact.Sample(part, pose, contact.point, sampledRadius)
+				end
 				byTarget[target.UserId] = contact
 			end
 			break

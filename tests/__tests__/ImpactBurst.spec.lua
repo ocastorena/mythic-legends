@@ -13,6 +13,67 @@ local function direction(move: string, view: CFrame): Vector2
 end
 
 describe("Confirmed sword impact", function()
+	it(
+		"shows a far hand strike in front of the torso without shifting the contact pixel",
+		function()
+			local fighter = Instance.new("Model")
+			local body = Instance.new("Part")
+			body.Name = "HumanoidRootPart"
+			body.Size = Vector3.new(2, 2, 1)
+			body.Position = Vector3.zero
+			body.Parent = fighter
+			local hand = Vector3.new(0.4, 0, -1.5)
+			local eye = Vector3.zAxis * 14
+			local point =
+				ImpactBurst.VisiblePoint(CFrame.new(hand), Vector3.one, hand, eye, fighter)
+			expect(point.Z > 1 and point.Z < 3).toBe(true)
+			expect((hand - eye).Unit:Dot((point - eye).Unit)).toBeCloseTo(1, 4)
+			fighter:Destroy()
+		end
+	)
+
+	it("keeps a block on the shell at the blade's screen position", function()
+		local eye = Vector3.new(1, 2, 12)
+		local point = Vector3.new(1, 1, -2)
+		local hit = assert(ImpactBurst.ShieldPoint(Vector3.zero, 4.5, point, eye))
+		expect(hit.Magnitude).toBeCloseTo(4.5, 4)
+		expect((point - eye).Unit:Dot((hit - eye).Unit)).toBeCloseTo(1, 4)
+		expect(hit.Z > 0).toBe(true)
+		expect(ImpactBurst.ShieldPoint(Vector3.zero, 4.5, point, Vector3.zero)).toBeNil()
+	end)
+	it("clears the struck limb along the contact pixel from either side", function()
+		local pose = CFrame.new(5, 3, -2) * CFrame.Angles(0.3, -0.6, 1)
+		local size = Vector3.new(1, 2, 0.5)
+		local point = pose * Vector3.new(-0.4, 0.9, 0.1)
+		for _, eye in
+			{ Vector3.new(6, 7, 14), Vector3.new(-4, 2, -10), pose * Vector3.new(-0.4, 0.9, 9) }
+		do
+			local visible = ImpactBurst.VisiblePoint(pose, size, point, eye)
+			local localPoint = pose:PointToObjectSpace(visible):Abs() / (size * 0.5)
+			expect(math.max(localPoint.X, localPoint.Y, localPoint.Z) > 1).toBe(true)
+			expect((point - eye).Unit:Dot((visible - eye).Unit)).toBeCloseTo(1, 5)
+			expect((visible - eye).Magnitude < (point - eye).Magnitude).toBe(true)
+		end
+		expect(ImpactBurst.VisiblePoint(pose, size, point, point)).toBe(point)
+	end)
+
+	it("gives the sweep a long tail and the finisher the strongest release", function()
+		local open = ImpactBurst.Profile("Opener")
+		local sweep = ImpactBurst.Profile("Sweep")
+		local finish = ImpactBurst.Profile("Finisher")
+		expect(open.reachStuds < sweep.reachStuds and sweep.reachStuds < finish.reachStuds).toBe(
+			true
+		)
+		expect(sweep.tailStuds > math.max(open.tailStuds, finish.tailStuds)).toBe(true)
+		expect(
+			finish.widthStuds > sweep.widthStuds and finish.durationSeconds > sweep.durationSeconds
+		).toBe(true)
+		expect(
+			finish.fillTransparency < sweep.fillTransparency
+				and sweep.fillTransparency < open.fillTransparency
+		).toBe(true)
+	end)
+
 	it("cuts down, across and up from the attacker's view", function()
 		local opener = direction("Opener", CFrame.identity)
 		local sweep = direction("Sweep", CFrame.identity)

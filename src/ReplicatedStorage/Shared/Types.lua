@@ -798,11 +798,15 @@ export type CombatAttackRequest = {
 	aimYaw: number?,
 }
 
+-- Cosmetic only. One unit along an axis is half the limb's size on that axis.
+export type SwordContact = { part: BasePart, offset: Vector3 }
+
 export type CombatHitReport = {
 	sequence: number,
 	character: Model,
 	targetUserId: number,
 	targetCharacter: Model,
+	contact: SwordContact?,
 }
 
 export type CombatReactionType = "Launch" | "ShieldSlide"

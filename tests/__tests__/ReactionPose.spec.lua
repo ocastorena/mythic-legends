@@ -6,17 +6,18 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local CombatController = StarterPlayer.StarterPlayerScripts.Controllers.CombatController
 local GuardFeedback = require(CombatController.GuardFeedback)
+local LaunchAnimation = require(CombatController.LaunchAnimation)
 local ReactionRig = require(CombatController.ReactionRig)
 local ReactionPose = require(CombatController.ReactionPose)
 local SwordSweep = require(CombatController.SwordSweep)
 local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
 local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
+local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher" }
 
 describe("Launch reaction", function()
 	it("keeps a trading blade visible through contact and takes over during recovery", function()
 		local sword = assert(Equipment.profiles.wooden_sword.animationId, "Missing sword clip")
-		local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher" }
 		for _, move in moves do
 			local weight = SwordSweep.Weight(move)
 			local start, finish = SwordSweep.Window(move)
@@ -29,6 +30,40 @@ describe("Launch reaction", function()
 		local guard =
 			assert(Equipment.profiles.wooden_shield.raiseAnimationId, "Missing guard clip")
 		expect(ReactionPose.WaitForBlade(guard, 1, 0)).toBe(false)
+	end)
+
+	it("folds down, twists across or opens upward on the accepted cut", function()
+		local function recoil(move: unknown)
+			local flight = LaunchAnimation.new(Vector3.xAxis * 36, false, move)
+			LaunchAnimation.Advance(flight, 1 / 30, 35, nil, 196.2)
+			local first, second, blend = ReactionPose.Airborne(flight.phase, flight.move)
+			return first.Waist:Lerp(second.Waist, blend)
+		end
+		local down, across, up = recoil("Opener"), recoil("Sweep"), recoil("Finisher")
+		expect(down.LookVector.Y < across.LookVector.Y and up.LookVector.Y > 0).toBe(true)
+		expect(down.UpVector.X > 0 and across.UpVector.X < 0).toBe(true)
+		expect(recoil(nil)).toBe(down)
+		expect(recoil("invalid")).toBe(down)
+	end)
+
+	it("keeps the head facing forward as each recoil joins the same throw", function()
+		local common = ReactionPose.Airborne(0.23)
+		for _, move in moves do
+			for _, phase in { 0.06, 0.13, 0.20, 0.22999 } do
+				local first, thrown, blend, bank = ReactionPose.Airborne(phase, move)
+				local _, _, expectedBlend, expectedBank = ReactionPose.Airborne(phase)
+				expect(bank).toBe(expectedBank)
+				expect(blend).toBe(expectedBlend)
+				expect(thrown).toBe(common)
+				local waist = first.Waist:Lerp(thrown.Waist, blend)
+				local neck = first.Neck:Lerp(thrown.Neck, blend)
+				for i = 0, 7 do
+					local axis = CFrame.Angles(0, i * math.pi / 4, 0).RightVector
+					local lean = ReactionPose.Lean(CFrame.identity, axis, bank)
+					expect((lean * waist * neck).LookVector.Z < 0).toBe(true)
+				end
+			end
+		end
 	end)
 
 	it("opens sharply, holds the thrown silhouette and reaches before touchdown", function()

@@ -3,12 +3,14 @@
 -- Time the recoil from motion on this client, independent of the hit receipt time.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local timing = runtime.launchAnimation
 
 local LaunchAnimation = {}
 
 export type Flight = {
+	move: SharedTypes.SwordMove,
 	axis: Vector3,
 	planar: Vector3,
 	airTime: number,
@@ -23,8 +25,9 @@ export type Flight = {
 	reduced: boolean,
 }
 
-function LaunchAnimation.new(planar: Vector3, reduced: boolean): Flight
+function LaunchAnimation.new(planar: Vector3, reduced: boolean, move: unknown?): Flight
 	return {
+		move = if move == "Sweep" or move == "Finisher" then move else "Opener",
 		axis = -planar.Unit:Cross(Vector3.yAxis),
 		planar = planar,
 		airTime = 0,

@@ -354,9 +354,12 @@ The logical names are explanatory labels, not additional remotes to create.
 can supply a yaw in radians. It sends no target ID. A follow-up names the preceding swing's
 sequence. The owner receives `(character, sequence, isFollowUp, unlockAt, move)`. The server
 supplies the swing's end time and the accepted move. `ReportHit` carries
-`{ sequence, character, targetUserId, targetCharacter }`. Both character references must match the
+`{ sequence, character, targetUserId, targetCharacter, contact? }`. Both character references must match the
 current characters when the server validates the request. An otherwise valid report rejected
 for immunity returns `(character, sequence, targetCharacter)` only to the attacker.
+The optional `contact` is a cosmetic hint containing the contacted part and an offset in
+units of its local half-size. It cannot establish contact, change the target or influence
+any eligibility, guard, immunity or launch calculation.
 `Reaction` includes the target character,
 and the receiving client rejects reactions for a replaced character.
 
@@ -524,7 +527,10 @@ selected again. Preserve existing Shield strength and timing rules.
 5. On first local contact the attacker sees one glint on the sampled blade and hears one quiet
    tap. Send a separate `HitReport` per touched player using the same swing sequence. Remember
    user IDs across samples and frames so repeated limb or bubble contact sends no further
-   reports. The glint position stays local.
+   reports. The glint position stays local. For each opponent,
+   [SwordContact](../src/ReplicatedStorage/Shared/SwordContact.lua) expresses the blade
+   point in the sampled limb or bubble pose and clamps it to that volume. Only this
+   part-relative hint accompanies the report. No pose history is transmitted.
 6. A swing without contact sends no hit report. It still starts normal recovery and cooldown.
    Walking near another player without activating the sword must never produce a hit.
 
@@ -629,6 +635,11 @@ for a block. It resolves the launch or slide, applies eligible elemental effects
 temporary knockback immunity, relays the reaction to the target client and broadcasts the
 confirmed impact. Each hit, including any Dark restoration, resolves once. The server
 never applies health damage.
+
+The server keeps only a finite, bounded offset on a direct R15 body part of the
+target or its Shield bubble. It checks queued hints again at activation. A body hint is
+valid only for a launch and a bubble hint only for a block. A missing, stale or invalid
+hint drops out of the confirmation without affecting the result.
 
 For a full 360° Shield, a valid attacker directly above or below the defender still falls
 inside the guard arc, including while the defender is tilted. Narrower arcs require a
@@ -824,11 +835,16 @@ connected-player launch behavior still needs multiplayer verification with appro
 - The confirmed impact carries the target character, hit ID, accepted swing's `move` and
   the server's launch velocity. The receiving client uses the move for the visual and sound.
   The client requires the matching live character, even if the previous character has
-  disappeared from replication. The horizontal velocity orients the sparks and lean after
-  players cross. On unblocked hits a white and lime flash cuts down, across or up
-  with the move, mirrored for the opposite view. The finisher has the longest flash.
-  Impacts with no recognized move use the radial burst. The white core holds
-  through the first hit pause, then gold points and orange sparks separate.
+  disappeared from replication. Each viewer resolves the part-relative contact against
+  their current pose once for the sound and strike. The flash moves toward the viewer
+  along the same sightline to remain visible over a limb or torso. A block projects the
+  contact onto the visible shell. Missing parts fall back to the torso or guard effect.
+  The opener flashes diagonally downward with a compact recoil. The sweep sends parallel
+  streaks across the target as the shoulders twist. The finisher opens the chest under
+  a rising fan of sparks. These poses blend into the same flight with unchanged facing.
+  The white core holds through the hit pause. Nearby overlapping hits keep the cut
+  with fewer sparks, and unrecognized moves use a radial burst. Tune the release and
+  overlap in `CombatRuntime.swordImpact`.
   A paid block lights the contact point and sends elliptical ripples across the Shield.
   Participants also see a short burst of gold sparks deflect away from the guard.
   Only an accepted block that ends protection includes

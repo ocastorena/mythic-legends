@@ -882,6 +882,7 @@ function Input.Start()
 				character = character,
 				targetUserId = hit.userId,
 				targetCharacter = hit.character,
+				contact = hit.anchor,
 			}
 			reportHit:FireServer(hitReport)
 		end

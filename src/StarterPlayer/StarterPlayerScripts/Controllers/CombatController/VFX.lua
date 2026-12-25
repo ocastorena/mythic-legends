@@ -4,6 +4,7 @@
 local ActionPose = require(script.Parent.ActionPose)
 local CombatRuntime =
 	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime)
+local SwordContact = require(game:GetService("ReplicatedStorage").Shared.SwordContact)
 local landing = CombatRuntime.landing
 local CombatAudio = require(script.Parent.CombatAudio)
 local GuardFeedback = require(script.Parent.GuardFeedback)
@@ -72,6 +73,26 @@ function VFX.Start()
 
 	local reactions: { [Model]: Reaction } = {}
 	local lastHits: { [Model]: number } = setmetatable({}, { __mode = "k" })
+	local recent: { [number]: { position: Vector3, involved: boolean } } = {}
+	local function overlapping(hitId: number, position: Vector3, involved: boolean): boolean
+		local tuning = CombatRuntime.swordImpact
+		local overlap = false
+		for _, prior in recent do
+			if
+				(prior.involved or not involved)
+				and (position - prior.position).Magnitude < tuning.overlapStuds
+			then
+				overlap = true
+				break
+			end
+		end
+		recent[hitId] = { position = position, involved = involved }
+		schedule(tuning.overlapSeconds, function()
+			recent[hitId] = nil
+		end)
+		return overlap
+	end
+
 	local function destroyAfter(instance: Instance, seconds: number)
 		lifetime:Add(instance)
 		schedule(seconds, function()
@@ -102,12 +123,14 @@ function VFX.Start()
 	local function showImpact(
 		character: Model,
 		attacker: Model?,
+		part: BasePart?,
+		point: Vector3?,
+		hitId: number,
 		planar: Vector3,
 		slide: GuardFeedback.Slide?,
 		involved: boolean,
 		move: unknown
 	)
-		local part = getEffectPart(character)
 		if slide then
 			local shell = GuardShell.Impact(character, slide.reduced, planar.Unit)
 			local shield = getShieldModel(character)
@@ -116,17 +139,20 @@ function VFX.Start()
 				part = shell
 			elseif face and face:IsA("BasePart") then
 				part = face
+				point = nil
 			end
 		end
 		if not part then
 			return
 		end
 
-		ImpactBurst.Play(lifetime, part, attacker, slide, nil, involved, planar, move)
+		local crowded = not slide and overlapping(hitId, point or part.Position, involved)
+		ImpactBurst.Play(lifetime, part, attacker, slide, point, involved, planar, move, crowded)
 		if not involved or Motion.IsReduced() then
 			return
 		end
 		local blocked = slide ~= nil
+		local profile = ImpactBurst.Profile(move)
 		local flash = Instance.new("Highlight")
 		flash.Name = if blocked then "ShieldImpactFlash" else "CombatHitFlash"
 		flash.Adornee = if blocked then part else character
@@ -134,7 +160,10 @@ function VFX.Start()
 		flash.FillColor = if blocked
 			then Color3.fromRGB(85, 222, 255)
 			else Color3.fromRGB(255, 169, 49)
-		flash.FillTransparency = if blocked then 0.78 else 0.47
+		flash.FillTransparency = if blocked
+			then 0.78
+			elseif crowded then 0.82
+			else profile.fillTransparency
 		flash.OutlineColor = Color3.fromRGB(255, 251, 228)
 		flash.OutlineTransparency = 0.1
 		-- Impact and the deadline can replicate in either order within a frame.
@@ -143,7 +172,7 @@ function VFX.Start()
 			outline.Enabled = false
 		end
 		flash.Parent = character
-		destroyAfter(flash, 0.105)
+		destroyAfter(flash, if blocked then 0.105 else profile.flashSeconds)
 	end
 
 	local function startReaction(
@@ -153,7 +182,8 @@ function VFX.Start()
 		duration: number,
 		exhausted: boolean,
 		planar: Vector3,
-		involved: boolean
+		involved: boolean,
+		move: unknown
 	)
 		local root = character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -223,7 +253,7 @@ function VFX.Start()
 			end)
 			return
 		end
-		local flight = LaunchAnimation.new(planar, Motion.IsReduced())
+		local flight = LaunchAnimation.new(planar, Motion.IsReduced(), move)
 		ReactionPose.Bind(scope, character, humanoid, root, nil, false, flight)
 		local elapsed = 0
 		local previous = root.Position
@@ -389,20 +419,8 @@ function VFX.Start()
 			elseif action == "ImmuneContact" and typeof(detail) == "Vector3" then
 				ImpactBurst.Glance(lifetime, detail)
 			elseif action == "LocalContact" and typeof(value) == "Vector3" then
-				local part = getEffectPart(character)
-				if part then
-					ImpactBurst.Play(
-						lifetime,
-						part,
-						localPlayer.Character,
-						nil,
-						value,
-						true,
-						nil,
-						nil
-					)
-					play(lifetime, "contact", value, true, 1, soundId)
-				end
+				ImpactBurst.Glint(lifetime, value)
+				play(lifetime, "contact", value, true, 1, soundId)
 			end
 		end
 	)
@@ -436,6 +454,11 @@ function VFX.Start()
 			then Players:GetPlayerByUserId(payload.attackerUserId)
 			else nil
 		local blocked = payload.blocked == true
+		-- Resolve once in this viewer's pose. Do not drag the burst or sound
+		-- along with the limb when the defender launches.
+		local contact = SwordContact.Validate(character, payload.contact, blocked)
+		local part = if contact then contact.part else getEffectPart(character)
+		local point = if contact then SwordContact.Position(contact) else nil
 		local involved = target == localPlayer or attacker == localPlayer
 		if attacker == localPlayer then
 			PresentationBus.Fire(
@@ -465,6 +488,9 @@ function VFX.Start()
 			showImpact(
 				character,
 				if attacker then attacker.Character else nil,
+				part,
+				point,
+				hitId,
 				planar,
 				slide,
 				involved,
@@ -487,17 +513,34 @@ function VFX.Start()
 		end
 		local duration = payload.airTrailSeconds
 		if slide then
-			startReaction(character, hitId, slide, slide.duration, exhausted, planar, involved)
+			startReaction(
+				character,
+				hitId,
+				slide,
+				slide.duration,
+				exhausted,
+				planar,
+				involved,
+				payload.move
+			)
 		elseif type(duration) == "number" then
 			schedule(CombatRuntime.hitStop.durationSeconds, function()
 				if target and target.Character == character and lastHits[character] == hitId then
-					startReaction(character, hitId, nil, duration, false, planar, involved)
+					startReaction(
+						character,
+						hitId,
+						nil,
+						duration,
+						false,
+						planar,
+						involved,
+						payload.move
+					)
 				end
 			end)
 		end
-		local part = getEffectPart(character)
 		if part then
-			play(lifetime, cue, part.Position, involved, hitId, payload.impactSoundId)
+			play(lifetime, cue, point or part.Position, involved, hitId, payload.impactSoundId)
 		end
 	end))
 

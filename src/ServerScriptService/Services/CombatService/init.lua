@@ -23,6 +23,7 @@ local ServiceLifecycle = require(ServerScriptService.Infrastructure.ServiceLifec
 local EquipmentPresentation = require(script.EquipmentPresentation)
 local ArenaBounds = require(script.ArenaBounds)
 local CombatMath = require(script.CombatMath)
+local SwordContact = require(ReplicatedStorage.Shared.SwordContact)
 local SwordSight = require(ReplicatedStorage.Shared.SwordSight)
 local ShieldPressure = require(ReplicatedStorage.Shared.ShieldPressure)
 local CombatState = require(script.CombatState)
@@ -545,7 +546,8 @@ local function sendImpact(
 	swing: SwingAuthorization.Swing,
 	blocked: boolean,
 	guardExhausted: boolean,
-	profile: Types.EquipmentProfile
+	profile: Types.EquipmentProfile,
+	contact: Types.SwordContact?
 )
 	nextHitId += 1
 	local hitId = nextHitId
@@ -573,6 +575,7 @@ local function sendImpact(
 		-- Give every viewer the same cut even if the next animation is already playing.
 		move = swing.move,
 		blocked = blocked,
+		contact = contact,
 		-- The real bubble may already be gone when this message reaches an observer.
 		exhaustedBubbleSize = if guardExhausted then guard.diameterStuds else nil,
 		exhaustedGuardSequence = if guardExhausted
@@ -603,7 +606,8 @@ local function applySwordHit(
 	target: Player,
 	sequence: number,
 	expectedAttacker: unknown,
-	expectedTarget: unknown
+	expectedTarget: unknown,
+	contact: unknown
 )
 	local attackerCharacter, _, attackerRoot = getAliveR15Character(player)
 	local targetCharacter, _, targetRoot = getAliveR15Character(target)
@@ -627,8 +631,8 @@ local function applySwordHit(
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
 	local pending = runtime.attacks.pending
-	-- Keep the live character identities only. A delayed start must pass every
-	-- check again before the first claim or any combat feedback can occur.
+	-- A delayed start must pass every check again before the first claim
+	-- or any combat feedback can occur.
 	if pending and pending.request.sequence == sequence then
 		if
 			now >= getRuntime(target).immunityUntil and canReach(profile, attackerRoot, targetRoot)
@@ -638,6 +642,7 @@ local function applySwordHit(
 				character = attackerCharacter,
 				targetUserId = target.UserId,
 				targetCharacter = targetCharacter,
+				contact = SwordContact.Validate(targetCharacter, contact),
 			})
 		end
 		return
@@ -745,7 +750,8 @@ local function applySwordHit(
 		authorization,
 		blocked,
 		blocked and not targetRuntime.accounting.protecting,
-		profile
+		profile,
+		SwordContact.Validate(targetCharacter, contact, blocked)
 	)
 end
 
@@ -764,7 +770,14 @@ local function handleHitReport(player: Player, input: unknown)
 	end
 	local target = Players:GetPlayerByUserId(payload.targetUserId)
 	if target and target ~= player then
-		applySwordHit(player, target, payload.sequence, payload.character, payload.targetCharacter)
+		applySwordHit(
+			player,
+			target,
+			payload.sequence,
+			payload.character,
+			payload.targetCharacter,
+			payload.contact
+		)
 	end
 end
 

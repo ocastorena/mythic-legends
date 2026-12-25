@@ -171,7 +171,11 @@ describe("SwingAuthorization", function()
 			stale.character = second
 			SwingAuthorization.QueueReport(attacks, equipped, stale)
 			expect(#waiting.reports).toBe(0)
-			SwingAuthorization.QueueReport(attacks, equipped, report(2, 7, first))
+			local original = report(2, 7, first)
+			local limb = Instance.new("Part")
+			limb.Parent = first
+			original.contact = { part = limb, offset = Vector3.yAxis }
+			SwingAuthorization.QueueReport(attacks, equipped, original)
 			SwingAuthorization.QueueReport(attacks, equipped, report(2, 7, second))
 			SwingAuthorization.QueueReport(attacks, equipped, report(2, 8, second))
 			expect(SwingAuthorization.Advance(attacks, ready - 0.01)).toBeNil()
@@ -180,6 +184,8 @@ describe("SwingAuthorization", function()
 				assert(SwingAuthorization.Advance(attacks, ready), "Expected queued reports")
 			expect(#pending.reports).toBe(2)
 			expect(pending.reports[1].targetCharacter).toBe(first)
+			expect(assert(pending.reports[1].contact).part).toBe(limb)
+			expect(pending.reports[2].contact).toBeNil()
 			expect(pending.reports[2].targetCharacter).toBe(second)
 			expect(attack(ready, 2, 1)).toBe(true)
 			for _, hit in pending.reports do
@@ -193,7 +199,7 @@ describe("SwingAuthorization", function()
 		it("keeps a delayed follow-up's contacts out of a later cut", function()
 			local target = Instance.new("Model")
 			target.Parent = character
-			local report =
+			local report: Types.CombatHitReport =
 				{ sequence = 2, character = character, targetUserId = 7, targetCharacter = target }
 			expect(attack(0, 1)).toBe(true)
 			expect(attack(ready - 0.05, 2, 1)).toBe(false)

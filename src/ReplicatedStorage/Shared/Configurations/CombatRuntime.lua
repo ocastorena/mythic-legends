@@ -143,6 +143,36 @@ return FreezeUtil.DeepFreeze({
 	},
 	-- Keep nearby fights readable without masking the local player's swing.
 	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },
+	-- The strike opens during the shared pause. These are visual lifetimes only.
+	swordImpact = {
+		Opener = {
+			reachStuds = 3.6,
+			tailStuds = 2.35,
+			widthStuds = 0.56,
+			durationSeconds = 0.17,
+			flashSeconds = 0.07,
+			fillTransparency = 0.71,
+		},
+		Sweep = {
+			reachStuds = 4.95,
+			tailStuds = 3.6,
+			widthStuds = 0.67,
+			durationSeconds = 0.21,
+			flashSeconds = 0.085,
+			fillTransparency = 0.61,
+		},
+		Finisher = {
+			reachStuds = 5.75,
+			tailStuds = 2.9,
+			widthStuds = 0.93,
+			durationSeconds = 0.27,
+			flashSeconds = 0.11,
+			fillTransparency = 0.46,
+		},
+		overlapStuds = 5,
+		overlapSeconds = 0.12,
+		overlapScale = 0.7,
+	},
 	-- Presentation only. Equipment.combat owns the immunity interval.
 	immunityFeedback = { pulseSeconds = 0.32, fadeSeconds = 0.15, glanceSeconds = 0.19 },
 	-- TrailStart on the wooden clip. The final sample uses its HitEnd time.
