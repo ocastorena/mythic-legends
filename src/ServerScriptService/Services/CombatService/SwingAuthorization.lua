@@ -22,6 +22,7 @@ export type Swing = {
 	openedAt: number?,
 	jump: SwordSlam.Jump?,
 	landingDeadline: number?,
+	airPauses: number?,
 }
 
 export type Pending = {
@@ -59,6 +60,23 @@ function SwingAuthorization.InterruptSlam(attacks: Attacks)
 	end
 	if attacks.pending and attacks.pending.request.slam then
 		attacks.pending = nil
+	end
+end
+
+function SwingAuthorization.ConfirmImpact(swing: Swing, now: number)
+	-- The owner can stop in mid-descent. Account only for real blade hits
+	-- before landing, without extending recovery, immunity or blade reports.
+	local deadline = swing.landingDeadline
+	local pauses = swing.airPauses or 0
+	if
+		swing.jump
+		and not swing.jump.landedAt
+		and deadline
+		and now <= deadline
+		and pauses < config.hitStop.maxPauses
+	then
+		swing.airPauses = pauses + 1
+		swing.landingDeadline = deadline + config.hitStop.durationSeconds
 	end
 end
 

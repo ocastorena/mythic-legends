@@ -721,6 +721,7 @@ local function applySwordHit(
 	end
 	local immunity = getNumber(Equipment.combat.knockbackImmunitySeconds, 0.65, 0, 5)
 	targetRuntime.immunityUntil = now + immunity
+	SwingAuthorization.ConfirmImpact(authorization, now)
 	if not blocked then
 		SwingAuthorization.InterruptSlam(targetRuntime.attacks)
 		-- If the launch cannot take off, stop waiting once immunity ends.

@@ -216,9 +216,8 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
 - [x] **Verify crowded sword fights in Studio.** Four clients used 75 ms delay each way and the
   Standard Mobile preset. Across 25 touch swings the server confirmed 23 unblocked hits and
   six blocks, including two final blocks. Both races for the same defender gave one launch.
-  Nine swings reached multiple defenders. The two three-target
-  swings each produced three distinct animation pauses. Misses, blocks and rejected reports
-  added none. A bystander's accessory no longer blocked contact. A solid wall still did.
+  Nine swings reached multiple defenders. A bystander's accessory no longer blocked
+  contact. A solid wall still did.
   All clients logged the expected reaction, sound and effect for their role. A separate
   landscape phone preview exposed close-range occlusion. Moving the blue ripple to the visible
   side of the bubble and lifting the gold burst kept them visible behind the attacker.
@@ -252,7 +251,7 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   with simulated mobile delay, jitter and packet loss saw the edge follow the blade tip
   through the last contact sample. Running into range, jumping targets, mixed blocks
   and hits, and simultaneous swings left no stray trails. A three-target cut drew one arc
-  through three pauses on the attacker. Interrupting a swing cleared the arc on both clients.
+  through the attacker's pauses. Interrupting a swing cleared the arc on both clients.
   Reduce Motion kept only a thin edge.
 - [x] **Tap the playfield and chain a second sword cut.** On the landscape iPhone 16 Pro Max
   simulator, two clients at 75 ms each way verified that a camera drag never started a swing
@@ -268,6 +267,11 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   rising slash and slam matched the opener's launch of 36 horizontal and 48 vertical studs
   per second. Each block spent one charge. The landing alone hit at 4 studs and missed
   at 5.5. The blade and landing together produced one reaction.
+- [x] **Check paired hit freezes.** Two simulated phones with 4G latency verified that the
+  attacker and defender pause on contact and release before launch or slide. A miss did
+  not pause either player. At 133 ms ping, a four-player slam reached three opponents,
+  including one who blocked. Each defender paused once, the attacker paused twice and
+  the last hold on every client lasted three physics frames with no root or hand drift.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Try quick double taps and off-center running targets. Check that the opener leaves
   movement and camera control intact and the sweep follows the player's new facing.

@@ -224,6 +224,9 @@ the same landscape phone and network settings. Two clients compare the opener, r
 third cut and downward slam. The first two cuts face away to isolate the third. Slams
 facing away test the landing alone at 4 and 5.5 studs. Expect one reaction per opponent
 in range, the same launch velocity for every cut and one charge per Shield block.
+Both owners must pause for the same 50 ms, allowing for frame timing. The trial measures
+root and hand drift, checks that launch or slide begins after release, and rejects pauses
+on a miss. It also tests a slam linked directly from the opener.
 Set `gamepadTrial` to `true` in the Command Bar copy to drive the controller attack action.
 Wait for the temporary `Workspace.Runtime.SwordMovesTrial` script to clear before saving.
 

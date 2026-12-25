@@ -791,13 +791,17 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   in world space even during hit-stop. Observers see a lighter sweep without the inner streak.
   Reduce Motion keeps a short, narrow edge only. Tune the arc in `CombatRuntime.bladeTrail`.
   The trail can play on a miss and never reports contact.
-- The attacker's `HitStop` listens for confirmed unblocked impacts on its own live swing,
-  including landing contacts. After the end marker only, a swing with pending reports plays
-  its follow-through at 40% speed for up to 220 ms or until the first outcome arrives. It then
-  recovers at 125% speed. Pause the clip for the weapon's `hitStopSeconds` on the first
-  hit (50 ms initially). Up to two further hits add 30 ms pauses separated by at least one
-  advancing animation frame. `CombatRuntime.hitStop` limits pauses, never the number of targets.
-  Late replies cannot pause a new swing. Hit-stop does not freeze physics or extend server timers.
+- On a confirmed hit or block, `HitFreeze` holds each owner's movement and animation for
+  `CombatRuntime.hitStop.durationSeconds` (50 ms). The attacker uses the matching swing's
+  `Impact`. The defender uses the matching `Reaction` and starts the full launch or slide
+  on release. A trade gives the incoming reaction priority. Other clients hold only the
+  displayed pose. Impact sounds, bursts and camera feedback start on confirmation.
+- `HitStop` separates consecutive attacker pauses with an advancing frame and caps them
+  at two per swing. Every eligible defender gets a full pause. Pending blade reports can
+  slow the follow-through to 40% for up to 220 ms, then recover at 125%. Keep listening
+  briefly after the clip for a delayed slam landing. The next attack or guard clears the
+  previous listener. A confirmed hit during a plunge adds at most its pause to the server
+  landing deadline. Report, cooldown, immunity and Shield timers keep their original deadlines.
 - The confirmed impact carries the target character, hit ID and the server's launch velocity.
   The client requires the matching live character, even if the previous character has
   disappeared from replication. The horizontal velocity orients the burst and turn after

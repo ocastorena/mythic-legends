@@ -74,6 +74,66 @@ local start = combat:WaitForChild("StartAttack") :: RemoteEvent
 local moves: { string } = {}
 local sequence = 0
 local rings = 0
+
+-- Each client observes its own physics. Replicated positions can stay still
+-- between network updates even while the owner is moving.
+local function watchFreeze()
+	local body = root(player)
+	local hand = assert(player.Character, "Missing owner"):WaitForChild("RightHand") :: BasePart
+	local started: number? = nil
+	local released: number? = nil
+	local origin, pose = Vector3.zero, Vector3.zero
+	local frames, drift, handDrift = 0, 0, 0
+	local simulate = false
+	game:GetService("RunService").PreSimulation:Connect(function()
+		simulate = started ~= nil
+	end)
+	step:Connect(function()
+		if not simulate or not started then
+			return
+		end
+		local relative = body.CFrame:PointToObjectSpace(hand.Position)
+		if frames == 0 then
+			origin, pose = body.Position, relative
+		end
+		frames += 1
+		drift = math.max(drift, (body.Position - origin).Magnitude)
+		handDrift = math.max(handDrift, (relative - pose).Magnitude)
+	end)
+	body.ChildRemoved:Connect(function(child)
+		if child.Name == "CombatHitFreeze" and started then
+			local elapsed = os.clock() - started
+			started, released = nil, os.clock()
+			channel:FireServer("Release", {
+				seconds = elapsed,
+				frames = frames,
+				drift = drift,
+				handDrift = handDrift,
+			})
+		end
+	end)
+	body.ChildAdded:Connect(function(child)
+		if child.Name == "CombatHitFreeze" and child:IsA("LinearVelocity") then
+			started, released = os.clock(), nil
+			frames, drift, handDrift = 0, 0, 0
+			channel:FireServer("Freeze")
+		elseif child.Name == "CombatLaunchForce" or child.Name == "ShieldGroundSlide" then
+			if started or not released or os.clock() - released > 0.15 then
+				channel:FireServer("Error", "Reaction did not follow a freeze release")
+				return
+			end
+			local position = body.Position
+			local deadline = os.clock() + 0.5
+			repeat
+				step:Wait()
+			until (body.Position - position).Magnitude > 0.5 or os.clock() > deadline
+			if (body.Position - position).Magnitude > 0.5 then
+				channel:FireServer("Moved", child.Name)
+			end
+		end
+	end)
+end
+
 workspace.ChildAdded:Connect(function(child)
 	if child.Name == "SlamLanding" then
 		rings += 1
@@ -147,9 +207,11 @@ channel.OnClientEvent:Connect(function(target: Player?, move: string, offset: Ve
 		if target then
 			attack(target, move, offset)
 		else
-			local button = player.PlayerGui.CombatActionGui.CombatActions.SecondaryShieldButton
+			local gui = player.PlayerGui:WaitForChild("CombatActionGui")
+			local actions = gui:WaitForChild("CombatActions") :: GuiObject
+			local button = actions:WaitForChild("SecondaryShieldButton") :: GuiButton
 			settled(function()
-				return button.Parent.Visible and button.Interactable and strength(player) == 3
+				return actions.Visible and button.Interactable and strength(player) == 3
 			end, "Shield button unavailable")
 			local center = button.AbsolutePosition + button.AbsoluteSize / 2
 			touch:SendTouch(2, Enum.UserInputState.Begin, center)
@@ -169,6 +231,7 @@ local ok, reason = pcall(function()
 	settled(function()
 		return gui.Enabled
 	end, "Select a phone in Studio's device simulator")
+	watchFreeze()
 	if gamepadTrial then
 		-- Drive the live attack action without replacing its real trigger binding.
 		local action = storage:WaitForChild("CombatGamepad"):WaitForChild("Attack") :: InputAction
@@ -200,6 +263,10 @@ local function run()
 	local accepted: string? = nil
 	local sequence = 0
 	local hits, reactions, landings = {}, {}, {}
+	local freezes: { [Player]: number } = {}
+	type Release = { seconds: number, frames: number, drift: number, handDrift: number }
+	local releases: { [Player]: Release } = {}
+	local movement: { string } = {}
 	channel.OnServerEvent:Connect(function(player, event, value, last)
 		if event == "Error" then
 			failure = value
@@ -213,6 +280,12 @@ local function run()
 			table.insert(landings, value)
 		elseif event == "Reaction" and player == ready[2] then
 			table.insert(reactions, value)
+		elseif event == "Freeze" then
+			freezes[player] = (freezes[player] or 0) + 1
+		elseif event == "Release" then
+			releases[player] = value
+		elseif event == "Moved" and player == ready[2] then
+			table.insert(movement, value)
 		end
 	end)
 	repeat
@@ -250,6 +323,8 @@ local function run()
 	end)
 
 	local results = { string.format("Attacker ping %.0f ms", attacker:GetNetworkPing() * 1000) }
+	local seconds = require(storage.Shared.Configurations.CombatRuntime).hitStop.durationSeconds
+	assert(seconds == 0.05, "Expected a shared 50 ms freeze")
 	local trials = {
 		{ move = "Opener", distance = 4, away = false, hits = 1, block = 0 },
 		{ move = "Finisher", distance = 4, away = true, hits = 1, block = 0 },
@@ -285,6 +360,9 @@ local function run()
 			end, "Defender did not raise guard")
 		end
 		accepted = nil
+		table.clear(freezes)
+		table.clear(releases)
+		table.clear(movement)
 		table.clear(hits)
 		table.clear(landings)
 		table.clear(reactions)
@@ -300,7 +378,7 @@ local function run()
 			elseif trial.move == "LinkedSlam" then "Opener/Slam" else trial.move
 		local summary = string.format(
 			"%s at %.1f (%s)  %d starts  %d reports  %d impacts  %d reactions  %d charges",
-			accepted,
+			tostring(accepted),
 			trial.distance,
 			if trial.away then "turned away" else "front",
 			#starts,
@@ -321,6 +399,22 @@ local function run()
 			assert(starts[i].previousSequence == starts[i - 1].sequence, summary)
 		end
 		assert(#hits == trial.hits and #reactions == trial.hits, summary)
+		for _, player in { attacker, defender } do
+			local role = if player == attacker then "Attacker" else "Defender"
+			assert((freezes[player] or 0) == trial.hits, role .. " freeze count. " .. summary)
+			if trial.hits == 1 then
+				local pause = assert(releases[player], role .. " still frozen. " .. summary)
+				local measured = string.format(
+					"%s %.1f ms, %d frames, root %.3f, hand %.3f",
+					role, pause.seconds * 1000, pause.frames, pause.drift, pause.handDrift
+				)
+				-- Simulated clients can cross the deadline between frames.
+				assert(pause.seconds >= seconds - 0.01 and pause.seconds < seconds + 0.06, measured)
+				assert(pause.frames >= 1 and pause.drift < 0.1 and pause.handDrift < 0.1, measured)
+				results[#results] ..= string.format("  %s %.1f ms (%d frames)", role, pause.seconds * 1000, pause.frames)
+			end
+		end
+		assert(#movement == trial.hits, "Post-freeze movement count. " .. summary)
 		assert(strength(attacker) == 3 and strength(defender) == 3 - trial.block, summary)
 		if slam and trial.away then
 			assert(#reports == 0, "Unexpected blade report behind attacker. " .. summary)
@@ -330,6 +424,7 @@ local function run()
 		if trial.hits == 1 then
 			local hit, reaction = hits[1], reactions[1]
 			local blocked = trial.block > 0
+			assert(movement[1] == (if blocked then "ShieldGroundSlide" else "CombatLaunchForce"), summary)
 			assert(
 				hit.sequence == sequence and hit.hitId == reaction.hitId
 					and hit.targetUserId == defender.UserId and hit.targetCharacter == character

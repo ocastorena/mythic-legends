@@ -136,7 +136,6 @@ export type EquipmentProfile = {
 	hitMarkers: { startSeconds: number, endSeconds: number }?,
 	hitStartFallbackSeconds: number?,
 	contactWindowSeconds: number?,
-	hitStopSeconds: number?,
 	reachStuds: number?,
 	serverToleranceStuds: number?,
 	requireLineOfSight: boolean?,

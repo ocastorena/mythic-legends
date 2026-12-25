@@ -50,7 +50,6 @@ local Equipment: Types.EquipmentConfiguration = {
 			hitMarkers = { startSeconds = 8 / 30, endSeconds = 10 / 30 },
 			hitStartFallbackSeconds = PRESENTATION_DEFAULTS.hitStartFallbackSeconds,
 			contactWindowSeconds = PRESENTATION_DEFAULTS.contactWindowSeconds,
-			hitStopSeconds = 0.05,
 			reachStuds = 5.25,
 			serverToleranceStuds = 6,
 			requireLineOfSight = true,

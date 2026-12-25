@@ -13,6 +13,7 @@ local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 local ImpactBurst = require(script.Parent.ImpactBurst)
 local LaunchAnimation = require(script.Parent.LaunchAnimation)
 local LaunchDust = require(script.Parent.LaunchDust)
+local HitFreeze = require(script.Parent.HitFreeze)
 local ReactionPose = require(script.Parent.ReactionPose)
 
 local VFX = {}
@@ -475,10 +476,21 @@ function VFX.Start()
 				target == localPlayer
 			)
 		end
-		if slide then
-			startReaction(character, hitId, slide, slide.duration, exhausted, planar, involved)
-		elseif type(payload.airTrailSeconds) == "number" then
-			startReaction(character, hitId, nil, payload.airTrailSeconds, false, planar, involved)
+		-- Owners pause their own physics. Show the held pose on other clients
+		-- immediately, without waiting for a round trip of movement replication.
+		if target ~= localPlayer then
+			HitFreeze.Pose(lifetime, character)
+		end
+		if attacker and attacker ~= localPlayer and attacker.Character then
+			HitFreeze.Pose(lifetime, attacker.Character)
+		end
+		local duration = if slide then slide.duration else payload.airTrailSeconds
+		if type(duration) == "number" then
+			schedule(CombatRuntime.hitStop.durationSeconds, function()
+				if target and target.Character == character and lastHits[character] == hitId then
+					startReaction(character, hitId, slide, duration, exhausted, planar, involved)
+				end
+			end)
 		end
 		local part = getEffectPart(character)
 		if part then

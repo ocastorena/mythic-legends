@@ -129,6 +129,34 @@ describe("SwingAuthorization", function()
 			end
 		)
 
+		it("budgets equal hit freezes during a plunge without extending other deadlines", function()
+			local jump: SwordSlam.Jump = { used = false }
+			expect(attack(0, 1, nil, nil, true, jump)).toBe(true)
+			local swing = currentSwing()
+			local deadline = assert(swing.landingDeadline, "Missing landing deadline")
+			local expiry, recovery, cooldown =
+				swing.expiresAt, state.swingEndsAt, state.nextAttackAt
+			expect(config.hitStop.durationSeconds).toBe(0.05)
+			for i = 1, 7 do
+				SwingAuthorization.ConfirmImpact(swing, 0.15)
+				expect(swing.landingDeadline).toBeCloseTo(deadline + 0.05 * math.min(i, 2), 5)
+			end
+			expect(swing.expiresAt).toBe(expiry)
+			expect(state.swingEndsAt).toBe(recovery)
+			expect(state.nextAttackAt).toBe(cooldown)
+			jump.position = Vector3.zero
+			expect(SwingAuthorization.TakeLanding(swing, deadline + 0.09)).toBe(Vector3.zero)
+		end)
+
+		it("never revives an expired slam with a late confirmation", function()
+			local jump: SwordSlam.Jump = { used = false }
+			expect(attack(0, 1, nil, nil, true, jump)).toBe(true)
+			local swing = currentSwing()
+			local deadline = assert(swing.landingDeadline, "Missing landing deadline")
+			SwingAuthorization.ConfirmImpact(swing, deadline + 0.01)
+			expect(swing.landingDeadline).toBe(deadline)
+		end)
+
 		it("shares one claim per opponent between the descending blade and landing", function()
 			local air: SwordSlam.State = {}
 			local position = Vector3.new(3, 4, 5)

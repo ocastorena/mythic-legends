@@ -143,7 +143,6 @@ describe("Equipment catalogue", function()
 				"swingDurationSeconds",
 				"hitStartFallbackSeconds",
 				"contactWindowSeconds",
-				"hitStopSeconds",
 				"reachStuds",
 				"serverToleranceStuds",
 				"requireLineOfSight",

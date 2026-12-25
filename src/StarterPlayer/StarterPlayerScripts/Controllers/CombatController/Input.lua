@@ -60,6 +60,7 @@ function Input.Start()
 	local Knockback = require(script.Parent.Knockback)
 	local MeleeHitbox = require(script.Parent.MeleeHitbox)
 	local HitStop = require(script.Parent.HitStop)
+	local HitFreeze = require(script.Parent.HitFreeze)
 	local ShieldSlide = require(script.Parent.ShieldSlide)
 	local PresentationBus = require(script.Parent.PresentationBus)
 	local ui = client:WaitForChild("UI")
@@ -500,6 +501,7 @@ function Input.Start()
 	local function readyShield(character: Model): EquipmentSelection.Selection?
 		if
 			character:GetAttribute("CombatReady") ~= true
+			or HitFreeze.Receiving(character)
 			or Knockback.Phase(character) == "Flight"
 			or GuiService.MenuIsOpen
 			or UserInputService:GetFocusedTextBox()
@@ -516,7 +518,7 @@ function Input.Start()
 	end
 
 	local function hasRecovered(character: Model): boolean
-		if Knockback.Phase(character) then
+		if HitFreeze.Active(character) or Knockback.Phase(character) then
 			return false
 		end
 		local deadline = serverUnlockAt
@@ -543,7 +545,7 @@ function Input.Start()
 		local profile = selection.item.profile
 
 		stopGuardTracks(0.04)
-		link = nil
+		clearActiveAttack()
 		activeGuardSelection = selection
 		isGuardRequested = true
 		guardPhase = "Raising"
@@ -722,6 +724,7 @@ function Input.Start()
 		if
 			pendingGuard
 			or isGuardRequested
+			or HitFreeze.Receiving(character)
 			or Knockback.Phase(character) == "Flight"
 			or character:GetAttribute("CombatReady") ~= true
 			or GuiService.MenuIsOpen
@@ -809,6 +812,7 @@ function Input.Start()
 			and (
 				not prior.accepted
 				or os.clock() < prior.startedAt + chain.followUpSeconds
+				or HitFreeze.Active(character)
 				or (activeAttackTrack and activeAttackTrack.IsPlaying)
 			)
 		then
@@ -966,8 +970,9 @@ function Input.Start()
 			track,
 			sequence,
 			reported,
-			profile.hitStopSeconds or 0,
-			endTime
+			character,
+			endTime,
+			attackLockedUntil
 		)
 		local drawing = markers ~= nil
 		if drawing then
@@ -1004,7 +1009,11 @@ function Input.Start()
 				return
 			end
 			local currentTime = track.TimePosition
-			if drawing and currentTime >= runtime.swordOpener.drawEndSeconds then
+			if
+				drawing
+				and currentTime >= runtime.swordOpener.drawEndSeconds
+				and not HitFreeze.Active(character)
+			then
 				drawing = false
 				track:AdjustSpeed(1)
 			end
@@ -1093,45 +1102,61 @@ function Input.Start()
 			return
 		end
 		lastReactionId = payload.hitId
-		if payload.reactionType == "ShieldSlide" then
-			Knockback.Clear(character)
-			ShieldSlide.Apply(
-				character,
-				payload.launchVelocity,
-				numberOr(
-					payload.slideDurationSeconds,
-					Equipment.presentationDefaults.slideDurationSeconds
-				)
-			)
-			return
-		end
+		local launchVelocity = payload.launchVelocity
+		local blocked = payload.reactionType == "ShieldSlide"
+		Knockback.Clear(character)
 		ShieldSlide.Clear(character)
-		jump = nil
-		if slamming then
-			clearActiveAttack()
-		end
-		discardBufferedInput()
-		Knockback.Apply(
-			character,
-			payload.launchVelocity,
-			if typeof(payload.angularVelocity) == "Vector3"
-				then payload.angularVelocity
-				else Vector3.zero,
-			numberOr(payload.controlSeconds, Equipment.presentationDefaults.launchControlSeconds),
-			numberOr(
-				payload.maximumReactionSeconds,
-				Equipment.presentationDefaults.maximumReactionSeconds
-			),
-			numberOr(
-				payload.landingRecoverySeconds,
-				Equipment.presentationDefaults.landingRecoverySeconds
-			),
-			canInfluence,
-			discardBufferedInput,
-			function(hard: boolean)
-				PresentationBus.Fire("Landed", character, nil, payload.hitId, hard)
+		if not blocked then
+			jump = nil
+			if slamming then
+				clearActiveAttack()
 			end
-		)
+			discardBufferedInput()
+		end
+		local function react()
+			if payload.hitId ~= lastReactionId or getCharacter() ~= character then
+				return
+			end
+			if blocked then
+				ShieldSlide.Apply(
+					character,
+					launchVelocity,
+					numberOr(
+						payload.slideDurationSeconds,
+						Equipment.presentationDefaults.slideDurationSeconds
+					)
+				)
+				return
+			end
+			Knockback.Apply(
+				character,
+				launchVelocity,
+				if typeof(payload.angularVelocity) == "Vector3"
+					then payload.angularVelocity
+					else Vector3.zero,
+				numberOr(
+					payload.controlSeconds,
+					Equipment.presentationDefaults.launchControlSeconds
+				),
+				numberOr(
+					payload.maximumReactionSeconds,
+					Equipment.presentationDefaults.maximumReactionSeconds
+				),
+				numberOr(
+					payload.landingRecoverySeconds,
+					Equipment.presentationDefaults.landingRecoverySeconds
+				),
+				canInfluence,
+				discardBufferedInput,
+				function(hard: boolean)
+					PresentationBus.Fire("Landed", character, nil, payload.hitId, hard)
+				end
+			)
+		end
+		-- The owner begins the full reaction only after the paired hold ends.
+		if not HitFreeze.Hold(characterTrove, character, react) then
+			react()
+		end
 	end
 
 	lifecycleTrove:Connect(combatReaction.OnClientEvent, function(payload: unknown)
@@ -1301,7 +1326,11 @@ function Input.Start()
 				return
 			end
 			characterTrove:Connect(child.StateChanged, function(_, state)
-				if state == Enum.HumanoidStateType.Jumping and not Knockback.Phase(character) then
+				if
+					state == Enum.HumanoidStateType.Jumping
+					and not HitFreeze.Receiving(character)
+					and not Knockback.Phase(character)
+				then
 					jump = { humanoid = child, used = false }
 				elseif state ~= Enum.HumanoidStateType.Freefall and jump then
 					jump = nil

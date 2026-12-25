@@ -1,11 +1,13 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/HitStop
--- Only the attack animation pauses. Character physics and combat clocks keep running.
+-- Queue confirmed contacts on the live swing. All participants use the same hold.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local tuning = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).hitStop
+local HitFreeze = require(script.Parent.HitFreeze)
+local Knockback = require(script.Parent.Knockback)
 local PresentationBus = require(script.Parent.PresentationBus)
 
 local HitStop = {}
@@ -15,22 +17,20 @@ function HitStop.Bind(
 	track: AnimationTrack,
 	sequence: number,
 	reported: { [number]: Model },
-	firstSeconds: number,
-	contactEnd: number
+	attacker: Model,
+	contactEnd: number,
+	recoveryEnd: number
 )
-	if firstSeconds <= 0 then
-		return
-	end
 	local scope = owner:Extend()
 	local confirmed: { [number]: boolean } = {}
 	local count, played = 0, 0
-	local resumeAt: number? = nil
 	local resumePosition: number? = nil
 	local speed = track.Speed
 	local waitUntil: number? = nil
 	local resolved = false
+	local listenUntil = recoveryEnd + tuning.maxWaitSeconds
 
-	scope:Connect(PresentationBus.GetEvent(), function(action, character, swing, userId, blocked)
+	scope:Connect(PresentationBus.GetEvent(), function(action, character, swing, userId)
 		if
 			(action ~= "SwingImpact" and action ~= "ImmuneContact")
 			or swing ~= sequence
@@ -45,16 +45,46 @@ function HitStop.Bind(
 		if reported[userId] == character then
 			confirmed[userId] = true
 			resolved = true
-			if action == "SwingImpact" and not blocked and count < tuning.maxPauses then
+			if action == "SwingImpact" and count < tuning.maxPauses then
 				count += 1
 			end
 		end
 	end)
 	scope:Connect(RunService.PreAnimation, function()
-		if not track.IsPlaying or track.TimePosition < contactEnd or not next(reported) then
+		-- A landing can arrive after recovery. Allow the usual reply margin.
+		-- Guard and the next attack dispose of this listener immediately.
+		local now = os.clock()
+		if not track.IsPlaying and now >= listenUntil and not HitFreeze.Active(attacker) then
+			owner:Remove(scope)
 			return
 		end
-		local now = os.clock()
+		if not next(reported) then
+			return
+		end
+		if HitFreeze.Receiving(attacker) or Knockback.Phase(attacker) then
+			-- In a trade the incoming hit already froze us. Never brake its launch.
+			played = count
+			return
+		end
+		if HitFreeze.Active(attacker) then
+			return
+		end
+		-- Freeze immediately on confirmation, even mid-cut. The same track
+		-- resumes blade sampling at its held position. Leave one moving frame
+		-- between confirmations that arrived together.
+		if
+			played < count
+			and (not track.IsPlaying or (track.TimePosition ~= resumePosition and track.Speed > 0))
+		then
+			if HitFreeze.Hold(scope, attacker, nil) then
+				played += 1
+				resumePosition = track.TimePosition
+				return
+			end
+		end
+		if not track.IsPlaying or track.TimePosition < contactEnd then
+			return
+		end
 		-- Keep the blade moving while a report is in flight. Only slow the
 		-- follow-through, after every possible contact has been sampled.
 		if not resolved then
@@ -72,29 +102,11 @@ function HitStop.Bind(
 			waitUntil = nil
 			track:AdjustSpeed(speed * tuning.recoverySpeed)
 		end
-		if resumeAt then
-			if now >= resumeAt then
-				resumeAt = nil
-				resumePosition = track.TimePosition
-				track:AdjustSpeed(speed * (if played < count then 1 else tuning.recoverySpeed))
-			end
-			return
-		end
-		-- Batch arrivals still need a visible frame of motion between stops.
-		if played >= count or track.TimePosition == resumePosition or track.Speed <= 0 then
-			return
-		end
-		played += 1
-		resumeAt = now + (if played == 1 then firstSeconds else tuning.repeatSeconds)
-		track:AdjustSpeed(0)
 	end)
 	scope:Add(function()
 		if track.IsPlaying and track.Speed ~= speed then
 			track:AdjustSpeed(speed)
 		end
-	end)
-	scope:Connect(track.Stopped, function()
-		owner:Remove(scope)
 	end)
 end
 

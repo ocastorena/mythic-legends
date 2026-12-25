@@ -158,11 +158,11 @@ return FreezeUtil.DeepFreeze({
 		compressSeconds = 0.075,
 		riseSeconds = 0.18,
 	},
-	-- The first hit uses the weapon's hitStopSeconds. Additional impacts
-	-- punctuate the follow-through without adding a full pause per player.
+	-- Both owners pause equally on hits and blocks. Further targets still
+	-- receive their own pause after the attacker's stutter budget is spent.
 	hitStop = {
-		repeatSeconds = 0.03,
-		maxPauses = 3,
+		durationSeconds = 0.05,
+		maxPauses = 2,
 		followThroughSpeed = 0.4,
 		maxWaitSeconds = 0.22,
 		recoverySpeed = 1.25,

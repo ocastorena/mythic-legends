@@ -513,9 +513,11 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   character. It pulses gently and fades as protection ends. Reduce Motion keeps the outline
   steady before the fade. A blade crossing an immune opponent shows two pale streaks to the
   attacker, without a hit pause, impact sound, or loss of a Shield charge.
-- A confirmed unblocked hit briefly pauses the attacker's swing animation. Several hits on one
-  swing produce a short stutter, with visible blade movement between pauses. Movement, launch,
-  guard, Shield recovery and cooldown clocks continue normally.
+- Every confirmed hit or Shield block freezes both fighters' movement and pose for 50 ms.
+  Impact feedback starts immediately. The normal launch or slide starts after the freeze.
+  A crowded swing can pause the attacker twice with a moving frame between pauses. Each
+  defender gets the full 50 ms. Misses and immunity glances never freeze either player.
+  Guard, Shield recovery, immunity and cooldown clocks continue throughout.
 - Cosmetic effects never change capture progress, hit eligibility, immunity, or rewards.
 
 #### Elemental sword effects
