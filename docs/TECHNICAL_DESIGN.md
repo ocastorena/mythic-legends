@@ -848,13 +848,21 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   [SwingAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwingAnimation.lua)
   leads the wind-up with the torso and clears its wind-up offset before the trail begins.
   The separate aiming rotation stays through contact, including in Reduce Motion. The
-  cross-body finish starts after the sample that crosses `HitEnd`, holds with the clip during
-  hit-stop and settles back to idle. Reduce Motion halves the wind-up and finish rotations.
+  cross-body finish starts after the sample that crosses `HitEnd` and holds with the clip
+  during hit-stop. Reduce Motion halves these additive rotations.
   [SwordSweep](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordSweep.lua)
   drives the R15 torso, arms and wrist through the horizontal, rising and downward cuts.
   A distinct low weight on the existing swing track identifies each cut to observers
   while the track carries clip time and pauses. The mounted blade
   follows the same path in Reduce Motion, which keeps the shorter edge trail.
+  [SwordStance](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordStance.lua)
+  layers the three standing cuts onto the same clock. The lead knee bends into the opener,
+  the pelvis pivots through the sweep and the legs extend into the rising finish. The
+  waist counters the animated pelvis through the last contact sample so the mounted sword
+  keeps its authored arc. The stance softens during movement and in Reduce Motion. It
+  leaves the character root and jump slam alone. A linked draw blends from the visible
+  finish. Otherwise the pose eases back to the avatar animation. This release adds no
+  action lock, contact time or input delay.
   [GuardAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardAnimation.lua)
   supplies full-body R15 keys for the lift, extension, planted brace and breathing loop.
   One joint writer spans guard transitions. Release blends from the last visible pose into
