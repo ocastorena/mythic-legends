@@ -1,6 +1,6 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ActionPose
--- R15 carry, sword accents and keyframed guard playback for all visible characters.
+-- R15 combat locomotion, sword accents and keyframed guard playback for all visible characters.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +11,7 @@ local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
 local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local BladeTrail = require(script.Parent.BladeTrail)
+local CombatMovement = require(script.Parent.CombatMovement)
 local EquipmentSelection = require(script.Parent.EquipmentSelection)
 local GuardAnimation = require(script.Parent.GuardAnimation)
 local GuardShell = require(script.Parent.GuardShell)
@@ -35,39 +36,104 @@ local clips: { [string]: Clip } = {
 	[shield.lowerAnimationId :: string] = "Lower",
 }
 
-local function turn(x: number, y: number, z: number): CFrame
-	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
-end
-
--- Keep a little of the avatar's own stride, including the timing of each footfall.
-local CARRY: Pose = {
-	RightShoulder = turn(7, 0, 12),
-	RightElbow = turn(17, 0, 0),
-	RightWrist = turn(-6, 0, 0),
-	LeftShoulder = turn(10, 0, -13),
-	LeftElbow = turn(18, 0, 0),
-	LeftWrist = CFrame.identity,
+local BODY = {
+	"Waist",
+	"Neck",
+	"RightShoulder",
+	"RightElbow",
+	"RightWrist",
+	"LeftShoulder",
+	"LeftElbow",
+	"LeftWrist",
+	"Root",
+	"LeftHip",
+	"LeftKnee",
+	"LeftAnkle",
+	"RightHip",
+	"RightKnee",
+	"RightAnkle",
 }
-local STRIDE_FRACTION = 0.14
-local CARRY_BLEND_SECONDS = 0.13
-local LOWER_BODY =
-	{ "Root", "LeftHip", "LeftKnee", "LeftAnkle", "RightHip", "RightKnee", "RightAnkle" }
 
 local function smooth(t: number): number
 	local x = math.clamp(t, 0, 1)
 	return x * x * (3 - 2 * x)
 end
 
-local function bindChannels(owner: Trove.Trove, character: Model, names: { string }): { Channel }
-	local channels: { Channel } = {}
-	for _, name in names do
-		local joint = character:FindFirstChild(name, true)
-		if joint and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
-			table.insert(channels, { name = name, joint = joint, base = nil, applied = nil })
+local function mounted(character: Model, side: string): boolean
+	local hand = character:FindFirstChild(side .. "Hand")
+	local motor = hand and hand:FindFirstChild(side .. "HandMotor")
+	return motor ~= nil and motor:IsA("Motor6D") and motor.Part0 == hand and motor.Part1 ~= nil
+end
+
+local function measure(
+	character: Model,
+	humanoid: Humanoid,
+	channels: { Channel }
+): CombatMovement.Fit?
+	local root = humanoid.RootPart
+	local left, right = character:FindFirstChild("LeftFoot"), character:FindFirstChild("RightFoot")
+	if
+		#channels ~= #BODY
+		or not root
+		or not left
+		or not left:IsA("BasePart")
+		or not right
+		or not right:IsA("BasePart")
+	then
+		return nil
+	end
+	local joints: CombatMovement.Skeleton = {}
+	for _, ch in channels do
+		local joint = ch.joint
+		if joint:IsA("Motor6D") then
+			joints[ch.name] = { parent = joint.C0, childInverse = joint.C1:Inverse() }
+		else
+			local a, b = joint.Attachment0, joint.Attachment1
+			if not a or not b then
+				return nil
+			end
+			joints[ch.name] = { parent = a.CFrame, childInverse = b.CFrame:Inverse() }
 		end
 	end
-	-- Restore prior samples before the animator evaluates. Unkeyed limbs must
-	-- not accumulate offsets, even during a long guard or interrupted transition.
+	local blade = EquipmentSelection.Resolve(character, "Right")
+	local length = assert(sword.reachStuds, "Missing sword reach")
+	if blade then
+		local box = blade.hitbox
+		length = (box.Position - blade.primaryPart.Position).Magnitude + box.Size.Z * 0.5
+	end
+	return CombatMovement.Fit(
+		joints,
+		humanoid.HipHeight + root.Size.Y * 0.5,
+		left.Size,
+		right.Size,
+		length
+	)
+end
+
+-- One owner restores the Animator's original samples for locomotion, guard
+-- and all three cuts. Never restore one of our layers on top of another.
+local function bindBody(owner: Trove.Trove, character: Model, humanoid: Humanoid)
+	local channels: { Channel } = {}
+	local measurements = owner:Extend()
+	local fit: CombatMovement.Fit? = nil
+	local dirty = true
+	local function invalidate()
+		dirty = true
+	end
+	local function changed(item: Instance)
+		if
+			item:IsA("Motor6D")
+			or item:IsA("AnimationConstraint")
+			or (item:IsA("Attachment") and string.match(item.Name, "RigAttachment$"))
+		then
+			invalidate()
+		end
+	end
+	owner:Connect(character.DescendantAdded, changed)
+	owner:Connect(character.DescendantRemoving, changed)
+	owner:Connect(humanoid:GetPropertyChangedSignal("HipHeight"), invalidate)
+	owner:Connect(humanoid:GetPropertyChangedSignal("RootPart"), invalidate)
+
 	local function restore()
 		for _, ch in channels do
 			if ch.base and ch.joint.Parent and ch.joint.Transform == ch.applied then
@@ -79,134 +145,28 @@ local function bindChannels(owner: Trove.Trove, character: Model, names: { strin
 	end
 	owner:Add(restore)
 	owner:Connect(RunService.PreAnimation, restore)
-	return channels
-end
-
-local function bindCarry(owner: Trove.Trove, character: Model, animator: Animator)
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
-		return
-	end
-	-- AnimationPlayed catches predicted actions before the replicated locks arrive.
-	local action: AnimationTrack? = nil
-	local function observe(track: AnimationTrack)
-		local priority = track.Priority
-		if
-			(
-				priority ~= Enum.AnimationPriority.Core
-				and priority.Value >= Enum.AnimationPriority.Action.Value
-			) or (track.Animation and clips[track.Animation.AnimationId])
-		then
-			action = track
-		end
-	end
-	owner:Connect(animator.AnimationPlayed, observe)
-	for _, track in animator:GetPlayingAnimationTracks() do
-		observe(track)
-	end
-
-	local function bindArm(side: string)
-		local scope = owner:Extend()
-		local channels: { Channel } = {}
-		local names = { side .. "Shoulder", side .. "Elbow", side .. "Wrist" }
-		local handName, motorName = side .. "Hand", side .. "HandMotor"
-		return function(alpha: number)
-			local hand = character:FindFirstChild(handName)
-			local motor = hand and hand:FindFirstChild(motorName)
-			if not motor or not motor:IsA("Motor6D") or motor.Part0 ~= hand or not motor.Part1 then
-				return
-			end
-			if #channels < #names then
-				scope:Clean()
-				channels = bindChannels(scope, character, names)
-			end
-			for _, ch in channels do
-				local joint = ch.joint
-				if not joint:IsDescendantOf(character) then
-					scope:Clean()
-					table.clear(channels)
-					return
+	return function()
+		if dirty then
+			dirty = false
+			measurements:Clean()
+			table.clear(channels)
+			for _, name in BODY do
+				local joint = character:FindFirstChild(name, true)
+				if joint and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
+					table.insert(
+						channels,
+						{ name = name, joint = joint, base = nil, applied = nil }
+					)
+					local part = joint.Parent
+					if part and part:IsA("BasePart") then
+						measurements:Connect(part:GetPropertyChangedSignal("Size"), invalidate)
+					end
 				end
-				local base = joint.Transform
-				ch.base = base
-				joint.Transform = base:Lerp(CFrame.new(base.Position) * CARRY[ch.name], alpha)
-				ch.applied = joint.Transform
 			end
+			fit = measure(character, humanoid, channels)
 		end
+		return channels, fit
 	end
-	local right, left = bindArm("Right"), bindArm("Left")
-	local weight = 0
-	owner:Connect(RunService.PreSimulation, function(dt: number)
-		local root = humanoid.RootPart
-		-- Stopped tracks can still contribute while their last key fades out.
-		if action and not action.IsPlaying and action.WeightCurrent <= 0.001 then
-			action = nil
-		end
-		if
-			not root
-			or animator.EvaluationThrottled
-			or humanoid.Health <= 0
-			or character:GetAttribute("CombatReady") ~= true
-			or character:GetAttribute("GuardPhase") ~= "Lowered"
-			or humanoid:GetState() ~= Enum.HumanoidStateType.Running
-		then
-			weight = 0
-			return
-		end
-		local v = root.AssemblyLinearVelocity
-		local moving = v.X * v.X + v.Z * v.Z > 0.25
-		local step = (if moving then dt else -dt) / CARRY_BLEND_SECONDS
-		weight = math.clamp(weight + step, 0, 1)
-		if weight == 0 then
-			return
-		end
-		-- Follow the action's crossfade so the underlying run never flashes through.
-		-- Leave the blade path entirely alone between wind-up and follow-through.
-		local alpha = smooth(weight) * (1 - STRIDE_FRACTION)
-		if action then
-			local animation = action.Animation
-			local clip = animation and clips[animation.AnimationId]
-			if clip ~= "Swing" and clip ~= "Raise" then
-				return
-			end
-			if clip == "Swing" and action.TimePosition >= 0.1 and action.TimePosition < 0.50 then
-				return
-			end
-			alpha *= 1 - math.clamp(action.WeightCurrent, 0, 1)
-		elseif character:GetAttribute("SwingLocked") == true then
-			return
-		end
-		if alpha > 0 then
-			right(alpha)
-			left(alpha)
-		end
-	end)
-end
-
-local function findJoint(channels: { Channel }, name: string): (AnimationConstraint | Motor6D)?
-	for _, ch in channels do
-		if ch.name == name then
-			return ch.joint
-		end
-	end
-	return nil
-end
-
-local function pelvisBridge(channels: { Channel }): CFrame?
-	local root = findJoint(channels, "Root")
-	local waist = findJoint(channels, "Waist")
-	if not root or not waist then
-		return nil
-	end
-	if root:IsA("AnimationConstraint") and waist:IsA("AnimationConstraint") then
-		local lower, upper = root.Attachment1, waist.Attachment0
-		if lower and upper and lower.Parent == upper.Parent then
-			return lower.CFrame:Inverse() * upper.CFrame
-		end
-	elseif root:IsA("Motor6D") and waist:IsA("Motor6D") and root.Part1 == waist.Part0 then
-		return root.C1:Inverse() * waist.C0
-	end
-	return nil
 end
 
 local function plantWeight(humanoid: Humanoid): number
@@ -233,8 +193,20 @@ end
 
 -- Keep a single joint writer across Raise → Hold → Lower. Marker callbacks can
 -- switch tracks between Animator evaluation and PreSimulation on the same frame.
-local function bindActions(owner: Trove.Trove, character: Model, animator: Animator)
-	local active = owner:Extend()
+local function bindActions(
+	owner: Trove.Trove,
+	character: Model,
+	animator: Animator
+): ((AnimationTrack, Clip, SharedTypes.SwordMove?) -> ())?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
+		return nil
+	end
+	local body = bindBody(owner, character, humanoid)
+	local movement = CombatMovement.new()
+	local base: Pose = {}
+	local sample: ((number, AnimationTrack, CFrame?) -> ())? = nil
+	local other: AnimationTrack? = nil
 	local lastGuard: Pose = {}
 	local lastCut: SharedTypes.SwordMove? = nil
 	local pose: Pose = {}
@@ -245,10 +217,6 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 	local waiting = false
 
 	local function play(nextTrack: AnimationTrack, nextClip: Clip, move: SharedTypes.SwordMove?)
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
-			return
-		end
 		local continuing = current ~= nil and clip ~= "Swing" and nextClip ~= "Swing"
 		current = nextTrack
 		clip = nextClip
@@ -261,40 +229,18 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 			return
 		end
 		local swing = SwingAnimation.Begin(lastCut, move, pose)
-		active:Clean()
 		table.clear(lastGuard)
 		table.clear(pose)
 		lastCut = move
-		local names = {
-			"Waist",
-			"Neck",
-			"RightShoulder",
-			"RightElbow",
-			"RightWrist",
-			"LeftShoulder",
-			"LeftElbow",
-			"LeftWrist",
-		}
 		local aimYaw = nextTrack:GetAttribute("SwordAimYaw")
 		local reduced = nextClip == "Swing" and Motion.IsReduced()
-		if move ~= "Slam" then
-			for _, name in LOWER_BODY do
-				table.insert(names, name)
-			end
-		end
-		local channels = bindChannels(active, character, names)
-		local bridge = if move and move ~= "Slam" then pelvisBridge(channels) else nil
 		local plant = plantWeight(humanoid)
 		-- Cover the short gap between a settled cut and the next buffered draw.
 		local hold = if move == "Opener" or move == "Sweep" then 0.05 else 0
 		local elapsed = 0
 		local release: Pose? = nil
 		local weapon = character:GetAttribute("RightEquipmentInstanceId")
-		active:Connect(RunService.PreSimulation, function(dt: number)
-			local track = current
-			if not track then
-				return
-			end
+		sample = function(dt: number, track: AnimationTrack, bridge: CFrame?)
 			local paused = animator.EvaluationThrottled or humanoid.PlatformStand
 			if
 				character:GetAttribute("CombatReady") ~= true
@@ -312,7 +258,7 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 			then
 				current = nil
 				lastCut = nil
-				active:Clean()
+				sample = nil
 				return
 			end
 			if paused then
@@ -323,21 +269,14 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 				local a, b, alpha = GuardAnimation.Sample(clip, track.TimePosition, age, from)
 				-- Cover one frame if the outgoing track stopped before AnimationPlayed.
 				waiting = not track.IsPlaying
-				for _, ch in channels do
-					local joint = ch.joint
-					if not joint.Parent then
-						continue
-					end
-					local base = joint.Transform
-					local start = if a then a[ch.name] or base else base
-					local finish = if b then b[ch.name] or base else base
+				for name, frame in base do
+					local start = if a then a[name] or frame else frame
+					local finish = if b then b[name] or frame else frame
 					local guardPose = if waiting
-						then lastGuard[ch.name] or base
+						then lastGuard[name] or frame
 						else start:Lerp(finish, alpha)
-					ch.base = base
-					joint.Transform = guardPose
-					ch.applied = joint.Transform
-					lastGuard[ch.name] = guardPose
+					pose[name] = guardPose
+					lastGuard[name] = guardPose
 				end
 				return
 			end
@@ -355,21 +294,18 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 				if alpha >= 1 then
 					current = nil
 					lastCut = nil
-					active:Clean()
+					sample = nil
 					return
 				end
-				for _, ch in channels do
-					local held = finish[ch.name]
-					if held then
-						pose[ch.name] = held:Lerp(ch.joint.Transform, alpha)
-					end
+				for name, frame in base do
+					local held = finish[name]
+					pose[name] = if held then held:Lerp(frame, alpha) else frame
 				end
-				writePose(channels, pose)
 				return
 			end
 			local t = track.TimePosition
-			for _, ch in channels do
-				pose[ch.name] = ch.joint.Transform
+			for name, frame in base do
+				pose[name] = frame
 			end
 			if move == "Opener" then
 				-- Observers can receive the aim correction slightly after the track.
@@ -397,9 +333,76 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 				reduced,
 				if type(aimYaw) == "number" then aimYaw else 0
 			)
-			writePose(channels, pose)
-		end)
+		end
 	end
+
+	local function observe(track: AnimationTrack)
+		local priority = track.Priority
+		if
+			priority ~= Enum.AnimationPriority.Core
+			and priority.Value >= Enum.AnimationPriority.Action.Value
+			and not (track.Animation and clips[track.Animation.AnimationId])
+		then
+			other = track
+		end
+	end
+	owner:Connect(animator.AnimationPlayed, observe)
+	for _, track in animator:GetPlayingAnimationTracks() do
+		observe(track)
+	end
+
+	owner:Connect(RunService.PreSimulation, function(dt: number)
+		local root = humanoid.RootPart
+		local track, apply = current, sample
+		local ready = root and character:GetAttribute("CombatReady") == true and humanoid.Health > 0
+		local paused = animator.EvaluationThrottled or humanoid.PlatformStand
+		if not ready or paused then
+			movement.weight = 0
+			if track and apply then
+				apply(dt, track, nil)
+			end
+			return
+		end
+		local channels, fit = body()
+		if other and not other.IsPlaying and other.WeightCurrent <= 0.001 then
+			other = nil
+		end
+		local grounded = humanoid:GetState() == Enum.HumanoidStateType.Running
+		local right = mounted(character, "Right")
+		local left = mounted(character, "Left")
+		-- Animate the base through guard release. The replicated phase can
+		-- still say Lowering after the client has finished its track.
+		local locomotion = fit and grounded and (right or left) and not other
+		if not locomotion then
+			movement.weight = 0
+			if not track then
+				return
+			end
+		end
+		table.clear(base)
+		for _, ch in channels do
+			base[ch.name] = ch.joint.Transform
+		end
+		if locomotion and fit and root then
+			local velocity = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity)
+			CombatMovement.Advance(movement, velocity, humanoid.WalkSpeed, dt)
+			local weight = 1
+			if track and clip == "Swing" and track.IsPlaying then
+				weight = if lastCut == "Slam"
+					then 0
+					else CombatMovement.DrawWeight(track.TimePosition)
+			elseif track and clip == "Hold" then
+				weight = 0
+			end
+			if weight > 0 then
+				CombatMovement.Apply(movement, fit, base, Motion.IsReduced(), weight, right, left)
+			end
+		end
+		if track and apply then
+			apply(dt, track, if fit then fit.waist else nil)
+		end
+		writePose(channels, if current then pose else base)
+	end)
 	return play
 end
 
@@ -456,8 +459,9 @@ local function observeCharacter(owner: Trove.Trove, character: Model, playSwing:
 			return
 		end
 		local play = bindActions(pose, character, animator)
-		local carry = owner:Extend()
-		bindCarry(carry, character, animator)
+		if not play then
+			return
+		end
 		local function observeTrack(track: AnimationTrack)
 			local animation = track.Animation
 			if not animation then
@@ -496,7 +500,6 @@ local function observeCharacter(owner: Trove.Trove, character: Model, playSwing:
 			end
 		end
 		owner:Connect(animator.Destroying, function()
-			owner:Remove(carry)
 			owner:Remove(connection)
 			pose:Clean()
 			swing:Clean()

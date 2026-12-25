@@ -864,9 +864,17 @@ connected-player launch behavior still needs multiplayer verification with appro
   guard shows the pressed symbol. No separate bar or HUD binding is required.
 - [ActionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ActionPose.lua)
   drives the wooden pair's R15 poses for the local player and observers.
-  During grounded movement, each arm holding drawn Equipment keeps a small fraction of its
-  normal stride. Empty arms, sheathed Equipment and jumping retain the avatar's normal motion.
-  The carry pose yields to guard and fades with the sword animation outside the contact window.
+  [CombatMovement](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatMovement.lua)
+  fits the grounded ready stance to the avatar's joint offsets, standing height and boots.
+  The Shield leads, the sword rests high on the rear side and the chest breathes over
+  planted feet. Changes to the rig or body scale trigger a new fit. During travel the
+  Animator supplies the stride. Local velocity and thigh motion drive the lean, shoulders
+  and sword carry. The wrist limits blade drop using the mounted sword length and the
+  available clearance. Reduce Motion softens the breathing and step accents.
+  Empty arms, sheathed Equipment and jumping retain the avatar's normal motion.
+  One joint writer composes this base with guard and attacks. The base fades away before
+  sword contact and returns through the release of a cut or guard, independent of the
+  replicated action lock. No movement forces or root part transforms drive the poses.
   [SwingAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwingAnimation.lua)
   composes the standing cuts with locomotion and keeps the opener's aim through
   the sample crossing `HitEnd`. A linked draw starts at the last visible pose.
