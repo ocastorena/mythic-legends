@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
+local GuardAnimation = require(script.Parent.GuardAnimation)
 local GuardFeedback = require(script.Parent.GuardFeedback)
 local LaunchAnimation = require(script.Parent.LaunchAnimation)
 local LaunchMotion = require(script.Parent.LaunchMotion)
@@ -112,47 +113,6 @@ local LAND: Key = {
 	RightAnkle = rot(24, 0, -14),
 }
 
--- Block keys are offsets from the current guard animation. The elbow folds
--- on contact, then extends on the skid or opens wide as the Shield breaks.
--- A release during the slide still lowers the arm underneath these offsets.
-local BRACE: Key = {
-	Waist = rot(11, -5, -4),
-	Neck = rot(-10, 3, 3),
-	LeftShoulder = rot(-14, 2, -5),
-	LeftElbow = rot(17, 0, 0),
-	RightShoulder = rot(-8, -4, 12),
-	LeftHip = rot(9, 0, -3),
-	RightHip = rot(4, 0, 3),
-	LeftKnee = rot(-17, 0, 0),
-	RightKnee = rot(-10, 0, 0),
-	LeftAnkle = rot(8, 0, 0),
-	RightAnkle = rot(6, 0, 0),
-}
-
-local REBOUND: Key = {
-	Waist = rot(-4, 2, 1),
-	Neck = rot(3, -2, 0),
-	LeftShoulder = rot(10, -2, 2),
-	LeftElbow = rot(-8, 0, 0),
-	LeftHip = rot(4, 0, -2),
-	LeftKnee = rot(-7, 0, 0),
-	LeftAnkle = rot(3, 0, 0),
-}
-
-local STAGGER: Key = {
-	Waist = rot(22, -9, 7),
-	Neck = rot(7, 3, -5),
-	LeftShoulder = rot(5, 12, -48),
-	LeftElbow = rot(8, 0, 0),
-	RightShoulder = rot(-13, -6, 37),
-	LeftHip = rot(19, 0, -8),
-	RightHip = rot(8, 0, 8),
-	LeftKnee = rot(-33, 0, 0),
-	RightKnee = rot(-18, 0, 0),
-	LeftAnkle = rot(14, 0, 0),
-	RightAnkle = rot(10, 0, 0),
-}
-
 local function ease(t: number): number
 	local a = math.clamp(t, 0, 1)
 	return a * a * (3 - 2 * a)
@@ -212,13 +172,13 @@ function ReactionPose.BlockWeights(
 	-- PreSimulation poses the coming frame before Heartbeat advances the slide.
 	local age = slide.age + dt
 	local phase = slide.elapsed / slide.duration
-	local blend = if exhausted then ease((age - 0.035) / 0.09) else ease((phase - 0.12) / 0.4)
-	local weight = ease(age / 0.035) * (1 - ease((phase - 0.5) / 0.5))
-	weight *= 1 - 0.25 * ease((age - 0.08) / 0.14)
+	local blend = if exhausted then ease((age - 0.032) / 0.095) else ease((phase - 0.22) / 0.43)
+	local weight = ease(age / 0.04) * (1 - ease((phase - 0.62) / 0.38))
+	weight *= 1 - 0.16 * ease((age - 0.09) / 0.17)
 	if slide.reduced then
 		weight *= 0.5
 	end
-	local compression = 0.16 + (if exhausted then 0.16 else -0.09) * blend
+	local compression = 0.22 + (if exhausted then 0.12 else -0.10) * blend
 	return blend, weight, compression * weight
 end
 
@@ -254,14 +214,17 @@ function ReactionPose.Bind(
 		scope:Add(function()
 			flight.posing = false
 		end)
-		-- A predicted guard or cut can start before replicated lock attributes
-		-- arrive. Hand off on the first frame of its visible animation.
-		scope:Connect(PresentationBus.GetEvent(), function(action: string, target: Model)
-			if action == "ActionStarted" and target == character and flight.landed then
-				stop()
-			end
-		end)
 	end
+	-- A release can feed a new action while the old skid is still braking.
+	scope:Connect(PresentationBus.GetEvent(), function(action: string, target: Model)
+		if
+			action == "ActionStarted"
+			and target == character
+			and (slide or (flight and flight.landed))
+		then
+			stop()
+		end
+	end)
 	for _, name in
 		{ "SwingLocked", "CombatReady", "RightEquipmentInstanceId", "LeftEquipmentInstanceId" }
 	do
@@ -276,13 +239,19 @@ function ReactionPose.Bind(
 	local bank = 0
 	local contactBank = 0
 	local contactPose: Key = {}
+	local brace, catch, push, recover = GuardAnimation.Block(exhausted)
 	scope:Connect(RunService.PreSimulation, function(dt: number)
 		local first, second = RECOIL, THROWN
 		local blend = 0
 		local weight = 0
+		local release = 0
 		if slide then
-			first, second = BRACE, if exhausted then STAGGER else REBOUND
-			blend, weight, compression = ReactionPose.BlockWeights(slide, dt, exhausted)
+			first, second = catch, push
+			if exhausted or character:GetAttribute("ShieldGuarding") ~= true then
+				release = ease((slide.elapsed / slide.duration - 0.46) / 0.48)
+			end
+			blend, weight, compression =
+				ReactionPose.BlockWeights(slide, if slide.age == 0 then 0 else dt, exhausted)
 		elseif flight then
 			elapsed += dt
 			local phase = flight.phase
@@ -331,7 +300,19 @@ function ReactionPose.Bind(
 		for _, ch in rig.channels do
 			local base = ch.source.Transform
 			local a, b = first[ch.name], second[ch.name]
-			if touchdown and a and b then
+			if slide and a and b then
+				-- The live Animator can already be running under the guard layer.
+				-- Use the planted stance until a released guard finishes braking.
+				local rest = brace[ch.name]:Lerp(recover[ch.name], release)
+				local posed = rest:Lerp(a:Lerp(b, blend), weight)
+				-- Unbend the legs before borrowing the live idle pose. During
+				-- the first part of this blend the Animator may still be running.
+				if slide.settle > 0 then
+					local idle = base:Lerp(CFrame.identity, 1 - ease((slide.settle - 0.65) / 0.35))
+					posed = posed:Lerp(idle, ease(slide.settle))
+				end
+				ch.visual.Transform = posed
+			elseif touchdown and a and b then
 				-- The sampled pose already includes the previous frame's weight.
 				local target = if ch.name == "Root" then b else CFrame.new(base.Position) * b
 				ch.visual.Transform = a:Lerp(base:Lerp(target, weight), blend)
@@ -339,10 +320,8 @@ function ReactionPose.Bind(
 				-- Keep the live falling animation's pelvic sway out of the plant.
 				ch.visual.Transform = base:Lerp(CFrame.identity, weight)
 			elseif a or b then
-				local neutral = if slide then CFrame.identity else base.Rotation
-				local pose = (a or neutral):Lerp(b or neutral, blend)
-				local target = if slide then base * pose else CFrame.new(base.Position) * pose
-				ch.visual.Transform = base:Lerp(target, weight)
+				local pose = (a or base.Rotation):Lerp(b or base.Rotation, blend)
+				ch.visual.Transform = base:Lerp(CFrame.new(base.Position) * pose, weight)
 			else
 				ch.visual.Transform = base
 			end
@@ -351,7 +330,16 @@ function ReactionPose.Bind(
 	scope:Connect(RunService.PreRender, function()
 		local rotation = root.CFrame.Rotation
 		local position = root.Position - Vector3.yAxis * compression
-		if flight then
+		if slide and rig.leftFoot and rig.rightFoot then
+			-- Match the lower sole to the live root's standing height. This
+			-- corrects for limb proportions without moving the physical avatar.
+			local height = humanoid.HipHeight + root.Size.Y * 0.5
+			local sole = math.min(
+				ReactionRig.Sole(rig.leftFoot.CFrame, rig.leftFoot.Size),
+				ReactionRig.Sole(rig.rightFoot.CFrame, rig.rightFoot.Size)
+			) - rig.root.Position.Y
+			position = root.Position - Vector3.yAxis * math.clamp(height + sole, -0.4, 0.4)
+		elseif flight then
 			-- Use the same phase as the limbs, even if a newer sample arrived
 			-- on Heartbeat. The real assembly remains under Knockback control.
 			rotation = ReactionPose.Lean(upright, flight.axis, bank)

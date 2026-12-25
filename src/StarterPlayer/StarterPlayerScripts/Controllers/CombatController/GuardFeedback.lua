@@ -9,13 +9,14 @@ local GuardFeedback = {}
 
 export type Slide = {
 	elapsed: number,
+	settle: number,
 	age: number,
 	duration: number,
 	reduced: boolean,
 }
 
 function GuardFeedback.new(duration: number, reduced: boolean): Slide
-	return { elapsed = 0, age = 0, duration = duration, reduced = reduced }
+	return { elapsed = 0, settle = 0, age = 0, duration = duration, reduced = reduced }
 end
 
 -- Remote motion often arrives after the sound and flash. Hold the brace until
@@ -25,8 +26,15 @@ function GuardFeedback.Advance(
 	dt: number,
 	displacement: Vector3,
 	velocity: Vector3,
-	planar: Vector3
+	planar: Vector3,
+	releasedAtRest: boolean?
 ): boolean
+	-- The Animator takes a few frames to leave its run cycle after a skid.
+	-- Only a stationary, lowered guard needs this visual handoff.
+	if slide.elapsed >= slide.duration then
+		slide.settle = math.min(1, slide.settle + dt / (slide.duration * 0.5))
+		return not releasedAtRest or slide.settle >= 1
+	end
 	slide.age += dt
 	local speed = planar.Magnitude
 	local along = displacement:Dot(planar.Unit)
@@ -38,7 +46,7 @@ function GuardFeedback.Advance(
 	then
 		slide.elapsed = math.min(slide.duration, math.max(slide.elapsed + dt, along / speed))
 	end
-	return slide.elapsed >= slide.duration
+	return slide.elapsed >= slide.duration and not releasedAtRest
 end
 
 -- Spend the first part of the ripple on the clang, the rest on the skid.

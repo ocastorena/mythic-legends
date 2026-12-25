@@ -107,7 +107,7 @@ function VFX.Start()
 	)
 		local part = getEffectPart(character)
 		if slide then
-			local shell = GuardShell.Impact(character, slide.reduced)
+			local shell = GuardShell.Impact(character, slide.reduced, planar.Unit)
 			local shield = getShieldModel(character)
 			local face = shield and shield:FindFirstChild("ShieldFace", true)
 			if shell then
@@ -177,17 +177,49 @@ function VFX.Start()
 		scope:Connect(character.Destroying, finish)
 		scope:Connect(humanoid.Died, finish)
 		if slide then
+			-- Hold the guard through hit stop even if the last charge has
+			-- already started the live avatar's lowering animation.
+			local resumeAt = os.clock() + CombatRuntime.hitStop.durationSeconds
 			local origin = root.Position
-			ReactionPose.Bind(scope, character, humanoid, root, slide, exhausted, nil)
+			local scuff = LaunchDust.StartSlide(
+				lifetime,
+				root,
+				humanoid,
+				planar.Unit,
+				involved,
+				slide.reduced
+			)
+			-- Create the visible copy just before its first joint update so the
+			-- default pose never appears between a held guard and the catch.
+			scope:Add(RunService.PreAnimation:Once(function()
+				if root:IsDescendantOf(workspace) then
+					ReactionPose.Bind(scope, character, humanoid, root, slide, exhausted, nil)
+				end
+			end))
 			scope:Connect(RunService.Heartbeat, function(dt: number)
+				if not root:IsDescendantOf(workspace) then
+					finish()
+					return
+				end
+				if os.clock() < resumeAt then
+					return
+				end
+				if slide.elapsed < slide.duration then
+					scuff()
+				end
+				local releasedAtRest = (
+					exhausted or character:GetAttribute("ShieldGuarding") ~= true
+				)
+					and humanoid.MoveDirection.Magnitude < 0.01
+					and humanoid.FloorMaterial ~= Enum.Material.Air
 				if
-					not root:IsDescendantOf(workspace)
-					or GuardFeedback.Advance(
+					GuardFeedback.Advance(
 						slide,
 						dt,
 						root.Position - origin,
 						root.AssemblyLinearVelocity,
-						planar
+						planar,
+						releasedAtRest
 					)
 				then
 					finish()
@@ -491,11 +523,13 @@ function VFX.Start()
 		if attacker and attacker ~= localPlayer and attacker.Character then
 			HitFreeze.Pose(lifetime, attacker.Character)
 		end
-		local duration = if slide then slide.duration else payload.airTrailSeconds
-		if type(duration) == "number" then
+		local duration = payload.airTrailSeconds
+		if slide then
+			startReaction(character, hitId, slide, slide.duration, exhausted, planar, involved)
+		elseif type(duration) == "number" then
 			schedule(CombatRuntime.hitStop.durationSeconds, function()
 				if target and target.Character == character and lastHits[character] == hitId then
-					startReaction(character, hitId, slide, duration, exhausted, planar, involved)
+					startReaction(character, hitId, nil, duration, false, planar, involved)
 				end
 			end)
 		end

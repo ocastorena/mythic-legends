@@ -13,21 +13,25 @@ local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 
 local GuardShell = {}
 local READY = Color3.fromRGB(83, 215, 255)
+local WHITE = Color3.new(1, 1, 1)
+local SHELL_TRANSPARENCY = 0.68
 type Presentation = {
 	shell: BasePart?,
 	pulseAt: number,
+	push: Vector3,
 	exhausted: number,
 	refresh: () -> (),
 }
 local active: { [Model]: Presentation } = {}
 
-function GuardShell.Impact(character: Model, reduced: boolean): BasePart?
+function GuardShell.Impact(character: Model, reduced: boolean, direction: Vector3): BasePart?
 	local state = active[character]
 	if not state or not state.shell then
 		return nil
 	end
 	if not reduced then
 		state.pulseAt = os.clock()
+		state.push = direction
 	end
 	return state.shell
 end
@@ -49,7 +53,7 @@ local function line(rim: Attachment, a: Attachment, b: Attachment): Beam
 	arc.FaceCamera = true
 	arc.LightInfluence = 0
 	arc.LightEmission = 0.24
-	arc.Segments = 8
+	arc.Segments = 14
 	arc.Parent = rim
 	return arc
 end
@@ -66,14 +70,30 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 	rim.Parent = shell
 	local nodes: { Attachment } = {}
 	local arcs: { Beam } = {}
+	local halo: { Beam } = {}
 	for i = 1, 4 do
 		local node = Instance.new("Attachment")
 		node.Parent = rim
 		nodes[i] = node
 	end
 	for i, node in nodes do
-		arcs[i] = line(rim, node, nodes[i % 4 + 1])
+		local nextNode = nodes[i % 4 + 1]
+		arcs[i] = line(rim, node, nextNode)
+		arcs[i].FaceCamera = false
+		local glow = line(rim, node, nextNode)
+		glow.FaceCamera = false
+		glow.Transparency = NumberSequence.new(0.56)
+		glow.LightEmission = 0.5
+		halo[i] = glow
 	end
+	-- A short streak just inside the upper rim gives the shell a curved face.
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Parent = rim
+	b.Parent = rim
+	local glint = line(rim, a, b)
+	glint.Width0 = 0.22
+	glint.Width1 = 0
+	glint.Transparency = NumberSequence.new(0.16)
 	local cracks = scope:Extend()
 	local tips: { [Attachment]: Vector3 } = {}
 	local pressure = 0
@@ -122,7 +142,7 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 					crack.Name = "GuardCrack"
 					crack.Enabled = visible
 					crack.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
-					crack.Width0 = 0.17 - 0.025 * j
+					crack.Width0 = 0.21 - 0.032 * j
 					crack.Width1 = if j == 4 then 0 else crack.Width0
 					crack.Segments = 1
 				end
@@ -155,12 +175,17 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 		local punch = (1 - t) ^ 2
 		if punch ~= lastPunch then
 			lastPunch = punch
-			shell.Color = color:Lerp(Color3.new(1, 1, 1), 0.68 * punch)
-			local tint = ColorSequence.new(shell.Color, shell.Color:Lerp(Color3.new(1, 1, 1), 0.65))
-			for _, arc in arcs do
-				arc.Width0 = 0.085 + pressure * 0.045 + punch * 0.12
-				arc.Width1 = 0.035
+			shell.Color = color:Lerp(WHITE, 0.75 * punch)
+			local shade = if pressure == 0 then Color3.fromRGB(58, 105, 255) else color
+			local tint = ColorSequence.new(shell.Color, shell.Color:Lerp(WHITE, 0.86))
+			local edge = ColorSequence.new(shade, shell.Color)
+			for i, arc in arcs do
+				arc.Width0 = 0.12 + pressure * 0.04 + punch * 0.19
+				arc.Width1 = arc.Width0
 				arc.Color = tint
+				halo[i].Width0 = 0.52 + punch * 0.34
+				halo[i].Width1 = halo[i].Width0
+				halo[i].Color = edge
 			end
 		end
 		if not show then
@@ -168,9 +193,14 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 		end
 		-- Draw the apparent outline of the sphere, tangent to the view.
 		local depth = radius * radius / eye.Magnitude
-		local r = math.sqrt(radius * radius - depth * depth) * (1 - (0.1 + pressure * 0.08) * punch)
-		rim.WorldCFrame =
-			CFrame.lookAlong(center + eye.Unit * depth, -eye.Unit, camera.CFrame.UpVector)
+		local r = math.sqrt(radius * radius - depth * depth) * (1 - 0.105 * punch)
+		-- Let the struck side yield farther without moving the contact bubble.
+		local deflection = state.push * (radius * 0.09 * punch)
+		rim.WorldCFrame = CFrame.lookAlong(
+			center + eye.Unit * depth + deflection,
+			-eye.Unit,
+			camera.CFrame.UpVector
+		)
 		if math.abs(lastRadius - r) < 0.005 then
 			return
 		end
@@ -178,10 +208,16 @@ local function bindRim(scope: Trove.Trove, character: Model, shell: Part, state:
 		for node, offset in tips do
 			node.Position = offset * Vector3.new(r, r, radius - depth)
 		end
+		a.CFrame = CFrame.Angles(0, 0, math.rad(208)) * CFrame.new(0, -r * 0.89, r * 0.18)
+		b.CFrame = CFrame.Angles(0, 0, math.rad(240)) * CFrame.new(0, -r * 0.89, r * 0.18)
+		glint.CurveSize0 = 0.167 * r
+		glint.CurveSize1 = glint.CurveSize0
 		for i, arc in arcs do
 			nodes[i].CFrame = CFrame.Angles(0, 0, math.pi * 0.5 * (i - 1)) * CFrame.new(0, -r, 0)
 			arc.CurveSize0 = r * 0.552285
 			arc.CurveSize1 = arc.CurveSize0
+			halo[i].CurveSize0 = arc.CurveSize0
+			halo[i].CurveSize1 = arc.CurveSize1
 		end
 	end
 	draw()
@@ -216,8 +252,8 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 		shell.Name = "GuardShell"
 		shell.Shape = Enum.PartType.Ball
 		shell.Color = READY
-		shell.Material = Enum.Material.ForceField
-		shell.Transparency = 0.48
+		shell.Material = Enum.Material.SmoothPlastic
+		shell.Transparency = SHELL_TRANSPARENCY
 		shell.CastShadow = false
 		shell.CanCollide = false
 		shell.CanTouch = false
@@ -243,9 +279,10 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 				Enum.EasingDirection.Out
 			)
 			-- A single bright edge settles as the field opens. No flash on reduced motion.
-			shell.Transparency = 0.32
-			local tween =
-				scope:Add(TweenService:Create(shell, info, { Size = size, Transparency = 0.48 }))
+			shell.Transparency = 0.46
+			local tween = scope:Add(
+				TweenService:Create(shell, info, { Size = size, Transparency = SHELL_TRANSPARENCY })
+			)
 			tween:Play()
 		end
 	end
@@ -254,7 +291,13 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 			refresh()
 		end
 	end
-	state = { shell = nil :: BasePart?, pulseAt = -math.huge, exhausted = 0, refresh = refresh }
+	state = {
+		shell = nil :: BasePart?,
+		pulseAt = -math.huge,
+		push = Vector3.zero,
+		exhausted = 0,
+		refresh = refresh,
+	}
 	active[character] = state
 	owner:Add(function()
 		active[character] = nil

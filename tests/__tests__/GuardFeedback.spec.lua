@@ -49,6 +49,21 @@ describe("Shield slide presentation", function()
 		expect(GuardFeedback.Ripple(slide)).toBe(1)
 	end)
 
+	it("lets the released pose settle without extending the ripple or holding movement", function()
+		local function advance(slide: GuardFeedback.Slide, dt: number, atRest: boolean): boolean
+			return GuardFeedback.Advance(slide, dt, Vector3.zero, launch, launch, atRest)
+		end
+		for _, moving in { false, true } do
+			local slide = GuardFeedback.new(0.32, false)
+			expect(advance(slide, 0.32, true)).toBe(false)
+			expect(slide.elapsed).toBe(slide.duration)
+			expect(advance(slide, 0.05, true)).toBe(false)
+			expect(slide.settle > 0 and slide.settle < 1).toBe(true)
+			expect(GuardFeedback.Ripple(slide)).toBe(1)
+			expect(advance(slide, if moving then 0.01 else 0.15, not moving)).toBe(true)
+		end
+	end)
+
 	it("starts on local velocity and continues through a stall without reversing", function()
 		local slide = GuardFeedback.new(0.32, true)
 		GuardFeedback.Advance(slide, 0.05, Vector3.zero, launch, launch)

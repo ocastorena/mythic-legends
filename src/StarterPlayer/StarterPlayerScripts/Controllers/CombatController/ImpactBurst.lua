@@ -58,7 +58,7 @@ local function fragment(root: Attachment, shape: Enum.PartType, color: Color3): 
 	return part
 end
 
-local function point(root: Attachment): Attachment
+local function point(root: Instance): Attachment
 	local node = Instance.new("Attachment")
 	node.Parent = root
 	return node
@@ -92,21 +92,10 @@ function ImpactBurst.CutAngle(move: unknown, forward: Vector3, view: CFrame): nu
 	return nil
 end
 
-local function strike(
-	root: Attachment,
-	scale: number,
-	involved: boolean,
-	reduced: boolean,
-	angle: number?,
-	finisher: boolean
-): (number) -> ()
-	type Stroke = (number, number, number) -> ()
-	local function stroke(
-		degrees: number,
-		length: number,
-		width: number,
-		color: ColorSequence
-	): Stroke
+type Stroke = (number, number, number) -> ()
+
+local function strokeBuilder(root: Attachment, scale: number, transparency: NumberSequence?)
+	return function(degrees: number, length: number, width: number, color: ColorSequence): Stroke
 		local radians = math.rad(degrees)
 		local offset = Vector3.new(math.cos(radians), math.sin(radians), 0) * length * scale
 		local a, b = point(root), point(root)
@@ -117,13 +106,26 @@ local function strike(
 		elseif color == SHARD then
 			line.Segments = 4
 		end
-		line.Transparency = STRIKE_TRANSPARENCY
+		if transparency then
+			line.Transparency = transparency
+		end
 		return function(tail: number, tip: number, thickness: number)
 			a.Position = offset * tail
 			b.Position = offset * tip
 			line.Width0 = width * scale * thickness
 		end
 	end
+end
+
+local function strike(
+	root: Attachment,
+	scale: number,
+	involved: boolean,
+	reduced: boolean,
+	angle: number?,
+	finisher: boolean
+): (number) -> ()
+	local stroke = strokeBuilder(root, scale, STRIKE_TRANSPARENCY)
 	-- Keep the gold spokes in the launch plane. The longer, two-sided
 	-- white-hot line cuts across them in the direction of the blade.
 	local points: { Stroke }
@@ -204,14 +206,55 @@ local function strike(
 	end
 end
 
--- Four cubic arcs form a circular ripple. Rotate their tangents in the plane of the burst.
+-- The ring travels with a surviving shell. Keep the flash and the reflected
+-- sparks at the contact point, even if replication delays the start of the skid.
+local function clash(root: Attachment, scale: number, broken: boolean): (number) -> ()
+	local stroke = strokeBuilder(root, scale, STRIKE_TRANSPARENCY)
+	local edge = if broken then FRACTURE else BLOCK
+	local flash: { Stroke } = {
+		stroke(73, 2.9, 0.77, edge),
+		stroke(253, 2.35, 0.77, edge),
+		stroke(163, 1.87, 0.92, SPARK),
+		stroke(-17, 1.28, 0.92, SPARK),
+	}
+	local sparks: { Stroke } = {
+		stroke(121, 4.4, 0.32, if broken then FRACTURE else STRIKE),
+		stroke(151, 3.38, 0.23, if broken then SPARK else STRIKE),
+		stroke(232, 3.97, 0.35, if broken then FRACTURE else STRIKE),
+	}
+	local pause = CombatRuntime.hitStop.durationSeconds
+	local finished = false
+	return function(seconds: number)
+		if finished then
+			return
+		end
+		local t = math.clamp((seconds - pause) / (2 * guard.rippleOpenSeconds), 0, 1)
+		finished = t == 1
+		local spread = if pause > 0 then 0.72 + 0.28 * math.min(1, seconds / pause) else 1
+		local strength = math.max(0, 1 - 2.8 * t)
+		for _, draw in flash do
+			draw(0, spread, strength * strength)
+		end
+		local tip = 1 - 0.78 * (1 - t) ^ 2
+		local width = 4 * t * (1 - t)
+		for _, draw in sparks do
+			draw(tip - 0.34 * width, tip, width)
+		end
+	end
+end
+
+-- A side view foreshortens the wave across the shell. Weight the incoming
+-- edge to form a crescent, leaving the defender readable through the far rim.
 local function ripple(
 	root: Attachment,
 	color: Color3,
 	radius: number,
-	width: number
+	width: number,
+	aspect: number?
 ): (number) -> ()
 	local nodes, arcs = {} :: { Attachment }, {} :: { Beam }
+	local flat = aspect or 1
+	local weights = if aspect then { 0.55, 0.12, 0.55, 1 } else { 1, 1, 1, 1 }
 	for i = 1, 4 do
 		nodes[i] = point(root)
 	end
@@ -224,11 +267,14 @@ local function ripple(
 		local r = radius * (1 - 0.91 * (1 - t) ^ 3)
 		local thickness = width * (1 - t * t)
 		for i, arc in arcs do
-			nodes[i].CFrame = CFrame.Angles(0, 0, math.pi * 0.5 * (i - 1)) * CFrame.new(0, -r, 0)
-			arc.CurveSize0 = r * 0.552285
-			arc.CurveSize1 = r * 0.552285
-			arc.Width0 = thickness
-			arc.Width1 = thickness
+			local vertical = i % 2 == 1
+			local distance = if vertical then r else r * flat
+			nodes[i].CFrame = CFrame.Angles(0, 0, math.pi * 0.5 * (i - 1))
+				* CFrame.new(0, -distance, 0)
+			arc.CurveSize0 = 0.552285 * (if vertical then r * flat else r)
+			arc.CurveSize1 = 0.552285 * distance
+			arc.Width0 = thickness * weights[i]
+			arc.Width1 = thickness * weights[i % 4 + 1]
 		end
 	end
 end
@@ -303,8 +349,15 @@ function ImpactBurst.Exhaust(
 	-- Keep cracks at the real bubble radius. Reserve the extra shell and
 	-- flying shards for the two players whose block exhausted the Shield.
 	local shell = if involved and not reduced then fragment(root, Enum.PartType.Ball, ROSE) else nil
-	local shock = if shell then ripple(root, WHITE, radius * 1.38, 0.2) else nil
+	local shock = if shell then ripple(root, WHITE, radius * 1.38, 0.32) else nil
 	local impact = Vector3.new(0.46 * side, 0.11, 0.87)
+	local flash: ((number) -> ())? = nil
+	if shell then
+		local contact = point(root)
+		contact.CFrame = CFrame.new(impact * radius)
+			* CFrame.Angles(0, 0, if side > 0 then math.pi else 0)
+		flash = clash(contact, 1.1, true)
+	end
 	local steps: { (number, number) -> () } = {}
 	for i, degrees in { 12, 68, 142, 196, 251, 318 } do
 		local axis = CFrame.Angles(0, 0, math.rad(degrees))
@@ -325,21 +378,27 @@ function ImpactBurst.Exhaust(
 				local scale = radius * (1 - collapse)
 				a.Position = from * scale
 				b.Position = from:Lerp(to, amount) * scale
-				crack.Width0 = 0.19 * amount * (1 - collapse)
-				crack.Width1 = crack.Width0 * 0.66
+				crack.Width0 = (0.32 - 0.04 * j) * amount * (1 - collapse)
+				crack.Width1 = if j == #path then 0 else crack.Width0 * 0.8
 			end)
 		end
 		if shell then
 			local shard = fragment(root, Enum.PartType.Wedge, if i % 2 == 0 then ROSE else WHITE)
 			table.insert(steps, function(_: number, collapse: number)
 				local t = collapse
-				local travel = 1 - (1 - t) ^ 2
+				local travel = 1 - (1 - t) ^ 3
 				local frame = root.WorldCFrame
-					* CFrame.new(-side * travel, 1.6 * t - 3 * t * t, 0)
+					* CFrame.new(-side * travel, 2.4 * t - 5.2 * t * t, 0)
 					* axis
-					* CFrame.new(radius * (0.65 + (0.9 + 0.18 * sign) * travel), 0, 0.32 * radius)
+					* CFrame.new(
+						radius
+							* (
+								path[#path]
+								+ Vector3.new(0.63 + 0.24 * sign, sign * 0.16, 0.2) * travel
+							)
+					)
 				shard.CFrame = frame * CFrame.Angles(0.4 * sign, math.pi / 2 + 3 * t, sign * 4 * t)
-				shard.Size = Vector3.new(0.23, 0.65, 1.6) * (1 - t * 0.75)
+				shard.Size = Vector3.new(0.23, 0.65, 1.55 + 0.45 * sign) * (1 - t * 0.75)
 				shard.Transparency = if t == 0 then 1 else t * t
 			end)
 		end
@@ -347,6 +406,9 @@ function ImpactBurst.Exhaust(
 	local function draw(seconds: number)
 		local grow = math.clamp(seconds / guard.fractureSeconds, 0, 1)
 		local collapse = math.clamp((seconds - guard.fractureSeconds) / guard.shatterSeconds, 0, 1)
+		if flash then
+			flash(seconds)
+		end
 		if shock then
 			shock(if collapse > 0 then math.min(1, 0.18 + collapse * 1.6) else 1)
 		end
@@ -440,30 +502,27 @@ function ImpactBurst.Play(
 	local heading = if dx * dx + dy * dy < 0.08 then math.rad(28) else math.atan2(dy, dx)
 	root.WorldCFrame = CFrame.new(origin) * view.Rotation * CFrame.Angles(0, 0, heading)
 	local steps: { (number) -> () } = {}
-	local function ray(degrees: number, length: number, width: number, color: ColorSequence)
-		local angle = math.rad(degrees)
-		local axis = Vector3.new(math.cos(angle), math.sin(angle), 0) * scale
-		local a, b = point(root), point(root)
-		local streak = beam(root, a, b, color)
-		table.insert(steps, function(t: number)
-			local travel = 1 - (1 - t) ^ 3
-			a.Position = axis * (length * t ^ 3)
-			b.Position = axis * (length * (0.44 + 0.56 * travel))
-			streak.Width0 = width * scale * (1 - t) ^ 2
-		end)
-	end
-
+	local flash: ((number) -> ())? = nil
 	local reduced = isReduced()
 	if predicted then
+		local stroke = strokeBuilder(root, scale, nil)
 		for i = 0, 3 do
-			ray(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK)
+			local glint = stroke(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK)
+			table.insert(steps, function(t: number)
+				local travel = 1 - (1 - t) ^ 3
+				glint(t ^ 3, 0.44 + 0.56 * travel, (1 - t) ^ 2)
+			end)
 		end
 	elseif slide then
-		table.insert(steps, ripple(root, BLUE, 3.1 * scale, 0.25 * scale))
-		table.insert(steps, ripple(root, CYAN, 3.0 * scale, 0.16 * scale))
-		table.insert(steps, ripple(root, WHITE, 2.16 * scale, 0.075 * scale))
-		for i = 0, 7 do
-			ray(45 * i, if i % 2 == 0 then 2.8 else 1.45, 0.42, BLOCK)
+		local aspect = 1 - 0.51 * math.abs(side)
+		table.insert(steps, ripple(root, CYAN, 3.1 * scale, 0.36 * scale, aspect))
+		if involved and not reduced then
+			table.insert(steps, ripple(root, BLUE, 3.42, 0.21, aspect))
+			table.insert(steps, ripple(root, WHITE, 2.62, 0.15, aspect))
+			local contact = scope:Add(point(workspace.Terrain))
+			contact.WorldCFrame = root.WorldCFrame
+			flash = clash(contact, 1, false)
+			flash(0)
 		end
 	else
 		local cut = ImpactBurst.CutAngle(move, forward, view)
@@ -495,11 +554,16 @@ function ImpactBurst.Play(
 				end
 				local current = workspace.CurrentCamera
 				if current then
-					root.WorldCFrame = CFrame.new(surface(current.CFrame)) * current.CFrame.Rotation
+					root.WorldCFrame = CFrame.new(surface(current.CFrame))
+						* current.CFrame.Rotation
+						* CFrame.Angles(0, 0, heading)
 				end
 			end
 			if reduced then
 				return
+			end
+			if flash then
+				flash(elapsed)
 			end
 			local t = if slide and follows then GuardFeedback.Ripple(slide) else elapsed / seconds
 			for _, draw in steps do

@@ -829,6 +829,8 @@ connected-player launch behavior still needs multiplayer verification with appro
   with the move, mirrored for the opposite view. The finisher has the longest flash. The
   slam and impacts with no recognized move use the radial burst. The white core holds
   through the first hit pause, then gold points and orange sparks separate.
+  A paid block lights the contact point and sends elliptical ripples across the Shield.
+  Participants also see a short burst of gold sparks deflect away from the guard.
   Only an accepted block that ends protection includes
   `exhaustedBubbleSize` and `exhaustedGuardSequence`. The client retires the shell for
   that guard even if the impact arrives before the guard flag clears. A newer guard keeps
@@ -895,7 +897,14 @@ connected-player launch behavior still needs multiplayer verification with appro
   A hard impact holds the deeper bend briefly during the skid.
   On fixed support, the lower edge of the posed boots sets the copy's height. Recovery
   rechecks support through the skid so the copy can follow a fall from a ledge. A swing
-  or Equipment change releases the pose. Shield slides use a brief brace without a flight trail.
+  or Equipment change releases the pose.
+- On a Shield block the local copy holds the brace through hit stop. Absolute joint keys keep
+  the running animation out of the forced slide. The shield arm folds under the hit and
+  extends again as the feet brake. A final block opens the arms instead. A stationary
+  defender who lowered the Shield blends to idle after the slide. Movement or a new
+  action can interrupt that blend. Low dust puffs alternate behind the boots with
+  distance traveled on anchored support. Observers see fewer puffs. Reduce Motion
+  softens the recoil and skips the dust. Shield slides never emit a flight trail.
 - A tapered ribbon and distance-spaced smoke follow the observed flight. The smoke
   fades when the camera looks along the launch path. The first supported descent or
   matching local landing signal over a fixed floor ends the trail. Hard landings fan
@@ -1006,8 +1015,10 @@ Lazy settlement splits at those deadlines before adding lowered-time recovery.
   loss of either signal. Replicated strength and capacity drive the same
   pressure calculation on every client. The cyan rim turns amber with one crack under
   pressure and two above half pressure. With one block left it turns rose with three
-  cracks. The rim flexes more on impact as pressure rises. Only a confirmed final block
-  triggers the fracture.
+  cracks. A bright inner edge and tinted outer band follow the apparent outline of
+  the sphere. On impact the rim flexes in the direction of the hit and brightens
+  briefly. Reduce Motion keeps the rim steady. Only a confirmed final block triggers
+  the fracture.
   Shared timing and diameter live in `CombatRuntime.guard`. Guard requires the raise
   marker and a 120 ms minimum.
   The pose settles for a further 60 ms. Normal lowering takes 100 ms. An early queued
