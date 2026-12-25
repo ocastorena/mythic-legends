@@ -7,17 +7,9 @@ local SharedTypes = require(script.Parent.Parent.Types)
 local SWORD_PLAYBACK_SPEED = 1.5
 local HIT_STOP_SECONDS = 0.05
 
-export type ImpactCue =
-	"contact"
-	| "hit"
-	| "sweepHit"
-	| "finisherHit"
-	| "block"
-	| "exhausted"
-	| "launch"
-	| "land"
-	| "softLand"
-export type CameraKick = "hit" | "block" | "exhausted" | "land"
+export type ContactCue = "hit" | "sweepHit" | "finisherHit" | "block" | "exhausted"
+export type CameraKick = ContactCue | "land"
+export type ImpactCue = CameraKick | "contact" | "launch" | "softLand"
 type KickProfile =
 	{ read durationSeconds: number, read kickStuds: number, read zoomDegrees: number }
 export type AudioLayer = {
@@ -177,10 +169,12 @@ return FreezeUtil.DeepFreeze({
 		maxWaitSeconds = 0.22,
 		recoverySpeed = 1.25,
 	},
-	-- A short close-up on contact, then room to read the actual launch.
+	-- Keep contact short and leave most of the camera travel to the fighters' separation.
 	impactCamera = {
 		kicks = {
-			hit = { durationSeconds = 0.18, kickStuds = 0.23, zoomDegrees = 4 },
+			hit = { durationSeconds = 0.13, kickStuds = 0.19, zoomDegrees = 1.6 },
+			sweepHit = { durationSeconds = 0.15, kickStuds = 0.21, zoomDegrees = 2 },
+			finisherHit = { durationSeconds = 0.18, kickStuds = 0.25, zoomDegrees = 2.6 },
 			block = { durationSeconds = 0.11, kickStuds = 0.09, zoomDegrees = 0.8 },
 			exhausted = { durationSeconds = 0.16, kickStuds = 0.18, zoomDegrees = 2.2 },
 			land = { durationSeconds = 0.16, kickStuds = 0.15, zoomDegrees = 0 },
@@ -188,10 +182,29 @@ return FreezeUtil.DeepFreeze({
 		launch = {
 			riseSeconds = 0.2,
 			durationSeconds = 0.58,
-			widenDegrees = 6.5,
-			leadStuds = 0.65,
-			liftStuds = 0.35,
+			widenDegrees = 2.5,
+			leadStuds = 0.4,
+			liftStuds = 0.2,
 			defenderScale = 0.7,
+		},
+		framing = {
+			hitHoldSeconds = 1.05,
+			blockHoldSeconds = 0.42,
+			returnSeconds = 0.48,
+			responseSeconds = 0.075,
+			leadSeconds = 0.055,
+			maxLeadStuds = 2.5,
+			opponentWeight = 0.4,
+			shoulderStuds = 3.25,
+			safeWidth = 0.82,
+			safeHeight = 0.74,
+			maxSideStuds = 12,
+			maxLiftStuds = 4.5,
+			maxPullbackStuds = 10,
+			maxWidenDegrees = 9,
+			clearanceStuds = 0.45,
+			obstructionRecoverySeconds = 0.2,
+			maxSeparationStuds = 48,
 		},
 	},
 	combatMix = {

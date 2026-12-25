@@ -20,7 +20,7 @@ function CombatAudio.Impact(
 	move: unknown,
 	blocked: boolean,
 	exhausted: boolean
-): CombatRuntime.ImpactCue
+): CombatRuntime.ContactCue
 	if blocked then
 		return if exhausted then "exhausted" else "block"
 	elseif move == "Sweep" then

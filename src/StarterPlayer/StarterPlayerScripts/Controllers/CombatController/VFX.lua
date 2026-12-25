@@ -471,12 +471,11 @@ function VFX.Start()
 				payload.move
 			)
 		end
+		local cue = CombatAudio.Impact(payload.move, blocked, exhausted)
 		if involved then
-			cameraCue(
-				if exhausted then "exhausted" elseif blocked then "block" else "hit",
-				planar.Unit,
-				target == localPlayer
-			)
+			local defending = target == localPlayer
+			local opponent = if defending then attacker and attacker.Character else character
+			cameraCue(cue, planar.Unit, defending, opponent)
 		end
 		-- Owners pause their own physics. Show the held pose on other clients
 		-- immediately, without waiting for a round trip of movement replication.
@@ -498,14 +497,7 @@ function VFX.Start()
 		end
 		local part = getEffectPart(character)
 		if part then
-			play(
-				lifetime,
-				CombatAudio.Impact(payload.move, blocked, exhausted),
-				part.Position,
-				involved,
-				hitId,
-				payload.impactSoundId
-			)
+			play(lifetime, cue, part.Position, involved, hitId, payload.impactSoundId)
 		end
 	end))
 

@@ -841,11 +841,18 @@ connected-player launch behavior still needs multiplayer verification with appro
   for a replaced character are ignored.
   Reduce Motion uses a stationary fracture and suppresses camera movement and impact flashes.
 - [ImpactCamera](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ImpactCamera.lua)
-  adds a brief directional recoil and tighter field of view for participants after confirmation.
-  A normal block has the smallest response, a final block a heavier one. Overlapping contacts
-  keep the strongest kick. The view widens once when this client sees takeoff, leading a
-  departing opponent or trailing the local defender. Only the defender gets a vertical dip
-  on a hard landing. Tune these responses in `CombatRuntime.impactCamera`.
+  adds brief directional recoil for participants after confirmation. The three cuts build
+  in weight, and a final block kicks harder than a normal block. Overlapping contacts keep
+  the strongest kick. Observed takeoff adds a short lead and only the local defender gets
+  a vertical dip on a hard landing.
+  [CombatFraming](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatFraming.lua)
+  uses the two participants' positions, avatar heights and relative velocity to fit the
+  exchange into the current viewport. It shifts toward the opponent, opens room for a
+  launch and eases back after the landing window or a shorter Shield slide. Simultaneous
+  contacts prefer the local defender's exchange, then a launch over a slide. A turn past
+  the opponent, a teleport or a missing fighter ends tracking. Travel is bounded by scenery
+  and the local fighter takes priority when space runs out. Tune these responses in
+  `CombatRuntime.impactCamera`.
   The controller leaves camera rotation, subject and controls to Roblox. It restores only
   the position and field of view it still owns before each follow update and on cleanup.
   First person, VR, Scriptable cameras and Reduce Motion skip these effects.

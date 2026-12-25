@@ -10,6 +10,17 @@ local tuning = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).im
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 describe("Impact camera", function()
+	it("increases contact weight through the chain without overriding launch framing", function()
+		local strength = 0
+		for _, cue: "hit" | "sweepHit" | "finisherHit" in { "hit", "sweepHit", "finisherHit" } do
+			local state: ImpactCamera.State = {}
+			ImpactCamera.Play(state, cue, Vector3.xAxis, false)
+			local offset, zoom = ImpactCamera.Step(state, CFrame.identity, 0)
+			expect(offset.Magnitude > strength and zoom < 0).toBe(true)
+			strength = offset.Magnitude
+		end
+	end)
+
 	it("projects recoil onto the current view and keeps head-on hits centered", function()
 		local function impact(view: CFrame): Vector3
 			local state: ImpactCamera.State = {}

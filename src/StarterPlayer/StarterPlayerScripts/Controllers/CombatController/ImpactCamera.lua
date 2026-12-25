@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRService = game:GetService("VRService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local CombatFraming = require(script.Parent.CombatFraming)
 local tuning = CombatRuntime.impactCamera
 
 local ImpactCamera = {}
@@ -86,10 +87,53 @@ function ImpactCamera.Step(state: State, view: CFrame, dt: number): (Vector3, nu
 	return offset, fov
 end
 
-function ImpactCamera.Bind(owner: Trove.Trove): (Cue, Vector3, boolean) -> ()
+local function scenery(): RaycastParams
+	local params = RaycastParams.new()
+	local characters = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(characters, player.Character)
+		end
+	end
+	params.FilterDescendantsInstances = characters
+	params.RespectCanCollide = true
+	params.IgnoreWater = true
+	return params
+end
+
+local function clearance(camera: Camera, offset: Vector3, params: RaycastParams): number
+	if offset.Magnitude < 0.001 then
+		return 1
+	end
+	local view = camera.CFrame
+	local motion = view:VectorToWorldSpace(offset)
+	local hit = workspace:Spherecast(view.Position, tuning.framing.clearanceStuds, motion, params)
+	local limit = if hit then hit.Distance / motion.Magnitude else 1
+	-- A sideways move past a corner can hide the player even on a clear path.
+	local focus = camera.Focus.Position
+	local function obstructed(fraction: number): boolean
+		return workspace:Raycast(focus, view.Position + motion * fraction - focus, params) ~= nil
+	end
+	if not obstructed(limit) then
+		return limit
+	end
+	local safe = 0
+	for _ = 1, 4 do
+		local mid = (safe + limit) * 0.5
+		if obstructed(mid) then
+			limit = mid
+		else
+			safe = mid
+		end
+	end
+	return safe
+end
+
+function ImpactCamera.Bind(owner: Trove.Trove): (Cue, Vector3, boolean, Model?) -> ()
 	local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 	local active = owner:Extend()
 	local state: State = {}
+	local frame: CombatFraming.State? = nil
 	local running = false
 	local function cancel()
 		active:Clean()
@@ -103,17 +147,26 @@ function ImpactCamera.Bind(owner: Trove.Trove): (Cue, Vector3, boolean) -> ()
 			and not Motion.IsReduced()
 	end
 
-	return function(cue: Cue, direction: Vector3, defender: boolean)
+	return function(cue: Cue, direction: Vector3, defender: boolean, opponent: Model?)
 		local camera = workspace.CurrentCamera
-		if not camera or not enabled(camera) then
+		local character = Players.LocalPlayer.Character
+		if not camera or not character or not enabled(camera) then
 			cancel()
 			return
 		end
 		ImpactCamera.Play(state, cue, direction, defender)
+		if opponent then
+			local current = frame or CombatFraming.new()
+			CombatFraming.Contact(current, opponent, cue == "block" or cue == "exhausted", defender)
+			frame = current
+		end
 		if running then
 			return
 		end
 		running = true
+		local params = scenery()
+		local available = 1
+		local startDistance = (camera.Focus.Position - camera.CFrame.Position).Magnitude
 
 		local base: CFrame? = nil
 		local applied: CFrame? = nil
@@ -132,14 +185,18 @@ function ImpactCamera.Bind(owner: Trove.Trove): (Cue, Vector3, boolean) -> ()
 		active:Add(function()
 			restore()
 			table.clear(state)
+			frame = nil
 			running = false
 		end)
 		local priority = Enum.RenderPriority.Camera.Value
 		active:BindToRenderStep("MythicCombatRestore", priority - 1, restore)
 		active:BindToRenderStep("MythicCombatImpact", priority + 1, function(dt: number)
 			if
-				not (state.kick or state.launch)
+				not (state.kick or state.launch or frame)
 				or workspace.CurrentCamera ~= camera
+				or Players.LocalPlayer.Character ~= character
+				or not camera.CameraSubject
+				or not camera.CameraSubject:IsDescendantOf(character)
 				or not enabled(camera)
 			then
 				cancel()
@@ -152,14 +209,27 @@ function ImpactCamera.Bind(owner: Trove.Trove): (Cue, Vector3, boolean) -> ()
 				return
 			end
 			local offset, fov = ImpactCamera.Step(state, view, dt)
-			local scale = math.min(1, (distance - 1) / 5)
+			local current = frame
+			if current then
+				local pan, widen = CombatFraming.Step(current, character, camera, dt)
+				offset += pan
+				fov = math.min(tuning.framing.maxWidenDegrees, fov + widen)
+				if current.age >= current.hold + tuning.framing.returnSeconds then
+					frame = nil
+				end
+			end
+			-- Yield to zooming in. Do not replace the distance the player just
+			-- removed with an equal pullback to keep the opponent on screen.
+			local scale = math.min(1, (distance - 1) / math.max(5, startDistance - 1))
+			-- Stop before scenery immediately, ease out again when it clears.
+			local free = clearance(camera, offset * scale, params)
+			available = math.min(free, available + dt / tuning.framing.obstructionRecoverySeconds)
 			base = view
-			camera.CFrame = view * CFrame.new(offset * scale)
+			camera.CFrame = view * CFrame.new(offset * (scale * available))
 			applied = camera.CFrame
 			if fov ~= 0 then
-				local current = camera.FieldOfView
-				baseFov = current
-				camera.FieldOfView = math.clamp(current + fov * scale, 1, 120)
+				baseFov = camera.FieldOfView
+				camera.FieldOfView = math.clamp(baseFov + fov * scale, 1, 120)
 				appliedFov = camera.FieldOfView
 			end
 		end)
