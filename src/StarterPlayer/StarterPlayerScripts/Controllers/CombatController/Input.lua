@@ -96,15 +96,10 @@ function Input.Start()
 	local activeAttackTrack: AnimationTrack? = nil
 	local activeAttackSelection: EquipmentSelection.Selection? = nil
 	local attackToken = 0
-	type Jump = { humanoid: Humanoid, used: boolean }
-	local jump: Jump? = nil
-	local slamming = false
 	local queuedOpener: {
 		selection: EquipmentSelection.Selection,
 		expiresAt: number,
-		move: "Slam" | "Opener",
-	}? =
-		nil
+	}? = nil
 	local releasedGuardAt: number? = nil
 	local link: {
 		sequence: number,
@@ -113,7 +108,7 @@ function Input.Start()
 		accepted: boolean,
 		canBlendOut: boolean,
 		move: "Opener" | "Sweep",
-		buffered: SharedTypes.SwordMove?,
+		buffered: boolean,
 	}? =
 		nil
 	local isGuardRequested = false
@@ -249,7 +244,6 @@ function Input.Start()
 	end
 
 	local function clearActiveAttack()
-		slamming = false
 		link = nil
 		queuedOpener = nil
 		releasedGuardAt = nil
@@ -750,7 +744,7 @@ function Input.Start()
 			prior = nil
 		end
 		if prior then
-			if (prior.buffered ~= nil) ~= buffered or not isFullyLowered(character) then
+			if prior.buffered ~= buffered or not isFullyLowered(character) then
 				return nil, nil
 			end
 			if not EquipmentSelection.Same(prior.selection, selection) then
@@ -773,7 +767,7 @@ function Input.Start()
 		return if decision then selection else nil, decision
 	end
 
-	local function attack(character: Model, buffered: boolean, queuedMove: ("Slam" | "Opener")?)
+	local function attack(character: Model, buffered: boolean)
 		local selection, action = getReadyWeapon(character, buffered)
 		if not selection then
 			-- A queued cut cannot wait for guard to end.
@@ -782,12 +776,9 @@ function Input.Start()
 			end
 			return
 		end
-		local fresh: "Slam" | "Opener" = queuedMove
-			or (if jump and not jump.used then "Slam" else "Opener")
 		if action == "Queue" then
 			local lowering = releasedGuardAt ~= nil and not isFullyLowered(character)
 			queuedOpener = {
-				move = fresh,
 				selection = selection,
 				expiresAt = AttackRecovery.QueueDeadline(
 					os.clock(),
@@ -797,12 +788,6 @@ function Input.Start()
 			return
 		end
 		local prior = link
-		-- Choose on the press. A buffered ground cut must not turn into a plunge on takeoff.
-		local move: SharedTypes.SwordMove = if prior and prior.buffered
-			then prior.buffered
-			elseif not prior or fresh == "Slam" then fresh
-			elseif prior.move == "Opener" then "Sweep"
-			else "Finisher"
 		if
 			prior
 			and (
@@ -813,9 +798,13 @@ function Input.Start()
 			)
 		then
 			-- Keep one press per link while the previous swing finishes.
-			prior.buffered = move
+			prior.buffered = true
 			return
 		end
+		local move: SharedTypes.SwordMove = if not prior
+			then "Opener"
+			elseif prior.move == "Opener" then "Sweep"
+			else "Finisher"
 		local profile, hitbox = selection.item.profile, selection.hitbox
 		local now = os.clock()
 		nextAttackAt = now
@@ -828,11 +817,7 @@ function Input.Start()
 		local currentToken = attackToken
 		nextSwingSequence += 1
 		local sequence = nextSwingSequence
-		local plunge = if move == "Slam" then jump else nil
-		if plunge then
-			slamming = true
-			plunge.used = true
-		elseif move == "Opener" or move == "Sweep" then
+		if move == "Opener" or move == "Sweep" then
 			link = {
 				move = move,
 				sequence = sequence,
@@ -840,7 +825,7 @@ function Input.Start()
 				startedAt = now,
 				accepted = false,
 				canBlendOut = false,
-				buffered = nil,
+				buffered = false,
 			}
 		end
 
@@ -907,7 +892,6 @@ function Input.Start()
 			else SwordAim.Choose(character, profile.reachStuds or 0)
 		local attackRequest: SharedTypes.CombatAttackRequest = {
 			previousSequence = if prior then prior.sequence else nil,
-			slam = if move == "Slam" then true else nil,
 			sequence = sequence,
 			character = character,
 			aimYaw = aimYaw,
@@ -1007,19 +991,8 @@ function Input.Start()
 			end
 			local currentGrip = selection.primaryPart.CFrame
 			MeleeHitbox.Capture(currentPoses, character, reported, glanced)
-			if not markers and currentTime >= startTime and not started then
+			if not markers and currentTime >= startTime then
 				started = true
-				if plunge and jump == plunge and not Knockback.Phase(character) then
-					local root = plunge.humanoid.RootPart
-					if root and not root.Anchored then
-						-- Change only the attacker's descent. Never brake a faster fall.
-						local delta = -runtime.swordSlam.descentSpeed
-							- root.AssemblyLinearVelocity.Y
-						if delta < 0 then
-							root:ApplyImpulse(Vector3.yAxis * delta * root.AssemblyMass)
-						end
-					end
-				end
 			end
 			if started then
 				local startGrip, endGrip, firstAlpha, lastAlpha = MeleeHitbox.ClipSweep(
@@ -1104,10 +1077,6 @@ function Input.Start()
 		Knockback.Clear(character)
 		ShieldSlide.Clear(character)
 		if not blocked then
-			jump = nil
-			if slamming then
-				clearActiveAttack()
-			end
 			discardBufferedInput()
 		end
 		local function react()
@@ -1315,34 +1284,6 @@ function Input.Start()
 			return
 		end
 		characterTrove:Clean()
-		jump = nil
-		local function observeHumanoid(child: Instance)
-			if not child:IsA("Humanoid") then
-				return
-			end
-			characterTrove:Connect(child.StateChanged, function(_, state)
-				if
-					state == Enum.HumanoidStateType.Jumping
-					and not HitFreeze.Receiving(character)
-					and not Knockback.Phase(character)
-				then
-					jump = { humanoid = child, used = false }
-				elseif state ~= Enum.HumanoidStateType.Freefall and jump then
-					jump = nil
-					if link and link.buffered == "Slam" then
-						link.buffered = nil
-					end
-					if queuedOpener and queuedOpener.move == "Slam" then
-						queuedOpener = nil
-					end
-				end
-			end)
-		end
-		characterTrove:Connect(character.ChildAdded, observeHumanoid)
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			observeHumanoid(humanoid)
-		end
 		isGuardRequested = false
 		guardPhase = "Lowered"
 		activeGuardSequence = nil
@@ -1441,7 +1382,7 @@ function Input.Start()
 					queuedOpener = nil
 				elseif now >= nextAttackAt and hasRecovered(character) then
 					queuedOpener = nil
-					attack(character, false, queued.move)
+					attack(character, false)
 				end
 			end
 			local prior = link

@@ -350,7 +350,7 @@ The logical message names used below are mapped to the existing endpoints:
 
 The logical names are explanatory labels, not additional remotes to create.
 
-`StartAttack` carries `{ sequence, character, previousSequence?, aimYaw?, slam? }`. Only an opener
+`StartAttack` carries `{ sequence, character, previousSequence?, aimYaw? }`. Only an opener
 can supply a yaw in radians. It sends no target ID. A follow-up names the preceding swing's
 sequence. The owner receives `(character, sequence, isFollowUp, unlockAt, move)`. The server
 supplies the swing's end time and the accepted move. `ReportHit` carries
@@ -500,7 +500,7 @@ selected again. Preserve existing Shield strength and timing rules.
    cone with clear sight, prefer the most centered, including guarding players.
    Limit relative lateral lead and rotation using `CombatRuntime.swordOpener`.
    A new press can queue the reverse horizontal sweep after the opener and then a rising diagonal
-   cut, even on a miss. A press during a voluntary jump chooses a downward slam instead.
+   cut, even on a miss. A voluntary jump preserves the same sequence and buffered input.
    Wait for the previous cut's server acknowledgement and minimum link interval.
    After the last blade sample, a cut with no contact reports can blend into the next
    move. Otherwise wait for the track and hit-stop to finish. Recheck eligibility
@@ -534,11 +534,11 @@ the cross-section. Swords without usable endpoints keep their authored box. Shie
 
 For the marked opener, `hitMarkers` on the sword profile records the clip times of
 `HitStart` and `HitEnd` (frames 8 and 10 at 30 fps for the wooden clip). Keep these times in
-sync when replacing the animation. `CombatRuntime.swordPlaybackSpeed` sets all four sword
+sync when replacing the animation. `CombatRuntime.swordPlaybackSpeed` sets all three sword
 attacks to 1.5×. The marked opener draws at an additional 1.9× for the first five clip
 frames (2.85× total), then returns to 1.5× before contact. Blend time and lateral prediction
-scale with playback. Guard transitions, attack intervals, hit-stop and slam landing
-deadlines stay in real seconds. The start marker enables
+scale with playback. Guard transitions, attack intervals and hit-stop stay in real seconds.
+The start marker enables
 contact. After simulation, the client clips the sweep to the marker times, including
 the last partial frame. Trail markers only affect presentation. The horizontal cut
 uses its own contact interval and
@@ -591,23 +591,16 @@ requests, so a player cannot swing while protected.
 Sword attacks spend no Shield strength. The normal cooldown is one second from activation.
 The opener and sweep each allow one follow-up between 0.33 and 1.2 seconds after starting.
 `SwingAuthorization` matches the previous sequence and mounted selection. Guard, unmount,
-Arena exit and character replacement invalidate the link. The third cut and slam end the chain.
+Arena exit and character replacement invalidate the link. The third cut ends the chain.
 For network jitter, hold one request arriving up to 150 ms early until its server deadline
 and revalidate it then. Allow 85 ms of grace at expiry. A fast cut can make contact during
-this wait or while a slam waits for jump replication. Retain the first eligible report per
+this wait. Retain the first eligible report per
 opponent for that pending sequence. Recheck all reports in arrival order only after accepting
 the start. Canceling or rejecting the start discards them. Each accepted start replies to
 its owner on `StartAttack` with the accepted move and recovery deadline.
 
-For a slam, the owner accelerates only its own descent at the start of blade contact.
-The server tracks takeoff and first support, allows 120 ms for movement and input to
-replicate out of order and consumes one slam per jump. If replicated velocity is zero,
-the server can verify the minimum rise speed from consecutive airborne heights within
-that interval. A launch clears these samples and interrupts pending and active slams.
-On a valid landing the server sends `SlamLanding` on `Impact` and checks opponents
-within 4.75 horizontal studs and 3 vertical studs of the landing. This pulse and client blade
-reports share one target ledger and the same Arena, sight, immunity, guard, elemental and
-knockback checks. A player reached by both can only take one hit or spend one block.
+The same blade report and validation rules apply throughout a voluntary jump.
+Touchdown never selects targets, spends Shield strength or confirms an impact.
 
 For accepted openers with a nonzero yaw within bounds, the server sets `SwordAimYaw`
 and `SwordAimAt` on the character. Observers use a recent angle only during the draw
@@ -787,8 +780,8 @@ connected-player launch behavior still needs multiplayer verification with appro
 - [CombatAudio](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatAudio.lua)
   preloads each distinct recording in `CombatRuntime.swingAudio` and `impactAudio`.
   The local and replicated sword tracks trigger one spatial swish per cut. The opener's
-  `SwingSound` marker and the blade trail clock share a single trigger. The sweep,
-  finisher and plunge start their sounds when their procedural cuts begin. A missing
+  `SwingSound` marker and the blade trail clock share a single trigger. The sweep
+  and finisher start their sounds when their procedural cuts begin. A missing
   ribbon does not silence the swing. The mounted legacy `SwordSlash` stays silent.
   Swings use a separate mix from the attacker's brief local contact tap and confirmed hits.
 - Only a confirmed impact triggers the full sound and burst, once per target character and hit
@@ -810,10 +803,10 @@ connected-player launch behavior still needs multiplayer verification with appro
   samples the mounted sword after joint updates on each client. Its curved bands follow the
   grip from `TrailStart` (frame 6) through `HitEnd` (frame 10) for the opener, or through
   each procedural cut's own interval, interpolating the last partial
-  frame just like contact. The three standing cuts build a blue crescent along the measured
+  frame just like contact. All three cuts build a blue crescent along the measured
   tip. The sweep leaves the narrowest band and the rising finisher the widest. Both ends
   taper as the cut completes, and the fill contracts toward the white edge during the fade.
-  The slam retains a rolling gold trail. Completed arcs fade in world space even during
+  Completed arcs fade in world space even during
   hit-stop. Observers see a lighter sweep without the inner streak.
   Reduce Motion keeps a short, narrow edge only. Tune the arc in `CombatRuntime.bladeTrail`.
   The trail can play on a miss and never reports contact.
@@ -825,16 +818,16 @@ connected-player launch behavior still needs multiplayer verification with appro
 - `HitStop` separates consecutive attacker pauses with an advancing frame and caps them
   at two per swing. Every eligible defender gets a full pause. Pending blade reports can
   slow the follow-through to 40% for up to 220 ms, then recover at 125%. Keep listening
-  briefly after the clip for a delayed slam landing. The next attack or guard clears the
-  previous listener. A confirmed hit during a plunge adds at most its pause to the server
-  landing deadline. Report, cooldown, immunity and Shield timers keep their original deadlines.
+  briefly after the clip for replies matching a reported character and swing sequence.
+  The next attack or guard clears the previous listener. Report, cooldown, immunity
+  and Shield timers keep their original deadlines.
 - The confirmed impact carries the target character, hit ID, accepted swing's `move` and
   the server's launch velocity. The receiving client uses the move for the visual and sound.
   The client requires the matching live character, even if the previous character has
   disappeared from replication. The horizontal velocity orients the sparks and lean after
-  players cross. On unblocked standing hits a white and lime flash cuts down, across or up
-  with the move, mirrored for the opposite view. The finisher has the longest flash. The
-  slam and impacts with no recognized move use the radial burst. The white core holds
+  players cross. On unblocked hits a white and lime flash cuts down, across or up
+  with the move, mirrored for the opposite view. The finisher has the longest flash.
+  Impacts with no recognized move use the radial burst. The white core holds
   through the first hit pause, then gold points and orange sparks separate.
   A paid block lights the contact point and sends elliptical ripples across the Shield.
   Participants also see a short burst of gold sparks deflect away from the guard.
@@ -876,7 +869,7 @@ connected-player launch behavior still needs multiplayer verification with appro
   sword contact and returns through the release of a cut or guard, independent of the
   replicated action lock. No movement forces or root part transforms drive the poses.
   [SwingAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwingAnimation.lua)
-  composes the standing cuts with locomotion and keeps the opener's aim through
+  composes each cut with locomotion and keeps the opener's aim through
   the sample crossing `HitEnd`. A linked draw starts at the last visible pose.
   Otherwise the pose eases back to the avatar animation without extending the action lock.
   [SwordSweep](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordSweep.lua)
@@ -889,7 +882,7 @@ connected-player launch behavior still needs multiplayer verification with appro
   supplies the pelvis, knee and foot keys. The torso travels with the weight shift,
   countering pelvis rotation so the chest heading applies once. Movement softens the
   stance. Reduce Motion softens the pivot and shortens the trail while retaining the
-  blade path. The standing keys leave the character root and jump slam alone.
+  blade path. The standing keys leave the physical root and airborne leg motion alone.
   [GuardAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardAnimation.lua)
   supplies full-body R15 keys for the lift, extension, planted brace and breathing loop.
   One joint writer spans guard transitions. Release blends from the last visible pose into
@@ -2926,8 +2919,7 @@ defines:
   fallbacks, and bounded validation tolerances. Use the [initial Shield strength and attack
   tuning](GDD.md#initial-shield-strength-and-attack-tuning). Variant metadata and acquisition
   routes cannot override shared gameplay values. `CombatRuntime.swordChain` sets the timing
-  for both linked cuts. `CombatRuntime.swordSlam` controls descent, contact timing and landing
-  reach. Elemental effects use the accepted-hit contract.
+  for both linked cuts. Elemental effects use the accepted-hit contract.
 - Elemental sword effect: stable ID, role, magnitude, duration, and applicable landing/recovery
   timings. Initialize Fire/Water/Earth/Air/Light/Dark from the GDD's
   [initial effect tuning](GDD.md#initial-elemental-effect-tuning). Only the six approved roles are

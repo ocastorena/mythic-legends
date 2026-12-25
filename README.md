@@ -143,7 +143,8 @@ content.
 Select a landscape phone in Device Simulator and open **Controller Emulator**. In the
 Arena, pull **RT/R2** once for the opener. Release and pull again for each follow-up.
 Expect a sweep, then a rising cut. Holding the trigger should produce only one cut.
-Jump with **A/Cross** and pull **RT/R2** in the air to slam. Hold **LT/L2** to guard. Check that
+Jump with **A/Cross** and pull **RT/R2** in the air. Expect the next ordinary sword cut
+and a normal jump arc. Hold **LT/L2** to guard. Check that
 releasing the trigger and immediately pressing attack gives one counter after lowering.
 Verify that jumping with **A/Cross** and playfield taps still work. Hold guard on touch
 and controller together and release each in turn. Guard should end on the last release.
@@ -186,7 +187,7 @@ Before each trial the server and attacking client independently verify three set
 at the starting positions. The attacker waits for loading to finish, the sword to be equipped
 and the guard and swing locks to clear.
 Each player's first swing at 4.5 studs must produce one report and one confirmed hit. A swing
-at 7 studs must start and produce neither. Against a runner approaching from 16 studs, tap
+at 10 studs must start and produce neither. Against a runner approaching from 16 studs, tap
 at 12.5 studs for a miss and 7.5 for a hit. The jump trials check a falling opponent
 at close and long range while still airborne.
 The attacker waits to see the movement before tapping.
@@ -219,19 +220,21 @@ Output lists starting distances, swing requests, contact reports and confirmed h
 The runner removes its temporary `Workspace.Runtime.SwordTrial` script when the test returns.
 Wait for cleanup before saving. If Studio was interrupted, check for that script before saving.
 
-### Studio sword chain and jump slam check
+### Studio sword chain and jump check
 
 Run [StudioSwordMoves.lua](tools/StudioSwordMoves.lua) in the Edit mode Command Bar with
-the same landscape phone and network settings. Two clients compare the opener, rising
-third cut and downward slam. Check the actual playback speed on all four moves, including
-the opener's faster draw, and verify that Shield animations keep their original speeds.
-The first two cuts face away to isolate the third. Slams
-facing away test the landing alone at 4 and 5.5 studs. Expect one reaction per opponent
-in range, the same launch velocity for every cut and one charge per Shield block.
+the same landscape phone and network settings. Two clients check playback on all three
+cuts, including the opener's faster draw, and verify the Shield animation speeds.
+Turn after earlier cuts miss to isolate the sweep and finisher. Expect one reaction
+per hit, the same launch velocity for each cut and one charge per Shield block.
+Jump facing away from a defender at 4 studs and attack, both as an opener and as a
+linked sweep. The jump must keep its normal arc. Landing must cause no contact report,
+impact, reaction, pause or Shield cost.
 Both owners must pause for the same 50 ms, allowing for frame timing. The trial measures
 root and hand drift, checks that launch or slide begins after release, and rejects pauses
-on a miss. It also tests a slam linked directly from the opener.
-Set `gamepadTrial` to `true` in the Command Bar copy to drive the controller attack action.
+on a miss.
+Set `gamepadTrial` to `true` in the Command Bar copy to exercise the controller attack and
+guard actions without virtual touch input or a phone preset.
 Wait for the temporary `Workspace.Runtime.SwordMovesTrial` script to clear before saving.
 
 ### Studio Shield pressure check

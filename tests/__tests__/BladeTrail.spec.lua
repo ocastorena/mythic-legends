@@ -34,7 +34,7 @@ describe("Sword trail", function()
 			expect(first).toBe(tuning.startSeconds)
 			expect(first < markers.startSeconds).toBe(true)
 			expect(last).toBe(markers.endSeconds)
-			local moves: { SharedTypes.SwordMove } = { "Sweep", "Finisher", "Slam" }
+			local moves: { SharedTypes.SwordMove } = { "Sweep", "Finisher" }
 			for _, move in moves do
 				local a, b = BladeTrail.Window(move, sword)
 				local open, close = SwordSweep.Window(move)

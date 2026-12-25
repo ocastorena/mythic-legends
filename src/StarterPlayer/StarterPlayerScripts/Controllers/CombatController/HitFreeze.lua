@@ -135,7 +135,7 @@ function HitFreeze.Hold(owner: Trove.Trove, character: Model, onRelease: (() -> 
 			and humanoid.Health > 0
 			and character == Players.LocalPlayer.Character
 		then
-			-- Preserve a running attack or midair plunge across the pause.
+			-- Preserve the attacker's running or jumping momentum across the pause.
 			root.AssemblyLinearVelocity = velocity
 			root.AssemblyAngularVelocity = spin
 		end

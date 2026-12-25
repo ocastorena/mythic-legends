@@ -538,7 +538,8 @@ local function run()
 	local trials: { { motion: string, distance: number, hits: number, side: number? } } = {
 		{ motion = "Still", distance = 4.5, hits = 1 },
 		{ motion = "Still", distance = 4.5, hits = 1 },
-		{ motion = "Still", distance = 7, hits = 0 },
+		-- Leave room for the defender's forward lean in the combat stance.
+		{ motion = "Still", distance = 10, hits = 0 },
 		{ motion = "RunEarly", distance = 16, hits = 0 },
 		{ motion = "Run", distance = 16, hits = 1 },
 		{ motion = "Jump", distance = 3.5, hits = 1 },
@@ -546,8 +547,8 @@ local function run()
 		{ motion = "Still", distance = 4.5, side = 2.45, hits = 1 },
 		{ motion = "Still", distance = 4.5, side = -2.45, hits = 1 },
 		{ motion = "Drag", distance = 4.5, hits = 0 },
-		{ motion = "Cancel", distance = 7, hits = 0 },
-		{ motion = "Guard", distance = 7, hits = 0 },
+		{ motion = "Cancel", distance = 10, hits = 0 },
+		{ motion = "Guard", distance = 10, hits = 0 },
 		{ motion = "Counter", distance = 4.5, hits = 1 },
 		{ motion = "Steer", distance = 4.5, hits = 1 },
 		{ motion = "Chain", distance = 2.6, side = -3.6, hits = 1 },

@@ -50,11 +50,20 @@ type TouchInput = {
 	ScreenInsets: Enum.ScreenInsets,
 	SendTouch: (TouchInput, number, Enum.UserInputState, Vector2) -> (),
 }
-local input = game:GetService("UserInputService")
-local touch = (input:CreateVirtualInput() :: unknown) :: TouchInput
-touch.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 local gamepadTrial = false
+local touch: TouchInput? = nil
 local trigger: InputBinding? = nil
+
+local function gamepadBinding(name: string, key: Enum.KeyCode): InputBinding
+	local action = storage:WaitForChild("CombatGamepad"):WaitForChild(name) :: InputAction
+	local hardware = action:WaitForChild("Trigger") :: InputBinding
+	assert(hardware.KeyCode == key, "Wrong controller binding for " .. name)
+	local binding = Instance.new("InputBinding")
+	binding.Type = Enum.InputBindingType.Scriptable
+	binding.Parent = action
+	return binding
+end
+
 local function pressAttack()
 	if trigger then
 		trigger:Fire(true)
@@ -64,9 +73,10 @@ local function pressAttack()
 	end
 	local camera = assert(workspace.CurrentCamera, "Missing playfield camera")
 	local point = camera.ViewportSize * Vector2.new(0.6, 0.4)
-	touch:SendTouch(1, Enum.UserInputState.Begin, point)
+	local finger = assert(touch, "Touch input unavailable")
+	finger:SendTouch(1, Enum.UserInputState.Begin, point)
 	task.wait(0.045)
-	touch:SendTouch(1, Enum.UserInputState.End, point)
+	finger:SendTouch(1, Enum.UserInputState.End, point)
 end
 
 -- Relay both ends of the same confirmed impact. Neither client fabricates hit reports.
@@ -74,21 +84,32 @@ local start = combat:WaitForChild("StartAttack") :: RemoteEvent
 local moves: { string } = {}
 local sequence = 0
 
--- The four cuts share an asset. Match tracks to accepted moves in start order
+-- The three cuts share an asset. Match tracks to accepted moves in start order
 -- and sample before follow-through easing or a confirmed hit can pause them.
 local runtime = require(storage.Shared.Configurations.CombatRuntime)
 local profiles = require(storage.Shared.Configurations.Equipment).profiles
 local shield = profiles.wooden_shield
-type Playback = { track: AnimationTrack, startedAt: number, draw: number?, cut: number? }
+type Playback = {
+	track: AnimationTrack,
+	startedAt: number,
+	airborne: boolean,
+	draw: number?,
+	cut: number?,
+}
 local playback: { Playback } = {}
 local raiseSpeed, holdSpeed = 0, 0
 local function watchPlayback()
 	local character = assert(player.Character, "Missing fighter")
-	local animator = character:WaitForChild("Humanoid"):WaitForChild("Animator") :: Animator
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local animator = humanoid:WaitForChild("Animator") :: Animator
 	animator.AnimationPlayed:Connect(function(track)
 		local id = track.Animation and track.Animation.AnimationId
 		if id == profiles.wooden_sword.animationId then
-			table.insert(playback, { track = track, startedAt = os.clock() })
+			table.insert(playback, {
+				track = track,
+				startedAt = os.clock(),
+				airborne = humanoid.FloorMaterial == Enum.Material.Air,
+			})
 		elseif id == shield.raiseAnimationId then
 			raiseSpeed = track.Speed
 		elseif id == shield.holdAnimationId then
@@ -179,11 +200,6 @@ local function watchFreeze()
 	end)
 end
 
-workspace.ChildAdded:Connect(function(child)
-	if child.Name == "SlamLanding" then
-		channel:FireServer("Error", "Unexpected slam ground effect on " .. player.Name)
-	end
-end)
 start.OnClientEvent:Connect(function(owner, accepted, _followUp, _unlockAt, move)
 	if owner == player.Character then
 		table.insert(moves, move or "?")
@@ -191,17 +207,41 @@ start.OnClientEvent:Connect(function(owner, accepted, _followUp, _unlockAt, move
 	end
 end)
 impact.OnClientEvent:Connect(function(info)
-	if info.kind == "SlamLanding" and info.character == player.Character then
-		channel:FireServer("Land", info)
-	elseif info.attackerUserId == player.UserId then
-		channel:FireServer("Impact", info)
-	end
+	-- Count every broadcast on the attacker's client. A landing must be silent.
+	channel:FireServer("Impact", info)
 end)
 reaction.OnClientEvent:Connect(function(info)
 	channel:FireServer("Reaction", info)
 end)
 
-local function attack(target: Player, move: string, offset: Vector3)
+local function jumpAttack(character: Model, body: BasePart)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local ground = body.Position.Y
+	humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+	local deadline = os.clock() + 1
+	repeat
+		step:Wait()
+		assert(os.clock() < deadline, "Jump failed")
+	until humanoid.FloorMaterial == Enum.Material.Air and body.Position.Y > ground + 0.5
+
+	-- Sample the owner's motion from takeoff until landing. A cut can change
+	-- the pose but must not accelerate the fall or wait for ground contact.
+	local nextCut = #playback + 1
+	local rise = body.AssemblyLinearVelocity.Y
+	local started = os.clock()
+	pressAttack()
+	repeat
+		step:Wait()
+		local speed = body.AssemblyLinearVelocity.Y
+		-- Allow one 30 Hz frame between the simulation and wall clocks.
+		local minimum = rise - workspace.Gravity * (os.clock() - started + 1 / 30)
+		assert(speed >= minimum, "Sword attack accelerated the fall")
+		assert(os.clock() < deadline, "Jump did not land")
+	until humanoid.FloorMaterial ~= Enum.Material.Air
+	assert(playback[nextCut] and playback[nextCut].airborne, "Cut did not start during the jump")
+end
+
+local function attack(target: Player, move: string, offset: Vector3, jumping: boolean)
 	local character = assert(player.Character, "Missing attacker")
 	local body = root(player)
 	settled(function()
@@ -212,7 +252,17 @@ local function attack(target: Player, move: string, offset: Vector3)
 	end, "Attacker did not see the starting pose")
 	table.clear(moves)
 	table.clear(playback)
-	if move == "Finisher" then
+	if move == "Sweep" then
+		-- Keep facing away during the opener. Only a grounded sweep turns to hit.
+		pressAttack()
+		task.wait(0.38)
+		if not jumping then
+			body.CFrame = CFrame.new(body.Position)
+		end
+	end
+	if jumping then
+		jumpAttack(character, body)
+	elseif move == "Finisher" then
 		-- Face away through both contact windows. Only the third cut can connect.
 		pressAttack()
 		task.wait(0.075)
@@ -225,23 +275,7 @@ local function attack(target: Player, move: string, offset: Vector3)
 		local sweepEnd = runtime.swordChain.sweepEndSeconds / runtime.swordPlaybackSpeed
 		task.wait(math.max(0, playback[2].startedAt + sweepEnd + 0.02 - os.clock()))
 		body.CFrame = CFrame.new(body.Position)
-	elseif move == "Slam" or move == "LinkedSlam" then
-		if move == "LinkedSlam" then
-			pressAttack()
-			task.wait(0.38)
-		end
-		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-		local ground = body.Position.Y
-		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-		local deadline = os.clock() + 1
-		repeat
-			step:Wait()
-			assert(os.clock() < deadline, "Jump failed")
-		until humanoid.FloorMaterial == Enum.Material.Air and body.Position.Y > ground + 0.5
-		task.wait(0.13)
-		assert(humanoid.FloorMaterial == Enum.Material.Air, "Landed before tap")
-	end
-	if move ~= "Finisher" then
+	else
 		pressAttack()
 	end
 	-- Include landing, possible duplicate confirmations and the full chain window.
@@ -257,19 +291,24 @@ local function attack(target: Player, move: string, offset: Vector3)
 	channel:FireServer("Done", table.concat(moves, "/"), sequence, cadence)
 end
 
-channel.OnClientEvent:Connect(function(target: Player?, move: string, offset: Vector3)
+channel.OnClientEvent:Connect(function(target: Player?, move: string, offset: Vector3, jump: boolean?)
 	local ok, reason = pcall(function()
 		if target then
-			attack(target, move, offset)
+			attack(target, move, offset, jump == true)
 		else
-			local gui = player.PlayerGui:WaitForChild("CombatActionGui")
-			local actions = gui:WaitForChild("CombatActions") :: GuiObject
-			local button = actions:WaitForChild("SecondaryShieldButton") :: GuiButton
-			settled(function()
-				return actions.Visible and button.Interactable and strength(player) == 3
-			end, "Shield button unavailable")
-			local center = button.AbsolutePosition + button.AbsoluteSize / 2
-			touch:SendTouch(2, Enum.UserInputState.Begin, center)
+			if gamepadTrial then
+				gamepadBinding("Guard", Enum.KeyCode.ButtonL2):Fire(true)
+			else
+				local gui = player.PlayerGui:WaitForChild("CombatActionGui")
+				local actions = gui:WaitForChild("CombatActions") :: GuiObject
+				local button = actions:WaitForChild("SecondaryShieldButton") :: GuiButton
+				settled(function()
+					return actions.Visible and button.Interactable and strength(player) == 3
+				end, "Shield button unavailable")
+				local center = button.AbsolutePosition + button.AbsoluteSize / 2
+				local finger = assert(touch, "Touch input unavailable")
+				finger:SendTouch(2, Enum.UserInputState.Begin, center)
+			end
 			settled(function()
 				return raiseSpeed > 0 and holdSpeed > 0
 			end, "Missing Shield animation")
@@ -283,27 +322,26 @@ channel.OnClientEvent:Connect(function(target: Player?, move: string, offset: Ve
 	end
 end)
 local ok, reason = pcall(function()
-	local gui = player.PlayerGui:WaitForChild("CombatActionGui") :: ScreenGui
 	settled(function()
 		return game:IsLoaded() and not player.PlayerGui:FindFirstChild("LoadingScreen")
 	end, "Client did not load")
-	-- Wake touch outside the Arena. Simulated clients may need the first input to enable it.
-	pressAttack()
-	settled(function()
-		return gui.Enabled
-	end, "Select a phone in Studio's device simulator")
+	if gamepadTrial then
+		trigger = gamepadBinding("Attack", Enum.KeyCode.ButtonR2)
+	else
+		local gui = player.PlayerGui:WaitForChild("CombatActionGui") :: ScreenGui
+		local input = game:GetService("UserInputService")
+		local finger = (input:CreateVirtualInput() :: unknown) :: TouchInput
+		assert(finger, "Virtual touch unavailable. Select a phone or enable gamepadTrial")
+		finger.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+		touch = finger
+		-- Wake touch outside the Arena. Simulated clients may need the first input to enable it.
+		pressAttack()
+		settled(function()
+			return gui.Enabled
+		end, "Select a phone in Studio's device simulator")
+	end
 	watchFreeze()
 	watchPlayback()
-	if gamepadTrial then
-		-- Drive the live attack action without replacing its real trigger binding.
-		local action = storage:WaitForChild("CombatGamepad"):WaitForChild("Attack") :: InputAction
-		local hardware = action:WaitForChild("Trigger") :: InputBinding
-		assert(hardware.KeyCode == Enum.KeyCode.ButtonR2, "Wrong controller attack binding")
-		local binding = Instance.new("InputBinding")
-		binding.Type = Enum.InputBindingType.Scriptable
-		binding.Parent = action
-		trigger = binding
-	end
 end)
 channel:FireServer(if ok then "Ready" else "Error", tostring(reason))
 ]==]
@@ -315,7 +353,7 @@ if not game:GetService("RunService"):IsStudio() or test:GetTestArgs() ~= "SwordM
 	return
 end
 
-local progress = "waiting for two touch clients"
+local progress = "waiting for two clients"
 local function run()
 	local channel = Instance.new("RemoteEvent")
 	channel.Name = "SwordMovesTrial"
@@ -326,7 +364,7 @@ local function run()
 	local cadence = ""
 	local guardReady = false
 	local sequence = 0
-	local hits, reactions, landings = {}, {}, {}
+	local hits, reactions = {}, {}
 	local freezes: { [Player]: number } = {}
 	type Release = { seconds: number, frames: number, drift: number, handDrift: number }
 	local releases: { [Player]: Release } = {}
@@ -342,8 +380,6 @@ local function run()
 			guardReady = true
 		elseif event == "Impact" and player == ready[1] then
 			table.insert(hits, value)
-		elseif event == "Land" and player == ready[1] then
-			table.insert(landings, value)
 		elseif event == "Reaction" and player == ready[2] then
 			table.insert(reactions, value)
 		elseif event == "Freeze" then
@@ -391,19 +427,29 @@ local function run()
 	local results = { string.format("Attacker ping %.0f ms", attacker:GetNetworkPing() * 1000) }
 	local seconds = require(storage.Shared.Configurations.CombatRuntime).hitStop.durationSeconds
 	assert(seconds == 0.05, "Expected a shared 50 ms freeze")
-	local trials = {
-		{ move = "Opener", distance = 4, away = false, hits = 1, block = 0 },
-		{ move = "Finisher", distance = 4, away = true, hits = 1, block = 0 },
-		{ move = "Slam", distance = 4, away = false, hits = 1, block = 0 },
-		-- Behind the attacker, only the landing can connect.
-		{ move = "Slam", distance = 4, away = true, hits = 1, block = 0 },
-		{ move = "LinkedSlam", distance = 4, away = true, hits = 1, block = 0 },
-		{ move = "Slam", distance = 5.5, away = true, hits = 0, block = 0 },
-		{ move = "Finisher", distance = 4, away = true, hits = 1, block = 1 },
-		{ move = "Slam", distance = 4, away = true, hits = 1, block = 2 },
+	type Trial = {
+		move: string,
+		distance: number,
+		away: boolean,
+		hits: number,
+		jump: boolean?,
+		guard: boolean?,
 	}
+	local trials: { Trial } = {
+		{ move = "Opener", distance = 4, away = false, hits = 1 },
+		{ move = "Sweep", distance = 4, away = true, hits = 1 },
+		{ move = "Finisher", distance = 4, away = true, hits = 1 },
+		-- Leave room for the forward hand. This checks a clear miss, not maximum reach.
+		{ move = "Opener", distance = 10, away = false, hits = 0 },
+		-- A nearby fighter behind the attacker must be safe on landing, even under guard.
+		{ move = "Opener", distance = 4, away = true, hits = 0, jump = true },
+		{ move = "Sweep", distance = 4, away = true, hits = 0, jump = true, guard = true },
+		{ move = "Finisher", distance = 4, away = true, hits = 1, guard = true },
+		{ move = "Opener", distance = 4, away = false, hits = 1, guard = true },
+	}
+	local blocks = 0
 	for index, trial in trials do
-		progress = index .. " " .. trial.move
+		progress = index .. (if trial.jump then " jumping " else " ") .. trial.move
 		local origin = CFrame.new(((index - 1) % 4 - 1) * 12, -13, 0)
 		local offset = Vector3.zAxis * (if trial.away then trial.distance else -trial.distance)
 		local reverse = CFrame.Angles(0, math.pi, 0)
@@ -418,7 +464,7 @@ local function run()
 		settled(function()
 			return aligned(attacker, defender, offset)
 		end, "Server did not see the starting pose")
-		if trial.block == 1 then
+		if trial.guard and not guardReady then
 			channel:FireClient(defender, nil, "Guard", offset)
 			settled(function()
 				assert(not failure, failure or "")
@@ -430,23 +476,21 @@ local function run()
 		table.clear(releases)
 		table.clear(movement)
 		table.clear(hits)
-		table.clear(landings)
 		table.clear(reactions)
 		table.clear(starts)
 		table.clear(reports)
-		channel:FireClient(attacker, defender, trial.move, offset)
+		channel:FireClient(attacker, defender, trial.move, offset, trial.jump)
 		repeat
 			task.wait()
 			assert(not failure, failure or "")
 		until accepted ~= nil
-		local slam = trial.move == "Slam" or trial.move == "LinkedSlam"
 		local expected = if trial.move == "Finisher" then "Opener/Sweep/Finisher"
-			elseif trial.move == "LinkedSlam" then "Opener/Slam" else trial.move
+			elseif trial.move == "Sweep" then "Opener/Sweep" else "Opener"
 		local summary = string.format(
 			"%s at %.1f (%s)  %d starts  %d reports  %d impacts  %d reactions  %d charges",
 			tostring(accepted),
 			trial.distance,
-			if trial.away then "turned away" else "front",
+			if trial.jump then "jump facing away" elseif trial.away then "turned to hit" else "front",
 			#starts,
 			#reports,
 			#hits,
@@ -454,11 +498,6 @@ local function run()
 			strength(defender)
 		)
 		table.insert(results, summary .. cadence)
-		assert(#landings == (if slam then 1 else 0), summary .. "  Landings " .. #landings)
-		if landings[1] then
-			assert(landings[1].sequence == sequence, summary)
-			summary ..= "  Landing " .. tostring(landings[1].position) .. "  Defender " .. tostring(b.Position)
-		end
 		assert(accepted == expected and #starts == #string.split(expected, "/"), summary)
 		assert(starts[#starts].sequence == sequence, summary)
 		for i = 2, #starts do
@@ -481,15 +520,16 @@ local function run()
 			end
 		end
 		assert(#movement == trial.hits, "Post-freeze movement count. " .. summary)
-		assert(strength(attacker) == 3 and strength(defender) == 3 - trial.block, summary)
-		if slam and trial.away then
-			assert(#reports == 0, "Unexpected blade report behind attacker. " .. summary)
-		else
-			assert(#reports == 1 and reports[1].sequence == sequence, summary)
+		if trial.guard then
+			assert(character:GetAttribute("ShieldGuarding") == true, "Guard dropped. " .. summary)
+			blocks += trial.hits
 		end
+		assert(strength(attacker) == 3 and strength(defender) == 3 - blocks, summary)
+		assert(#reports == trial.hits, summary)
 		if trial.hits == 1 then
 			local hit, reaction = hits[1], reactions[1]
-			local blocked = trial.block > 0
+			local blocked = trial.guard == true
+			assert(reports[1].sequence == sequence and hit.move == trial.move, summary)
 			assert(movement[1] == (if blocked then "ShieldGroundSlide" else "CombatLaunchForce"), summary)
 			assert(
 				hit.sequence == sequence and hit.hitId == reaction.hitId
@@ -497,7 +537,7 @@ local function run()
 					and reaction.character == character and hit.blocked == blocked,
 				summary
 			)
-			local velocity = if blocked then Vector3.new(0, 0, -(28 + 4 * trial.block))
+			local velocity = if blocked then Vector3.new(0, 0, -(28 + 4 * blocks))
 				else Vector3.new(0, 48, -36)
 			assert(
 				reaction.reactionType == (if blocked then "ShieldSlide" else "Launch")

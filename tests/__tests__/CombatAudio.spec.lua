@@ -9,7 +9,7 @@ local CombatAudio =
 local config = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
-local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher", "Slam" }
+local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher" }
 
 describe("Combat audio", function()
 	it("uses the accepted move for strikes and lets the Shield override every cut", function()

@@ -33,8 +33,8 @@ describe("Confirmed sword impact", function()
 		end
 	end)
 
-	it("retains the radial burst for a slam or a missing move", function()
-		expect(ImpactBurst.CutAngle("Slam", Vector3.xAxis, CFrame.identity)).toBeNil()
+	it("retains the radial burst for an unknown or missing move", function()
+		expect(ImpactBurst.CutAngle("Unknown", Vector3.xAxis, CFrame.identity)).toBeNil()
 		expect(ImpactBurst.CutAngle(nil, Vector3.xAxis, CFrame.identity)).toBeNil()
 	end)
 end)

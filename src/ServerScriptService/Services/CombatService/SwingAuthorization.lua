@@ -4,12 +4,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage.Shared.Types)
-local config = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
-local chain = config.swordChain
-local slam = config.swordSlam
+local chain = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).swordChain
 local CombatState = require(script.Parent.CombatState)
 local LoadoutUtil = require(script.Parent.LoadoutUtil)
-local SwordSlam = require(script.Parent.SwordSlam)
 
 local SwingAuthorization = {}
 
@@ -20,9 +17,6 @@ export type Swing = {
 	expiresAt: number,
 	reported: { [number]: boolean },
 	openedAt: number?,
-	jump: SwordSlam.Jump?,
-	landingDeadline: number?,
-	airPauses: number?,
 }
 
 export type Pending = {
@@ -30,8 +24,6 @@ export type Pending = {
 	selection: LoadoutUtil.Selection,
 	request: Types.CombatAttackRequest,
 	reports: { Types.CombatHitReport },
-	jump: SwordSlam.Jump?,
-	waitForJumpUntil: number?,
 }
 
 export type Attacks = { lastSequence: number, current: Swing?, pending: Pending? }
@@ -79,45 +71,6 @@ function SwingAuthorization.QueueReport(
 	table.insert(pending.reports, report)
 end
 
-function SwingAuthorization.InterruptSlam(attacks: Attacks)
-	if attacks.current and attacks.current.move == "Slam" then
-		attacks.current = nil
-	end
-	if attacks.pending and attacks.pending.request.slam then
-		attacks.pending = nil
-	end
-end
-
-function SwingAuthorization.ConfirmImpact(swing: Swing, now: number)
-	-- The owner can stop in mid-descent. Account only for real blade hits
-	-- before landing, without extending recovery, immunity or blade reports.
-	local deadline = swing.landingDeadline
-	local pauses = swing.airPauses or 0
-	if
-		swing.jump
-		and not swing.jump.landedAt
-		and deadline
-		and now <= deadline
-		and pauses < config.hitStop.maxPauses
-	then
-		swing.airPauses = pauses + 1
-		swing.landingDeadline = deadline + config.hitStop.durationSeconds
-	end
-end
-
-function SwingAuthorization.TakeLanding(swing: Swing, now: number): Vector3?
-	local jump = swing.jump
-	if not jump or not jump.position then
-		return nil
-	end
-	swing.jump = nil
-	return if swing.landingDeadline
-			and now <= swing.landingDeadline
-			and now <= swing.expiresAt
-		then jump.position
-		else nil
-end
-
 local function followUpStart(swing: Swing, now: number): number?
 	local openedAt = swing.openedAt
 	if not openedAt or now > openedAt + chain.expiresSeconds + chain.arrivalGraceSeconds then
@@ -128,35 +81,17 @@ end
 
 -- Reliable requests can arrive closer together than the player's two presses.
 -- Retain one early arrival, then repeat all live checks at the real deadline.
-function SwingAuthorization.Advance(attacks: Attacks, now: number, jump: SwordSlam.Jump?): Pending?
+function SwingAuthorization.Advance(attacks: Attacks, now: number): Pending?
 	local swing = attacks.current
 	if swing and now > swing.expiresAt and not followUpStart(swing, now) then
 		attacks.current = nil
 	end
 	local pending = attacks.pending
-	if not pending then
-		return nil
-	end
-	local waitUntil = pending.waitForJumpUntil
-	if waitUntil and not pending.jump then
-		if now > waitUntil then
-			attacks.pending = nil
-			return nil
-		end
-		if not jump then
-			return nil
-		end
-		pending.jump = jump
-	end
-	if now < pending.readyAt then
+	if not pending or now < pending.readyAt then
 		return nil
 	end
 	attacks.pending = nil
-	if pending.jump and pending.jump ~= jump then
-		return nil
-	end
-	local deadline = math.max(pending.readyAt + chain.arrivalGraceSeconds, waitUntil or 0)
-	return if now <= deadline then pending else nil
+	return if now <= pending.readyAt + chain.arrivalGraceSeconds then pending else nil
 end
 
 function SwingAuthorization.TryStart(
@@ -166,8 +101,7 @@ function SwingAuthorization.TryStart(
 	request: Types.CombatAttackRequest,
 	selection: LoadoutUtil.Selection,
 	tuning: CombatState.AttackTuning,
-	reportLifetime: number,
-	jump: SwordSlam.Jump?
+	reportLifetime: number
 ): boolean
 	if request.sequence <= attacks.lastSequence or attacks.pending or state.phase ~= "Lowered" then
 		return false
@@ -195,21 +129,12 @@ function SwingAuthorization.TryStart(
 	if now < readyAt - chain.earlyArrivalSeconds then
 		return false
 	end
-	if request.slam and jump and not SwordSlam.CanStart(jump, now) then
-		return false
-	end
-	if now < readyAt or (request.slam and not jump) then
-		-- A jump can replicate a few frames after its attack request. Never
-		-- spend the cooldown or authorize blade contacts without the jump.
+	if now < readyAt then
 		attacks.pending = {
 			readyAt = readyAt,
 			request = request,
 			reports = {},
 			selection = selection,
-			jump = if request.slam then jump else nil,
-			waitForJumpUntil = if request.slam and not jump
-				then now + slam.replicationGraceSeconds
-				else nil,
 		}
 		return false
 	end
@@ -217,14 +142,7 @@ function SwingAuthorization.TryStart(
 		return false
 	end
 	local swing = SwingAuthorization.new(request.sequence, selection, now + reportLifetime)
-	if request.slam and jump then
-		jump.used = true
-		swing.move = "Slam"
-		swing.jump = jump
-		swing.landingDeadline = now + slam.endSeconds + slam.replicationGraceSeconds
-	else
-		swing.move = move
-	end
+	swing.move = move
 	if swing.move == "Opener" or swing.move == "Sweep" then
 		swing.openedAt = now
 	end

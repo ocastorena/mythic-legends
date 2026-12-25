@@ -14,13 +14,11 @@ local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).pres
 local tuning = CombatRuntime.bladeTrail
 
 local BladeTrail = {}
-local WIDTH: { [string]: number } = { Opener = 0.38, Sweep = 0.33, Finisher = 0.46, Slam = 0.68 }
+local WIDTH: { [SharedTypes.SwordMove]: number } = { Opener = 0.38, Sweep = 0.33, Finisher = 0.46 }
 local IVORY = Color3.fromRGB(255, 255, 234)
 local BLUE = Color3.fromRGB(24, 103, 255)
 local SKY = Color3.fromRGB(70, 221, 255)
 local ICE = Color3.fromRGB(187, 247, 255)
-local GOLD = Color3.fromRGB(255, 196, 42)
-local AMBER = Color3.fromRGB(255, 110, 16)
 
 export type Sample = { time: number, grip: CFrame }
 
@@ -85,7 +83,7 @@ local function tipFrame(samples: { Sample }, i: number, tip: Vector3, blade: Vec
 	return CFrame.fromMatrix(p, x, z:Cross(x), z)
 end
 
-type Band = (number, CFrame, number, number) -> ()
+type Band = (number, CFrame, number) -> ()
 
 local function band(
 	root: Attachment,
@@ -99,7 +97,7 @@ local function band(
 	local nodes: { Attachment } = {}
 	local beams: { Beam } = {}
 	local lastWidth = 0
-	return function(i, frame, size, depth)
+	return function(i, frame, size)
 		local node = nodes[i]
 		if not node then
 			node = Instance.new("Attachment")
@@ -122,7 +120,7 @@ local function band(
 				beams[i - 1] = beam
 			end
 		end
-		node.WorldCFrame = frame - frame.UpVector * (inset * depth)
+		node.WorldCFrame = frame - frame.UpVector * (inset * size)
 		-- The inside hairline follows a tighter curve than the tip. Set each
 		-- interior handle from its own neighbors once both are available.
 		if faceCamera and inset > 0 and i > 2 then
@@ -217,50 +215,20 @@ function BladeTrail.Watch(
 	local root = scope:Add(Instance.new("Attachment"))
 	root.Name = "WoodenSlash"
 	local localSwing = character == Players.LocalPlayer.Character
-	local slam = move == "Slam"
 	local width = length * WIDTH[move]
 	local blade = (outer - inner).Unit
 	local bands: { Band } = {}
 	if not reduced then
 		table.insert(
 			bands,
-			band(
-				root,
-				if slam then length * 0.36 else width * 0.5,
-				width,
-				if localSwing then 0.65 else 0.48,
-				if slam then GOLD else BLUE,
-				if slam then IVORY else SKY,
-				false
-			)
+			band(root, width * 0.5, width, if localSwing then 0.65 else 0.48, BLUE, SKY, false)
 		)
 		if localSwing then
-			table.insert(
-				bands,
-				band(
-					root,
-					if slam then length * 0.255 else width * 1.19,
-					0.07,
-					0.87,
-					if slam then AMBER else SKY,
-					IVORY,
-					true
-				)
-			)
+			table.insert(bands, band(root, width * 1.19, 0.07, 0.87, SKY, IVORY, true))
 		end
 	end
-	table.insert(
-		bands,
-		band(
-			root,
-			0,
-			if reduced then 0.1 elseif slam or move == "Finisher" then 0.2 else 0.16,
-			0.98,
-			if slam then IVORY else ICE,
-			IVORY,
-			true
-		)
-	)
+	local edge = if reduced then 0.1 elseif move == "Finisher" then 0.2 else 0.16
+	table.insert(bands, band(root, 0, edge, 0.98, ICE, IVORY, true))
 	local samples: { Sample } = {}
 	local elapsed = 0
 	local lastPosition = body.Position
@@ -300,14 +268,9 @@ function BladeTrail.Watch(
 		for i, sample in samples do
 			local frame = tipFrame(samples, i, outer, blade)
 			local progress = (sample.time - start) / (stop - start)
-			local size = if slam
-				then (if i == 1
-					then 0
-					else smooth(1 - (math.min(time, stop) + elapsed - sample.time) / fade))
-				else BladeTrail.Taper(progress, head, elapsed / fade)
-			local depth = if slam then 1 else size
+			local size = BladeTrail.Taper(progress, head, elapsed / fade)
 			for _, draw in bands do
-				draw(i, frame, size, depth)
+				draw(i, frame, size)
 			end
 		end
 		if not root.Parent then

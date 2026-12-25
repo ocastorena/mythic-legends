@@ -11,9 +11,9 @@ local stance = require(script.Parent.SwordStance)
 local sword = require(ReplicatedStorage.Shared.Configurations.Equipment).profiles.wooden_sword
 local markers = assert(sword.hitMarkers, "Missing wooden sword contact markers")
 
-export type Cut = "Sweep" | "Finisher" | "Slam"
-local cuts: { Cut } = { "Sweep", "Finisher", "Slam" }
-local weights = { Opener = 1, Sweep = 0.01, Finisher = 0.03, Slam = 0.05 }
+export type Cut = "Sweep" | "Finisher"
+local cuts: { Cut } = { "Sweep", "Finisher" }
+local weights = { Opener = 1, Sweep = 0.01, Finisher = 0.03 }
 
 local SwordSweep = {}
 
@@ -35,8 +35,6 @@ end
 function SwordSweep.Window(move: SharedTypes.SwordMove): (number, number)
 	if move == "Opener" then
 		return markers.startSeconds, markers.endSeconds
-	elseif move == "Slam" then
-		return runtime.swordSlam.startSeconds, runtime.swordSlam.endSeconds
 	elseif move == "Finisher" then
 		return chain.finisherStartSeconds, chain.finisherEndSeconds
 	end
@@ -233,12 +231,8 @@ end
 
 -- End each cut on the next one's first key. Only the entry from locomotion
 -- fades in. The action writer releases the visible finish if no press follows.
-local function standing(
-	time: number,
-	move: SharedTypes.SwordMove,
-	start: number,
-	stop: number
-): (Pose, number)
+function SwordSweep.Sample(time: number, move: SharedTypes.SwordMove): (Pose, number)
+	local start, stop = SwordSweep.Window(move)
 	local keys = if move == "Opener" then opener elseif move == "Sweep" then sweep else finisher
 	local load = if move == "Opener" then runtime.swordOpener.drawEndSeconds else 0
 	if time < start then
@@ -258,36 +252,6 @@ local function standing(
 	end
 	local u = math.clamp((time - stop) / (0.51 - stop), 0, 1)
 	return blend(keys[4], keys[5], u * (2 - u)), 1
-end
-
--- Drive down in the first part of the window, then brace with the tip
--- low as the character descends. Leave the root and jump motion alone.
-local function slam(time: number, start: number, stop: number): (Pose, number)
-	local u = smooth((time - start) / ((stop - start) * 0.4))
-	local wind = 1 - smooth(time / start)
-	local finish = smooth((time - stop) / 0.12)
-	local lean = 8 - 22 * u + 14 * finish
-	local lift = 132 - 79 * u - 40 * wind - 17 * finish
-	local bend = 19 - 11 * u + 23 * wind + 18 * finish
-	local pitch = 80 - 122 * u - 30 * wind + 50 * finish
-	return {
-		Waist = turn(0, 13, 0) * turn(lean, 0, 0),
-		Neck = turn(-lean, -10, 0),
-		RightShoulder = turn(lift, 0, 0),
-		RightElbow = turn(bend, 0, 0),
-		RightWrist = turn(pitch - lean - lift - bend, 0, -8),
-		LeftShoulder = turn(26 - 51 * u, 0, -34),
-		LeftElbow = turn(20, 0, 0),
-	},
-		(1 - wind) * (1 - finish)
-end
-
-function SwordSweep.Sample(time: number, move: SharedTypes.SwordMove): (Pose, number)
-	local start, stop = SwordSweep.Window(move)
-	if move == "Slam" then
-		return slam(time, start, stop)
-	end
-	return standing(time, move, start, stop)
 end
 
 return table.freeze(SwordSweep)

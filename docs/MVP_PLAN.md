@@ -203,8 +203,9 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   trace. Its server distance alone could not establish contact. After checking both views,
   seven swings per setting connected once each with simulation off, 75 ms each way and
   the Standard Mobile (4G/LTE) preset. These included four Arena re-entries per setting.
-  Each 7-stud control missed. The [Studio regression test](../tools/StudioSwordContact.lua)
-  checks both players' first swings and a miss without changing gameplay.
+  Each 7-stud control missed with the earlier idle pose. In the combat stance a forward
+  hand can meet the blade at 7.5 studs. The [Studio regression test](../tools/StudioSwordContact.lua)
+  checks both players' first swings and uses 10 studs for a clear miss.
 - [x] **Check moving and jumping targets.** A runner's head grazed the padded contact box
   about 303 ms into a swing. Testing earlier blade positions against the latest head position
   missed the overlap. The detector now samples both at the same instant. In 36 scripted
@@ -263,15 +264,13 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   the phone simulator across simulated 4G and 3G connections. Checkpoints included steering,
   buffered attacks and guard input during recovery. Hard landings take 200 ms to recover
   and short drops take 100 ms.
-- [x] **Check the third cut and jump slam.** On two simulated phones at 126 ms ping, the
-  rising slash and slam matched the opener's launch of 36 horizontal and 48 vertical studs
-  per second. Each block spent one charge. The landing alone hit at 4 studs and missed
-  at 5.5. The blade and landing together produced one reaction.
+- [x] **Check sword cuts during normal jumps.** Two Studio clients verified that jumping
+  preserves the opener and linked sweep. Facing away at 4 studs, both landings produced
+  no reports, reactions, pauses or Shield cost. Direct blade hits with each cut launched
+  at 36 horizontal and 48 vertical studs per second. Each block spent one charge.
 - [x] **Check paired hit freezes.** Two simulated phones with 4G latency verified that the
   attacker and defender pause on contact and release before launch or slide. A miss did
-  not pause either player. At 133 ms ping, a four-player slam reached three opponents,
-  including one who blocked. Each defender paused once, the attacker paused twice and
-  the last hold on every client lasted three physics frames with no root or hand drift.
+  not pause either player.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Try quick double taps and off-center running targets. Check that the opener leaves
   movement and camera control intact and the sweep follows the player's new facing.

@@ -36,7 +36,6 @@ local LoadoutRequestsConfiguration =
 local LoadoutCommands = require(script.LoadoutCommands)
 local LoadoutUtil = require(script.LoadoutUtil)
 local SwingAuthorization = require(script.SwingAuthorization)
-local SwordSlam = require(script.SwordSlam)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local lifecycle = ServiceLifecycle.new("CombatService")
 local presentation: { Clear: (Model) -> (), Rebuild: (Model) -> () }
@@ -72,7 +71,6 @@ type CombatRuntime = {
 	immunityUntil: number,
 	guardShield: LoadoutUtil.Selection?,
 	attacks: SwingAuthorization.Attacks,
-	slam: SwordSlam.State,
 	character: Model?,
 	movement: MovementRestrictions.MovementRestrictions?,
 }
@@ -94,13 +92,6 @@ local startAttackLimiter = RateLimiter.new(8, 4)
 -- Seven opponents per cut, with room for a full chain arriving together.
 local reportHitLimiter =
 	RateLimiter.new(21, 7 / CombatRuntimeConfiguration.swordChain.followUpSeconds)
--- Use the same floor geometry as Earth, with the slam's own takeoff threshold.
--- The owner can replicate several studs/s of upward settling after a fast descent.
-local slamProbe: EarthLanding.Tuning = {
-	supportAllowanceStuds = CombatRuntimeConfiguration.earthLanding.supportAllowanceStuds,
-	minimumGroundNormalY = CombatRuntimeConfiguration.earthLanding.minimumGroundNormalY,
-	takeoffVelocityStudsPerSecond = CombatRuntimeConfiguration.swordSlam.minRiseSpeed,
-}
 
 local function getNumber(value: unknown, fallback: number, minimum: number, maximum: number): number
 	if type(value) ~= "number" or value ~= value then
@@ -154,7 +145,6 @@ local function getRuntime(player: Player): CombatRuntime
 		immunityUntil = 0,
 		guardShield = nil,
 		attacks = { lastSequence = 0 },
-		slam = {},
 		character = player.Character,
 		movement = nil,
 	}
@@ -450,7 +440,8 @@ local function handleMeleeSwing(
 	if
 		type(payload.sequence) ~= "number"
 		or not CombatMath.IsValidSequence(payload.sequence, MAX_SEQUENCE)
-		or (payload.slam ~= nil and type(payload.slam) ~= "boolean")
+		-- A request for the retired move must not spend a normal cut's cooldown.
+		or payload.slam ~= nil
 		or (
 			previousSequence ~= nil
 			and (
@@ -479,17 +470,12 @@ local function handleMeleeSwing(
 	local profile = selection.item.profile
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
-	if payload.slam and runtime.slam.launchUntil then
-		return false
-	end
 	local yaw = payload.aimYaw
 	local request: Types.CombatAttackRequest = {
 		sequence = payload.sequence,
 		previousSequence = previousSequence,
-		slam = payload.slam == true,
 		character = character,
 		aimYaw = if previousSequence == nil
-				and not payload.slam
 				and type(yaw) == "number"
 				and math.abs(yaw)
 					<= math.rad(CombatRuntimeConfiguration.swordOpener.maxYawDegrees)
@@ -520,8 +506,7 @@ local function handleMeleeSwing(
 				cooldownSeconds = cooldown,
 				durationSeconds = duration,
 			},
-			window + 0.75,
-			runtime.slam.jump
+			window + 0.75
 		)
 	then
 		return false
@@ -618,8 +603,7 @@ local function applySwordHit(
 	target: Player,
 	sequence: number,
 	expectedAttacker: unknown,
-	expectedTarget: unknown,
-	landingPosition: Vector3?
+	expectedTarget: unknown
 )
 	local attackerCharacter, _, attackerRoot = getAliveR15Character(player)
 	local targetCharacter, _, targetRoot = getAliveR15Character(target)
@@ -630,7 +614,6 @@ local function applySwordHit(
 		or not targetCharacter
 		or expectedTarget ~= targetCharacter
 		or not targetRoot
-		or (landingPosition and not SwordSlam.InRange(landingPosition, targetRoot.Position))
 		or not isCharacterInArena(attackerCharacter)
 		or not isCharacterInArena(targetCharacter)
 	then
@@ -741,12 +724,6 @@ local function applySwordHit(
 	end
 	local immunity = getNumber(Equipment.combat.knockbackImmunitySeconds, 0.65, 0, 5)
 	targetRuntime.immunityUntil = now + immunity
-	SwingAuthorization.ConfirmImpact(authorization, now)
-	if not blocked then
-		SwingAuthorization.InterruptSlam(targetRuntime.attacks)
-		-- If the launch cannot take off, stop waiting once immunity ends.
-		SwordSlam.Launched(targetRuntime.slam, targetRuntime.immunityUntil)
-	end
 	-- Give other attackers a deadline so a delayed flag update cannot extend
 	-- local immunity. The server still validates every report against os.clock.
 	targetCharacter:SetAttribute("KnockbackImmuneUntil", workspace:GetServerTimeNow() + immunity)
@@ -788,59 +765,6 @@ local function handleHitReport(player: Player, input: unknown)
 	local target = Players:GetPlayerByUserId(payload.targetUserId)
 	if target and target ~= player then
 		applySwordHit(player, target, payload.sequence, payload.character, payload.targetCharacter)
-	end
-end
-
-local function observeJump(player: Player, runtime: CombatRuntime, now: number)
-	local character, humanoid, root = getAliveR15Character(player)
-	if not character or character ~= runtime.character or not humanoid or not root then
-		return
-	end
-	local state = runtime.slam
-	local motion = humanoid:GetState()
-	local rising =
-		SwordSlam.IsRising(state, now, motion, root.Position.Y, root.AssemblyLinearVelocity.Y)
-	if not rising and not state.jump and not state.launchUntil then
-		return
-	end
-	local supported = not rising
-		and (not state.jump or not state.jump.landedAt)
-		and SwordSlam.IsSupported(EarthLanding.Sample(character, humanoid, root, slamProbe), motion)
-	SwordSlam.Observe(state, now, rising, supported, root.Position)
-end
-
-local function resolveSlamLanding(player: Player, runtime: CombatRuntime, now: number)
-	local swing = runtime.attacks.current
-	if not swing or not swing.jump then
-		return
-	end
-	local position = SwingAuthorization.TakeLanding(swing, now)
-	if not position or not isPositionInArena(position) then
-		return
-	end
-	local character = getAliveR15Character(player)
-	if
-		not character
-		or runtime.character ~= character
-		or character:GetAttribute("CombatReady") ~= true
-		or not isCharacterInArena(character)
-	then
-		return
-	end
-	local selection = getEquippedPrimary(player, character)
-	if not selection or not LoadoutUtil.Same(selection, swing.selection) then
-		return
-	end
-	combatImpact:FireAllClients({
-		kind = "SlamLanding",
-		character = character,
-		position = position,
-		sequence = swing.sequence,
-	})
-	for _, target in Players:GetPlayers() do
-		if target ~= player and not swing.reported[target.UserId] then
-			applySwordHit(player, target, swing.sequence, character, target.Character, position)
-		end
 	end
 end
 
@@ -1164,18 +1088,16 @@ function CombatService.Start()
 	local stateAccumulator = 0
 	trove:Connect(RunService.Heartbeat, function(deltaTime: number)
 		local now = os.clock()
-		-- Landing observation runs every server frame, independently of throttled publication.
+		-- Earth landing observation runs every frame, independently of throttled publication.
 		-- Its token and character identity remain fixed across subsequent hits/equipment/Arena changes.
 		for player, runtime in runtimes do
 			observeEarth(player, runtime, now)
-			observeJump(player, runtime, now)
-			local pending = SwingAuthorization.Advance(runtime.attacks, now, runtime.slam.jump)
+			local pending = SwingAuthorization.Advance(runtime.attacks, now)
 			if pending and handleMeleeSwing(player, pending.request, pending.selection) then
 				for _, report in pending.reports do
 					handleHitReport(player, report)
 				end
 			end
-			resolveSlamLanding(player, runtime, now)
 			-- A marker can arrive just before its minimum. Publish on the first eligible
 			-- frame instead of waiting up to another full state observation interval.
 			local state = runtime.accounting

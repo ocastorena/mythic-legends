@@ -407,44 +407,11 @@ function VFX.Start()
 		end
 	)
 
-	local function slamLanding(character: Model, position: Vector3, sequence: number)
-		local attacker = Players:GetPlayerFromCharacter(character)
-		if not attacker then
-			return
-		end
-		local exclude: { Instance } = {}
-		for _, player in Players:GetPlayers() do
-			if player.Character then
-				table.insert(exclude, player.Character)
-			end
-		end
-		local params = RaycastParams.new()
-		params.FilterDescendantsInstances = exclude
-		params.RespectCanCollide = true
-		local floor = workspace:Raycast(position, -Vector3.yAxis * 7, params)
-		if not floor or floor.Normal.Y <= landing.minimumGroundNormalY then
-			return
-		end
-		play(lifetime, "land", floor.Position, attacker == localPlayer, sequence, nil)
-	end
-
 	lifetime:Add(combatImpact.OnClientEvent:Connect(function(rawPayload: unknown)
 		if type(rawPayload) ~= "table" then
 			return
 		end
 		local payload = rawPayload :: { [string]: unknown }
-		if payload.kind == "SlamLanding" then
-			local character = payload.character
-			if
-				typeof(character) == "Instance"
-				and character:IsA("Model")
-				and typeof(payload.position) == "Vector3"
-				and type(payload.sequence) == "number"
-			then
-				slamLanding(character, payload.position, payload.sequence)
-			end
-			return
-		end
 		local target = type(payload.targetUserId) == "number"
 			and Players:GetPlayerByUserId(payload.targetUserId)
 		local character = target and target.Character

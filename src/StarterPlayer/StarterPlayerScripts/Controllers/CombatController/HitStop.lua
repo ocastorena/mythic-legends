@@ -38,11 +38,7 @@ function HitStop.Bind(
 		then
 			return
 		end
-		-- A server-confirmed landing may reach a player outside the blade path.
-		if action == "SwingImpact" and not reported[userId] then
-			reported[userId] = character
-		end
-		if reported[userId] == character then
+		if character and reported[userId] == character then
 			confirmed[userId] = true
 			resolved = true
 			if action == "SwingImpact" and count < tuning.maxPauses then
@@ -51,7 +47,7 @@ function HitStop.Bind(
 		end
 	end)
 	scope:Connect(RunService.PreAnimation, function()
-		-- A landing can arrive after recovery. Allow the usual reply margin.
+		-- A blade report can still be awaiting confirmation after the clip.
 		-- Guard and the next attack dispose of this listener immediately.
 		local now = os.clock()
 		if not track.IsPlaying and now >= listenUntil and not HitFreeze.Active(attacker) then

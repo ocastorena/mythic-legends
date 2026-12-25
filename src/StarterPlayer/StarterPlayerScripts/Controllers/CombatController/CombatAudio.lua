@@ -27,14 +27,12 @@ function CombatAudio.Impact(
 		return "sweepHit"
 	elseif move == "Finisher" then
 		return "finisherHit"
-	elseif move == "Slam" then
-		return "slamHit"
 	end
 	return "hit"
 end
 
 function CombatAudio.Group(cue: Cue): string
-	if cue == "Opener" or cue == "Sweep" or cue == "Finisher" or cue == "Slam" then
+	if cue == "Opener" or cue == "Sweep" or cue == "Finisher" then
 		return "swing"
 	elseif cue == "land" or cue == "softLand" then
 		return "land"

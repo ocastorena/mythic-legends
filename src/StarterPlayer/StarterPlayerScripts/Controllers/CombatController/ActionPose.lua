@@ -285,11 +285,16 @@ local function bindActions(
 			end
 			-- Keep the finish alive across a short gap between timing tracks. A
 			-- later action replaces this cosmetic release immediately.
-			if not track.IsPlaying then
-				local finish = release or table.clone(pose)
-				release = finish
+			if not track.IsPlaying and not release then
+				release = table.clone(pose)
+			end
+			for name, frame in base do
+				pose[name] = frame
+			end
+			if release then
 				-- Give a new stride or jump its legs back as movement resumes.
-				elapsed += dt * (2 - plantWeight(humanoid))
+				local support = plantWeight(humanoid)
+				elapsed += dt * (2 - support)
 				local alpha = smooth((elapsed - hold) / 0.15)
 				if alpha >= 1 then
 					current = nil
@@ -297,16 +302,10 @@ local function bindActions(
 					sample = nil
 					return
 				end
-				for name, frame in base do
-					local held = finish[name]
-					pose[name] = if held then held:Lerp(frame, alpha) else frame
-				end
+				SwingAnimation.BlendFrom(pose, release, alpha, support)
 				return
 			end
 			local t = track.TimePosition
-			for name, frame in base do
-				pose[name] = frame
-			end
 			if move == "Opener" then
 				-- Observers can receive the aim correction slightly after the track.
 				if aimYaw == nil and t < runtime.bladeTrail.startSeconds then
@@ -320,7 +319,7 @@ local function bindActions(
 					end
 				end
 			end
-			if move ~= "Slam" and track.Speed ~= 0 then
+			if track.Speed ~= 0 then
 				plant += math.clamp(plantWeight(humanoid) - plant, -dt * 10, dt * 10)
 			end
 			SwingAnimation.Apply(
@@ -388,9 +387,7 @@ local function bindActions(
 			CombatMovement.Advance(movement, velocity, humanoid.WalkSpeed, dt)
 			local weight = 1
 			if track and clip == "Swing" and track.IsPlaying then
-				weight = if lastCut == "Slam"
-					then 0
-					else CombatMovement.DrawWeight(track.TimePosition)
+				weight = CombatMovement.DrawWeight(track.TimePosition)
 			elseif track and clip == "Hold" then
 				weight = 0
 			end

@@ -266,7 +266,7 @@ available through its existing free action.
 - **Keyboard/mouse:** Left click attacks with the equipped Primary Weapon. Hold the right mouse
   button or `F` to guard with the equipped Shield in the Arena. Right-drag still rotates
   the camera, including during guard. There are no launch Hotbar bindings.
-- **Gamepad** — Pull RT/R2 for each cut or pull it during a jump to slam. Hold LT/L2 to
+- **Gamepad** — Pull RT/R2 for each sword cut. Hold LT/L2 to
   guard and release to lower the Shield. Touch combat stays available on a paired phone.
   Movement, camera and jump use Roblox's standard controls. Y/Triangle toggles Inventory
   and X/Square toggles Shop. A visible world prompt using X/Square takes priority.
@@ -462,7 +462,7 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
 - Left mouse down, a right-trigger press or a short mobile playfield tap starts one swing.
   Holding the trigger does not repeat attacks. Touch input waits for lift to distinguish
   a tap from a camera drag. Long presses, pinches, drags and taps on UI controls do not attack.
-- All four sword attacks play at 1.5× speed. Guard recovery and the 50 ms impact
+- All three sword attacks play at 1.5× speed. Guard recovery and the 50 ms impact
   pause are independent of playback speed.
 - The opener draws quickly and cuts diagonally down toward the shield side.
   On both mobile and desktop, the upper body can turn
@@ -477,12 +477,9 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   previous cut starts. Misses can blend into the next cut once the blade clears its
   arc. Hits and blocks finish their animation and hit-stop first. Guard, Arena exit or
   Equipment changes end the chain. After the third cut, the normal one-second cooldown applies.
-- Press attack during a jump to drive the sword down and accelerate the descent. This can
-  replace the next cut and ends the chain. Allow one slam per jump. An enemy launch cannot
-  trigger it. Landing plays a sound and hits opponents within 4.75 studs without a
-  ground effect. The blade and landing together can hit each opponent only once.
-  Both use the same sword knockback, Shield costs, immunity and elemental effects
-  as the opener.
+- During a normal jump, attack to start or continue the same three-cut sequence.
+  Swinging leaves the jump arc intact. Only blade contact can hit an opponent.
+  Landing on its own has no combat effect.
 - Remember one fresh attack during the last 0.15 seconds of normal cooldown or while
   the Shield finishes lowering after a deliberate release, provided the cooldown is
   already in that window or over. A new Shield hold takes priority. Tapping during

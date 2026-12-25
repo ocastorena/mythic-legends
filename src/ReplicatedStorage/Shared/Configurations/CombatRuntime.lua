@@ -12,7 +12,6 @@ export type ImpactCue =
 	| "hit"
 	| "sweepHit"
 	| "finisherHit"
-	| "slamHit"
 	| "block"
 	| "exhausted"
 	| "launch"
@@ -74,10 +73,6 @@ local swingAudio: { [SharedTypes.SwordMove]: { AudioLayer } } = {
 		layer(RUSH, 0.089, 0.383, 0.37, 1.18),
 		layer(RING, 0.004, 0.39, 0.36, 1.39, 0.032),
 	},
-	Slam = {
-		layer(RUSH, 0.057, 0.437, 0.37, 0.92),
-		layer(SWISH, 0.035, 0.275, 0.41, 0.82),
-	},
 }
 
 local impactAudio: { [ImpactCue]: { AudioLayer } } = {
@@ -94,10 +89,6 @@ local impactAudio: { [ImpactCue]: { AudioLayer } } = {
 		layer(nil, 0.218, 0.57, 0.41, 0.98),
 		layer(PUNCH, 0.016, 0.36, 0.47, 0.85),
 		layer(RING, 0.029, 0.47, 0.26, 1.72, HIT_STOP_SECONDS),
-	},
-	slamHit = {
-		layer(nil, 0.218, 0.49, 0.34, 0.91),
-		layer(THUMP, 0.013, 0.346, 0.52, 0.83),
 	},
 	block = {
 		layer(CLANG, 0, 0.36, 0.25, 1.55),
@@ -157,15 +148,6 @@ return FreezeUtil.DeepFreeze({
 		sweepDegrees = 140,
 		finisherStartSeconds = 5 / 30,
 		finisherEndSeconds = 11 / 30,
-	},
-	swordSlam = {
-		startSeconds = 0.10,
-		endSeconds = 0.40,
-		descentSpeed = 40,
-		radiusStuds = 4.75,
-		heightToleranceStuds = 3,
-		minRiseSpeed = 8,
-		replicationGraceSeconds = 0.12,
 	},
 	-- Keep nearby fights readable without masking the local player's swing.
 	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },

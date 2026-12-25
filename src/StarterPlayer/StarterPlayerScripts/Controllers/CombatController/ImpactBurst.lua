@@ -155,7 +155,7 @@ local function strike(
 			}
 		end
 	else
-		-- The airborne slam keeps its radial impact.
+		-- A missing or unrecognized move has no reliable cut direction.
 		points = {
 			stroke(0, 5.2, 1.3, STRIKE),
 			stroke(34, 3.3, 0.77, STRIKE),

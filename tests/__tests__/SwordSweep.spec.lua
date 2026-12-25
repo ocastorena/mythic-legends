@@ -22,7 +22,7 @@ describe("Sword poses", function()
 	it(
 		"identifies each swing by replicated target weight, including small rounding errors",
 		function()
-			local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher", "Slam" }
+			local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher" }
 			for _, move in moves do
 				local weight = SwordSweep.Weight(move)
 				expect(SwordSweep.Move(weight)).toBe(move)
@@ -68,22 +68,8 @@ describe("Sword poses", function()
 		expect(blade("Finisher", (first + last) / 2).Z < -0.95).toBe(true)
 	end)
 
-	it("drives the overhead blade down, then holds it through the descent", function()
-		local first, last = runtime.swordSlam.startSeconds, runtime.swordSlam.endSeconds
-		local direction = blade("Slam", first)
-		expect(direction.Y > 0.95).toBe(true)
-		local brace = first + (last - first) * 0.4
-		for i = 1, 12 do
-			local nextDirection = blade("Slam", first + (brace - first) * i / 12)
-			expect(nextDirection.Y < direction.Y and nextDirection.Z < 0).toBe(true)
-			direction = nextDirection
-		end
-		expect(direction.Y < -0.6 and direction.Z < -0.7).toBe(true)
-		expect((direction - blade("Slam", last)).Magnitude < 0.001).toBe(true)
-	end)
-
-	it("preserves the held pose through hit-stop and leaves the slam independent", function()
-		local cuts: { SwordSweep.Cut } = { "Sweep", "Finisher", "Slam" }
+	it("preserves the held pose through hit-stop for all three cuts", function()
+		local cuts: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher" }
 		for _, move in cuts do
 			local first, last = SwordSweep.Window(move)
 			local _, start = SwordSweep.Sample(0, move)
@@ -91,10 +77,10 @@ describe("Sword poses", function()
 			local b = SwordSweep.Sample((first + last) / 2, move)
 			local _, finish = SwordSweep.Sample(16 / 30, move)
 			expect(start).toBe(0)
-			expect(finish).toBe(if move == "Slam" then 0 else 1)
+			expect(finish).toBe(1)
 			expect(a.RightWrist).toBe(b.RightWrist)
-			expect(a.Root ~= nil).toBe(move ~= "Slam")
-			expect(a.RightHip ~= nil).toBe(move ~= "Slam")
+			expect(a.Root).toBe(b.Root)
+			expect(a.RightHip).toBe(b.RightHip)
 		end
 	end)
 end)

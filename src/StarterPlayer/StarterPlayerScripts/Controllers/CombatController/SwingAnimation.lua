@@ -51,6 +51,16 @@ function SwingAnimation.AimWeight(state: State, t: number): number
 	return smooth((SETTLE_SECONDS - t) / (SETTLE_SECONDS - finish))
 end
 
+-- A jump can start between cuts or during release. Let the Animator keep
+-- moving the legs instead of carrying a planted foot into the air.
+function SwingAnimation.BlendFrom(pose: Pose, from: Pose, alpha: number, plant: number)
+	for name, previous in from do
+		if pose[name] and (plant > 0 or (name ~= "Root" and not LEGS[name])) then
+			pose[name] = previous:Lerp(pose[name], alpha)
+		end
+	end
+end
+
 -- The server still receives contact from the mounted sword. Reduce Motion
 -- can soften the leg pivot but must not change the attacking hand's path.
 function SwingAnimation.Apply(
@@ -65,7 +75,7 @@ function SwingAnimation.Apply(
 )
 	local keys, weight = SwordSweep.Sample(t, move)
 	local _, stop = SwordSweep.Window(move)
-	if move ~= "Slam" and t >= stop and not state.endSample then
+	if t >= stop and not state.endSample then
 		state.endSample = t
 	end
 	local from = state.from
@@ -113,11 +123,7 @@ function SwingAnimation.Apply(
 		if weight >= 1 then
 			state.from = nil
 		else
-			for name, previous in from do
-				if pose[name] then
-					pose[name] = previous:Lerp(pose[name], weight)
-				end
-			end
+			SwingAnimation.BlendFrom(pose, from, weight, plant)
 		end
 	end
 end

@@ -89,7 +89,7 @@ describe("Sword stance", function()
 					same(active[name], key)
 				end
 				expect(state.from).toBeNil()
-				expect(SwingAnimation.Begin(prior, "Slam", outgoing).from).toBeNil()
+				expect(SwingAnimation.Begin(prior, "Opener", outgoing).from).toBeNil()
 			end
 			expect(SwingAnimation.Begin("Finisher", "Opener", {}).from).toBeNil()
 		end
@@ -139,17 +139,38 @@ describe("Sword stance", function()
 		end
 	end)
 
-	it("softens a running stride and leaves the air pose and slam legs alone", function()
+	it("softens a running stride and leaves the jump animation on the legs", function()
 		for _, move in cuts do
 			local time = SwordSweep.Window(move)
 			local full = sample(move, time, 1, false)
 			local run = sample(move, time, 0.15, false)
 			expect(run.Root.Position.Magnitude < full.Root.Position.Magnitude).toBe(true)
-			same(sample(move, time, 0, false).RightKnee, CFrame.identity)
-			same(sample(move, time, 0, false).Root, CFrame.identity)
+			local airborne = sample(move, time, 0, false)
+			same(airborne.RightKnee, CFrame.identity)
+			same(airborne.Root, CFrame.identity)
+			same(airborne.RightWrist, full.RightWrist)
 		end
-		local slam = sample("Slam", 0.25, 1, false)
-		same(slam.Root, CFrame.identity)
-		same(slam.LeftHip, CFrame.identity)
+	end)
+
+	it("keeps jumping legs free through a linked draw and release", function()
+		for i = 1, 2 do
+			local prior, move = cuts[i], cuts[i + 1]
+			local outgoing = sample(prior, 0.45, 1, false)
+			local state = SwingAnimation.Begin(prior, move, outgoing)
+			local linked = sample(move, 0, 0, false, state)
+			same(linked.RightWrist, outgoing.RightWrist)
+			same(linked.Root, CFrame.identity)
+			same(linked.LeftHip, CFrame.identity)
+			same(linked.RightKnee, CFrame.identity)
+			local first = SwordSweep.Window(move)
+			local active = sample(move, first, 0, false, state)
+			same(active.RightWrist, sample(move, first, 0, false).RightWrist)
+
+			local jump = CFrame.Angles(0.6, 0, 0)
+			local release = { LeftHip = jump, RightWrist = CFrame.identity }
+			SwingAnimation.BlendFrom(release, outgoing, 0.5, 0)
+			same(release.LeftHip, jump)
+			same(release.RightWrist, outgoing.RightWrist:Lerp(CFrame.identity, 0.5))
+		end
 	end)
 end)
