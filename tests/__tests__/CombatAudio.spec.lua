@@ -7,9 +7,62 @@ local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local CombatAudio =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.CombatAudio)
 local config = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
+local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher", "Slam" }
 
 describe("Combat audio", function()
+	it("uses the accepted move for strikes and lets the Shield override every cut", function()
+		local strikes = {}
+		for _, move in moves do
+			local cue = CombatAudio.Impact(move, false, false)
+			expect(strikes[cue] == nil).toBe(true)
+			strikes[cue] = true
+			expect(CombatAudio.Group(cue)).toBe("hit")
+			expect(CombatAudio.Impact(move, true, false)).toBe("block")
+			expect(CombatAudio.Impact(move, true, true)).toBe("exhausted")
+		end
+		expect(CombatAudio.Impact(nil, false, false)).toBe("hit")
+		expect(CombatAudio.Impact("exhausted", false, true)).toBe("hit")
+	end)
+
+	it("keeps swishes and early taps out of the confirmed impact mix", function()
+		for _, move in moves do
+			expect(CombatAudio.Group(move)).toBe("swing")
+			for _, layer in config.swingAudio[move] do
+				-- A miss has no weapon impact asset or server result.
+				expect(layer.asset ~= nil and layer.asset ~= "").toBe(true)
+				local duration = (layer.delaySeconds or 0)
+					+ (layer.endSeconds - layer.startSeconds) / layer.playbackSpeed
+				expect(duration > 0 and layer.volume > 0).toBe(true)
+				if move == "Opener" or move == "Sweep" then
+					-- Even a cold player must leave room for the next buffered cut.
+					expect(
+						duration + config.combatMix.maxLoadWaitSeconds
+							< config.swordChain.followUpSeconds
+					).toBe(true)
+				end
+			end
+		end
+		expect(CombatAudio.Group("contact")).toBe("contact")
+		expect(CombatAudio.Group("block")).toBe("hit")
+		expect(CombatAudio.Group("exhausted")).toBe("hit")
+	end)
+
+	it("strikes immediately and lets the finisher ring and shards follow hit stop", function()
+		local cues = config.impactAudio
+		for _, layers in { cues.finisherHit, cues.exhausted } do
+			expect(layers[1].delaySeconds or 0).toBe(0)
+			local accent = false
+			for _, layer in layers do
+				if layer.delaySeconds == config.hitStop.durationSeconds then
+					accent = true
+				end
+			end
+			expect(accent).toBe(true)
+		end
+	end)
+
 	it("gives the same hit the same pitch for participants and spectators", function()
 		local volume, pitch = CombatAudio.Mix(true, 0, 1)
 		local distant, heard = CombatAudio.Mix(false, 0, 1)

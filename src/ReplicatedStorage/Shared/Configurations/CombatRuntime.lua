@@ -3,91 +3,116 @@
 -- Server observation and combat presentation. Effect strengths live in ElementalSwordEffects.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
+local SharedTypes = require(script.Parent.Parent.Types)
 local SWORD_PLAYBACK_SPEED = 1.5
+local HIT_STOP_SECONDS = 0.05
 
-export type ImpactCue = "contact" | "hit" | "block" | "exhausted" | "launch" | "land" | "softLand"
+export type ImpactCue =
+	"contact"
+	| "hit"
+	| "sweepHit"
+	| "finisherHit"
+	| "slamHit"
+	| "block"
+	| "exhausted"
+	| "launch"
+	| "land"
+	| "softLand"
 export type CameraKick = "hit" | "block" | "exhausted" | "land"
 type KickProfile =
 	{ read durationSeconds: number, read kickStuds: number, read zoomDegrees: number }
-type Layer = {
+export type AudioLayer = {
 	read asset: string?,
 	read startSeconds: number,
 	read endSeconds: number,
 	read volume: number,
 	read playbackSpeed: number,
+	read delaySeconds: number?,
 }
 
--- Trim silence in the source clips. Layers without an asset use the sword's
--- impactSoundId. Additional recordings are Pro Sound Effects, Creator Store.
-local impactAudio: { [ImpactCue]: { Layer } } = {
-	contact = {
-		{ startSeconds = 0.22, endSeconds = 0.29, volume = 0.09, playbackSpeed = 1.65 },
+-- Trimmed one-shots from Pro Sound Effects in the Creator Store. Reuse the
+-- same recordings across moves so the entire chain can be preloaded together.
+local SWISH = "rbxassetid://9126013382" -- Swish Med High End Sharp Swords
+local RING = "rbxassetid://9119749145" -- Sword Swish 102
+local RUSH = "rbxassetid://9126229255" -- Whoosh By Fast Airy
+local PUNCH = "rbxassetid://9117970193" -- Punch Kit Beefy Hit 7
+local THUMP = "rbxassetid://9117969878" -- Punch Kit Beefy Hit 4
+local CLANG = "rbxassetid://9119072674" -- Shield Clang 2
+local PING = "rbxassetid://9116224192" -- Large Metal Triangle 8
+local SHATTER = "rbxassetid://9114614830" -- Glass Smashes 3
+
+-- Region endpoints are source seconds. The delay is in real seconds,
+-- independent of pitch. A nil asset uses the sword's configured impactSoundId.
+local function layer(
+	asset: string?,
+	startSeconds: number,
+	endSeconds: number,
+	volume: number,
+	speed: number,
+	delaySeconds: number?
+): AudioLayer
+	return {
+		asset = asset,
+		startSeconds = startSeconds,
+		endSeconds = endSeconds,
+		volume = volume,
+		playbackSpeed = speed,
+		delaySeconds = delaySeconds,
+	}
+end
+
+local swingAudio: { [SharedTypes.SwordMove]: { AudioLayer } } = {
+	Opener = {
+		layer(SWISH, 0.044, 0.272, 0.45, 1.17),
+		layer(RING, 0.009, 0.283, 0.23, 1.16),
 	},
+	Sweep = {
+		layer(RUSH, 0.087, 0.394, 0.33, 1.34),
+		layer(SWISH, 0.04, 0.275, 0.35, 0.98),
+	},
+	Finisher = {
+		layer(RUSH, 0.089, 0.383, 0.37, 1.18),
+		layer(RING, 0.004, 0.39, 0.36, 1.39, 0.032),
+	},
+	Slam = {
+		layer(RUSH, 0.057, 0.437, 0.37, 0.92),
+		layer(SWISH, 0.035, 0.275, 0.41, 0.82),
+	},
+}
+
+local impactAudio: { [ImpactCue]: { AudioLayer } } = {
+	contact = { layer(nil, 0.22, 0.29, 0.075, 1.65) },
 	hit = {
-		{ startSeconds = 0.22, endSeconds = 0.55, volume = 0.34, playbackSpeed = 1.13 },
-		-- Punch Kit Beefy Hit 4
-		{
-			asset = "rbxassetid://9117969878",
-			startSeconds = 0.013,
-			endSeconds = 0.38,
-			volume = 0.44,
-			playbackSpeed = 0.93,
-		},
+		layer(nil, 0.221, 0.5, 0.34, 1.41),
+		layer(PUNCH, 0.019, 0.314, 0.38, 1.16),
 	},
-	-- Shield Clang 2. The last paid block adds Glass Breaks 4.
+	sweepHit = {
+		layer(nil, 0.22, 0.515, 0.37, 1.17),
+		layer(THUMP, 0.012, 0.347, 0.49, 1.03),
+	},
+	finisherHit = {
+		layer(nil, 0.218, 0.57, 0.41, 0.98),
+		layer(PUNCH, 0.016, 0.36, 0.47, 0.85),
+		layer(RING, 0.029, 0.47, 0.26, 1.72, HIT_STOP_SECONDS),
+	},
+	slamHit = {
+		layer(nil, 0.218, 0.49, 0.34, 0.91),
+		layer(THUMP, 0.013, 0.346, 0.52, 0.83),
+	},
 	block = {
-		{
-			asset = "rbxassetid://9119072674",
-			startSeconds = 0.004,
-			endSeconds = 0.62,
-			volume = 0.56,
-			playbackSpeed = 1.25,
-		},
+		layer(CLANG, 0, 0.36, 0.25, 1.55),
+		layer(THUMP, 0.013, 0.205, 0.32, 1.44),
+		layer(PING, 0, 0.445, 0.32, 1.9, 0.012),
 	},
 	exhausted = {
-		{
-			asset = "rbxassetid://9119072674",
-			startSeconds = 0.004,
-			endSeconds = 0.45,
-			volume = 0.48,
-			playbackSpeed = 0.86,
-		},
-		{
-			asset = "rbxassetid://9114592252",
-			startSeconds = 0.617,
-			endSeconds = 1.29,
-			volume = 0.88,
-			playbackSpeed = 1.12,
-		},
+		layer(CLANG, 0, 0.41, 0.30, 0.9),
+		layer(SHATTER, 0.167, 0.744, 0.61, 1.35, HIT_STOP_SECONDS),
+		layer(PUNCH, 0.016, 0.277, 0.34, 0.82),
 	},
 	-- Magic Zoom Up and Body Fall Thud 1
-	launch = {
-		{
-			asset = "rbxassetid://9125648149",
-			startSeconds = 0.109,
-			endSeconds = 0.61,
-			volume = 0.44,
-			playbackSpeed = 1.06,
-		},
-	},
-	land = {
-		{
-			asset = "rbxassetid://9113480917",
-			startSeconds = 0.115,
-			endSeconds = 0.36,
-			volume = 0.87,
-			playbackSpeed = 0.87,
-		},
-	},
-	softLand = {
-		{
-			asset = "rbxassetid://9113480917",
-			startSeconds = 0.115,
-			endSeconds = 0.31,
-			volume = 0.46,
-			playbackSpeed = 1.1,
-		},
-	},
+	launch = { layer("rbxassetid://9125648149", 0.109, 0.61, 0.32, 1.06) },
+	land = { layer("rbxassetid://9113480917", 0.115, 0.36, 0.87, 0.87) },
+	softLand = { layer("rbxassetid://9113480917", 0.115, 0.31, 0.46, 1.1) },
 }
 
 return FreezeUtil.DeepFreeze({
@@ -164,7 +189,7 @@ return FreezeUtil.DeepFreeze({
 	-- Both owners pause equally on hits and blocks. Further targets still
 	-- receive their own pause after the attacker's stutter budget is spent.
 	hitStop = {
-		durationSeconds = 0.05,
+		durationSeconds = HIT_STOP_SECONDS,
 		maxPauses = 2,
 		followThroughSpeed = 0.4,
 		maxWaitSeconds = 0.22,
@@ -193,6 +218,7 @@ return FreezeUtil.DeepFreeze({
 		maxLoadWaitSeconds = 0.075,
 		pitchSteps = { 1, 1.055, 0.96, 1.025 },
 	},
+	swingAudio = swingAudio,
 	impactAudio = impactAudio,
 	guard = {
 		-- A full-strength guard gives up less ground. The last paid block

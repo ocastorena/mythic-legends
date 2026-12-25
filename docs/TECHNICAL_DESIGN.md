@@ -784,11 +784,18 @@ connected-player launch behavior still needs multiplayer verification with appro
   The outline follows the visible reaction rig, yields to the initial impact flash, then
   returns to the live character if the pose ends first. Late replication never restarts the
   effect. `CombatRuntime.immunityFeedback` tunes the pulse, fade and local glance duration.
+- [CombatAudio](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatAudio.lua)
+  preloads each distinct recording in `CombatRuntime.swingAudio` and `impactAudio`.
+  The local and replicated sword tracks trigger one spatial swish per cut. The opener's
+  `SwingSound` marker and the blade trail clock share a single trigger. The sweep,
+  finisher and plunge start their sounds when their procedural cuts begin. A missing
+  ribbon does not silence the swing. The mounted legacy `SwordSlash` stays silent.
+  Swings use a separate mix from the attacker's brief local contact tap and confirmed hits.
 - Only a confirmed impact triggers the full sound and burst, once per target character and hit
-  ID. [CombatAudio](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatAudio.lua)
-  preloads the clips and plays the regions in `CombatRuntime.impactAudio`. The attacker's
-  local contact tap is brief and quiet. The server result selects a layered strike, a bright
-  Shield clang or a lower clang with a crack for the final block. A rejected contact produces
+  ID. The accepted move selects the blade and punch layers. A block replaces them with
+  a short metallic ping and thump. The last block drops the pitch and shatters as the
+  shell breaks. The audio mixer schedules the shatter and finisher ring one hit-stop
+  interval after impact, independent of playback pitch. A rejected contact produces
   none of those cues. Impact audio stays at the contact point through launch or character
   removal. The air rush follows the defender from observed takeoff and the landing thud
   plays at the floor with the dust burst. `CombatRuntime.combatMix` controls distance,
@@ -822,7 +829,7 @@ connected-player launch behavior still needs multiplayer verification with appro
   previous listener. A confirmed hit during a plunge adds at most its pause to the server
   landing deadline. Report, cooldown, immunity and Shield timers keep their original deadlines.
 - The confirmed impact carries the target character, hit ID, accepted swing's `move` and
-  the server's launch velocity. The move only selects the visual on the receiving client.
+  the server's launch velocity. The receiving client uses the move for the visual and sound.
   The client requires the matching live character, even if the previous character has
   disappeared from replication. The horizontal velocity orients the sparks and lean after
   players cross. On unblocked standing hits a white and lime flash cuts down, across or up

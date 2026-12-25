@@ -95,7 +95,9 @@ function VFX.Start()
 		return if shield and shield:IsA("Model") then shield else nil
 	end
 
-	ActionPose.Observe(lifetime)
+	ActionPose.Observe(lifetime, function(move, source, localSwing)
+		play(lifetime, move, source.Position, localSwing, 1, nil)
+	end)
 
 	local function showImpact(
 		character: Model,
@@ -537,7 +539,7 @@ function VFX.Start()
 		if part then
 			play(
 				lifetime,
-				if exhausted then "exhausted" elseif blocked then "block" else "hit",
+				CombatAudio.Impact(payload.move, blocked, exhausted),
 				part.Position,
 				involved,
 				hitId,

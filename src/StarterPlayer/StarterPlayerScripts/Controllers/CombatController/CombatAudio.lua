@@ -8,11 +8,41 @@ local SoundService = game:GetService("SoundService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 
 local CombatAudio = {}
 local mix = CombatRuntime.combatMix
-local cues = CombatRuntime.impactAudio
-type Cue = CombatRuntime.ImpactCue
+type Cue = CombatRuntime.ImpactCue | SharedTypes.SwordMove
+
+-- Only the server-confirmed outcome can select a strike or break. The
+-- animation and early client contact have their own, much lighter sounds.
+function CombatAudio.Impact(
+	move: unknown,
+	blocked: boolean,
+	exhausted: boolean
+): CombatRuntime.ImpactCue
+	if blocked then
+		return if exhausted then "exhausted" else "block"
+	elseif move == "Sweep" then
+		return "sweepHit"
+	elseif move == "Finisher" then
+		return "finisherHit"
+	elseif move == "Slam" then
+		return "slamHit"
+	end
+	return "hit"
+end
+
+function CombatAudio.Group(cue: Cue): string
+	if cue == "Opener" or cue == "Sweep" or cue == "Finisher" or cue == "Slam" then
+		return "swing"
+	elseif cue == "land" or cue == "softLand" then
+		return "land"
+	elseif cue == "contact" or cue == "launch" then
+		return cue
+	end
+	return "hit"
+end
 
 -- Co-timed impacts keep their individual attacks without stacking at full
 -- volume. Vary pitch by server ID so all listeners hear the same variation.
@@ -39,10 +69,18 @@ function CombatAudio.Bind(lifetime: Trove.Trove)
 	for _, profile in Equipment.profiles do
 		preload(profile.impactSoundId)
 	end
-	for _, layers in cues do
+	local cues: { [Cue]: { CombatRuntime.AudioLayer } } = {}
+	local function register(cue: Cue, layers: { CombatRuntime.AudioLayer })
+		cues[cue] = layers
 		for _, layer in layers do
 			preload(layer.asset)
 		end
+	end
+	for cue, layers in CombatRuntime.impactAudio do
+		register(cue, layers)
+	end
+	for move, layers in CombatRuntime.swingAudio do
+		register(move, layers)
 	end
 
 	-- Air and landing sounds cannot duck the next attack. A fight in the
@@ -61,10 +99,7 @@ function CombatAudio.Bind(lifetime: Trove.Trove)
 		if not camera or (camera.CFrame.Position - position).Magnitude >= mix.maxDistanceStuds then
 			return
 		end
-		local group = if cue == "block" or cue == "exhausted"
-			then "hit"
-			elseif cue == "softLand" then "land"
-			else cue
+		local group = CombatAudio.Group(cue)
 		local lane = if involved then group else "observer_" .. group
 		local count = counts[lane] or 0
 		local level, pitch = CombatAudio.Mix(involved, count, hitId)
@@ -75,7 +110,7 @@ function CombatAudio.Bind(lifetime: Trove.Trove)
 		end)
 
 		local origin = scope:Add(Instance.new("Attachment"))
-		origin.Name = "CombatImpactAudio"
+		origin.Name = if group == "swing" then "SwordSwingAudio" else "CombatImpactAudio"
 		origin.Parent = workspace.Terrain
 		origin.WorldPosition = position
 		if typeof(source) == "Instance" then
@@ -94,6 +129,9 @@ function CombatAudio.Bind(lifetime: Trove.Trove)
 		})
 		emitter.Parent = origin
 
+		-- Schedule accents against one audio clock so the shatter and blade
+		-- ring can follow hit stop even on a slow rendering frame.
+		local start = SoundService:GetMixerTime()
 		local duration = 0
 		for _, layer in cues[cue] do
 			local asset = layer.asset or weaponAsset
@@ -112,7 +150,12 @@ function CombatAudio.Bind(lifetime: Trove.Trove)
 			wire.SourceInstance = player
 			wire.TargetInstance = emitter
 			wire.Parent = player
-			player:Play()
+			local delaySeconds = layer.delaySeconds or 0
+			if delaySeconds > 0 then
+				player:Play(start + delaySeconds)
+			else
+				player:Play()
+			end
 			if not player.IsReady then
 				-- A cold asset must not play over a later action or stall the other layers.
 				scope:Add(task.delay(mix.maxLoadWaitSeconds, function()
@@ -122,8 +165,10 @@ function CombatAudio.Bind(lifetime: Trove.Trove)
 					end
 				end))
 			end
-			duration =
-				math.max(duration, (layer.endSeconds - layer.startSeconds) / player.PlaybackSpeed)
+			duration = math.max(
+				duration,
+				delaySeconds + (layer.endSeconds - layer.startSeconds) / player.PlaybackSpeed
+			)
 		end
 		scope:Add(task.delay(duration + mix.maxLoadWaitSeconds, function()
 			scope:Pop(coroutine.running())

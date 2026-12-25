@@ -248,15 +248,6 @@ function Input.Start()
 		return track
 	end
 
-	local function playWeaponSound(weapon: Model?)
-		local sound = weapon and weapon:FindFirstChild("SwordSlash", true)
-		if sound and sound:IsA("Sound") then
-			sound:Stop()
-			sound.TimePosition = 0
-			sound:Play()
-		end
-	end
-
 	local function clearActiveAttack()
 		slamming = false
 		link = nil
@@ -825,7 +816,7 @@ function Input.Start()
 			prior.buffered = move
 			return
 		end
-		local profile, weapon, hitbox = selection.item.profile, selection.model, selection.hitbox
+		local profile, hitbox = selection.item.profile, selection.hitbox
 		local now = os.clock()
 		nextAttackAt = now
 			+ (profile.cooldownSeconds or Equipment.presentationDefaults.cooldownSeconds)
@@ -852,7 +843,6 @@ function Input.Start()
 				buffered = nil,
 			}
 		end
-		local hasPlayedSound = false
 
 		local function isCurrentAttack(): boolean
 			return isRunning
@@ -861,13 +851,6 @@ function Input.Start()
 				and localPlayer.Character == character
 				and character:GetAttribute("CombatReady") == true
 				and EquipmentSelection.IsCurrent(character, selection)
-		end
-
-		local function playSwingSound()
-			if not hasPlayedSound and isCurrentAttack() then
-				hasPlayedSound = true
-				playWeaponSound(weapon)
-			end
 		end
 
 		local reported: { [number]: Model } = {}
@@ -999,7 +982,6 @@ function Input.Start()
 
 		contact:Connect(track.Stopped, closeContactWindow)
 		if markers then
-			contact:Connect(track:GetMarkerReachedSignal("SwingSound"), playSwingSound)
 			contact:Connect(track:GetMarkerReachedSignal("HitStart"), function()
 				started = true
 			end)
@@ -1038,7 +1020,6 @@ function Input.Start()
 						end
 					end
 				end
-				playSwingSound()
 			end
 			if started then
 				local startGrip, endGrip, firstAlpha, lastAlpha = MeleeHitbox.ClipSweep(

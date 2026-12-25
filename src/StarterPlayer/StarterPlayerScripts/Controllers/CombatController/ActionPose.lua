@@ -403,7 +403,50 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 	return play
 end
 
-local function observeCharacter(owner: Trove.Trove, character: Model)
+type PlaySwing = (move: SharedTypes.SwordMove, source: BasePart, localSwing: boolean) -> ()
+
+-- The same track drives the owner's swish and the quieter one heard nearby.
+-- Listen independently of the trail so a missing ribbon cannot silence a cut.
+local function watchSwing(
+	owner: Trove.Trove,
+	track: AnimationTrack,
+	selection: EquipmentSelection.Selection,
+	move: SharedTypes.SwordMove,
+	playSwing: PlaySwing
+)
+	local character = selection.character
+	local localSwing = character == Players.LocalPlayer.Character
+	local profile = selection.item.profile
+	local start, stop = BladeTrail.Window(move, profile)
+	if track.TimePosition >= stop then
+		return
+	end
+	local scope = owner:Extend()
+	local function sound()
+		-- Only one of the marker or clock fallback can consume this watch.
+		if
+			owner:Remove(scope)
+			and track.IsPlaying
+			and character:GetAttribute("CombatReady") == true
+			and EquipmentSelection.IsCurrent(character, selection)
+		then
+			playSwing(move, selection.primaryPart, localSwing)
+		end
+	end
+	scope:Connect(track.Stopped, function()
+		owner:Remove(scope)
+	end)
+	if move == "Opener" and profile.hitMarkers then
+		scope:Connect(track:GetMarkerReachedSignal("SwingSound"), sound)
+	end
+	scope:Connect(RunService.PostSimulation, function()
+		if track.TimePosition >= start then
+			sound()
+		end
+	end)
+end
+
+local function observeCharacter(owner: Trove.Trove, character: Model, playSwing: PlaySwing)
 	GuardShell.Bind(owner, character)
 	ImmunityFeedback.Bind(owner, character)
 	local swing = owner:Extend()
@@ -438,9 +481,12 @@ local function observeCharacter(owner: Trove.Trove, character: Model)
 				PresentationBus.Fire("ActionStarted", character)
 			end
 			play(track, clip, move)
-			if move and character ~= Players.LocalPlayer.Character then
+			if move then
 				swing:Clean()
-				BladeTrail.Watch(swing, character, track, selection, move)
+				watchSwing(swing, track, selection, move, playSwing)
+				if character ~= Players.LocalPlayer.Character then
+					BladeTrail.Watch(swing, character, track, selection, move)
+				end
 			end
 		end
 		local connection = owner:Connect(animator.AnimationPlayed, observeTrack)
@@ -463,7 +509,7 @@ local function observeCharacter(owner: Trove.Trove, character: Model)
 	end
 end
 
-function ActionPose.Observe(owner: Trove.Trove)
+function ActionPose.Observe(owner: Trove.Trove, playSwing: PlaySwing)
 	local players: { [Player]: Trove.Trove } = {}
 	local function join(player: Player)
 		if players[player] then
@@ -474,7 +520,7 @@ function ActionPose.Observe(owner: Trove.Trove)
 		local avatar = scope:Extend()
 		local function bind(character: Model)
 			avatar:Clean()
-			observeCharacter(avatar, character)
+			observeCharacter(avatar, character, playSwing)
 		end
 		scope:Connect(player.CharacterAdded, bind)
 		scope:Connect(player.CharacterRemoving, function()

@@ -144,6 +144,21 @@ local function band(
 	end
 end
 
+-- SwingSound and TrailStart share a frame on the opener. Keep sound and
+-- ribbon on the same clock, including procedural cuts and unmarked clips.
+function BladeTrail.Window(
+	move: SharedTypes.SwordMove,
+	profile: SharedTypes.EquipmentProfile
+): (number, number)
+	if move ~= "Opener" then
+		return SwordSweep.Window(move)
+	elseif profile.hitMarkers then
+		return tuning.startSeconds, profile.hitMarkers.endSeconds
+	end
+	local start = profile.hitStartFallbackSeconds or defaults.hitStartFallbackSeconds
+	return start, start + (profile.contactWindowSeconds or defaults.contactWindowSeconds)
+end
+
 function BladeTrail.Watch(
 	owner: Trove.Trove,
 	character: Model,
@@ -168,16 +183,7 @@ function BladeTrail.Watch(
 	end
 	scope:Connect(track.Stopped, finish)
 	scope:Connect(character:GetAttributeChangedSignal("CombatReady"), finish)
-	local start: number
-	local stop: number
-	if move ~= "Opener" then
-		start, stop = SwordSweep.Window(move)
-	elseif markers then
-		start, stop = tuning.startSeconds, markers.endSeconds
-	else
-		start = profile.hitStartFallbackSeconds or defaults.hitStartFallbackSeconds
-		stop = start + (profile.contactWindowSeconds or defaults.contactWindowSeconds)
-	end
+	local start, stop = BladeTrail.Window(move, profile)
 	if not markers or not guard or not tip then
 		-- Unmarked models retain their authored ribbon.
 		scope:Add(function()

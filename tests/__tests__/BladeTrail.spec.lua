@@ -6,6 +6,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local BladeTrail =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.BladeTrail)
+local SwordSweep =
+	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.SwordSweep)
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local tuning = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).bladeTrail
 local sword = require(ReplicatedStorage.Shared.Configurations.Equipment).profiles.wooden_sword
 local markers = assert(sword.hitMarkers, "The wooden swing requires its contact markers")
@@ -24,6 +27,33 @@ local function advance(samples: { BladeTrail.Sample }, before: number, after: nu
 end
 
 describe("Sword trail", function()
+	it(
+		"starts sound and trail together before opener contact and on each procedural cut",
+		function()
+			local first, last = BladeTrail.Window("Opener", sword)
+			expect(first).toBe(tuning.startSeconds)
+			expect(first < markers.startSeconds).toBe(true)
+			expect(last).toBe(markers.endSeconds)
+			local moves: { SharedTypes.SwordMove } = { "Sweep", "Finisher", "Slam" }
+			for _, move in moves do
+				local a, b = BladeTrail.Window(move, sword)
+				local open, close = SwordSweep.Window(move)
+				expect(a).toBe(open)
+				expect(b).toBe(close)
+			end
+		end
+	)
+
+	it("uses the weapon's fallback window when a clip has no markers", function()
+		local plain = table.clone(sword)
+		plain.hitMarkers = nil
+		plain.hitStartFallbackSeconds = 0.17
+		plain.contactWindowSeconds = 0.09
+		local first, last = BladeTrail.Window("Opener", plain)
+		expect(first).toBe(0.17)
+		expect(last).toBeCloseTo(0.26)
+	end)
+
 	it("draws a joined crest behind the blade and pinches both ends of a completed arc", function()
 		expect(BladeTrail.Taper(0, 1, 0)).toBe(0)
 		expect(BladeTrail.Taper(1, 1, 0)).toBe(0)
