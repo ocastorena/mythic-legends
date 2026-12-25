@@ -230,7 +230,7 @@ function BladeTrail.Watch(
 		else
 			-- Let the arc dissipate in world space during hit-stop. A moving
 			-- attacker cannot draw a second stroke with the frozen blade.
-			elapsed += dt
+			elapsed += dt * CombatRuntime.swordPlaybackSpeed
 		end
 		if elapsed >= fade then
 			finish()

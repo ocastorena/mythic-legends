@@ -37,6 +37,14 @@ describe("Sword opener aiming", function()
 		expect(left > 0).toBe(true)
 	end)
 
+	it("shortens lateral prediction with the faster draw", function()
+		local speed = CombatRuntime.swordPlaybackSpeed
+		expect(speed).toBe(2)
+		-- A runner moving 10 studs/s crosses one stud before contact at 2x.
+		expect(SwordAim.Correction(Vector3.new(-1, 0, -4), 10, reach)).toBe(0)
+		expect(SwordAim.Correction(Vector3.new(1, 0, -4), -10, reach)).toBe(0)
+	end)
+
 	it("ignores opponents outside the forward cone, reach or height allowance", function()
 		local excluded = {
 			Vector3.new(0, 0, 3),

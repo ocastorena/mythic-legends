@@ -29,6 +29,7 @@ export type Pending = {
 	readyAt: number,
 	selection: LoadoutUtil.Selection,
 	request: Types.CombatAttackRequest,
+	reports: { Types.CombatHitReport },
 	jump: SwordSlam.Jump?,
 	waitForJumpUntil: number?,
 }
@@ -52,6 +53,30 @@ end
 function SwingAuthorization.Clear(attacks: Attacks)
 	attacks.current = nil
 	attacks.pending = nil
+end
+
+-- A fast blade can reach a player before a queued start is due. Keep only
+-- the first contact per opponent, in order, for the lifetime of that request.
+function SwingAuthorization.QueueReport(
+	attacks: Attacks,
+	selection: LoadoutUtil.Selection,
+	report: Types.CombatHitReport
+)
+	local pending = attacks.pending
+	if
+		not pending
+		or report.sequence ~= pending.request.sequence
+		or report.character ~= pending.request.character
+		or not LoadoutUtil.Same(selection, pending.selection)
+	then
+		return
+	end
+	for _, previous in pending.reports do
+		if previous.targetUserId == report.targetUserId then
+			return
+		end
+	end
+	table.insert(pending.reports, report)
 end
 
 function SwingAuthorization.InterruptSlam(attacks: Attacks)
@@ -179,6 +204,7 @@ function SwingAuthorization.TryStart(
 		attacks.pending = {
 			readyAt = readyAt,
 			request = request,
+			reports = {},
 			selection = selection,
 			jump = if request.slam then jump else nil,
 			waitForJumpUntil = if request.slam and not jump

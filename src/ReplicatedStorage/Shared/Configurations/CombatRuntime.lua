@@ -3,6 +3,7 @@
 -- Server observation and combat presentation. Effect strengths live in ElementalSwordEffects.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
+local SWORD_PLAYBACK_SPEED = 2
 
 export type ImpactCue = "contact" | "hit" | "block" | "exhausted" | "launch" | "land" | "softLand"
 export type CameraKick = "hit" | "block" | "exhausted" | "land"
@@ -103,15 +104,18 @@ return FreezeUtil.DeepFreeze({
 	},
 	-- Reserve one fresh opener across the end of cooldown or a voluntary Shield release.
 	attackRecovery = { bufferSeconds = 0.15, maxWaitSeconds = 0.45 },
-	-- Accelerate only the draw. Return to normal before the trail and contact markers.
+	-- Sword poses, trails and contact markers share one clip clock. Chain,
+	-- guard, landing and hit-stop deadlines remain in real seconds.
+	swordPlaybackSpeed = SWORD_PLAYBACK_SPEED,
 	swordOpener = {
+		-- Additional multiplier for the first five frames only.
 		drawSpeed = 1.9,
 		drawEndSeconds = 5 / 30,
 		coneHalfDegrees = 32,
 		maxYawDegrees = 25,
 		deadZoneDegrees = 1,
 		maxHeightStuds = 3.25,
-		leadSeconds = 0.20,
+		leadSeconds = 0.20 / SWORD_PLAYBACK_SPEED,
 		maxLeadStuds = 4,
 		observerMaxAgeSeconds = 0.5,
 	},
@@ -119,8 +123,7 @@ return FreezeUtil.DeepFreeze({
 	swordChain = {
 		followUpSeconds = 0.55,
 		expiresSeconds = 1.2,
-		-- Shorter than the wind-up. A request arriving early still has to
-		-- wait out the entire interval before the server can accept it.
+		-- Early requests still wait for the full interval before acceptance.
 		earlyArrivalSeconds = 0.15,
 		arrivalGraceSeconds = 0.085,
 		-- The procedural cuts share the authored swing track as their clock.

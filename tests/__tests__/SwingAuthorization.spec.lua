@@ -281,6 +281,72 @@ describe("SwingAuthorization", function()
 			expect(state.strength).toBe(3)
 		end)
 
+		it("keeps the first fast contact per opponent only for its pending cut", function()
+			local first, second = Instance.new("Model"), Instance.new("Model")
+			first.Parent, second.Parent = character, character
+			local function report(
+				sequence: number,
+				userId: number,
+				target: Model
+			): Types.CombatHitReport
+				return {
+					sequence = sequence,
+					character = character,
+					targetUserId = userId,
+					targetCharacter = target,
+				}
+			end
+			expect(attack(0, 1)).toBe(true)
+			SwingAuthorization.QueueReport(attacks, equipped, report(2, 1, first))
+			expect(attack(ready - 0.117, 2, 1)).toBe(false)
+			local waiting = assert(attacks.pending, "Expected the early cut")
+			SwingAuthorization.QueueReport(attacks, equipped, report(1, 1, first))
+			SwingAuthorization.QueueReport(attacks, equipped, report(3, 1, first))
+			SwingAuthorization.QueueReport(
+				attacks,
+				{ instanceId = "other", item = sword },
+				report(2, 1, first)
+			)
+			local stale = report(2, 1, first)
+			stale.character = second
+			SwingAuthorization.QueueReport(attacks, equipped, stale)
+			expect(#waiting.reports).toBe(0)
+			SwingAuthorization.QueueReport(attacks, equipped, report(2, 7, first))
+			SwingAuthorization.QueueReport(attacks, equipped, report(2, 7, second))
+			SwingAuthorization.QueueReport(attacks, equipped, report(2, 8, second))
+			expect(SwingAuthorization.Advance(attacks, ready - 0.01)).toBeNil()
+			expect(currentSwing().reported[7]).toBeNil()
+			local pending =
+				assert(SwingAuthorization.Advance(attacks, ready), "Expected queued reports")
+			expect(#pending.reports).toBe(2)
+			expect(pending.reports[1].targetCharacter).toBe(first)
+			expect(pending.reports[2].targetCharacter).toBe(second)
+			expect(attack(ready, 2, 1)).toBe(true)
+			for _, hit in pending.reports do
+				expect(claim(currentSwing(), hit.sequence, equipped, hit.targetUserId, ready)).toBe(
+					true
+				)
+			end
+			expect(claim(currentSwing(), 2, equipped, 7, ready)).toBe(false)
+		end)
+
+		it("drops pending contacts with an expired or interrupted jump request", function()
+			local target = Instance.new("Model")
+			target.Parent = character
+			local report =
+				{ sequence = 1, character = character, targetUserId = 7, targetCharacter = target }
+			expect(attack(0, 1, nil, nil, true)).toBe(false)
+			SwingAuthorization.QueueReport(attacks, equipped, report)
+			expect(SwingAuthorization.Advance(attacks, slam.replicationGraceSeconds + 0.01)).toBeNil()
+			expect(attack(1, 1, nil, nil, true)).toBe(false)
+			expect(#assert(attacks.pending, "Expected waiting slam").reports).toBe(0)
+			SwingAuthorization.QueueReport(attacks, equipped, report)
+			SwingAuthorization.InterruptSlam(attacks)
+			expect(attacks.pending).toBeNil()
+			expect(attacks.current).toBeNil()
+			expect(state.nextAttackAt).toBe(0)
+		end)
+
 		it("waits out network jitter once and never borrows future recovery", function()
 			expect(attack(0, 1)).toBe(true)
 			local early = ready - grace * 0.5

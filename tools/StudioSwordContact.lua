@@ -257,7 +257,7 @@ local function swing(target: Player, offset: Vector3, motion: string, expectedHi
 		error("No tap sent. Attacker sees target at " .. view)
 	end
 
-	if motion == "Run" or motion == "Jump" then
+	if motion == "Run" or motion == "RunEarly" or motion == "Jump" then
 		channel:FireServer(true, "Move", motion)
 		-- Base timing on the movement visible to the attacker, independent of ping.
 		local deadline = os.clock() + 4
@@ -268,8 +268,13 @@ local function swing(target: Player, offset: Vector3, motion: string, expectedHi
 			if a and b then
 				local current = a.CFrame:PointToObjectSpace(b.Position)
 				if
-					(motion == "Jump" and current.Y >= 4)
-					or (motion == "Run" and current.Z >= -10.5)
+					-- Meet the falling player while still airborne. Tapping
+					-- on ascent now puts the whole cut below the jump apex.
+					(motion == "Jump" and current.Y >= 4 and b.AssemblyLinearVelocity.Y < -2)
+					-- Keep both cases clear of the borderline where a network
+					-- update can put the runner's leading limb on either side.
+					or (motion == "RunEarly" and current.Z >= -12.5)
+					or (motion == "Run" and current.Z >= -7.5)
 				then
 					break
 				end
@@ -533,6 +538,7 @@ local function run()
 		{ motion = "Still", distance = 4.5, hits = 1 },
 		{ motion = "Still", distance = 4.5, hits = 1 },
 		{ motion = "Still", distance = 7, hits = 0 },
+		{ motion = "RunEarly", distance = 16, hits = 0 },
 		{ motion = "Run", distance = 16, hits = 1 },
 		{ motion = "Jump", distance = 3.5, hits = 1 },
 		{ motion = "Jump", distance = 8, hits = 0 },
@@ -582,7 +588,10 @@ local function run()
 			place(attacker, origin)
 			place(target, origin * CFrame.new(offset) * CFrame.Angles(0, math.pi, 0))
 			stable = settled(function()
-				return aligned(attacker, target, offset)
+				-- Both rigs can appear motionless at the teleport height
+				-- before the owners have simulated the drop to the Arena.
+				local body = root(attacker)
+				return body ~= nil and body.Position.Y < origin.Y - 0.5 and aligned(attacker, target, offset)
 			end, 2)
 			if stable then
 				break

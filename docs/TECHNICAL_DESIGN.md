@@ -532,8 +532,11 @@ the cross-section. Swords without usable endpoints keep their authored box. Shie
 
 For the marked opener, `hitMarkers` on the sword profile records the clip times of
 `HitStart` and `HitEnd` (frames 8 and 10 at 30 fps for the wooden clip). Keep these times in
-sync when replacing the animation. `CombatRuntime.swordOpener` plays the first five clip
-frames at 1.9× speed and restores normal speed before contact. The start marker enables
+sync when replacing the animation. `CombatRuntime.swordPlaybackSpeed` sets all four sword
+attacks to 2×. The marked opener draws at an additional 1.9× for the first five clip
+frames (3.8× total), then returns to 2× before contact. Blend time and lateral prediction
+scale with playback. Guard transitions, attack intervals, hit-stop and slam landing
+deadlines stay in real seconds. The start marker enables
 contact. After simulation, the client clips the sweep to the marker times, including
 the last partial frame. Trail markers only affect presentation. The horizontal cut
 uses its own contact interval and
@@ -588,8 +591,11 @@ The opener and sweep each allow one follow-up between 0.55 and 1.2 seconds after
 `SwingAuthorization` matches the previous sequence and mounted selection. Guard, unmount,
 Arena exit and character replacement invalidate the link. The third cut and slam end the chain.
 For network jitter, hold one request arriving up to 150 ms early until its server deadline
-and revalidate it then. Allow 85 ms of grace at expiry. Each accepted start replies to its
-owner on `StartAttack` with the accepted move and recovery deadline.
+and revalidate it then. Allow 85 ms of grace at expiry. A fast cut can make contact during
+this wait or while a slam waits for jump replication. Retain the first eligible report per
+opponent for that pending sequence. Recheck all reports in arrival order only after accepting
+the start. Canceling or rejecting the start discards them. Each accepted start replies to
+its owner on `StartAttack` with the accepted move and recovery deadline.
 
 For a slam, the owner accelerates only its own descent at the start of blade contact.
 The server tracks takeoff and first support, allows 120 ms for movement and input to
@@ -619,7 +625,7 @@ Before accepting a `HitReport`, the server verifies:
 After checking the characters, Arena, weapon, sequence and deadline, `SwingAuthorization`
 claims that target before the immunity, distance and sight checks. This prevents retries after
 immunity expires or a character respawns. Other targets on the same swing remain eligible.
-The report limiter supports seven opponents per shortest swing interval with a burst of fourteen.
+The report limiter supports seven opponents per shortest swing interval with a burst of 21.
 
 For each accepted target, the server assigns a hit ID, settles combat accounting and checks
 for a block. It resolves the launch or slide, applies eligible elemental effects, records

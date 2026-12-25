@@ -8,6 +8,7 @@ local SharedTypes = require(game:GetService("ReplicatedStorage").Shared.Types)
 local runtime = require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime)
 local guard = runtime.guard
 local chain = runtime.swordChain
+local swordSpeed = runtime.swordPlaybackSpeed
 local AttackTap = require(script.Parent.AttackTap)
 local AttackRecovery = require(script.Parent.AttackRecovery)
 local GuardBuffer = require(script.Parent.GuardBuffer)
@@ -79,7 +80,8 @@ function Input.Start()
 	local activeAttackTrove = lifecycleTrove:Extend()
 	local activeGuardTrove = lifecycleTrove:Extend()
 
-	local BLADE_SWEEP_SAMPLES = 6
+	-- Maintain contact density when the blade covers more arc in a frame.
+	local BLADE_SWEEP_SAMPLES = math.ceil(6 * swordSpeed)
 	local HITBOX_PADDING = Vector3.new(0.1, 0.1, 0.1)
 
 	local TRANSITION_ANIMATIONS = table.freeze({ sheath = "", unsheath = "" })
@@ -231,8 +233,9 @@ function Input.Start()
 		if aimYaw then
 			track:SetAttribute("SwordAimYaw", aimYaw)
 		end
-		if move and move ~= "Opener" then
-			track:Play(0.04, SwordSweep.Weight(move))
+		if move then
+			local blend = if move == "Opener" then 0.08 else 0.04
+			track:Play(blend / swordSpeed, SwordSweep.Weight(move), swordSpeed)
 		elseif guardSpeed then
 			-- Keep the authored markers and Animator replication. GuardAnimation owns
 			-- the full R15 pose, so the timing track contributes negligible weight.
@@ -976,7 +979,7 @@ function Input.Start()
 		)
 		local drawing = markers ~= nil
 		if drawing then
-			track:AdjustSpeed(runtime.swordOpener.drawSpeed)
+			track:AdjustSpeed(swordSpeed * runtime.swordOpener.drawSpeed)
 		end
 		local started = false
 		local ended = false
@@ -1015,7 +1018,7 @@ function Input.Start()
 				and not HitFreeze.Active(character)
 			then
 				drawing = false
-				track:AdjustSpeed(1)
+				track:AdjustSpeed(swordSpeed)
 			end
 			local currentGrip = selection.primaryPart.CFrame
 			MeleeHitbox.Capture(currentPoses, character, reported, glanced)

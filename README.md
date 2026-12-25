@@ -186,8 +186,10 @@ Before each trial the server and attacking client independently verify three set
 at the starting positions. The attacker waits for loading to finish, the sword to be equipped
 and the guard and swing locks to clear.
 Each player's first swing at 4.5 studs must produce one report and one confirmed hit. A swing
-at 7 studs must start and produce neither. The next trials use a running opponent and jumps
-at close and long range. The attacker waits to see the movement before tapping.
+at 7 studs must start and produce neither. Against a runner approaching from 16 studs, tap
+at 12.5 studs for a miss and 7.5 for a hit. The jump trials check a falling opponent
+at close and long range while still airborne.
+The attacker waits to see the movement before tapping.
 Two more targets stand 4.5 studs ahead and 2.45 studs to either side. Each opener must
 turn toward its target and confirm one hit.
 
@@ -221,7 +223,9 @@ Wait for cleanup before saving. If Studio was interrupted, check for that script
 
 Run [StudioSwordMoves.lua](tools/StudioSwordMoves.lua) in the Edit mode Command Bar with
 the same landscape phone and network settings. Two clients compare the opener, rising
-third cut and downward slam. The first two cuts face away to isolate the third. Slams
+third cut and downward slam. Check the actual playback speed on all four moves, including
+the opener's faster draw, and verify that Shield animations keep their original speeds.
+The first two cuts face away to isolate the third. Slams
 facing away test the landing alone at 4 and 5.5 studs. Expect one reaction per opponent
 in range, the same launch velocity for every cut and one charge per Shield block.
 Both owners must pause for the same 50 ms, allowing for frame timing. The trial measures

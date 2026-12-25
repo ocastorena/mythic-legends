@@ -462,6 +462,8 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
 - Left mouse down, a right-trigger press or a short mobile playfield tap starts one swing.
   Holding the trigger does not repeat attacks. Touch input waits for lift to distinguish
   a tap from a camera drag. Long presses, pinches, drags and taps on UI controls do not attack.
+- All four sword attacks play at double speed. The time between presses, recovery
+  before guarding and the 50 ms impact pause keep their existing timing.
 - The vertical opener draws quickly. On both mobile and desktop, the upper body can turn
   slightly toward a nearby opponent in clear view ahead, even if they are guarding.
   Aim accounts for a little sideways movement when the swing starts. It never tracks

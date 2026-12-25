@@ -75,6 +75,52 @@ local moves: { string } = {}
 local sequence = 0
 local rings = 0
 
+-- The four cuts share an asset. Match tracks to accepted moves in start order
+-- and sample before follow-through easing or a confirmed hit can pause them.
+local runtime = require(storage.Shared.Configurations.CombatRuntime)
+local profiles = require(storage.Shared.Configurations.Equipment).profiles
+local shield = profiles.wooden_shield
+type Playback = { track: AnimationTrack, draw: number?, cut: number? }
+local playback: { Playback } = {}
+local raiseSpeed, holdSpeed = 0, 0
+local function watchPlayback()
+	local character = assert(player.Character, "Missing fighter")
+	local animator = character:WaitForChild("Humanoid"):WaitForChild("Animator") :: Animator
+	animator.AnimationPlayed:Connect(function(track)
+		local id = track.Animation and track.Animation.AnimationId
+		if id == profiles.wooden_sword.animationId then
+			table.insert(playback, { track = track })
+		elseif id == shield.raiseAnimationId then
+			raiseSpeed = track.Speed
+		elseif id == shield.holdAnimationId then
+			holdSpeed = track.Speed
+		end
+	end)
+	game:GetService("RunService").PreAnimation:Connect(function()
+		local sample = playback[#playback]
+		if not sample or sample.cut or not sample.track.IsPlaying or sample.track.Speed == 0 then
+			return
+		end
+		if sample.track.TimePosition < runtime.swordOpener.drawEndSeconds then
+			sample.draw = sample.track.Speed
+		else
+			sample.cut = sample.track.Speed
+		end
+	end)
+end
+
+local function verifyPlayback()
+	local speed = runtime.swordPlaybackSpeed
+	assert(speed == 2 and #playback == #moves, "Expected one 2x clip per accepted attack")
+	for i, move in moves do
+		local draw = if move == "Opener" then speed * runtime.swordOpener.drawSpeed else speed
+		local sample = playback[i]
+		local observed = move .. " draw " .. tostring(sample.draw) .. " cut " .. tostring(sample.cut)
+		assert(sample.draw and math.abs(sample.draw - draw) < 0.001, observed)
+		assert(sample.cut and math.abs(sample.cut - speed) < 0.001, observed)
+	end
+end
+
 -- Each client observes its own physics. Replicated positions can stay still
 -- between network updates even while the owner is moving.
 local function watchFreeze()
@@ -166,6 +212,7 @@ local function attack(target: Player, move: string, offset: Vector3)
 			and aligned(player, target, offset)
 	end, "Attacker did not see the starting pose")
 	table.clear(moves)
+	table.clear(playback)
 	rings = 0
 	if move == "Finisher" then
 		-- Face away through both contact windows. Only the third cut can connect.
@@ -196,6 +243,7 @@ local function attack(target: Player, move: string, offset: Vector3)
 	pressAttack()
 	-- Include landing, possible duplicate confirmations and the full chain window.
 	task.wait(1.45)
+	verifyPlayback()
 	local slam = move == "Slam" or move == "LinkedSlam"
 	assert(rings == (if slam then 1 else 0), "Landing rings " .. rings)
 	assert(not workspace:FindFirstChild("SlamLanding"), "Stale landing ring")
@@ -215,6 +263,12 @@ channel.OnClientEvent:Connect(function(target: Player?, move: string, offset: Ve
 			end, "Shield button unavailable")
 			local center = button.AbsolutePosition + button.AbsoluteSize / 2
 			touch:SendTouch(2, Enum.UserInputState.Begin, center)
+			settled(function()
+				return raiseSpeed > 0 and holdSpeed > 0
+			end, "Missing Shield animation")
+			local expected = runtime.guard.raiseMarkerSeconds / assert(shield.raiseSeconds, "Missing raise time")
+			assert(math.abs(raiseSpeed - expected) < 0.001 and holdSpeed == 1, "Shield playback changed")
+			channel:FireServer("GuardReady")
 		end
 	end)
 	if not ok then
@@ -232,6 +286,7 @@ local ok, reason = pcall(function()
 		return gui.Enabled
 	end, "Select a phone in Studio's device simulator")
 	watchFreeze()
+	watchPlayback()
 	if gamepadTrial then
 		-- Drive the live attack action without replacing its real trigger binding.
 		local action = storage:WaitForChild("CombatGamepad"):WaitForChild("Attack") :: InputAction
@@ -261,6 +316,7 @@ local function run()
 	local ready: { Player } = {}
 	local failure: string? = nil
 	local accepted: string? = nil
+	local guardReady = false
 	local sequence = 0
 	local hits, reactions, landings = {}, {}, {}
 	local freezes: { [Player]: number } = {}
@@ -274,6 +330,8 @@ local function run()
 			table.insert(ready, player)
 		elseif event == "Done" and player == ready[1] then
 			accepted, sequence = value, last
+		elseif event == "GuardReady" and player == ready[2] then
+			guardReady = true
 		elseif event == "Impact" and player == ready[1] then
 			table.insert(hits, value)
 		elseif event == "Land" and player == ready[1] then
@@ -356,7 +414,7 @@ local function run()
 			channel:FireClient(defender, nil, "Guard", offset)
 			settled(function()
 				assert(not failure, failure or "")
-				return character:GetAttribute("ShieldGuarding") == true
+				return guardReady and character:GetAttribute("ShieldGuarding") == true
 			end, "Defender did not raise guard")
 		end
 		accepted = nil

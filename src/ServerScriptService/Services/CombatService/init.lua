@@ -441,9 +441,9 @@ local function handleMeleeSwing(
 	player: Player,
 	input: unknown,
 	expectedSelection: LoadoutUtil.Selection?
-)
+): boolean
 	if type(input) ~= "table" then
-		return
+		return false
 	end
 	local payload = input :: { [string]: unknown }
 	local previousSequence = payload.previousSequence
@@ -459,7 +459,7 @@ local function handleMeleeSwing(
 			)
 		)
 	then
-		return
+		return false
 	end
 	local character = getAliveR15Character(player)
 	if
@@ -468,19 +468,19 @@ local function handleMeleeSwing(
 		or character:GetAttribute("CombatReady") ~= true
 		or not isCharacterInArena(character)
 	then
-		return
+		return false
 	end
 	local selection = getEquippedPrimary(player, character)
 	if
 		not selection or (expectedSelection and not LoadoutUtil.Same(expectedSelection, selection))
 	then
-		return
+		return false
 	end
 	local profile = selection.item.profile
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
 	if payload.slam and runtime.slam.launchUntil then
-		return
+		return false
 	end
 	local yaw = payload.aimYaw
 	local request: Types.CombatAttackRequest = {
@@ -524,7 +524,7 @@ local function handleMeleeSwing(
 			runtime.slam.jump
 		)
 	then
-		return
+		return false
 	end
 	publishRuntime(player, runtime, now)
 	-- Only observers use this angle. It has no role in authorizing a target or hit.
@@ -543,6 +543,7 @@ local function handleMeleeSwing(
 		unlockAt,
 		swing.move
 	)
+	return true
 end
 
 local function sendImpact(
@@ -595,6 +596,21 @@ local function sendImpact(
 	})
 end
 
+local function canReach(
+	profile: Types.EquipmentProfile,
+	attackerRoot: BasePart,
+	targetRoot: BasePart
+): boolean
+	local maxDistance = math.clamp(
+		getNumber(profile.reachStuds, 5, 0, MAX_REACH)
+			+ getNumber(profile.serverToleranceStuds, 0, 0, MAX_REACH),
+		0,
+		MAX_REACH
+	)
+	return (targetRoot.Position - attackerRoot.Position).Magnitude <= maxDistance
+		and (profile.requireLineOfSight ~= true or SwordSight.IsClear(attackerRoot, targetRoot))
+end
+
 local function applySwordHit(
 	player: Player,
 	target: Player,
@@ -625,6 +641,22 @@ local function applySwordHit(
 	local profile = selection.item.profile
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
+	local pending = runtime.attacks.pending
+	-- Keep the live character identities only. A delayed start must pass every
+	-- check again before the first claim or any combat feedback can occur.
+	if pending and pending.request.sequence == sequence then
+		if
+			now >= getRuntime(target).immunityUntil and canReach(profile, attackerRoot, targetRoot)
+		then
+			SwingAuthorization.QueueReport(runtime.attacks, selection, {
+				sequence = sequence,
+				character = attackerCharacter,
+				targetUserId = target.UserId,
+				targetCharacter = targetCharacter,
+			})
+		end
+		return
+	end
 	local authorization = runtime.attacks.current
 	if
 		not authorization
@@ -639,16 +671,7 @@ local function applySwordHit(
 		return
 	end
 	local targetRuntime = refreshRuntime(target, now)
-	local maxDistance = math.clamp(
-		getNumber(profile.reachStuds, 5, 0, MAX_REACH)
-			+ getNumber(profile.serverToleranceStuds, 0, 0, MAX_REACH),
-		0,
-		MAX_REACH
-	)
-	if
-		(targetRoot.Position - attackerRoot.Position).Magnitude > maxDistance
-		or (profile.requireLineOfSight == true and not SwordSight.IsClear(attackerRoot, targetRoot))
-	then
+	if not canReach(profile, attackerRoot, targetRoot) then
 		return
 	end
 
@@ -1156,8 +1179,10 @@ function CombatService.Start()
 			observeEarth(player, runtime, now)
 			observeJump(player, runtime, now)
 			local pending = SwingAuthorization.Advance(runtime.attacks, now, runtime.slam.jump)
-			if pending then
-				handleMeleeSwing(player, pending.request, pending.selection)
+			if pending and handleMeleeSwing(player, pending.request, pending.selection) then
+				for _, report in pending.reports do
+					handleHitReport(player, report)
+				end
 			end
 			resolveSlamLanding(player, runtime, now)
 			-- A marker can arrive just before its minimum. Publish on the first eligible
