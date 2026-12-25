@@ -38,6 +38,10 @@ function HitStop.Bind(
 		then
 			return
 		end
+		-- A server-confirmed landing may reach a player outside the blade path.
+		if action == "SwingImpact" and not reported[userId] then
+			reported[userId] = character
+		end
 		if reported[userId] == character then
 			confirmed[userId] = true
 			resolved = true

@@ -141,8 +141,9 @@ content.
 ### Studio controller check
 
 Select a landscape phone in Device Simulator and open **Controller Emulator**. In the
-Arena, pull **RT/R2** once for the opener. Release and pull again to chain the sweep.
-Holding the trigger should produce only one cut. Hold **LT/L2** to guard. Check that
+Arena, pull **RT/R2** once for the opener. Release and pull again for each follow-up.
+Expect a sweep, then a rising cut. Holding the trigger should produce only one cut.
+Jump with **A/Cross** and pull **RT/R2** in the air to slam. Hold **LT/L2** to guard. Check that
 releasing the trigger and immediately pressing attack gives one counter after lowering.
 Verify that jumping with **A/Cross** and playfield taps still work. Hold guard on touch
 and controller together and release each in turn. Guard should end on the last release.
@@ -215,6 +216,16 @@ Output lists starting distances, swing requests, contact reports and confirmed h
 
 The runner removes its temporary `Workspace.Runtime.SwordTrial` script when the test returns.
 Wait for cleanup before saving. If Studio was interrupted, check for that script before saving.
+
+### Studio sword chain and jump slam check
+
+Run [StudioSwordMoves.lua](tools/StudioSwordMoves.lua) in the Edit mode Command Bar with
+the same landscape phone and network settings. Two clients compare the opener, rising
+third cut and downward slam. The first two cuts face away to isolate the third. Slams
+facing away test the landing alone at 4 and 5.5 studs. Expect one reaction per opponent
+in range, the same launch velocity for every cut and one charge per Shield block.
+Set `gamepadTrial` to `true` in the Command Bar copy to drive the controller attack action.
+Wait for the temporary `Workspace.Runtime.SwordMovesTrial` script to clear before saving.
 
 ### Studio Shield pressure check
 

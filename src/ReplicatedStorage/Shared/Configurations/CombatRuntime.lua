@@ -115,7 +115,7 @@ return FreezeUtil.DeepFreeze({
 		maxLeadStuds = 4,
 		observerMaxAgeSeconds = 0.5,
 	},
-	-- Only a separate input after a paid opener may take the shorter route.
+	-- Each follow-up requires a new press after the preceding swing starts.
 	swordChain = {
 		followUpSeconds = 0.55,
 		expiresSeconds = 1.2,
@@ -123,10 +123,21 @@ return FreezeUtil.DeepFreeze({
 		-- wait out the entire interval before the server can accept it.
 		earlyArrivalSeconds = 0.15,
 		arrivalGraceSeconds = 0.085,
-		-- The horizontal pose uses the existing swing track as its clock.
+		-- The procedural cuts share the authored swing track as their clock.
 		sweepStartSeconds = 5 / 30,
 		sweepEndSeconds = 11 / 30,
 		sweepDegrees = 140,
+		finisherStartSeconds = 5 / 30,
+		finisherEndSeconds = 11 / 30,
+	},
+	swordSlam = {
+		startSeconds = 0.10,
+		endSeconds = 0.40,
+		descentSpeed = 40,
+		radiusStuds = 4.75,
+		heightToleranceStuds = 3,
+		minRiseSpeed = 8,
+		replicationGraceSeconds = 0.12,
 	},
 	-- Keep nearby fights readable without masking the local player's swing.
 	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },

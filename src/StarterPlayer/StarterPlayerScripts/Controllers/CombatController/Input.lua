@@ -92,14 +92,23 @@ function Input.Start()
 	local activeAttackTrack: AnimationTrack? = nil
 	local activeAttackSelection: EquipmentSelection.Selection? = nil
 	local attackToken = 0
-	local queuedOpener: { selection: EquipmentSelection.Selection, expiresAt: number }? = nil
+	type Jump = { humanoid: Humanoid, used: boolean }
+	local jump: Jump? = nil
+	local slamming = false
+	local queuedOpener: {
+		selection: EquipmentSelection.Selection,
+		expiresAt: number,
+		move: "Slam" | "Opener",
+	}? =
+		nil
 	local releasedGuardAt: number? = nil
-	local opener: {
+	local link: {
 		sequence: number,
 		selection: EquipmentSelection.Selection,
 		startedAt: number,
 		accepted: boolean,
-		buffered: boolean,
+		move: "Opener" | "Sweep",
+		buffered: SharedTypes.SwordMove?,
 	}? =
 		nil
 	local isGuardRequested = false
@@ -175,7 +184,7 @@ function Input.Start()
 		animationId: string?,
 		priority: Enum.AnimationPriority?,
 		guardSpeed: number?,
-		horizontal: boolean?,
+		move: SharedTypes.SwordMove?,
 		aimYaw: number?
 	): AnimationTrack?
 		if type(animationId) ~= "string" or animationId == "" then
@@ -221,8 +230,8 @@ function Input.Start()
 		if aimYaw then
 			track:SetAttribute("SwordAimYaw", aimYaw)
 		end
-		if horizontal then
-			track:Play(0.04, SwordSweep.TrackWeight)
+		if move and move ~= "Opener" then
+			track:Play(0.04, SwordSweep.Weight(move))
 		elseif guardSpeed then
 			-- Keep the authored markers and Animator replication. GuardAnimation owns
 			-- the full R15 pose, so the timing track contributes negligible weight.
@@ -243,7 +252,8 @@ function Input.Start()
 	end
 
 	local function clearActiveAttack()
-		opener = nil
+		slamming = false
+		link = nil
 		queuedOpener = nil
 		releasedGuardAt = nil
 		attackToken += 1
@@ -312,7 +322,7 @@ function Input.Start()
 	local function discardBufferedInput()
 		-- A new hit or lost landing invalidates intent, not an already accepted
 		-- attack, its contacts or the normal cooldown.
-		opener = nil
+		link = nil
 		queuedOpener = nil
 		releasedGuardAt = nil
 		if pendingGuard then
@@ -533,7 +543,7 @@ function Input.Start()
 		local profile = selection.item.profile
 
 		stopGuardTracks(0.04)
-		opener = nil
+		link = nil
 		activeGuardSelection = selection
 		isGuardRequested = true
 		guardPhase = "Raising"
@@ -624,8 +634,8 @@ function Input.Start()
 		if not selection then
 			return
 		end
-		-- Drop only an unsent second cut. Keep the accepted swing, contacts and recovery intact.
-		opener = nil
+		-- Drop only an unsent follow-up. Keep the accepted swing, contacts and recovery intact.
+		link = nil
 		queuedOpener = nil
 		releasedGuardAt = nil
 		guardHolds[source] = input
@@ -685,10 +695,10 @@ function Input.Start()
 		end
 	end
 
-	-- The reply only unlocks this exact opener. A late reply cannot start a new attack.
+	-- The reply only unlocks this exact link. A late reply cannot start a new attack.
 	lifecycleTrove:Connect(
 		startAttack.OnClientEvent,
-		function(character, sequence, horizontal, unlockAt)
+		function(character, sequence, _followUp, unlockAt, move)
 			if
 				character == getCharacter()
 				and sequence == nextSwingSequence
@@ -696,14 +706,14 @@ function Input.Start()
 			then
 				serverUnlockAt = unlockAt
 			end
-			local first = opener
+			local prior = link
 			if
-				first
-				and not horizontal
-				and sequence == first.sequence
-				and first.selection.character == character
+				prior
+				and move == prior.move
+				and sequence == prior.sequence
+				and prior.selection.character == character
 			then
-				first.accepted = true
+				prior.accepted = true
 			end
 		end
 	)
@@ -726,7 +736,7 @@ function Input.Start()
 	local function getReadyWeapon(
 		character: Model,
 		buffered: boolean
-	): (EquipmentSelection.Selection?, ("Start" | "Queue" | "Sweep")?)
+	): (EquipmentSelection.Selection?, ("Start" | "Queue" | "Follow")?)
 		if queuedOpener then
 			return nil, nil
 		end
@@ -735,20 +745,20 @@ function Input.Start()
 			return nil, nil
 		end
 		local now = os.clock()
-		local first = opener
-		if first and now > first.startedAt + chain.expiresSeconds then
-			opener = nil
-			first = nil
+		local prior = link
+		if prior and now > prior.startedAt + chain.expiresSeconds then
+			link = nil
+			prior = nil
 		end
-		if first then
-			if first.buffered ~= buffered or not isFullyLowered(character) then
+		if prior then
+			if (prior.buffered ~= nil) ~= buffered or not isFullyLowered(character) then
 				return nil, nil
 			end
-			if not EquipmentSelection.Same(first.selection, selection) then
-				opener = nil
+			if not EquipmentSelection.Same(prior.selection, selection) then
+				link = nil
 				return nil, nil
 			end
-			return selection, "Sweep"
+			return selection, "Follow"
 		end
 		-- An expired follow-up can never become a fresh attack.
 		if buffered then
@@ -764,18 +774,21 @@ function Input.Start()
 		return if decision then selection else nil, decision
 	end
 
-	local function attack(character: Model, buffered: boolean)
+	local function attack(character: Model, buffered: boolean, queuedMove: ("Slam" | "Opener")?)
 		local selection, action = getReadyWeapon(character, buffered)
 		if not selection then
-			-- A queued swipe cannot wait for guard to end.
+			-- A queued cut cannot wait for guard to end.
 			if buffered then
-				opener = nil
+				link = nil
 			end
 			return
 		end
+		local fresh: "Slam" | "Opener" = queuedMove
+			or (if jump and not jump.used then "Slam" else "Opener")
 		if action == "Queue" then
 			local lowering = releasedGuardAt ~= nil and not isFullyLowered(character)
 			queuedOpener = {
+				move = fresh,
 				selection = selection,
 				expiresAt = AttackRecovery.QueueDeadline(
 					os.clock(),
@@ -784,18 +797,23 @@ function Input.Start()
 			}
 			return
 		end
-		local horizontal = action == "Sweep"
-		local first = opener
+		local prior = link
+		-- Choose on the press. A buffered ground cut must not turn into a plunge on takeoff.
+		local move: SharedTypes.SwordMove = if prior and prior.buffered
+			then prior.buffered
+			elseif not prior or fresh == "Slam" then fresh
+			elseif prior.move == "Opener" then "Sweep"
+			else "Finisher"
 		if
-			first
+			prior
 			and (
-				not first.accepted
-				or os.clock() < first.startedAt + chain.followUpSeconds
+				not prior.accepted
+				or os.clock() < prior.startedAt + chain.followUpSeconds
 				or (activeAttackTrack and activeAttackTrack.IsPlaying)
 			)
 		then
-			-- One deliberate second input. Let the first hit-stop and contact sampling finish.
-			first.buffered = true
+			-- Keep one press per link while the previous swing finishes.
+			prior.buffered = move
 			return
 		end
 		local profile, weapon, hitbox = selection.item.profile, selection.model, selection.hitbox
@@ -810,13 +828,18 @@ function Input.Start()
 		local currentToken = attackToken
 		nextSwingSequence += 1
 		local sequence = nextSwingSequence
-		if not horizontal then
-			opener = {
+		local plunge = if move == "Slam" then jump else nil
+		if plunge then
+			slamming = true
+			plunge.used = true
+		elseif move == "Opener" or move == "Sweep" then
+			link = {
+				move = move,
 				sequence = sequence,
 				selection = selection,
 				startedAt = now,
 				accepted = false,
-				buffered = false,
+				buffered = nil,
 			}
 		end
 		local hasPlayedSound = false
@@ -886,11 +909,12 @@ function Input.Start()
 		end
 
 		-- Activation is charged by the server immediately, including a swing that misses.
-		local aimYaw = if horizontal
+		local aimYaw = if move ~= "Opener"
 			then nil
 			else SwordAim.Choose(character, profile.reachStuds or 0)
 		local attackRequest: SharedTypes.CombatAttackRequest = {
-			previousSequence = if first then first.sequence else nil,
+			previousSequence = if prior then prior.sequence else nil,
+			slam = if move == "Slam" then true else nil,
 			sequence = sequence,
 			character = character,
 			aimYaw = aimYaw,
@@ -901,7 +925,7 @@ function Input.Start()
 			profile.animationId,
 			Enum.AnimationPriority.Action,
 			nil,
-			horizontal,
+			move,
 			aimYaw
 		)
 		if not isCurrentAttack() then
@@ -917,22 +941,26 @@ function Input.Start()
 			return
 		end
 		track.Looped = false
-		BladeTrail.Watch(activeAttackTrove, character, track, selection, horizontal)
+		BladeTrail.Watch(activeAttackTrove, character, track, selection, move)
 		local contact = activeAttackTrove:Extend()
-		local markers = if horizontal then nil else profile.hitMarkers
-		local startTime = if horizontal
-			then chain.sweepStartSeconds
-			elseif markers then markers.startSeconds
-			else profile.hitStartFallbackSeconds
-				or Equipment.presentationDefaults.hitStartFallbackSeconds
-		local endTime = if horizontal
-			then chain.sweepEndSeconds
-			elseif markers then markers.endSeconds
-			else startTime
-				+ (
-					profile.contactWindowSeconds
-					or Equipment.presentationDefaults.contactWindowSeconds
-				)
+		local markers = if move == "Opener" then profile.hitMarkers else nil
+		local startTime: number
+		local endTime: number
+		if move ~= "Opener" then
+			startTime, endTime = SwordSweep.Window(move)
+		else
+			startTime = if markers
+				then markers.startSeconds
+				else profile.hitStartFallbackSeconds
+					or Equipment.presentationDefaults.hitStartFallbackSeconds
+			endTime = if markers
+				then markers.endSeconds
+				else startTime
+					+ (
+						profile.contactWindowSeconds
+						or Equipment.presentationDefaults.contactWindowSeconds
+					)
+		end
 		HitStop.Bind(
 			activeAttackTrove,
 			track,
@@ -984,6 +1012,17 @@ function Input.Start()
 			MeleeHitbox.Capture(currentPoses, character, reported, glanced)
 			if not markers and currentTime >= startTime and not started then
 				started = true
+				if plunge and jump == plunge and not Knockback.Phase(character) then
+					local root = plunge.humanoid.RootPart
+					if root and not root.Anchored then
+						-- Change only the attacker's descent. Never brake a faster fall.
+						local delta = -runtime.swordSlam.descentSpeed
+							- root.AssemblyLinearVelocity.Y
+						if delta < 0 then
+							root:ApplyImpulse(Vector3.yAxis * delta * root.AssemblyMass)
+						end
+					end
+				end
 				playSwingSound()
 			end
 			if started then
@@ -1067,6 +1106,10 @@ function Input.Start()
 			return
 		end
 		ShieldSlide.Clear(character)
+		jump = nil
+		if slamming then
+			clearActiveAttack()
+		end
 		discardBufferedInput()
 		Knockback.Apply(
 			character,
@@ -1252,6 +1295,30 @@ function Input.Start()
 			return
 		end
 		characterTrove:Clean()
+		jump = nil
+		local function observeHumanoid(child: Instance)
+			if not child:IsA("Humanoid") then
+				return
+			end
+			characterTrove:Connect(child.StateChanged, function(_, state)
+				if state == Enum.HumanoidStateType.Jumping and not Knockback.Phase(character) then
+					jump = { humanoid = child, used = false }
+				elseif state ~= Enum.HumanoidStateType.Freefall and jump then
+					jump = nil
+					if link and link.buffered == "Slam" then
+						link.buffered = nil
+					end
+					if queuedOpener and queuedOpener.move == "Slam" then
+						queuedOpener = nil
+					end
+				end
+			end)
+		end
+		characterTrove:Connect(character.ChildAdded, observeHumanoid)
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			observeHumanoid(humanoid)
+		end
 		isGuardRequested = false
 		guardPhase = "Lowered"
 		activeGuardSequence = nil
@@ -1350,19 +1417,19 @@ function Input.Start()
 					queuedOpener = nil
 				elseif now >= nextAttackAt and hasRecovered(character) then
 					queuedOpener = nil
-					attack(character, false)
+					attack(character, false, queued.move)
 				end
 			end
-			local first = opener
-			if first then
+			local prior = link
+			if prior then
 				local now = os.clock()
-				if now > first.startedAt + chain.expiresSeconds then
-					opener = nil
-				elseif first.buffered and now >= first.startedAt + chain.followUpSeconds then
+				if now > prior.startedAt + chain.expiresSeconds then
+					link = nil
+				elseif prior.buffered and now >= prior.startedAt + chain.followUpSeconds then
 					attack(character, true)
 				end
 			end
-			local attackSelection = activeAttackSelection or (opener and opener.selection)
+			local attackSelection = activeAttackSelection or (link and link.selection)
 			if
 				attackSelection
 				and (

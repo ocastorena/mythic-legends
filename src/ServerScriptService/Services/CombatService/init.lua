@@ -36,6 +36,7 @@ local LoadoutRequestsConfiguration =
 local LoadoutCommands = require(script.LoadoutCommands)
 local LoadoutUtil = require(script.LoadoutUtil)
 local SwingAuthorization = require(script.SwingAuthorization)
+local SwordSlam = require(script.SwordSlam)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local lifecycle = ServiceLifecycle.new("CombatService")
 local presentation: { Clear: (Model) -> (), Rebuild: (Model) -> () }
@@ -71,6 +72,7 @@ type CombatRuntime = {
 	immunityUntil: number,
 	guardShield: LoadoutUtil.Selection?,
 	attacks: SwingAuthorization.Attacks,
+	slam: SwordSlam.State,
 	character: Model?,
 	movement: MovementRestrictions.MovementRestrictions?,
 }
@@ -89,9 +91,16 @@ local shieldTweens: { [Model]: Tween } = {}
 local loadoutLimiter: RateLimiter.RateLimiter?
 local guardLimiter = RateLimiter.new(16, 8)
 local startAttackLimiter = RateLimiter.new(8, 4)
--- Seven opponents per cut, with room for both bursts arriving together.
+-- Seven opponents per cut, with room for a full chain arriving together.
 local reportHitLimiter =
-	RateLimiter.new(14, 7 / CombatRuntimeConfiguration.swordChain.followUpSeconds)
+	RateLimiter.new(21, 7 / CombatRuntimeConfiguration.swordChain.followUpSeconds)
+-- Use the same floor geometry as Earth, with the slam's own takeoff threshold.
+-- The owner can replicate several studs/s of upward settling after a fast descent.
+local slamProbe: EarthLanding.Tuning = {
+	supportAllowanceStuds = CombatRuntimeConfiguration.earthLanding.supportAllowanceStuds,
+	minimumGroundNormalY = CombatRuntimeConfiguration.earthLanding.minimumGroundNormalY,
+	takeoffVelocityStudsPerSecond = CombatRuntimeConfiguration.swordSlam.minRiseSpeed,
+}
 
 local function getNumber(value: unknown, fallback: number, minimum: number, maximum: number): number
 	if type(value) ~= "number" or value ~= value then
@@ -118,17 +127,19 @@ local function getAliveR15Character(player: Player): (Model?, Humanoid?, BasePar
 	return character, humanoid, root
 end
 
-local function isCharacterInArena(character: Model): boolean
-	local root = character:FindFirstChild("HumanoidRootPart")
+local function isPositionInArena(position: Vector3): boolean
 	local allowance = getNumber(
 		Equipment.combat.arenaHeightAllowanceStuds,
 		DEFAULT_ARENA_HEIGHT_ALLOWANCE,
 		0,
 		100
 	)
-	return root ~= nil
-		and root:IsA("BasePart")
-		and ArenaBounds.Contains(arena, root.Position, allowance)
+	return ArenaBounds.Contains(arena, position, allowance)
+end
+
+local function isCharacterInArena(character: Model): boolean
+	local root = character:FindFirstChild("HumanoidRootPart")
+	return root ~= nil and root:IsA("BasePart") and isPositionInArena(root.Position)
 end
 
 local function getRuntime(player: Player): CombatRuntime
@@ -143,6 +154,7 @@ local function getRuntime(player: Player): CombatRuntime
 		immunityUntil = 0,
 		guardShield = nil,
 		attacks = { lastSequence = 0 },
+		slam = {},
 		character = player.Character,
 		movement = nil,
 	}
@@ -438,6 +450,7 @@ local function handleMeleeSwing(
 	if
 		type(payload.sequence) ~= "number"
 		or not CombatMath.IsValidSequence(payload.sequence, MAX_SEQUENCE)
+		or (payload.slam ~= nil and type(payload.slam) ~= "boolean")
 		or (
 			previousSequence ~= nil
 			and (
@@ -466,12 +479,17 @@ local function handleMeleeSwing(
 	local profile = selection.item.profile
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
+	if payload.slam and runtime.slam.launchUntil then
+		return
+	end
 	local yaw = payload.aimYaw
 	local request: Types.CombatAttackRequest = {
 		sequence = payload.sequence,
 		previousSequence = previousSequence,
+		slam = payload.slam == true,
 		character = character,
 		aimYaw = if previousSequence == nil
+				and not payload.slam
 				and type(yaw) == "number"
 				and math.abs(yaw)
 					<= math.rad(CombatRuntimeConfiguration.swordOpener.maxYawDegrees)
@@ -502,7 +520,8 @@ local function handleMeleeSwing(
 				cooldownSeconds = cooldown,
 				durationSeconds = duration,
 			},
-			window + 0.75
+			window + 0.75,
+			runtime.slam.jump
 		)
 	then
 		return
@@ -515,7 +534,15 @@ local function handleMeleeSwing(
 	end
 	-- The owner can time a held Shield without waiting for the periodic SwingLocked refresh.
 	local unlockAt = workspace:GetServerTimeNow() + (runtime.accounting.swingEndsAt - now)
-	startAttack:FireClient(player, character, request.sequence, previousSequence ~= nil, unlockAt)
+	local swing = assert(runtime.attacks.current, "[CombatService] Missing accepted swing")
+	startAttack:FireClient(
+		player,
+		character,
+		request.sequence,
+		previousSequence ~= nil,
+		unlockAt,
+		swing.move
+	)
 end
 
 local function sendImpact(
@@ -568,32 +595,24 @@ local function sendImpact(
 	})
 end
 
-local function handleHitReport(player: Player, input: unknown)
-	if type(input) ~= "table" then
-		return
-	end
-	local payload = input :: { [string]: unknown }
-	if
-		type(payload.sequence) ~= "number"
-		or not CombatMath.IsValidSequence(payload.sequence, MAX_SEQUENCE)
-		or type(payload.targetUserId) ~= "number"
-		or payload.targetUserId % 1 ~= 0
-	then
-		return
-	end
-	local target = Players:GetPlayerByUserId(payload.targetUserId)
-	if not target or target == player then
-		return
-	end
+local function applySwordHit(
+	player: Player,
+	target: Player,
+	sequence: number,
+	expectedAttacker: unknown,
+	expectedTarget: unknown,
+	landingPosition: Vector3?
+)
 	local attackerCharacter, _, attackerRoot = getAliveR15Character(player)
 	local targetCharacter, _, targetRoot = getAliveR15Character(target)
 	if
 		not attackerCharacter
-		or payload.character ~= attackerCharacter
+		or expectedAttacker ~= attackerCharacter
 		or not attackerRoot
 		or not targetCharacter
-		or payload.targetCharacter ~= targetCharacter
+		or expectedTarget ~= targetCharacter
 		or not targetRoot
+		or (landingPosition and not SwordSlam.InRange(landingPosition, targetRoot.Position))
 		or not isCharacterInArena(attackerCharacter)
 		or not isCharacterInArena(targetCharacter)
 	then
@@ -611,7 +630,7 @@ local function handleHitReport(player: Player, input: unknown)
 		not authorization
 		or not SwingAuthorization.ClaimTarget(
 			authorization,
-			payload.sequence,
+			sequence,
 			selection,
 			target.UserId,
 			now
@@ -636,7 +655,7 @@ local function handleHitReport(player: Player, input: unknown)
 	if now < targetRuntime.immunityUntil then
 		-- Two attackers can report before either sees the replicated deadline.
 		-- Only the losing attacker needs to resolve this otherwise valid contact.
-		reportHit:FireClient(player, attackerCharacter, payload.sequence, targetCharacter)
+		reportHit:FireClient(player, attackerCharacter, sequence, targetCharacter)
 		return
 	end
 
@@ -702,6 +721,11 @@ local function handleHitReport(player: Player, input: unknown)
 	end
 	local immunity = getNumber(Equipment.combat.knockbackImmunitySeconds, 0.65, 0, 5)
 	targetRuntime.immunityUntil = now + immunity
+	if not blocked then
+		SwingAuthorization.InterruptSlam(targetRuntime.attacks)
+		-- If the launch cannot take off, stop waiting once immunity ends.
+		SwordSlam.Launched(targetRuntime.slam, targetRuntime.immunityUntil)
+	end
 	-- Give other attackers a deadline so a delayed flag update cannot extend
 	-- local immunity. The server still validates every report against os.clock.
 	targetCharacter:SetAttribute("KnockbackImmuneUntil", workspace:GetServerTimeNow() + immunity)
@@ -721,11 +745,88 @@ local function handleHitReport(player: Player, input: unknown)
 		maximumReactionSeconds,
 		landingRecoverySeconds,
 		airTrailSeconds,
-		payload.sequence,
+		sequence,
 		blocked,
 		blocked and not targetRuntime.accounting.protecting,
 		profile
 	)
+end
+
+local function handleHitReport(player: Player, input: unknown)
+	if type(input) ~= "table" then
+		return
+	end
+	local payload = input :: { [string]: unknown }
+	if
+		type(payload.sequence) ~= "number"
+		or not CombatMath.IsValidSequence(payload.sequence, MAX_SEQUENCE)
+		or type(payload.targetUserId) ~= "number"
+		or payload.targetUserId % 1 ~= 0
+	then
+		return
+	end
+	local target = Players:GetPlayerByUserId(payload.targetUserId)
+	if target and target ~= player then
+		applySwordHit(player, target, payload.sequence, payload.character, payload.targetCharacter)
+	end
+end
+
+local function observeJump(player: Player, runtime: CombatRuntime, now: number)
+	local character, humanoid, root = getAliveR15Character(player)
+	if not character or character ~= runtime.character or not humanoid or not root then
+		return
+	end
+	local state = runtime.slam
+	local motion = humanoid:GetState()
+	local rising = root.AssemblyLinearVelocity.Y
+			>= CombatRuntimeConfiguration.swordSlam.minRiseSpeed
+		and (
+			state.launchUntil ~= nil
+			or motion == Enum.HumanoidStateType.Jumping
+			or motion == Enum.HumanoidStateType.Freefall
+		)
+	if not rising and not state.jump and not state.launchUntil then
+		return
+	end
+	local supported = not rising
+		and (not state.jump or not state.jump.landedAt)
+		and SwordSlam.IsSupported(EarthLanding.Sample(character, humanoid, root, slamProbe), motion)
+	SwordSlam.Observe(state, now, rising, supported, root.Position)
+end
+
+local function resolveSlamLanding(player: Player, runtime: CombatRuntime, now: number)
+	local swing = runtime.attacks.current
+	if not swing or not swing.jump then
+		return
+	end
+	local position = SwingAuthorization.TakeLanding(swing, now)
+	if not position or not isPositionInArena(position) then
+		return
+	end
+	local character = getAliveR15Character(player)
+	if
+		not character
+		or runtime.character ~= character
+		or character:GetAttribute("CombatReady") ~= true
+		or not isCharacterInArena(character)
+	then
+		return
+	end
+	local selection = getEquippedPrimary(player, character)
+	if not selection or not LoadoutUtil.Same(selection, swing.selection) then
+		return
+	end
+	combatImpact:FireAllClients({
+		kind = "SlamLanding",
+		character = character,
+		position = position,
+		sequence = swing.sequence,
+	})
+	for _, target in Players:GetPlayers() do
+		if target ~= player and not swing.reported[target.UserId] then
+			applySwordHit(player, target, swing.sequence, character, target.Character, position)
+		end
+	end
 end
 
 local function cleanCharacterLifecycle(player: Player)
@@ -1052,10 +1153,12 @@ function CombatService.Start()
 		-- Its token and character identity remain fixed across subsequent hits/equipment/Arena changes.
 		for player, runtime in runtimes do
 			observeEarth(player, runtime, now)
-			local pending = SwingAuthorization.Advance(runtime.attacks, now)
+			observeJump(player, runtime, now)
+			local pending = SwingAuthorization.Advance(runtime.attacks, now, runtime.slam.jump)
 			if pending then
 				handleMeleeSwing(player, pending.request, pending.selection)
 			end
+			resolveSlamLanding(player, runtime, now)
 			-- A marker can arrive just before its minimum. Publish on the first eligible
 			-- frame instead of waiting up to another full state observation interval.
 			local state = runtime.accounting

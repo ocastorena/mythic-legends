@@ -1,6 +1,6 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/AttackRecovery
--- A fresh opener has its own input window. Only the linked swipe can shorten cooldown.
+-- A fresh attack has its own input window. Only linked attacks can shorten cooldown.
 
 local tuning =
 	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime).attackRecovery

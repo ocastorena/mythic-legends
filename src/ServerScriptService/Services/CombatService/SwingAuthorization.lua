@@ -4,24 +4,32 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage.Shared.Types)
-local chain = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).swordChain
+local config = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local chain = config.swordChain
+local slam = config.swordSlam
 local CombatState = require(script.Parent.CombatState)
 local LoadoutUtil = require(script.Parent.LoadoutUtil)
+local SwordSlam = require(script.Parent.SwordSlam)
 
 local SwingAuthorization = {}
 
 export type Swing = {
 	sequence: number,
+	move: Types.SwordMove,
 	selection: LoadoutUtil.Selection,
 	expiresAt: number,
 	reported: { [number]: boolean },
 	openedAt: number?,
+	jump: SwordSlam.Jump?,
+	landingDeadline: number?,
 }
 
 export type Pending = {
 	readyAt: number,
 	selection: LoadoutUtil.Selection,
 	request: Types.CombatAttackRequest,
+	jump: SwordSlam.Jump?,
+	waitForJumpUntil: number?,
 }
 
 export type Attacks = { lastSequence: number, current: Swing?, pending: Pending? }
@@ -31,12 +39,40 @@ function SwingAuthorization.new(
 	selection: LoadoutUtil.Selection,
 	expiresAt: number
 ): Swing
-	return { sequence = sequence, selection = selection, expiresAt = expiresAt, reported = {} }
+	return {
+		sequence = sequence,
+		move = "Opener",
+		selection = selection,
+		expiresAt = expiresAt,
+		reported = {},
+	}
 end
 
 function SwingAuthorization.Clear(attacks: Attacks)
 	attacks.current = nil
 	attacks.pending = nil
+end
+
+function SwingAuthorization.InterruptSlam(attacks: Attacks)
+	if attacks.current and attacks.current.move == "Slam" then
+		attacks.current = nil
+	end
+	if attacks.pending and attacks.pending.request.slam then
+		attacks.pending = nil
+	end
+end
+
+function SwingAuthorization.TakeLanding(swing: Swing, now: number): Vector3?
+	local jump = swing.jump
+	if not jump or not jump.position then
+		return nil
+	end
+	swing.jump = nil
+	return if swing.landingDeadline
+			and now <= swing.landingDeadline
+			and now <= swing.expiresAt
+		then jump.position
+		else nil
 end
 
 local function followUpStart(swing: Swing, now: number): number?
@@ -49,17 +85,35 @@ end
 
 -- Reliable requests can arrive closer together than the player's two presses.
 -- Retain one early arrival, then repeat all live checks at the real deadline.
-function SwingAuthorization.Advance(attacks: Attacks, now: number): Pending?
+function SwingAuthorization.Advance(attacks: Attacks, now: number, jump: SwordSlam.Jump?): Pending?
 	local swing = attacks.current
 	if swing and now > swing.expiresAt and not followUpStart(swing, now) then
 		attacks.current = nil
 	end
 	local pending = attacks.pending
-	if not pending or now < pending.readyAt then
+	if not pending then
+		return nil
+	end
+	local waitUntil = pending.waitForJumpUntil
+	if waitUntil and not pending.jump then
+		if now > waitUntil then
+			attacks.pending = nil
+			return nil
+		end
+		if not jump then
+			return nil
+		end
+		pending.jump = jump
+	end
+	if now < pending.readyAt then
 		return nil
 	end
 	attacks.pending = nil
-	return if now <= pending.readyAt + chain.arrivalGraceSeconds then pending else nil
+	if pending.jump and pending.jump ~= jump then
+		return nil
+	end
+	local deadline = math.max(pending.readyAt + chain.arrivalGraceSeconds, waitUntil or 0)
+	return if now <= deadline then pending else nil
 end
 
 function SwingAuthorization.TryStart(
@@ -69,40 +123,65 @@ function SwingAuthorization.TryStart(
 	request: Types.CombatAttackRequest,
 	selection: LoadoutUtil.Selection,
 	tuning: CombatState.AttackTuning,
-	reportLifetime: number
+	reportLifetime: number,
+	jump: SwordSlam.Jump?
 ): boolean
 	if request.sequence <= attacks.lastSequence or attacks.pending or state.phase ~= "Lowered" then
 		return false
 	end
+	local move: Types.SwordMove = "Opener"
 	local followUpAt: number? = nil
 	if request.previousSequence ~= nil then
-		-- Link to the accepted opener independently of whether it contacted anyone.
+		-- Link to the last accepted cut independently of whether it contacted anyone.
 		-- Its hit-report deadline is separate from the follow-up window.
-		local opener = attacks.current
+		local previous = attacks.current
 		if
-			not opener
-			or request.previousSequence ~= opener.sequence
-			or not LoadoutUtil.Same(opener.selection, selection)
+			not previous
+			or request.previousSequence ~= previous.sequence
+			or not LoadoutUtil.Same(previous.selection, selection)
 		then
 			return false
 		end
-		followUpAt = followUpStart(opener, now)
+		followUpAt = followUpStart(previous, now)
 		if not followUpAt then
 			return false
 		end
+		move = if previous.move == "Opener" then "Sweep" else "Finisher"
 	end
 	local readyAt = followUpAt or math.max(state.swingEndsAt, state.nextAttackAt)
-	if now < readyAt then
-		if now >= readyAt - chain.earlyArrivalSeconds then
-			attacks.pending = { readyAt = readyAt, request = request, selection = selection }
-		end
+	if now < readyAt - chain.earlyArrivalSeconds then
+		return false
+	end
+	if request.slam and jump and not SwordSlam.CanStart(jump, now) then
+		return false
+	end
+	if now < readyAt or (request.slam and not jump) then
+		-- A jump can replicate a few frames after its attack request. Never
+		-- spend the cooldown or authorize blade contacts without the jump.
+		attacks.pending = {
+			readyAt = readyAt,
+			request = request,
+			selection = selection,
+			jump = if request.slam then jump else nil,
+			waitForJumpUntil = if request.slam and not jump
+				then now + slam.replicationGraceSeconds
+				else nil,
+		}
 		return false
 	end
 	if not CombatState.TryAttack(state, now, tuning, followUpAt) then
 		return false
 	end
 	local swing = SwingAuthorization.new(request.sequence, selection, now + reportLifetime)
-	if not followUpAt then
+	if request.slam and jump then
+		jump.used = true
+		swing.move = "Slam"
+		swing.jump = jump
+		swing.landingDeadline = now + slam.endSeconds + slam.replicationGraceSeconds
+	else
+		swing.move = move
+	end
+	if swing.move == "Opener" or swing.move == "Sweep" then
 		swing.openedAt = now
 	end
 	attacks.lastSequence = request.sequence

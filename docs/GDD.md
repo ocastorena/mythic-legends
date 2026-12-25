@@ -50,7 +50,7 @@ the visual direction; it does not require every depicted creature or structure.
 - Legendary and Mythical Mythling content beyond the launch Common, Rare, and Epic roster.
 - Epic, Legendary, and Mythical Equipment beyond the launch Common and Rare items.
 - Equipment upgrades beyond Stage 1, beginning with Stage 2 and element-specific stat progression.
-- Perfect blocks, dedicated aerial attacks and live Arena integration of elemental sets,
+- Perfect blocks and live Arena integration of elemental sets,
   including weapon models, animations and effect tuning. See the
   [post-MVP combat plan](MVP_PLAN.md#combat-after-the-mvp).
 - Additional weapon archetypes, including two-handed weapons under the retained
@@ -266,7 +266,7 @@ available through its existing free action.
 - **Keyboard/mouse:** Left click attacks with the equipped Primary Weapon. Hold the right mouse
   button or `F` to guard with the equipped Shield in the Arena. Right-drag still rotates
   the camera, including during guard. There are no launch Hotbar bindings.
-- **Gamepad** — Pull RT/R2 once to attack and pull again to chain the sweep. Hold LT/L2 to
+- **Gamepad** — Pull RT/R2 for each cut or pull it during a jump to slam. Hold LT/L2 to
   guard and release to lower the Shield. Touch combat stays available on a paired phone.
   Movement, camera and jump use Roblox's standard controls. Y/Triangle toggles Inventory
   and X/Square toggles Shop. A visible world prompt using X/Square takes priority.
@@ -466,14 +466,17 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   slightly toward a nearby opponent in clear view ahead, even if they are guarding.
   Aim accounts for a little sideways movement when the swing starts. It never tracks
   the opponent, turns the camera or redirects movement.
-- A second input can chain into a horizontal sweep across roughly 140° in front of the
-  player, including after a miss or a block. Players can turn between cuts.
-  Each swing resolves contact independently.
-  Keep normal immunity, so hitting someone once does not guarantee a second hit.
-- A fresh tap or click can queue the sweep immediately after the first release. Remember
-  only one input. The sweep can start from 0.55 through 1.20 seconds after the opener,
-  once its animation and hit-stop finish. Guard, Arena exit or Equipment changes end the chain.
-  After the sweep, wait one second before starting a new opener.
+- A second press sweeps horizontally across roughly 140° in front of the player. A third
+  press cuts diagonally upward. Players can turn between cuts and continue after a miss
+  or block. Each swing resolves independently against normal immunity.
+- Queue one new press at a time. Each follow-up starts 0.55 to 1.20 seconds after the
+  previous cut starts, once its animation and hit-stop finish. Guard, Arena exit or
+  Equipment changes end the chain. After the third cut, the normal one-second cooldown applies.
+- Press attack during a jump to drive the sword down and accelerate the descent. This can
+  replace the next cut and ends the chain. Allow one slam per jump. An enemy launch cannot
+  trigger it. Landing sends a short pulse 4.75 studs around the player. The blade and pulse
+  together can hit each opponent only once. Both moves use the same sword knockback, Shield
+  costs, immunity and elemental effects as the opener.
 - Remember one fresh attack during the last 0.15 seconds of normal cooldown or while
   the Shield finishes lowering after a deliberate release, provided the cooldown is
   already in that window or over. A new Shield hold takes priority. Tapping during
@@ -617,10 +620,10 @@ validation. The initial values do not establish that the six effects are equally
 - Guard requires an [equipped Sword & Shield](#equipment-compatibility).
 - Hold to raise; release to lower. Guard cannot start during a swing; attacks cannot start during
   raising, holding, or lowering, even after protection has ended.
-- Holding Shield during the final 0.4 seconds of either sword action cancels any queued
-  swipe. Finish the current swing before raising. A fresh hold while lowering also waits
+- Holding Shield during the final 0.4 seconds of a sword action cancels any queued
+  follow-up. Finish the current swing before raising. A fresh hold while lowering also waits
   for that transition to finish. Releasing early cancels the hold without restoring the
-  swipe. A guard break requires a fresh press.
+  follow-up. A guard break requires a fresh press.
 - Guard needs one complete Shield charge. Holding guard alone never spends strength.
   Raising, guarding and lowering pause recovery and preserve any partial charge.
 - Each accepted block uses one charge. An eligible Shield absorbs hits from any direction,
@@ -658,7 +661,7 @@ copies. Each Shield starts full on character spawn or respawn.
 | Wooden Shield capacity | 3 charges |
 | First-crafted Shield capacity | 4 charges |
 | Time to recover one charge while fully lowered | 3 seconds |
-| Minimum interval between sword starts | 1 second normally, 0.55 seconds for the linked sweep |
+| Minimum interval between sword starts | 1 second normally, 0.55 seconds for each linked attack |
 | Sword recovery before guard | 0.60 seconds from each start and until the swing finishes |
 | Shield raise and lower minimums | 0.12 seconds to raise, 0.10 seconds to lower |
 
@@ -668,8 +671,8 @@ Shield. For example, lowering a wooden Shield at one charge for 1.5 seconds rest
 charge. Re-raising pauses recovery at 1.5 charges, enough for one block. That block breaks
 guard with half a charge left. Another 1.5 seconds fully lowered makes guard available again.
 
-Sword intervals are measured start to start. Only the second cut of a chain may shorten
-the opener's recovery. Arena entry and Equipment changes preserve action limits.
+Sword intervals are measured start to start. Only the second and third inputs in a chain may
+shorten recovery. Arena entry and Equipment changes preserve action limits.
 
 ## 7. Bases, shrines, and production
 

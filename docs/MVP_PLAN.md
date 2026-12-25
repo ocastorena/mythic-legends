@@ -264,6 +264,10 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   the phone simulator across simulated 4G and 3G connections. Checkpoints included steering,
   buffered attacks and guard input during recovery. Hard landings take 200 ms to recover
   and short drops take 100 ms.
+- [x] **Check the third cut and jump slam.** On two simulated phones at 126 ms ping, the
+  rising slash and slam matched the opener's launch of 36 horizontal and 48 vertical studs
+  per second. Each block spent one charge. The landing alone hit at 4 studs and missed
+  at 5.5. The blade and landing together produced one reaction.
 - [ ] Compare the same situations on a phone and desktop, then with several fights nearby.
   Try quick double taps and off-center running targets. Check that the opener leaves
   movement and camera control intact and the sweep follows the player's new facing.
@@ -279,12 +283,10 @@ Preserve the [combat contract](TECHNICAL_DESIGN.md#client-reported-sword-combat)
 
 ### Combat after the MVP
 
-These four items can wait until after release. The MVP retains all six elemental sets,
+These three items can wait until after release. The MVP retains all six elemental sets,
 their recipes, Inventory and Shop actions, and the existing combat configuration and effect logic.
 
 - [ ] **Perfect blocks.** Explore a reward for raising the Shield just before impact.
-- [ ] **Aerial attacks.** Prototype dedicated airborne attacks while preserving normal jumps
-  and Capture Ring progress.
 - [ ] **Elemental weapon assets and live tuning.** Bind approved models and animations for
   all six sets. Show active effects and keep hit and block shapes consistent. Test and tune
   the [sword effects](GDD.md#elemental-sword-effects) and four-block Shields in live
@@ -356,10 +358,16 @@ purchases or admin help. Equip it and confirm the same owned copy survives reset
 
 ## 3. Complete the launch content and economy
 
-- [ ] Start Light Common next in the [asset pipeline](MYTHLING_PIPELINE.md). Then finish a
-  full Rare and Epic chain to test both manual evolutions before scaling to the other five.
-  Verify portraits, animations, placement and capture for each form. Enable the launch rarity
-  distribution only when all 18 forms are ready.
+- [ ] **Playtest rarity variety in the core loop.** All six active development forms are
+  [Common](MYTHLING_ASSETS.md#launch-roster). Finish one element's Rare and Epic forms
+  through the [asset pipeline](MYTHLING_PIPELINE.md). Verify portraits, animations,
+  placement and capture. In a controlled playtest, offer all three rarities together.
+  Watch which rings players choose, whether longer contests feel worth the extra Shrine
+  Yield, and what they want to capture next. Test both manual evolutions from a Common
+  so players can also reach Epic through Shrine work.
+- [ ] Apply the playtest findings to the other five chains. Verify each remaining form
+  before enabling the [launch distribution](GDD.md#initial-capture-and-spawn-tuning)
+  across all 18 forms (six Common, six Rare and six Epic).
 - [ ] Finish the three Inventory categories, Material sale and discard, Equipment sale,
   evolution previews, Shrine upgrades and dismantling, Base expansion and capacity purchases.
   Verify full storage, duplicate elements and recovery after spending all starting Gold.

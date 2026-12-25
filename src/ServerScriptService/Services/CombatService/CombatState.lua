@@ -473,7 +473,7 @@ function CombatState.TryAttack(
 ): boolean
 	CombatState.Advance(state, now)
 	local at = state.lastUpdatedAt
-	-- Only a validated second cut can cancel the opener's recovery. Guard
+	-- Only a validated chain link can cancel the previous cut's recovery. Guard
 	-- and ordinary attacks still use their original deadlines.
 	local readyAt = followUpAt or math.max(state.swingEndsAt, state.nextAttackAt)
 	if

@@ -6,7 +6,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local EquipmentSelection = require(script.Parent.EquipmentSelection)
+local SwordSweep = require(script.Parent.SwordSweep)
 local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).presentationDefaults
 local tuning = CombatRuntime.bladeTrail
@@ -125,7 +127,7 @@ function BladeTrail.Watch(
 	character: Model,
 	track: AnimationTrack,
 	selection: EquipmentSelection.Selection,
-	horizontal: boolean
+	move: SharedTypes.SwordMove
 )
 	local source = selection.model:FindFirstChild("Trail", true)
 	if not source or not source:IsA("Trail") then
@@ -144,14 +146,18 @@ function BladeTrail.Watch(
 	end
 	scope:Connect(track.Stopped, finish)
 	scope:Connect(character:GetAttributeChangedSignal("CombatReady"), finish)
+	local start: number
+	local stop: number
+	if move ~= "Opener" then
+		start, stop = SwordSweep.Window(move)
+	elseif markers then
+		start, stop = tuning.startSeconds, markers.endSeconds
+	else
+		start = profile.hitStartFallbackSeconds or defaults.hitStartFallbackSeconds
+		stop = start + (profile.contactWindowSeconds or defaults.contactWindowSeconds)
+	end
 	if not markers or not guard or not tip then
-		-- Unmarked models retain their authored ribbon and fallback window.
-		local start = if markers
-			then tuning.startSeconds
-			else profile.hitStartFallbackSeconds or defaults.hitStartFallbackSeconds
-		local stop = if markers
-			then markers.endSeconds
-			else start + (profile.contactWindowSeconds or defaults.contactWindowSeconds)
+		-- Unmarked models retain their authored ribbon.
 		scope:Add(function()
 			source.Enabled = false
 		end)
@@ -173,10 +179,7 @@ function BladeTrail.Watch(
 	local outer = previous:PointToObjectSpace(tip.WorldPosition)
 	local length = (outer - inner).Magnitude
 	local previousTime = track.TimePosition
-	local chain = CombatRuntime.swordChain
-	local start =
-		math.max(if horizontal then chain.sweepStartSeconds else tuning.startSeconds, previousTime)
-	local stop = if horizontal then chain.sweepEndSeconds else markers.endSeconds
+	start = math.max(start, previousTime)
 	if length < 0.01 or start >= stop then
 		finish()
 		return

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
 local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local BladeTrail = require(script.Parent.BladeTrail)
@@ -193,7 +194,7 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 	local started = 0
 	local waiting = false
 
-	local function play(nextTrack: AnimationTrack, nextClip: Clip, horizontal: boolean)
+	local function play(nextTrack: AnimationTrack, nextClip: Clip, move: SharedTypes.SwordMove?)
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
 			return
@@ -248,8 +249,8 @@ local function bindActions(owner: Trove.Trove, character: Model, animator: Anima
 			if animator.EvaluationThrottled or humanoid.PlatformStand then
 				return
 			end
-			if horizontal then
-				local cut, weight = SwordSweep.Sample(track.TimePosition)
+			if move and move ~= "Opener" then
+				local cut, weight = SwordSweep.Sample(track.TimePosition, move)
 				for _, ch in channels do
 					local target = cut[ch.name]
 					local joint = ch.joint
@@ -355,14 +356,14 @@ local function observeCharacter(owner: Trove.Trove, character: Model)
 			then
 				return
 			end
-			local horizontal = clip == "Swing" and SwordSweep.IsSweep(track)
+			local move = if clip == "Swing" then SwordSweep.Move(track.WeightTarget) else nil
 			if clip == "Swing" or clip == "Raise" then
 				PresentationBus.Fire("ActionStarted", character)
 			end
-			play(track, clip, horizontal)
-			if clip == "Swing" and character ~= Players.LocalPlayer.Character then
+			play(track, clip, move)
+			if move and character ~= Players.LocalPlayer.Character then
 				swing:Clean()
-				BladeTrail.Watch(swing, character, track, selection, horizontal)
+				BladeTrail.Watch(swing, character, track, selection, move)
 			end
 		end
 		local connection = owner:Connect(animator.AnimationPlayed, observeTrack)

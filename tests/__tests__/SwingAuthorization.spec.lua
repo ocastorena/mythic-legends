@@ -8,7 +8,10 @@ local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatState = require(ServerScriptService.Services.CombatService.CombatState)
 local SwingAuthorization = require(ServerScriptService.Services.CombatService.SwingAuthorization)
-local chain = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).swordChain
+local SwordSlam = require(ServerScriptService.Services.CombatService.SwordSlam)
+local config = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local chain = config.swordChain
+local slam = config.swordSlam
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 describe("SwingAuthorization", function()
@@ -19,22 +22,31 @@ describe("SwingAuthorization", function()
 	local equipped = { instanceId = "starter", item = sword }
 	local claim = SwingAuthorization.ClaimTarget
 
-	describe("second sword cut", function()
+	describe("sword chain and jump attacks", function()
 		local character: Model
 		local attacks: SwingAuthorization.Attacks
 		local state: CombatState.State
 		local tuning = { durationSeconds = 0.72, cooldownSeconds = 1 }
 		local ready = chain.followUpSeconds
 		local grace = chain.arrivalGraceSeconds
+		local function currentSwing(): SwingAuthorization.Swing
+			return assert(attacks.current, "Expected a current sword swing")
+		end
 		local function attack(
 			time: number,
 			sequence: number,
 			previous: number?,
-			copy: string?
+			copy: string?,
+			isSlam: boolean?,
+			jump: SwordSlam.Jump?
 		): boolean
 			local selection = { instanceId = copy or equipped.instanceId, item = sword }
-			local request: Types.CombatAttackRequest =
-				{ sequence = sequence, character = character, previousSequence = previous }
+			local request: Types.CombatAttackRequest = {
+				sequence = sequence,
+				character = character,
+				previousSequence = previous,
+				slam = isSlam,
+			}
 			CombatState.Advance(state, time)
 			return SwingAuthorization.TryStart(
 				attacks,
@@ -43,7 +55,8 @@ describe("SwingAuthorization", function()
 				request,
 				selection,
 				tuning,
-				0.97
+				0.97,
+				jump
 			)
 		end
 
@@ -56,17 +69,140 @@ describe("SwingAuthorization", function()
 			character:Destroy()
 		end)
 
-		it("chains after a miss and requires normal recovery after the sweep", function()
+		it("chains after misses and requires normal recovery after the third cut", function()
 			expect(attack(0, 1)).toBe(true)
+			expect(currentSwing().move).toBe("Opener")
 			expect(attack(ready, 2, 1)).toBe(true)
+			expect(currentSwing().move).toBe("Sweep")
 			expect(state.strength).toBe(3)
 			expect(state.swingEndsAt).toBe(ready + tuning.durationSeconds)
-			expect(attack(ready * 2, 3, 2)).toBe(false)
 			expect(attack(ready * 2, 3, 1)).toBe(false)
 			expect(attack(ready * 2, 3)).toBe(false)
-			expect(attack(ready + 1, 3)).toBe(true)
-			expect(attack(ready + 1 + ready, 4, 3)).toBe(true)
+			expect(attack(ready * 2, 3, 2)).toBe(true)
+			expect(currentSwing().move).toBe("Finisher")
+			expect(state.strength).toBe(3)
+			expect(state.swingEndsAt).toBe(ready * 2 + tuning.durationSeconds)
+			expect(attack(ready * 3, 4, 3)).toBe(false)
+			expect(attack(ready * 3, 4)).toBe(false)
+			expect(attack(ready * 2 + 1, 4)).toBe(true)
+			expect(currentSwing().move).toBe("Opener")
 		end)
+
+		it("validates the third cut against the second cut's own deadline and loadout", function()
+			expect(attack(0, 1)).toBe(true)
+			expect(attack(ready, 2, 1)).toBe(true)
+			expect(attack(ready * 2, 3, 2, "other")).toBe(false)
+			local late = ready + chain.expiresSeconds + grace + 0.01
+			expect(attack(late, 3, 2)).toBe(false)
+			expect(attack(late, 3)).toBe(true)
+			expect(currentSwing().move).toBe("Opener")
+		end)
+
+		it("accepts one slam per jump and terminates the chain even when linked", function()
+			local jump: SwordSlam.Jump = { used = false }
+			expect(attack(0, 1)).toBe(true)
+			expect(attack(ready, 2, 1, nil, true, jump)).toBe(true)
+			expect(currentSwing().move).toBe("Slam")
+			expect(state.strength).toBe(3)
+			expect(attack(ready * 2, 3, 2)).toBe(false)
+			expect(attack(ready + 1, 3, nil, nil, true, jump)).toBe(false)
+			expect(attack(ready + 1, 3, nil, nil, true, { used = false })).toBe(true)
+			expect(currentSwing().move).toBe("Slam")
+		end)
+
+		it(
+			"waits briefly for a jump without granting grounded requests or spending cooldown",
+			function()
+				expect(attack(0, 1, nil, nil, true)).toBe(false)
+				expect(SwingAuthorization.Advance(attacks, slam.replicationGraceSeconds + 0.01)).toBeNil()
+				expect(attacks.pending).toBeNil()
+				expect(attacks.current).toBeNil()
+				expect(state.nextAttackAt).toBe(0)
+				local jump: SwordSlam.Jump = { used = false }
+				expect(attack(1, 2, nil, nil, true)).toBe(false)
+				local at = 1 + slam.replicationGraceSeconds * 0.5
+				local pending =
+					assert(SwingAuthorization.Advance(attacks, at, jump), "Expected a pending slam")
+				expect(pending.request.slam).toBe(true)
+				expect(attack(at, pending.request.sequence, nil, nil, true, jump)).toBe(true)
+				expect(state.nextAttackAt).toBe(at + tuning.cooldownSeconds)
+			end
+		)
+
+		it("shares one claim per opponent between the descending blade and landing", function()
+			local air: SwordSlam.State = {}
+			local position = Vector3.new(3, 4, 5)
+			SwordSlam.Observe(air, 0, true, false, position)
+			expect(attack(0, 1, nil, nil, true, air.jump)).toBe(true)
+			local swing = currentSwing()
+			expect(claim(swing, 1, equipped, 8, 0.15)).toBe(true)
+			expect(SwingAuthorization.TakeLanding(swing, 0.15)).toBeNil()
+			SwordSlam.Observe(air, 0.2, false, true, position)
+			expect(SwingAuthorization.TakeLanding(swing, 0.2)).toBe(position)
+			expect(SwingAuthorization.TakeLanding(swing, 0.21)).toBeNil()
+			expect(claim(swing, 1, equipped, 8, 0.2)).toBe(false)
+			expect(claim(swing, 1, equipped, 9, 0.2)).toBe(true)
+			expect(claim(swing, 1, equipped, 9, 0.25)).toBe(false)
+		end)
+
+		it(
+			"accepts grounded settling without treating an ascent or freefall as a landing",
+			function()
+				local bounce = { airborne = false, supported = false }
+				local air = { airborne = true, supported = false }
+				local states = Enum.HumanoidStateType
+				expect(SwordSlam.IsSupported(bounce, states.Running)).toBe(true)
+				expect(SwordSlam.IsSupported(bounce, states.Landed)).toBe(true)
+				expect(SwordSlam.IsSupported(bounce, states.Jumping)).toBe(false)
+				expect(SwordSlam.IsSupported(bounce, states.Freefall)).toBe(false)
+				expect(SwordSlam.IsSupported(air, states.Running)).toBe(false)
+			end
+		)
+
+		it("keeps the first supported landing only briefly for late requests", function()
+			local air: SwordSlam.State = {}
+			SwordSlam.Observe(air, 0, true, false, Vector3.yAxis)
+			SwordSlam.Observe(air, 0.2, false, true, Vector3.zero)
+			SwordSlam.Observe(air, 0.21, false, true, Vector3.xAxis)
+			local jump = assert(air.jump, "Expected a recorded jump")
+			local at = 0.2 + slam.replicationGraceSeconds * 0.5
+			expect(attack(at, 1, nil, nil, true, jump)).toBe(true)
+			expect(SwingAuthorization.TakeLanding(currentSwing(), at)).toBe(Vector3.zero)
+			SwordSlam.Observe(air, 0.21 + slam.replicationGraceSeconds, false, true, Vector3.zero)
+			expect(air.jump).toBeNil()
+			expect(SwordSlam.CanStart({ used = false, landedAt = 0 }, at)).toBe(false)
+		end)
+
+		it(
+			"does not pulse on a long fall or borrow a later jump to fulfill a pending link",
+			function()
+				local jump: SwordSlam.Jump = { used = false }
+				expect(attack(0, 1)).toBe(true)
+				expect(attack(ready - 0.05, 2, 1, nil, true, jump)).toBe(false)
+				expect(SwingAuthorization.Advance(attacks, ready, { used = false })).toBeNil()
+				expect(jump.used).toBe(false)
+				expect(attack(ready, 2, 1, nil, true, jump)).toBe(true)
+				local at = ready + slam.endSeconds + slam.replicationGraceSeconds + 0.01
+				jump.landedAt = at
+				jump.position = Vector3.zero
+				expect(SwingAuthorization.TakeLanding(currentSwing(), at)).toBeNil()
+			end
+		)
+
+		it(
+			"cancels pending and active slams on launch without resetting normal recovery",
+			function()
+				expect(attack(0, 1)).toBe(true)
+				expect(attack(ready, 2, 1, nil, true)).toBe(false)
+				SwingAuthorization.InterruptSlam(attacks)
+				expect(attacks.pending).toBeNil()
+				expect(currentSwing().move).toBe("Opener")
+				expect(attack(ready, 2, 1, nil, true, { used = false })).toBe(true)
+				SwingAuthorization.InterruptSlam(attacks)
+				expect(attacks.current).toBeNil()
+				expect(state.nextAttackAt).toBe(ready + 1)
+			end
+		)
 
 		it("accepts only a fresh link to the same equipped sword", function()
 			expect(attack(0, 1, 1)).toBe(false)
@@ -109,7 +245,8 @@ describe("SwingAuthorization", function()
 			expect(attack(ready - 0.117, 2, 1)).toBe(false)
 			expect(SwingAuthorization.Advance(attacks, ready - 0.001)).toBeNil()
 			expect(attacks.lastSequence).toBe(1)
-			local pending = assert(SwingAuthorization.Advance(attacks, ready))
+			local pending =
+				assert(SwingAuthorization.Advance(attacks, ready), "Expected a pending cut")
 			expect(attack(ready, pending.request.sequence, pending.request.previousSequence)).toBe(
 				true
 			)
@@ -172,6 +309,27 @@ describe("SwingAuthorization", function()
 				expect(state.strength).toBe(3)
 			end
 		)
+	end)
+
+	it("does not treat walking off a ledge or a delayed launch as a jump", function()
+		local air: SwordSlam.State = {}
+		SwordSlam.Observe(air, 0, false, false, Vector3.zero)
+		expect(air.jump).toBeNil()
+		SwordSlam.Launched(air, 3.5)
+		SwordSlam.Observe(air, 0.1, false, true, Vector3.zero)
+		SwordSlam.Observe(air, 0.2, true, false, Vector3.yAxis)
+		SwordSlam.Observe(air, 0.5, false, true, Vector3.zero)
+		expect(air.jump).toBeNil()
+		SwordSlam.Observe(air, 0.7, true, false, Vector3.yAxis)
+		expect(air.jump).never.toBeNil()
+	end)
+
+	it("limits landing contacts by planar radius and relative elevation", function()
+		local edge = Vector3.new(slam.radiusStuds, slam.heightToleranceStuds, 0)
+		expect(SwordSlam.InRange(Vector3.zero, edge)).toBe(true)
+		expect(SwordSlam.InRange(Vector3.zero, edge + Vector3.zAxis)).toBe(false)
+		expect(SwordSlam.InRange(Vector3.zero, edge + Vector3.yAxis)).toBe(false)
+		expect(SwordSlam.InRange(Vector3.zero, -edge - Vector3.yAxis)).toBe(false)
 	end)
 
 	it("admits seven different opponents once each even with interleaved duplicates", function()

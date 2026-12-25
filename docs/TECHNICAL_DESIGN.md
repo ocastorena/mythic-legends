@@ -350,10 +350,10 @@ The logical message names used below are mapped to the existing endpoints:
 
 The logical names are explanatory labels, not additional remotes to create.
 
-`StartAttack` carries `{ sequence, character, previousSequence?, aimYaw? }`. Only an opener
-can supply a yaw in radians. It sends no target ID. Only a follow-up names the opener's
-sequence. The owner receives `(character, sequence, isFollowUp, unlockAt)`. The last value is
-the accepted swing's end time on the server clock. `ReportHit` carries
+`StartAttack` carries `{ sequence, character, previousSequence?, aimYaw?, slam? }`. Only an opener
+can supply a yaw in radians. It sends no target ID. A follow-up names the preceding swing's
+sequence. The owner receives `(character, sequence, isFollowUp, unlockAt, move)`. The server
+supplies the swing's end time and the accepted move. `ReportHit` carries
 `{ sequence, character, targetUserId, targetCharacter }`. Both character references must match the
 current characters when the server validates the request. An otherwise valid report rejected
 for immunity returns `(character, sequence, targetCharacter)` only to the attacker.
@@ -499,8 +499,9 @@ selected again. Preserve existing Shield strength and timing rules.
    chooses one upper-body yaw. Among eligible opponents in reach and in the forward
    cone with clear sight, prefer the most centered, including guarding players.
    Limit relative lateral lead and rotation using `CombatRuntime.swordOpener`.
-   A separate tap or click can queue one horizontal sweep immediately, even on a miss.
-   Wait for the opener's server acknowledgement and the end of its track, including
+   A new press can queue the horizontal sweep after the opener and then a rising diagonal
+   cut, even on a miss. A press during a voluntary jump chooses a downward slam instead.
+   Wait for the previous cut's server acknowledgement and the end of its track, including
    hit-stop. Recheck eligibility before sending the linked request with `previousSequence`.
    Expired inputs never turn into a new opener.
    For a fresh opener, `CombatRuntime.attackRecovery` allows one tap or click in the
@@ -576,20 +577,28 @@ This integration does not change GUI rendering or bind provisional crafted asset
 
 ### Server validation and relay
 
-The server does not independently scan an arc, rewind player positions, replace the reported target,
-or manufacture an alternative hit. Each accepted `StartAttack` requires a fully lowered Shield,
+The server never independently scans the blade arc, rewinds player positions or replaces a
+reported target. Each accepted `StartAttack` requires a fully lowered Shield,
 starts the weapon cooldown and creates a short-lived authorization for that sequence. The server
 then accepts or rejects matching attacker-target reports. It rejects conflicting guard and sword
 requests, so a player cannot swing while protected.
 
-Neither the opener nor the linked sweep spends Shield strength. Their timing rules apply even
-when the Shield is empty. The normal cooldown is one second from activation. Only a linked
-sweep can shorten the opener's recovery, between 0.55 and 1.2 seconds after its start.
-`SwingAuthorization` matches the sequence and mounted selection. Guard, unmount,
-Arena exit and character replacement invalidate the link. A sweep cannot open a third cut.
+Sword attacks spend no Shield strength. The normal cooldown is one second from activation.
+The opener and sweep each allow one follow-up between 0.55 and 1.2 seconds after starting.
+`SwingAuthorization` matches the previous sequence and mounted selection. Guard, unmount,
+Arena exit and character replacement invalidate the link. The third cut and slam end the chain.
 For network jitter, hold one request arriving up to 150 ms early until its server deadline
 and revalidate it then. Allow 85 ms of grace at expiry. Each accepted start replies to its
-owner on `StartAttack` with the character, sequence and whether it was the follow-up.
+owner on `StartAttack` with the accepted move and recovery deadline.
+
+For a slam, the owner accelerates only its own descent at the start of blade contact.
+The server tracks takeoff and first support, allows 120 ms for movement and input to
+replicate out of order and consumes one slam per jump. A launch interrupts pending and active
+slams. On a valid landing the server sends `SlamLanding` on `Impact` and checks opponents
+within 4.75 horizontal studs and 3 vertical studs of the landing. This pulse and client blade
+reports share one target ledger and the same Arena, sight, immunity, guard, elemental and
+knockback checks. A player reached by both can only take one hit or spend one block.
+
 For accepted openers with a nonzero yaw within bounds, the server sets `SwordAimYaw`
 and `SwordAimAt` on the character. Observers use a recent angle only during the draw
 to set the swing pose. Yaw never enters server hit validation.
@@ -777,13 +786,13 @@ connected-player/tumbling behavior still needs multiplayer verification with app
 - [BladeTrail](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/BladeTrail.lua)
   samples the mounted sword after joint updates on each client. Its curved bands follow the
   grip from `TrailStart` (frame 6) through `HitEnd` (frame 10) for the opener, or through
-  the horizontal sweep's own interval, interpolating the last partial
+  each procedural cut's own interval, interpolating the last partial
   frame just like contact. The bright edge traces the tip. Once the cut ends, the arc fades
   in world space even during hit-stop. Observers see a lighter sweep without the inner streak.
   Reduce Motion keeps a short, narrow edge only. Tune the arc in `CombatRuntime.bladeTrail`.
   The trail can play on a miss and never reports contact.
-- The attacker's `HitStop` listens for confirmed unblocked impacts on its own live swing and
-  matching reported characters. After the end marker only, a swing with pending reports plays
+- The attacker's `HitStop` listens for confirmed unblocked impacts on its own live swing,
+  including landing contacts. After the end marker only, a swing with pending reports plays
   its follow-through at 40% speed for up to 220 ms or until the first outcome arrives. It then
   recovers at 125% speed. Pause the clip for the weapon's `hitStopSeconds` on the first
   hit (50 ms initially). Up to two further hits add 30 ms pauses separated by at least one
@@ -828,8 +837,9 @@ connected-player/tumbling behavior still needs multiplayer verification with app
   cross-body finish starts after the sample that crosses `HitEnd`, holds with the clip during
   hit-stop and settles back to idle. Reduce Motion halves the wind-up and finish rotations.
   [SwordSweep](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordSweep.lua)
-  drives the R15 torso, arms and wrist through the horizontal cut. The existing swing
-  track at low weight carries clip time and pauses to observers. The mounted blade
+  drives the R15 torso, arms and wrist through the horizontal, rising and downward cuts.
+  A distinct low weight on the existing swing track identifies each cut to observers
+  while the track carries clip time and pauses. The mounted blade
   follows the same path in Reduce Motion, which keeps the shorter edge trail.
   [GuardAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardAnimation.lua)
   supplies full-body R15 keys for the lift, extension, planted brace and breathing loop.
@@ -2843,7 +2853,8 @@ defines:
   fallbacks, and bounded validation tolerances. Use the [initial Shield strength and attack
   tuning](GDD.md#initial-shield-strength-and-attack-tuning). Variant metadata and acquisition
   routes cannot override shared gameplay values. `CombatRuntime.swordChain` sets the timing
-  exception for a single linked sweep. Elemental effects use the accepted-hit contract.
+  for both linked cuts. `CombatRuntime.swordSlam` controls descent, contact timing and landing
+  reach. Elemental effects use the accepted-hit contract.
 - Elemental sword effect: stable ID, role, magnitude, duration, and applicable landing/recovery
   timings. Initialize Fire/Water/Earth/Air/Light/Dark from the GDD's
   [initial effect tuning](GDD.md#initial-elemental-effect-tuning). Only the six approved roles are

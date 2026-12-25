@@ -791,11 +791,14 @@ export type CombatGuardRequest = {
 	character: Model,
 }
 
+export type SwordMove = "Opener" | "Sweep" | "Finisher" | "Slam"
+
 export type CombatAttackRequest = {
 	sequence: number,
 	character: Model,
 	previousSequence: number?,
 	aimYaw: number?,
+	slam: boolean?,
 }
 
 export type CombatHitReport = {
