@@ -5,6 +5,7 @@
 local influence =
 	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime).directionalInfluence
 local maxTurn = math.rad(influence.maxDegrees)
+local MAX_VELOCITY_CORRECTION = 180
 
 local LaunchMotion = {}
 
@@ -16,6 +17,42 @@ function LaunchMotion.Facing(frame: CFrame): CFrame
 		forward = -frame.RightVector:Cross(Vector3.yAxis)
 	end
 	return CFrame.lookAlong(Vector3.zero, forward.Unit)
+end
+
+-- Hand off running momentum once, at release. Only the remaining launch
+-- uses the eased force, so later collisions are never corrected back to target.
+function LaunchMotion.Takeoff(
+	current: Vector3,
+	target: Vector3,
+	fraction: number
+): (Vector3, Vector3)
+	local planar = Vector3.new(1, 0, 1)
+	local impulse = (target * fraction - current) * planar
+	local pulse = target - current - impulse
+	if impulse.Magnitude + pulse.Magnitude > MAX_VELOCITY_CORRECTION then
+		-- Extreme falls and external forces share the original correction limit.
+		local delta = target - current
+		if delta.Magnitude > MAX_VELOCITY_CORRECTION then
+			delta = delta.Unit * MAX_VELOCITY_CORRECTION
+		end
+		return Vector3.zero, delta
+	end
+	return impulse, pulse
+end
+
+-- A wall or another player may have redirected the skid. Only slow a
+-- continuing slide within the original steering cone, never a rebound.
+function LaunchMotion.Skid(launch: Vector3, velocity: Vector3, scale: number): Vector3
+	local planar = Vector3.new(1, 0, 1)
+	local forward, slide = launch * planar, velocity * planar
+	if
+		scale >= 1
+		or forward:Dot(slide) <= 0
+		or forward:Dot(slide) < forward.Magnitude * slide.Magnitude * math.cos(maxTurn) - 0.001
+	then
+		return velocity
+	end
+	return velocity - slide * (1 - scale)
 end
 
 function LaunchMotion.LaunchStep(

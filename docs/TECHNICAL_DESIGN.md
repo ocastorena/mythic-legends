@@ -779,9 +779,12 @@ connected-player launch behavior still needs multiplayer verification with appro
   reactions. Discard old and repeated IDs before replacing the active reaction. Remove
   launch forces on character cleanup. A block applies only the paired hit-stop and visuals.
 - [LaunchMotion](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchMotion.lua)
-  integrates the eased launch and gravity compensation over the active part of each simulation
-  step. If the floor cancels a fall during launch, the remaining lift stops at the authorized
-  vertical speed.
+  replaces the defender's running momentum once on the first simulation step after hit-stop.
+  Each cut starts at its configured fraction of the authorized horizontal speed. The finisher
+  takes the full horizontal speed immediately. The eased pulse integrates the remaining
+  change and gravity compensation over the active part of each step. Extreme incoming
+  velocities fall back to a single bounded pulse. If the floor cancels a fall during launch,
+  the remaining lift stops at the authorized vertical speed.
 - The defender captures the horizontal facing at impact, before hit-stop. The reaction keeps
   its existing `angularVelocity` field at zero for compatibility. On release the defender
   clears residual spin and holds the captured heading with one `AlignOrientation` on the
@@ -960,10 +963,11 @@ connected-player launch behavior still needs multiplayer verification with appro
   remote update first arrives on descent. During replication gaps the flinch relaxes.
   The pose catches up using projected forward travel without counting time twice.
   [ReactionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ReactionPose.lua)
-  samples the limbs and body tilt together. The local copy leans along the launch while
-  preserving its horizontal facing, even on diagonal hits. At the apex the avatar draws
-  one knee across and extends a boot. A raised floor can shorten this motion.
-  The landing blends from the displayed joints into a split stance.
+  samples the limbs and body tilt together. The copy banks with steering inside the
+  launch cone while preserving its captured heading. The finisher tucks at the apex.
+  Remaining flight time above the measured floor controls when the legs extend. The
+  shield-side boot leads through the catch and return to the ready stance. The pose
+  and skid dust use the same move and impact severity as physical recovery.
   A hard impact holds the deeper bend briefly during the skid.
   On fixed support, the lower edge of the posed boots sets the copy's height. Recovery
   rechecks support through the skid so the copy can follow a fall from a ledge.
@@ -984,10 +988,11 @@ connected-player launch behavior still needs multiplayer verification with appro
   a softer upright pose, a stationary strike and two still landing puffs without a
   trail or burst. These visuals are independent of the server's Earth landing check.
 - The defender's [Knockback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/Knockback.lua)
-  checks for a fixed floor within one step of a hard descent. It limits downward speed
-  through boot contact while a fixed floor still supports the skid. This keeps an upright
-  foot from catching a floor seam. Horizontal motion and collisions continue through the
-  skid. [LandingRecovery](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LandingRecovery.lua)
+  checks for a fixed floor within one step of a hard descent. It uses the avatar's hip
+  height and remaining clearance to brake into boot contact. While the floor supports
+  the skid, the last 60 ms ease out the remaining horizontal speed within the steering
+  cone. The brake preserves prior friction losses and leaves rebounds alone.
+  [LandingRecovery](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LandingRecovery.lua)
   uses vertical speed and gravity to predict up to 160 ms of descent. A fixed floor within
   that range opens a local input window. Only observed support after simulation starts
   recovery. The pre-brake descent speed distinguishes hard impacts from short drops.

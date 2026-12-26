@@ -1132,9 +1132,16 @@ function Input.Start()
 			if blocked or payload.hitId ~= lastReactionId or getCharacter() ~= character then
 				return
 			end
+			local move = payload.move
+			local fraction = if move == "Opener"
+					or move == "Sweep"
+					or move == "Finisher"
+				then runtime.swordReaction[move].takeoffFraction
+				else 0
 			Knockback.Apply(
 				character,
 				launchVelocity,
+				fraction,
 				facing,
 				numberOr(
 					payload.controlSeconds,

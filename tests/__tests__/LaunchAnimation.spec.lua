@@ -114,14 +114,57 @@ describe("Launch animation", function()
 		expect(flight.landed).toBe(false)
 	end)
 
-	it("finishes the recoil across uneven updates without a floor sample", function()
+	it("does not reach early when a finisher catches a falling defender", function()
 		local flight = LaunchAnimation.new(Vector3.xAxis * 36, false)
-		for _, dt in { 0.03, 0.06, 0.23, 0.07, 0.4 } do
+		LaunchAnimation.Advance(flight, 1 / 30, -20, 1, 196.2)
+		LaunchAnimation.Advance(flight, 1 / 30, 8, nil, 196.2)
+		expect(flight.phase < LaunchAnimation.APEX_PHASE).toBe(true)
+	end)
+
+	it("holds the tuck through ascent and reaches just before a level landing", function()
+		local flight = LaunchAnimation.new(Vector3.xAxis * 36, false)
+		LaunchAnimation.Advance(flight, 0.34, 2, nil, 196.2)
+		expect(flight.phase <= LaunchAnimation.APEX_PHASE).toBe(true)
+		LaunchAnimation.Advance(flight, 0.03, -4, 8, 196.2)
+		expect(flight.phase >= LaunchAnimation.APEX_PHASE and flight.phase < 0.8).toBe(true)
+		LaunchAnimation.Advance(flight, 0.17, -37, 4.7, 196.2)
+		expect(flight.phase > 0.8 and flight.phase < 1).toBe(true)
+		LaunchAnimation.Advance(flight, 0.08, -53, 0.9, 196.2)
+		expect(flight.phase).toBe(1)
+		expect(flight.landed).toBe(false)
+	end)
+
+	it("loosens the tuck on long falls and saves the full reach for a visible floor", function()
+		local flight = LaunchAnimation.new(Vector3.xAxis * 36, false)
+		LaunchAnimation.Advance(flight, 0.34, 0, nil, 196.2)
+		for _, dt in { 0.06, 0.23, 0.07, 0.4 } do
+			local previous = flight.phase
 			LaunchAnimation.Advance(flight, dt, -10, nil, 196.2)
+			expect(flight.phase > previous and flight.phase < 1).toBe(true)
 		end
-		expect(flight.phase).toBe(1)
+		local previous = flight.phase
 		LaunchAnimation.Advance(flight, 0.3, 0, 0, 0)
+		expect(flight.phase).toBe(previous)
+		LaunchAnimation.Advance(flight, 0.03, -60, 1, 196.2)
 		expect(flight.phase).toBe(1)
+	end)
+
+	it("banks with steering and keeps the last valid heading through a rebound", function()
+		local initial = Vector3.xAxis * 36
+		local flight = LaunchAnimation.new(initial, false)
+		local turn = math.rad(config.directionalInfluence.maxDegrees)
+		local steered = CFrame.Angles(0, turn, 0) * initial
+		LaunchAnimation.FollowHeading(flight, steered)
+		local axis = flight.axis
+		expect(axis:Dot(-steered.Unit:Cross(Vector3.yAxis))).toBeCloseTo(1, 5)
+		expect(flight.planar).toBe(initial)
+		for _, velocity in { Vector3.zero, -initial, Vector3.zAxis * 15 } do
+			LaunchAnimation.FollowHeading(flight, velocity)
+			expect(flight.axis).toBe(axis)
+		end
+		LaunchAnimation.TouchDown(flight, 0, 0, true)
+		LaunchAnimation.FollowHeading(flight, initial)
+		expect(flight.axis).toBe(axis)
 	end)
 
 	it("remembers the descent before braking and signals floor contact only once", function()

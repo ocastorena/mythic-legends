@@ -475,7 +475,8 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   Players can turn between cuts and continue after a miss
   or block. Each cut needs fresh blade contact. The opener knocks the defender back a
   short step, the sweep gives a stronger stagger, and the rising finisher delivers the
-  full launch. The defender can move or raise a Shield between cuts once recovered.
+  full launch. Running into a hit cannot reverse its recoil, and running away cannot add
+  speed to it. The defender can move or raise a Shield between cuts once recovered.
   At the edge of reach the attacker may need to step forward to keep connecting.
 - Three quick presses queue all three cuts, even if the opener is still waiting to start.
   Each cut needs a separate press. Extra presses cannot carry into another chain.
@@ -507,8 +508,9 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   or sweep. A missed link cannot be skipped. Blocks and finishers protect against all
   sword hits for the full interval. Normal body collisions still apply.
 - A launched player keeps the direction they faced at impact through the landing skid.
-  The body leans with the hit and recovers feet first. Steering changes only the flight
-  path. Normal turning resumes with movement control.
+  The body leans along the flight path as the player steers. On the finisher the defender
+  tucks at the apex, reaches for the floor and lands with the shield-side foot forward.
+  The skid slows into the ready stance. Normal turning resumes with movement control.
 - After the initial launch push, use the movement thumbstick or movement keys to steer slightly
   sideways in flight. A stronger sideways input produces a larger turn. The initial limit is
   16° over 0.36 seconds. A held input keeps its direction if the camera turns. Releasing

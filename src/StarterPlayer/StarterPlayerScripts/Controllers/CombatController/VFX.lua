@@ -37,11 +37,6 @@ function VFX.Start()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local RunService = game:GetService("RunService")
 
-	local Equipment = require(
-		ReplicatedStorage:WaitForChild("Shared")
-			:WaitForChild("Configurations")
-			:WaitForChild("Equipment")
-	)
 	local PresentationBus = require(script.Parent.PresentationBus)
 	local combatImpact = ReplicatedStorage:WaitForChild("Network")
 		:WaitForChild("Combat")
@@ -250,7 +245,6 @@ function VFX.Start()
 		local participant = if involved then localPlayer.Character else nil
 		local localTarget = character == participant
 		local landedAt: number? = nil
-		local skidSeconds = Equipment.presentationDefaults.landingRecoverySeconds
 		local dustDirection = planar.Unit
 		local skid: ((Vector3) -> ())? = nil
 		local trail: ((Vector3, Vector3) -> ())? = nil
@@ -331,7 +325,7 @@ function VFX.Start()
 			if landedAt then
 				-- A skid can leave a ledge during recovery.
 				flight.floorY = if supported then supported.Position.Y else nil
-				if skid and supported and elapsed - landedAt < skidSeconds then
+				if skid and supported and elapsed - landedAt < flight.recoverySeconds then
 					skid(supported.Position)
 				else
 					skid = nil
@@ -342,6 +336,7 @@ function VFX.Start()
 			local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
 			if horizontal.Magnitude > 2 then
 				dustDirection = horizontal.Unit
+				LaunchAnimation.FollowHeading(flight, horizontal)
 			end
 			LaunchAnimation.Advance(
 				flight,

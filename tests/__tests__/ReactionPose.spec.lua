@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local CombatController = StarterPlayer.StarterPlayerScripts.Controllers.CombatController
 local GuardFeedback = require(CombatController.GuardFeedback)
+local LandingRecovery = require(CombatController.LandingRecovery)
 local LaunchAnimation = require(CombatController.LaunchAnimation)
 local ReactionRig = require(CombatController.ReactionRig)
 local ReactionPose = require(CombatController.ReactionPose)
@@ -77,7 +78,7 @@ describe("Launch reaction", function()
 		expect(start).toBe(0)
 		expect(release > 45 and apex >= release and apex < 90).toBe(true)
 		expect(landing < release and blend == 1).toBe(true)
-		expect(reach.RightHip.LookVector.Y > 0 and reach.LeftHip.LookVector.Y < 0).toBe(true)
+		expect(reach.LeftHip.LookVector.Y > 0 and reach.RightHip.LookVector.Y < 0).toBe(true)
 	end)
 
 	it("connects the torso, boots and blade across the airborne keys", function()
@@ -131,22 +132,35 @@ describe("Launch landing pose", function()
 		end
 	end)
 
-	it("compresses lightly on short falls and rises inside both recovery intervals", function()
-		local config = ReplicatedStorage.Shared.Configurations
-		local runtime = require(config.CombatRuntime)
-		local heavySeconds = require(config.Equipment).presentationDefaults.landingRecoverySeconds
-		local lightSeconds = runtime.landing.lightRecoverySeconds
-		local _, _, start = ReactionPose.LandingWeights(false, 0)
-		local _, _, first = ReactionPose.LandingWeights(false, 1 / 30)
-		local _, _, shallow = ReactionPose.LandingWeights(false, lightSeconds / 2)
-		local _, _, deep =
-			ReactionPose.LandingWeights(true, runtime.launchAnimation.compressSeconds)
-		expect(start).toBe(0)
-		expect(first > start and first <= shallow).toBe(true)
-		expect(deep > shallow).toBe(true)
-		local _, _, softEnd = ReactionPose.LandingWeights(false, lightSeconds)
-		local _, _, hardEnd = ReactionPose.LandingWeights(true, heavySeconds)
-		expect(softEnd < shallow and hardEnd < deep).toBe(true)
+	it("keeps the shield boot forward and rises with each cut's actual recovery", function()
+		local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+		local defaults = Equipment.presentationDefaults
+		for _, move in moves do
+			local lightDip = 0
+			local seconds = defaults.landingRecoverySeconds
+				* runtime.swordReaction[move].recoveryScale
+			for _, hard in { false, true } do
+				local flight = LaunchAnimation.new(Vector3.xAxis * 36, false, move)
+				LaunchAnimation.TouchDown(flight, 0, 0, hard)
+				local recovery = LandingRecovery.New(seconds)
+				local speed = if hard then -runtime.landing.hardDescentSpeed else -4
+				LandingRecovery.Step(recovery, 0, speed, true, true)
+				local duration = flight.recoverySeconds
+				expect(LandingRecovery.Step(recovery, duration - 0.001, 0, true, true)).toBe(false)
+				expect(LandingRecovery.Step(recovery, 0.001, 0, true, true)).toBe(true)
+				local _, _, _, start = ReactionPose.Landing(flight, 0)
+				local plant, blend, weight, dip = ReactionPose.Landing(flight, duration / 2)
+				local _, _, final, endDip = ReactionPose.Landing(flight, duration)
+				expect(start).toBe(0)
+				expect(blend).toBe(1)
+				expect(weight > final and final > 0 and final < 0.2).toBe(true)
+				expect(dip > endDip and dip > lightDip).toBe(true)
+				lightDip = dip
+				local sole = plant.LeftHip * plant.LeftKnee * plant.LeftAnkle
+				expect(sole.UpVector.Y).toBeCloseTo(1, 5)
+				expect(plant.LeftHip.LookVector.Y > plant.RightHip.LookVector.Y).toBe(true)
+			end
+		end
 	end)
 end)
 

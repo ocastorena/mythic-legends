@@ -12,6 +12,37 @@ local duration = require(Config.Equipment).presentationDefaults.landingRecoveryS
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 describe("Launch landing control", function()
+	it("carries a fast descent to boot height within the upcoming step", function()
+		for _, dt in { 1 / 30, 1 / 60, 1 / 144 } do
+			local clearance = 36 * dt + landing.supportAllowanceStuds / 2
+			local approach = Recovery.Descent(-54, clearance, dt, 196.2)
+			local remaining = clearance + approach * dt - 98.1 * dt ^ 2
+			expect(remaining).toBeCloseTo(landing.supportAllowanceStuds / 2, 4)
+			expect(Recovery.Descent(-54, 8, dt, 196.2)).toBe(-54)
+			expect(Recovery.Descent(-54, 0, dt, 196.2)).toBe(-landing.contactDescentSpeed)
+			expect(Recovery.Descent(2, 0, dt, 196.2)).toBe(2)
+		end
+	end)
+
+	it("tapers only the end of a supported hard skid and stops braking over a ledge", function()
+		for _, dt in { 1 / 30, 1 / 60, 1 / 144 } do
+			local state = Recovery.New(duration)
+			Recovery.Step(state, dt, -40, true, false)
+			expect(Recovery.SkidScale(state, dt)).toBe(1)
+			Recovery.Step(state, dt, -4, true, true)
+			expect(Recovery.SkidScale(state, dt)).toBe(1)
+			local speed = 36
+			repeat
+				speed *= Recovery.SkidScale(state, dt)
+			until Recovery.Step(state, dt, 0, false, true)
+			expect(speed).toBeCloseTo(0, 4)
+			Recovery.Step(state, dt, -1, false, false)
+			expect(Recovery.SkidScale(state, dt)).toBe(1)
+		end
+		local light = Recovery.New(duration)
+		Recovery.Step(light, 0, -4, true, true)
+		expect(Recovery.SkidScale(light, duration)).toBe(1)
+	end)
 	it("predicts descending input range without advancing recovery on a predicted floor", function()
 		local horizon = landing.bufferSeconds
 		expect(Recovery.LookAhead(1, 196.2)).toBe(0)

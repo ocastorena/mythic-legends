@@ -17,7 +17,6 @@ local PresentationBus = require(script.Parent.PresentationBus)
 local SwordSweep = require(script.Parent.SwordSweep)
 local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
-local defaults = Equipment.presentationDefaults
 local timing = runtime.launchAnimation
 local ReactionRig = require(script.Parent.ReactionRig)
 
@@ -134,16 +133,16 @@ local REACH: Key = {
 	LeftElbow = rot(19, 0, 0),
 	RightElbow = rot(24, 0, 0),
 	RightWrist = rot(32, -26, 11),
-	LeftHip = rot(0, 16, -20) * rot(-24, 0, 0),
-	RightHip = rot(0, -10, 14) * rot(28, 0, 0),
-	LeftKnee = rot(-33, 0, 0),
-	RightKnee = rot(-16, 0, 0),
-	LeftAnkle = rot(14, 0, 20),
-	RightAnkle = rot(-5, 0, -14),
+	LeftHip = rot(0, 10, -14) * rot(28, 0, 0),
+	RightHip = rot(0, -16, 20) * rot(-24, 0, 0),
+	LeftKnee = rot(-16, 0, 0),
+	RightKnee = rot(-33, 0, 0),
+	LeftAnkle = rot(-5, 0, 14),
+	RightAnkle = rot(14, 0, -20),
 }
 
--- Catch the skid over the sword-side boot. Counter the shin at the ankle
--- and roll the rear heel up as the shield and head dip past the front knee.
+-- Keep the shield-side boot forward from the reach into the ready stance.
+-- Counter the shin at the ankle as the rear heel rolls up.
 local LAND: Key = {
 	Root = CFrame.identity,
 	Waist = rot(-42, -15, 9),
@@ -153,12 +152,12 @@ local LAND: Key = {
 	LeftElbow = rot(44, 0, 0),
 	RightElbow = rot(28, 0, 0),
 	RightWrist = rot(-20, -33, -13),
-	LeftHip = rot(0, 22, -25) * rot(12, 0, 0),
-	RightHip = rot(0, -12, 14) * rot(70, 0, 0),
-	LeftKnee = rot(-112, 0, 0),
-	RightKnee = rot(-94, 0, 0),
-	LeftAnkle = rot(100, 0, 25) * rot(-15, 0, 0),
-	RightAnkle = rot(24, 0, -14),
+	LeftHip = rot(0, 12, -14) * rot(70, 0, 0),
+	RightHip = rot(0, -22, 25) * rot(12, 0, 0),
+	LeftKnee = rot(-94, 0, 0),
+	RightKnee = rot(-112, 0, 0),
+	LeftAnkle = rot(24, 0, 14),
+	RightAnkle = rot(100, 0, -25) * rot(-15, 0, 0),
 }
 
 local function ease(t: number): number
@@ -184,11 +183,12 @@ function ReactionPose.Airborne(
 	if phase < 0.23 then
 		local snap = ease((phase - 0.085) / 0.145)
 		return FINISHER, THROWN, snap, 57 * ease(phase / 0.23)
-	elseif phase < 0.70 then
-		local fold = ease((phase - 0.34) / 0.36)
-		return THROWN, TUCK, fold, 57 + 13 * ease((phase - 0.23) / 0.47)
+	elseif phase < LaunchAnimation.APEX_PHASE then
+		local fold = ease((phase - 0.34) / (LaunchAnimation.APEX_PHASE - 0.34))
+		local bank = ease((phase - 0.23) / (LaunchAnimation.APEX_PHASE - 0.23))
+		return THROWN, TUCK, fold, 57 + 13 * bank
 	end
-	local open = ease((phase - 0.70) / 0.30)
+	local open = ease((phase - LaunchAnimation.APEX_PHASE) / (1 - LaunchAnimation.APEX_PHASE))
 	return TUCK, REACH, open, 70 - 58 * open
 end
 
@@ -204,22 +204,27 @@ end
 
 -- Plant the feet, flex, then start rising during the recovery itself. Keep
 -- a little bend until the live character is upright and ready to take over.
-function ReactionPose.LandingWeights(hard: boolean, age: number): (number, number, number)
-	local recovery = if hard
-		then defaults.landingRecoverySeconds
-		else runtime.landing.lightRecoverySeconds
+function ReactionPose.Landing(
+	flight: LaunchAnimation.Flight,
+	age: number
+): (Key, number, number, number)
+	local recovery = flight.recoverySeconds
+	local hard = flight.hardLanding
+	local short = not hard and flight.move ~= "Finisher"
+	local pose = if short then BALANCE else LAND
 	local compress = math.min(timing.compressSeconds, recovery * 0.5)
 	if compress <= 0 then
-		return 1, 0, 0
+		return pose, 1, 0, 0
 	end
 	local blend = ease(age / compress)
 	-- Let the hard catch carry through the first part of the skid.
 	local pushOff = if hard then compress + 0.2 * (recovery - compress) else compress
 	local rise = ease((age - pushOff) / (recovery - pushOff))
-	local strength = if hard then 1 else 1 - 0.32 * blend
-	local weight = strength * (1 - 0.76 * rise)
+	local strength = if hard or short then 1 else 1 - 0.32 * blend
+	local weight = strength * (1 - 0.88 * rise)
 	-- Shallower knee flexion needs less vertical travel to keep the feet planted.
-	return blend, weight, 0.58 * blend * weight * weight
+	local dip = if short then 0.12 else 0.58
+	return pose, blend, weight, dip * blend * weight * weight
 end
 
 -- The brace holds through hit-stop. A weight shift into the planted
@@ -388,23 +393,10 @@ function ReactionPose.Bind(
 					return
 				end
 				first = contactPose
-				if flight.move ~= "Finisher" and not flight.hardLanding then
-					-- Finish a shortened reach from the displayed pose. The boots
-					-- already meet the floor on a normal low hit, so skip the skid.
-					second = BALANCE
-					riseSeconds = timing.compressSeconds
-					local recovery = defaults.landingRecoverySeconds
-						* runtime.swordReaction[flight.move].recoveryScale
-					blend = if recovery > 0 then ease(age / recovery) else 1
-					weight = 1
-					compression = 0.12 * blend
-				else
-					second = LAND
-					blend, weight, compression =
-						ReactionPose.LandingWeights(flight.hardLanding, age)
-				end
+				second, blend, weight, compression = ReactionPose.Landing(flight, age)
 				bank = contactBank * (1 - blend)
-				if not rising and ((ready and blend == 1) or age > 0.75) then
+				-- A remote can look upright before the end of its actual skid.
+				if not rising and ((ready and age >= flight.recoverySeconds) or age > 0.75) then
 					rising = elapsed
 				end
 				if rising then

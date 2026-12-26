@@ -31,6 +31,47 @@ function LandingRecovery.LookAhead(verticalSpeed: number, gravity: number): numb
 	return -verticalSpeed * time + 0.5 * gravity * time * time
 end
 
+function LandingRecovery.Duration(recoverySeconds: number, hard: boolean): number
+	return if hard
+		then math.max(landing.settleSeconds, recoverySeconds)
+		else math.min(landing.lightRecoverySeconds, recoverySeconds)
+end
+
+-- Slow only as much as the distance to the floor allows. Snapping to the
+-- contact speed a whole step above the ground makes fast falls hang in the air.
+function LandingRecovery.Descent(
+	speed: number,
+	clearance: number,
+	dt: number,
+	gravity: number
+): number
+	if dt <= 0 then
+		return speed
+	end
+	local distance = clearance - landing.supportAllowanceStuds * 0.5
+	local approach = distance / dt - 0.5 * gravity * dt
+	return math.max(speed, -math.max(landing.contactDescentSpeed, approach))
+end
+
+-- Fade the remaining slide over the tail of a supported hard landing.
+-- Use a ratio so friction and contacts that have already slowed it are preserved.
+function LandingRecovery.SkidScale(state: State, dt: number): number
+	local elapsed = state.contactTime
+	local tail = landing.skidBrakeSeconds
+	if not state.hard or not elapsed or dt <= 0 or tail <= 0 then
+		return 1
+	end
+	local remaining = LandingRecovery.Duration(state.recoverySeconds, true) - elapsed
+	if remaining <= 0 then
+		return 0
+	end
+	local function weight(seconds: number): number
+		local t = math.clamp(seconds / tail, 0, 1)
+		return t * t * (3 - 2 * t)
+	end
+	return weight(remaining - dt) / weight(remaining)
+end
+
 -- A fast descent is braked before contact. Remember its severity even if the
 -- post-simulation velocity is already zero or the character briefly rebounds.
 function LandingRecovery.Step(
@@ -52,10 +93,7 @@ function LandingRecovery.Step(
 	state.phase = "Landing"
 	local elapsed = if state.contactTime then state.contactTime + math.max(dt, 0) else 0
 	state.contactTime = elapsed
-	local duration = if state.hard
-		then math.max(landing.settleSeconds, state.recoverySeconds)
-		else math.min(landing.lightRecoverySeconds, state.recoverySeconds)
-	return elapsed >= duration
+	return elapsed >= LandingRecovery.Duration(state.recoverySeconds, state.hard)
 end
 
 return table.freeze(LandingRecovery)

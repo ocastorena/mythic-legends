@@ -5,8 +5,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local LaunchMotion =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.LaunchMotion)
-local influence =
-	require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime).directionalInfluence
+local runtime = require(game:GetService("ReplicatedStorage").Shared.Configurations.CombatRuntime)
+local influence = runtime.directionalInfluence
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 local framePatterns = { { 1 / 60 }, { 1 / 30 }, { 0.013, 0.057, 0.041 }, { 0.4 } }
@@ -23,6 +23,52 @@ describe("LaunchMotion.Facing", function()
 				expect(facing.UpVector.Y).toBeCloseTo(1, 5)
 				expect(facing.LookVector:Dot(yaw.LookVector)).toBeCloseTo(1, 5)
 			end
+		end
+	end)
+end)
+
+describe("LaunchMotion.Takeoff", function()
+	it("releases toward the hit at the same speed from a run, sidestep or standstill", function()
+		for _, reaction in runtime.swordReaction do
+			local target = Vector3.new(0, 48 * reaction.liftScale, -36 * reaction.planarScale)
+			for _, run in { Vector3.zero, Vector3.zAxis, -Vector3.zAxis, Vector3.xAxis } do
+				local start = run * 20 - Vector3.yAxis * 30
+				local impulse, pulse = LaunchMotion.Takeoff(start, target, reaction.takeoffFraction)
+				local released = start + impulse
+				expect(released.Y).toBe(start.Y)
+				expect(released.X).toBe(0)
+				expect(released.Z).toBeLessThan(0)
+				expect(released.Z).toBeCloseTo(target.Z * reaction.takeoffFraction, 4)
+				expect((released + pulse - target).Magnitude).toBeCloseTo(0, 4)
+			end
+		end
+	end)
+
+	it("never drives the finisher back through a collision during lift", function()
+		local impulse, pulse = LaunchMotion.Takeoff(
+			Vector3.new(0, 0, 20),
+			Vector3.new(0, 48, -36),
+			runtime.swordReaction.Finisher.takeoffFraction
+		)
+		expect(impulse.Z).toBeCloseTo(-56, 4)
+		expect(pulse).toBe(Vector3.yAxis * 48)
+	end)
+
+	it("still bounds the total correction for extreme incoming velocity", function()
+		local impulse, pulse =
+			LaunchMotion.Takeoff(Vector3.new(90, -200, 0), Vector3.new(0, 48, -36), 1)
+		expect(impulse).toBe(Vector3.zero)
+		expect(pulse.Magnitude).toBeCloseTo(180, 3)
+	end)
+end)
+
+describe("LaunchMotion.Skid", function()
+	it("slows only outgoing motion and preserves the steered heading and vertical speed", function()
+		local target = Vector3.new(0, 48, -36)
+		local slide = Vector3.new(6, 3, -24)
+		expect(LaunchMotion.Skid(target, slide, 0.5)).toBe(Vector3.new(3, 3, -12))
+		for _, v in { Vector3.zero, -slide, Vector3.xAxis * 12 } do
+			expect(LaunchMotion.Skid(target, v, 0)).toBe(v)
 		end
 	end)
 end)

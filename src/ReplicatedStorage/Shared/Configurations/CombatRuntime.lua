@@ -11,6 +11,8 @@ local BLOCK_PAUSE_SECONDS = 0.05
 -- contact, while the last cut uses the weapon's full displacement.
 type SwordReaction = {
 	read planarScale: number,
+	-- Share of horizontal launch speed applied immediately after hit-stop.
+	read takeoffFraction: number,
 	read liftScale: number,
 	read controlScale: number,
 	read recoveryScale: number,
@@ -19,6 +21,7 @@ type SwordReaction = {
 local swordReaction: { [SharedTypes.SwordMove]: SwordReaction } = {
 	Opener = {
 		planarScale = 0.07,
+		takeoffFraction = 0.12,
 		liftScale = 0.15,
 		controlScale = 0.8,
 		recoveryScale = 0.15,
@@ -26,6 +29,7 @@ local swordReaction: { [SharedTypes.SwordMove]: SwordReaction } = {
 	},
 	Sweep = {
 		planarScale = 0.10,
+		takeoffFraction = 0.24,
 		liftScale = 0.19,
 		controlScale = 0.8,
 		recoveryScale = 0.2,
@@ -33,6 +37,7 @@ local swordReaction: { [SharedTypes.SwordMove]: SwordReaction } = {
 	},
 	Finisher = {
 		planarScale = 1,
+		takeoffFraction = 1,
 		liftScale = 1,
 		controlScale = 1,
 		recoveryScale = 1,
@@ -220,10 +225,12 @@ return FreezeUtil.DeepFreeze({
 	launchAnimation = {
 		takeoffTimeoutSeconds = 2,
 		turnSeconds = 0.54,
+		reachSeconds = 0.25,
+		plantLeadSeconds = 0.03,
 		recoilSeconds = 0.15,
 		lookAheadStuds = 18,
 		compressSeconds = 0.075,
-		riseSeconds = 0.18,
+		riseSeconds = 0.075,
 	},
 	-- Both owners pause equally on hits and blocks. Further targets still
 	-- receive their own pause after the attacker's stutter budget is spent.
@@ -311,6 +318,7 @@ return FreezeUtil.DeepFreeze({
 		hardDescentSpeed = 26,
 		contactDescentSpeed = 4,
 		settleSeconds = 0.12,
+		skidBrakeSeconds = 0.06,
 	},
 	earthLanding = {
 		supportAllowanceStuds = 0.3,

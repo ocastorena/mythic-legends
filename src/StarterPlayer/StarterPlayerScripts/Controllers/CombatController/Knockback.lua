@@ -35,7 +35,6 @@ function Knockback.Phase(character: Model): LandingRecovery.Phase?
 end
 
 local MAX_LAUNCH_SPEED = 140
-local MAX_VELOCITY_CORRECTION = 180
 local TAKEOFF_SPEED = 2
 local GROUND_DISTANCE = 1.4
 local MAX_LANDING_VERTICAL_SPEED = 12
@@ -143,6 +142,7 @@ end
 function Knockback.Apply(
 	character: Model,
 	launchVelocity: Vector3,
+	takeoffFraction: number,
 	facing: CFrame,
 	durationSeconds: number,
 	maximumReactionSeconds: number,
@@ -214,10 +214,7 @@ function Knockback.Apply(
 		if activeStates[character] ~= state or state.isCleaned then
 			return
 		end
-		local velocityDelta = desiredVelocity - root.AssemblyLinearVelocity
-		if velocityDelta.Magnitude > MAX_VELOCITY_CORRECTION then
-			velocityDelta = velocityDelta.Unit * MAX_VELOCITY_CORRECTION
-		end
+		local velocityDelta = Vector3.zero
 		local elapsed = 0
 		while
 			elapsed < forceDuration
@@ -229,6 +226,17 @@ function Knockback.Apply(
 			if simulationStep <= 0 then
 				vectorForce.Force = Vector3.zero
 				continue
+			end
+			if elapsed == 0 then
+				local impulse, pulse = LaunchMotion.Takeoff(
+					root.AssemblyLinearVelocity,
+					desiredVelocity,
+					takeoffFraction
+				)
+				if root.AssemblyMass < math.huge then
+					root:ApplyImpulse(impulse * root.AssemblyMass)
+				end
+				velocityDelta = pulse
 			end
 			local change = LaunchMotion.LaunchStep(
 				velocityDelta,
@@ -288,21 +296,22 @@ function Knockback.Apply(
 			-- brake through contact so an upright foot can't catch a floor seam
 			-- at full speed. Recheck support in case the skid crosses a ledge.
 			local settling = recovery.contactTime ~= nil and recovery.hard
-			if
-				tookOff
-				and not vectorForce.Parent
-				and before.Y < -landing.contactDescentSpeed
-				and (
-					settling or (not recovery.contactTime and before.Y <= -landing.hardDescentSpeed)
-				)
-			then
+			local falling = not recovery.contactTime and before.Y <= -landing.hardDescentSpeed
+			if tookOff and not vectorForce.Parent and (settling or falling) then
 				local drop = if settling
 					then 0
 					else -before.Y * step + 0.5 * workspace.Gravity * step * step
-				braking = fixedFloor(state, params, drop) ~= nil
-				if braking then
-					root.AssemblyLinearVelocity =
-						Vector3.new(before.X, -landing.contactDescentSpeed, before.Z)
+				local floor = fixedFloor(state, params, drop)
+				braking = floor ~= nil
+				if floor then
+					local clearance = floor.Distance - humanoid.HipHeight - root.Size.Y * 0.5
+					local speed =
+						LandingRecovery.Descent(before.Y, clearance, step, workspace.Gravity)
+					local scale = LandingRecovery.SkidScale(recovery, step)
+					local slide = LaunchMotion.Skid(desiredVelocity, before, scale)
+					if speed ~= before.Y or slide ~= before then
+						root.AssemblyLinearVelocity = Vector3.new(slide.X, speed, slide.Z)
+					end
 				end
 			end
 
