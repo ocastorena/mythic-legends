@@ -205,7 +205,8 @@ local function bindActions(
 	local body = bindBody(owner, character, humanoid)
 	local movement = CombatMovement.new()
 	local base: Pose = {}
-	local sample: ((number, AnimationTrack, CFrame?) -> ())? = nil
+	local sample: ((number, AnimationTrack, CombatMovement.Fit?) -> ())? = nil
+	local heel = 0
 	local other: AnimationTrack? = nil
 	local lastGuard: Pose = {}
 	local lastCut: SharedTypes.SwordMove? = nil
@@ -228,7 +229,8 @@ local function bindActions(
 		if continuing then
 			return
 		end
-		local swing = SwingAnimation.Begin(lastCut, move, pose)
+		local swing = SwingAnimation.Begin(lastCut, move, pose, heel)
+		heel = 0
 		table.clear(lastGuard)
 		table.clear(pose)
 		lastCut = move
@@ -240,7 +242,7 @@ local function bindActions(
 		local elapsed = 0
 		local release: Pose? = nil
 		local weapon = character:GetAttribute("RightEquipmentInstanceId")
-		sample = function(dt: number, track: AnimationTrack, bridge: CFrame?)
+		sample = function(dt: number, track: AnimationTrack, fit: CombatMovement.Fit?)
 			local paused = animator.EvaluationThrottled or humanoid.PlatformStand
 			if
 				character:GetAttribute("CombatReady") ~= true
@@ -285,6 +287,10 @@ local function bindActions(
 			end
 			-- Keep the finish alive across a short gap between timing tracks. A
 			-- later action replaces this cosmetic release immediately.
+			if track.IsPlaying and track.Speed == 0 and pose.Root then
+				-- Reuse the last solved frame throughout a confirmed hit pause.
+				return
+			end
 			if not track.IsPlaying and not release then
 				release = table.clone(pose)
 			end
@@ -293,8 +299,8 @@ local function bindActions(
 			end
 			if release then
 				-- Give a new stride or jump its legs back as movement resumes.
-				local support = plantWeight(humanoid)
-				elapsed += dt * (2 - support)
+				local grounded = plantWeight(humanoid)
+				elapsed += dt * (2 - grounded)
 				local alpha = smooth((elapsed - hold) / 0.15)
 				if alpha >= 1 then
 					current = nil
@@ -302,7 +308,15 @@ local function bindActions(
 					sample = nil
 					return
 				end
-				SwingAnimation.BlendFrom(pose, release, alpha, support)
+				heel = SwingAnimation.Release(
+					pose,
+					release,
+					alpha,
+					grounded,
+					fit,
+					CombatMovement.Support(movement),
+					swing.heel or 0
+				)
 				return
 			end
 			local t = track.TimePosition
@@ -327,11 +341,13 @@ local function bindActions(
 				pose,
 				move,
 				t,
-				bridge,
+				fit,
 				plant,
 				reduced,
-				if type(aimYaw) == "number" then aimYaw else 0
+				if type(aimYaw) == "number" then aimYaw else 0,
+				CombatMovement.Support(movement)
 			)
+			heel = swing.heel or 0
 		end
 	end
 
@@ -396,7 +412,7 @@ local function bindActions(
 			end
 		end
 		if track and apply then
-			apply(dt, track, if fit then fit.waist else nil)
+			apply(dt, track, fit)
 		end
 		writePose(channels, if current then pose else base)
 	end)

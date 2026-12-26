@@ -929,10 +929,15 @@ connected-player launch behavior still needs multiplayer verification with appro
   sword still drives contact and trails. Track weight identifies the move to observers.
   Clip time, markers and hit-stop are shared with the input and contact code.
   [SwordStance](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/SwordStance.lua)
-  supplies the pelvis, knee and foot keys. The torso travels with the weight shift,
-  countering pelvis rotation so the chest heading applies once. Movement softens the
-  stance. Reduce Motion softens the pivot and shortens the trail while retaining the
-  blade path. The standing keys leave the physical root and airborne leg motion alone.
+  keys the hip shift and rear heel roll separately from the sword's torso travel.
+  The opener loads the left knee, the sweep pivots back to the right and the finisher
+  drives upward from a deeper bend. [FootPlant](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/FootPlant.lua)
+  measures each thigh, shin and boot from the fitted ready pose. For standing attacks
+  it solves both legs around the planted left boot and right toe through draw, contact,
+  linked cuts and release. A waist correction preserves the sampled chest and both
+  hands. The same travel blend as locomotion returns the legs to the Animator during
+  a stride. Reduce Motion softens the pivot and heel roll. Neither physical root
+  movement nor airborne foot placement comes from the standing pose.
   [GuardAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardAnimation.lua)
   supplies full-body R15 keys for the lift, extension, planted brace and breathing loop.
   One joint writer spans guard transitions. Release blends from the last visible pose into

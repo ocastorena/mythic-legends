@@ -42,6 +42,7 @@ function SwordSweep.Window(move: SharedTypes.SwordMove): (number, number)
 end
 
 type Pose = { [string]: CFrame }
+type Key = { pose: Pose, step: stance.Key }
 local function turn(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
 end
@@ -60,15 +61,15 @@ end
 -- Store the desired blade attitude with the pose. Solving the wrist after
 -- interpolation lets the elbow lead without steering the blade off its arc.
 local function key(
-	legs: Pose,
+	legs: stance.Key,
 	chest: CFrame,
 	arm: CFrame,
 	bend: number,
 	blade: CFrame,
 	shield: CFrame,
 	brace: number
-): Pose
-	local pose = table.clone(legs)
+): Key
+	local pose: Pose = { Root = CFrame.new(legs.travel) }
 	pose.Waist = chest
 	pose.Neck = CFrame.new():Lerp(chest:Inverse(), 0.84)
 	pose.RightShoulder = arm
@@ -77,7 +78,7 @@ local function key(
 	pose.LeftShoulder = shield
 	pose.LeftElbow = turn(brace, 0, 0)
 	pose.LeftWrist = CFrame.identity
-	return pose
+	return { pose = pose, step = legs }
 end
 
 -- A high draw passes down through the centerline. The shield clears the
@@ -219,25 +220,30 @@ local finisher = {
 	),
 }
 
-local function blend(a: Pose, b: Pose, alpha: number): Pose
+local function blend(a: Key, b: Key, alpha: number, weight: number): (Pose, number, CFrame, number)
 	local pose: Pose = {}
-	for name, frame in a do
-		pose[name] = frame:Lerp(b[name], alpha)
+	for name, frame in a.pose do
+		pose[name] = frame:Lerp(b.pose[name], alpha)
 	end
 	local forearm = pose.Waist * pose.RightShoulder * pose.RightElbow
 	pose.RightWrist = forearm:ToObjectSpace(pose.RightWrist)
-	return pose
+	local pelvis = a.step.pelvis:Lerp(b.step.pelvis, alpha)
+	local heel = a.step.heel + (b.step.heel - a.step.heel) * alpha
+	return pose, weight, pelvis, heel
 end
 
 -- End each cut on the next one's first key. Only the entry from locomotion
 -- fades in. The action writer releases the visible finish if no press follows.
-function SwordSweep.Sample(time: number, move: SharedTypes.SwordMove): (Pose, number)
+function SwordSweep.Sample(
+	time: number,
+	move: SharedTypes.SwordMove
+): (Pose, number, CFrame, number)
 	local start, stop = SwordSweep.Window(move)
 	local keys = if move == "Opener" then opener elseif move == "Sweep" then sweep else finisher
 	local load = if move == "Opener" then runtime.swordOpener.drawEndSeconds else 0
 	if time < start then
 		local u = math.clamp((time - load) / (start - load), 0, 1)
-		return blend(keys[1], keys[2], u * u), smooth(time / 0.135)
+		return blend(keys[1], keys[2], u * u, smooth(time / 0.135))
 	elseif time < stop then
 		local u = (time - start) / (stop - start)
 		-- Carry speed through the center. Give the broad return cuts more
@@ -246,12 +252,12 @@ function SwordSweep.Sample(time: number, move: SharedTypes.SwordMove): (Pose, nu
 			u = 0.38 * u + 0.62 * smooth(u)
 		end
 		if u < 0.5 then
-			return blend(keys[2], keys[3], 2 * u), 1
+			return blend(keys[2], keys[3], 2 * u, 1)
 		end
-		return blend(keys[3], keys[4], 2 * u - 1), 1
+		return blend(keys[3], keys[4], 2 * u - 1, 1)
 	end
 	local u = math.clamp((time - stop) / (0.51 - stop), 0, 1)
-	return blend(keys[4], keys[5], u * (2 - u)), 1
+	return blend(keys[4], keys[5], u * (2 - u), 1)
 end
 
 return table.freeze(SwordSweep)

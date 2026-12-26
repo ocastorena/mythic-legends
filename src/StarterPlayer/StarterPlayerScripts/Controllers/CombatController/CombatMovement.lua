@@ -2,13 +2,15 @@
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatMovement
 -- Grounded R15 poses. The Animator still supplies the walk cycle and foot timing.
 
+local FootPlant = require(script.Parent.FootPlant)
 local ReactionRig = require(script.Parent.ReactionRig)
 
 type Pose = { [string]: CFrame }
-export type Joint = { parent: CFrame, childInverse: CFrame }
-export type Skeleton = { [string]: Joint }
+export type Joint = FootPlant.Joint
+export type Skeleton = FootPlant.Skeleton
 export type Fit = {
 	stance: Pose,
+	feet: FootPlant.Fit?,
 	height: number,
 	root: CFrame,
 	waist: CFrame,
@@ -96,6 +98,7 @@ function CombatMovement.Fit(
 		* stance.Root
 	return {
 		stance = stance,
+		feet = FootPlant.Fit(joints, stance, right),
 		height = height,
 		root = joints.Root.parent,
 		waist = joints.Root.childInverse * joints.Waist.parent,
@@ -122,6 +125,11 @@ function CombatMovement.Advance(state: State, velocity: Vector3, walkSpeed: numb
 	state.direction = state.direction:Lerp(flat / math.max(speed, 1), 1 - math.exp(-dt * 19))
 	state.breath = (state.breath + dt * 2.4) % (math.pi * 2)
 	state.weight = math.min(1, state.weight + dt / 0.13)
+end
+
+-- The standing plant must give way to the same stride as the ready pose.
+function CombatMovement.Support(state: State): number
+	return smooth(state.weight) * (1 - smooth(state.travel))
 end
 
 -- Drop the ready pose during the initial draw. The pelvis is an additive
@@ -173,7 +181,7 @@ function CombatMovement.Apply(
 	local side = state.direction.X * run
 	local forward = math.max(0, -state.direction.Z) * run
 	local load = (1 - math.abs(step)) * run * accent
-	local plant = alpha * (1 - travel)
+	local plant = CombatMovement.Support(state) * weight
 	if plant > 0 then
 		for name, key in fit.stance do
 			pose[name] = pose[name]:Lerp(key, plant)

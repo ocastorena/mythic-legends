@@ -11,35 +11,20 @@ local SwingAnimation = require(controller.SwingAnimation)
 local SwordSweep = require(controller.SwordSweep)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
-type Pose = { [string]: CFrame }
 type Move = SharedTypes.SwordMove
 local cuts: { Move } = { "Opener", "Sweep", "Finisher" }
 
 local MeleeHitbox = require(controller.MeleeHitbox)
-local bridge = CFrame.new(0, 0.4, 0)
+local SwordRig = require(script.Parent.SwordRig)
+local fit, joints = SwordRig.Fit(Vector3.one, 0.937)
 
 -- Measured R15 attachment offsets and the wooden guard and tip positions
 -- in hand space. Include the upper arm, forearm and hand in the sweep.
 local function grip(state: SwingAnimation.State, move: Move, time: number, yaw: number): CFrame
-	local pose: Pose = {
-		Root = CFrame.new(0, -0.09, 0),
-		Waist = CFrame.identity,
-		RightShoulder = CFrame.identity,
-		RightElbow = CFrame.identity,
-		RightWrist = CFrame.identity,
-	}
-	SwingAnimation.Apply(state, pose, move, time, bridge, 1, false, yaw)
-	return CFrame.new(0, -1, 0)
-		* pose.Root
-		* bridge
-		* pose.Waist
-		* CFrame.new(1, 1.363, 0)
-		* pose.RightShoulder
-		* CFrame.new(0.5, -0.728, 0)
-		* pose.RightElbow
-		* CFrame.new(0, -0.76, 0)
-		* pose.RightWrist
-		* CFrame.new(-0.117, -0.216, 0)
+	local pose = SwordRig.Rest()
+	pose.Root = CFrame.new(0, -0.09, 0)
+	SwingAnimation.Apply(state, pose, move, time, fit, 1, false, yaw)
+	return SwordRig.Grip(pose, fit, joints)
 end
 
 -- Reuse the live marker clipping and oriented-box contact routines. Include
