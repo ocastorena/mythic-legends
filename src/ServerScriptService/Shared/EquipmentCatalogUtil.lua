@@ -58,13 +58,9 @@ local SWORD_NONNEGATIVE = {
 }
 local SHIELD_POSITIVE = {
 	"shieldCapacity",
-	"raiseSeconds",
-	"raiseTimeoutSeconds",
 	"lowerSeconds",
 	"lowerTimeoutSeconds",
 	"blockArcDegrees",
-	"slideKnockback",
-	"slideDurationSeconds",
 }
 local PROFILE_METADATA = {
 	"displayName",
@@ -184,7 +180,6 @@ local function gameplay(definition: Record, isSword: boolean): boolean
 		return false
 	end
 	return whole(definition.shieldCapacity)
-		and (definition.raiseSeconds :: number) <= (definition.raiseTimeoutSeconds :: number)
 		and (definition.lowerSeconds :: number) <= (definition.lowerTimeoutSeconds :: number)
 		and (definition.blockArcDegrees :: number) <= 360
 end

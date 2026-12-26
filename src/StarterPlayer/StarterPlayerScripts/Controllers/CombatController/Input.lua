@@ -63,7 +63,7 @@ function Input.Start()
 	local MeleeHitbox = require(script.Parent.MeleeHitbox)
 	local HitStop = require(script.Parent.HitStop)
 	local HitFreeze = require(script.Parent.HitFreeze)
-	local ShieldSlide = require(script.Parent.ShieldSlide)
+	local GuardShell = require(script.Parent.GuardShell)
 	local PresentationBus = require(script.Parent.PresentationBus)
 	local ui = client:WaitForChild("UI")
 	local ModalState = require(ui:WaitForChild("State"):WaitForChild("ModalState"))
@@ -323,6 +323,9 @@ function Input.Start()
 			return
 		end
 		local sequence = activeGuardSequence
+		if character then
+			GuardShell.Predict(character, nil)
+		end
 		isGuardRequested = false
 		guardPhase = "Lowering"
 		guardToken += 1
@@ -539,7 +542,7 @@ function Input.Start()
 		clearActiveAttack()
 		activeGuardSelection = selection
 		isGuardRequested = true
-		guardPhase = "Raising"
+		guardPhase = "Pending"
 		hasGuardAcknowledgement = false
 		guardToken += 1
 		local expectedToken = guardToken
@@ -550,13 +553,23 @@ function Input.Start()
 		nextGuardSequence += 1
 		local sequence = nextGuardSequence
 		activeGuardSequence = sequence
-		-- Raising stops server recovery immediately, before animation loading can yield.
+		-- Begin is the only activation request. The animation never gates protection.
 		local request: SharedTypes.CombatGuardRequest = {
 			action = "Begin",
 			sequence = sequence,
 			character = character,
 		}
 		setShieldGuard:FireServer(request)
+		GuardShell.Predict(character, sequence)
+		local timeout = GuardBuffer.ConfirmationTimeout(
+			guard.confirmationTimeoutSeconds,
+			localPlayer:GetNetworkPing()
+		)
+		delayGuard(timeout, function()
+			if guardToken == expectedToken and guardPhase == "Pending" then
+				endGuard(character, true)
+			end
+		end)
 
 		local hasTransitioned = false
 		local function transitionToHold()
@@ -564,34 +577,9 @@ function Input.Start()
 				return
 			end
 			hasTransitioned = true
-			local raisedRequest: SharedTypes.CombatGuardRequest = {
-				action = "Raised",
-				sequence = sequence,
-				character = character,
-			}
-			setShieldGuard:FireServer(raisedRequest)
 			startGuardHold(character, expectedToken, selection)
 		end
-		local raiseSeconds = profile.raiseSeconds or Equipment.presentationDefaults.raiseSeconds
-		local raiseTimeout = profile.raiseTimeoutSeconds
-			or Equipment.presentationDefaults.raiseTimeoutSeconds
-		local function abandonRaise()
-			if guardToken == expectedToken and guardPhase == "Raising" then
-				endGuard(character, true)
-			end
-		end
-		local confirmationTimeout =
-			GuardBuffer.ConfirmationTimeout(raiseTimeout, localPlayer:GetNetworkPing())
-		delayGuard(raiseTimeout, function()
-			if guardToken ~= expectedToken or guardPhase ~= "Raising" then
-				return
-			end
-			if hasTransitioned and confirmationTimeout > raiseTimeout then
-				delayGuard(confirmationTimeout - raiseTimeout, abandonRaise)
-			else
-				abandonRaise()
-			end
-		end)
+		local raiseSeconds = Equipment.presentationDefaults.raiseSeconds
 		local track = playAnimation(
 			character,
 			profile.raiseAnimationId,
@@ -1098,10 +1086,9 @@ function Input.Start()
 			else fallback
 	end
 
-	-- Launches and slides share one increasing server hit ID. Check it before
-	-- either handler can cancel a newer reaction of the other kind.
+	-- Launches and blocks share one increasing server hit ID.
 	local lastReactionId = 0
-	local function applyLaunch(rawPayload: unknown)
+	local function applyReaction(rawPayload: unknown)
 		if type(rawPayload) ~= "table" then
 			return
 		end
@@ -1111,7 +1098,7 @@ function Input.Start()
 			or payload.hitId % 1 ~= 0
 			or payload.hitId <= lastReactionId
 			or typeof(payload.launchVelocity) ~= "Vector3"
-			or (payload.reactionType ~= "ShieldSlide" and payload.reactionType ~= "Launch")
+			or (payload.reactionType ~= "ShieldBlock" and payload.reactionType ~= "Launch")
 		then
 			return
 		end
@@ -1126,25 +1113,14 @@ function Input.Start()
 		local facing = LaunchMotion.Facing(root.CFrame)
 		lastReactionId = payload.hitId
 		local launchVelocity = payload.launchVelocity
-		local blocked = payload.reactionType == "ShieldSlide"
+		local blocked = payload.reactionType == "ShieldBlock"
 		Knockback.Clear(character)
-		ShieldSlide.Clear(character)
 		if not blocked then
 			discardSwordInput()
 		end
 		local function react()
-			if payload.hitId ~= lastReactionId or getCharacter() ~= character then
-				return
-			end
-			if blocked then
-				ShieldSlide.Apply(
-					character,
-					launchVelocity,
-					numberOr(
-						payload.slideDurationSeconds,
-						Equipment.presentationDefaults.slideDurationSeconds
-					)
-				)
+			-- Both sides pause on a block. Only unguarded hits move the defender.
+			if blocked or payload.hitId ~= lastReactionId or getCharacter() ~= character then
 				return
 			end
 			Knockback.Apply(
@@ -1183,7 +1159,7 @@ function Input.Start()
 	end
 
 	lifecycleTrove:Connect(combatReaction.OnClientEvent, function(payload: unknown)
-		applyLaunch(payload)
+		applyReaction(payload)
 	end)
 
 	local buttonsTrove = lifecycleTrove:Extend()
@@ -1383,9 +1359,9 @@ function Input.Start()
 				return
 			end
 			local serverPhase = character:GetAttribute("GuardPhase")
-			if serverPhase == "Raising" or serverPhase == "Guarding" then
+			if serverPhase == "Guarding" then
 				hasGuardAcknowledgement = true
-				if serverPhase == "Guarding" and isGuardRequested then
+				if isGuardRequested then
 					guardPhase = "Guarding"
 				end
 			elseif serverPhase == "Lowering" then
@@ -1396,6 +1372,7 @@ function Input.Start()
 			elseif serverPhase == "Lowered" and hasGuardAcknowledgement then
 				-- Finishing an older guard must not discard a fresh press during lowering.
 				if isGuardRequested then
+					GuardShell.Predict(character, nil)
 					clearGuardIntent()
 				end
 				isGuardRequested = false
@@ -1463,7 +1440,6 @@ function Input.Start()
 	lifecycleTrove:Connect(localPlayer.CharacterRemoving, function(character: Model)
 		characterTrove:Clean()
 		Knockback.Clear(character)
-		ShieldSlide.Clear(character)
 		clearActiveAttack()
 		endGuard(character, false)
 		stopGuardTracks(0)
@@ -1488,7 +1464,6 @@ function Input.Start()
 		isGuardRequested = false
 		guardToken += 1
 		Knockback.ClearAll()
-		ShieldSlide.ClearAll()
 		if activeTransitionTrack then
 			activeTransitionTrack:Stop(0)
 			activeTransitionTrack:Destroy()

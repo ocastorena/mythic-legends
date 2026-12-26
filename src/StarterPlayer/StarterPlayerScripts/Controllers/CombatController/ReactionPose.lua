@@ -222,20 +222,18 @@ function ReactionPose.LandingWeights(hard: boolean, age: number): (number, numbe
 	return blend, weight, 0.58 * blend * weight * weight
 end
 
--- Respond immediately to confirmation, but wait for visible movement before
--- pushing the Shield back out and easing the knees out of the slide.
+-- The brace holds through hit-stop. A weight shift into the planted
+-- legs absorbs the hit and the Shield then springs back into guard.
 function ReactionPose.BlockWeights(
-	slide: GuardFeedback.Slide,
-	dt: number,
+	recoil: GuardFeedback.Recoil,
 	exhausted: boolean
 ): (number, number, number)
-	-- PreSimulation poses the coming frame before Heartbeat advances the slide.
-	local age = slide.age + dt
-	local phase = slide.elapsed / slide.duration
+	local age = recoil.elapsed
+	local phase = age / recoil.duration
 	local blend = if exhausted then ease((age - 0.032) / 0.095) else ease((phase - 0.22) / 0.43)
 	local weight = ease(age / 0.04) * (1 - ease((phase - 0.62) / 0.38))
 	weight *= 1 - 0.16 * ease((age - 0.09) / 0.17)
-	if slide.reduced then
+	if recoil.reduced then
 		weight *= 0.5
 	end
 	local compression = 0.22 + (if exhausted then 0.12 else -0.10) * blend
@@ -278,7 +276,7 @@ function ReactionPose.Bind(
 	character: Model,
 	humanoid: Humanoid,
 	root: BasePart,
-	slide: GuardFeedback.Slide?,
+	recoil: GuardFeedback.Recoil?,
 	exhausted: boolean,
 	flight: LaunchAnimation.Flight?
 )
@@ -287,7 +285,7 @@ function ReactionPose.Bind(
 		not camera
 		or (root.Position - camera.CFrame.Position).Magnitude > 140
 		or humanoid.RigType ~= Enum.HumanoidRigType.R15
-		or (slide and character:GetAttribute("SwingLocked") == true)
+		or (recoil and character:GetAttribute("SwingLocked") == true)
 	then
 		return
 	end
@@ -304,7 +302,7 @@ function ReactionPose.Bind(
 	-- A swing can be confirmed or unlock during its owner's launch. Only a
 	-- fresh action during the skid should take the visible pose back.
 	local function yieldToAction()
-		if slide or (flight and flight.landed) then
+		if recoil or (flight and flight.landed) then
 			stop()
 		end
 	end
@@ -361,13 +359,12 @@ function ReactionPose.Bind(
 		local blend = 0
 		local weight = 0
 		local release = 0
-		if slide then
+		if recoil then
 			first, second = catch, push
 			if exhausted or character:GetAttribute("ShieldGuarding") ~= true then
-				release = ease((slide.elapsed / slide.duration - 0.46) / 0.48)
+				release = ease((recoil.elapsed / recoil.duration - 0.46) / 0.48)
 			end
-			blend, weight, compression =
-				ReactionPose.BlockWeights(slide, if slide.age == 0 then 0 else dt, exhausted)
+			blend, weight, compression = ReactionPose.BlockWeights(recoil, exhausted)
 		elseif flight then
 			elapsed += dt
 			local phase = flight.phase
@@ -432,16 +429,12 @@ function ReactionPose.Bind(
 		for _, ch in rig.channels do
 			local base = ch.source.Transform
 			local a: CFrame?, b: CFrame? = first[ch.name], second[ch.name]
-			if slide and a and b then
-				-- The live Animator can already be running under the guard layer.
-				-- Use the planted stance until a released guard finishes braking.
+			if recoil and a and b then
+				-- A released Shield can already be lowering under the brace.
 				local rest = brace[ch.name]:Lerp(recover[ch.name], release)
 				local posed = rest:Lerp(a:Lerp(b, blend), weight)
-				-- Unbend the legs before borrowing the live idle pose. During
-				-- the first part of this blend the Animator may still be running.
-				if slide.settle > 0 then
-					local idle = base:Lerp(CFrame.identity, 1 - ease((slide.settle - 0.65) / 0.35))
-					posed = posed:Lerp(idle, ease(slide.settle))
+				if recoil.settle > 0 then
+					posed = posed:Lerp(base, ease(recoil.settle))
 				end
 				ch.visual.Transform = posed
 			elseif touchdown and a and b then
@@ -466,7 +459,7 @@ function ReactionPose.Bind(
 		end
 		local rotation = root.CFrame.Rotation
 		local position = root.Position - Vector3.yAxis * compression
-		if slide and rig.leftFoot and rig.rightFoot then
+		if recoil and rig.leftFoot and rig.rightFoot then
 			-- Match the lower sole to the live root's standing height. This
 			-- corrects for limb proportions without moving the physical avatar.
 			local height = humanoid.HipHeight + root.Size.Y * 0.5

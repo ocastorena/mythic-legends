@@ -1,6 +1,6 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ImpactCamera
--- Add the impulse after the follow camera runs. Never rotate the player's view.
+-- Pan after the follow camera runs. Roblox owns the player's rotation and zoom.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,8 +21,7 @@ type Kick = {
 type Launch = { direction: Vector3, defender: boolean, age: number }
 export type State = { kick: Kick?, launch: Launch? }
 
--- Multiple confirmations can arrive in one frame. Keep the strongest impact
--- and open the view once, even if several targets take off at different times.
+-- Multiple confirmations can arrive in one frame. Keep one lead and the strongest impact.
 function ImpactCamera.Play(state: State, cue: Cue, direction: Vector3, defender: boolean)
 	if cue == "launch" then
 		if not state.launch or (defender and not state.launch.defender) then
@@ -44,9 +43,8 @@ local function smooth(t: number): number
 	return t * t * (3 - 2 * t)
 end
 
-function ImpactCamera.Step(state: State, view: CFrame, dt: number): (Vector3, number)
+function ImpactCamera.Step(state: State, view: CFrame, dt: number): Vector3
 	local offset = Vector3.zero
-	local fov = 0
 	local kick = state.kick
 	if kick then
 		local profile = kick.profile
@@ -56,7 +54,6 @@ function ImpactCamera.Step(state: State, view: CFrame, dt: number): (Vector3, nu
 		-- A straight-on strike still dips the frame. A landing is purely vertical.
 		offset = Vector3.new(-side, if kick.direction == Vector3.zero then -1 else -0.55, 0)
 			* (profile.kickStuds * recoil)
-		fov = -profile.zoomDegrees * (1 - smooth(t))
 		kick.age += dt
 		if kick.age >= profile.durationSeconds then
 			state.kick = nil
@@ -78,13 +75,12 @@ function ImpactCamera.Step(state: State, view: CFrame, dt: number): (Vector3, nu
 			side = -side
 		end
 		offset += Vector3.new(side * profile.leadStuds, profile.liftStuds, 0) * weight
-		fov += profile.widenDegrees * weight
 		launch.age += dt
 		if launch.age >= profile.durationSeconds then
 			state.launch = nil
 		end
 	end
-	return offset, fov
+	return offset
 end
 
 local function scenery(): RaycastParams
@@ -170,17 +166,12 @@ function ImpactCamera.Bind(owner: Trove.Trove): (Cue, Vector3, boolean, Model?) 
 
 		local base: CFrame? = nil
 		local applied: CFrame? = nil
-		local baseFov: number? = nil
-		local appliedFov: number? = nil
 		local function restore()
-			-- Respect an independent write to either property, including on teardown.
+			-- Respect independent camera changes, including on teardown.
 			if base and camera.CFrame == applied then
 				camera.CFrame = base
 			end
-			if baseFov and camera.FieldOfView == appliedFov then
-				camera.FieldOfView = baseFov
-			end
-			base, applied, baseFov, appliedFov = nil, nil, nil, nil
+			base, applied = nil, nil
 		end
 		active:Add(function()
 			restore()
@@ -208,18 +199,15 @@ function ImpactCamera.Bind(owner: Trove.Trove): (Cue, Vector3, boolean, Model?) 
 				cancel()
 				return
 			end
-			local offset, fov = ImpactCamera.Step(state, view, dt)
+			local offset = ImpactCamera.Step(state, view, dt)
 			local current = frame
 			if current then
-				local pan, widen = CombatFraming.Step(current, character, camera, dt)
-				offset += pan
-				fov = math.min(tuning.framing.maxWidenDegrees, fov + widen)
+				offset += CombatFraming.Step(current, character, camera, dt)
 				if current.age >= current.hold + tuning.framing.returnSeconds then
 					frame = nil
 				end
 			end
-			-- Yield to zooming in. Do not replace the distance the player just
-			-- removed with an equal pullback to keep the opponent on screen.
+			-- Ease off the pan as the player zooms into first person.
 			local scale = math.min(1, (distance - 1) / math.max(5, startDistance - 1))
 			-- Stop before scenery immediately, ease out again when it clears.
 			local free = clearance(camera, offset * scale, params)
@@ -227,11 +215,6 @@ function ImpactCamera.Bind(owner: Trove.Trove): (Cue, Vector3, boolean, Model?) 
 			base = view
 			camera.CFrame = view * CFrame.new(offset * (scale * available))
 			applied = camera.CFrame
-			if fov ~= 0 then
-				baseFov = camera.FieldOfView
-				camera.FieldOfView = math.clamp(baseFov + fov * scale, 1, 120)
-				appliedFov = camera.FieldOfView
-			end
 		end)
 	end
 end

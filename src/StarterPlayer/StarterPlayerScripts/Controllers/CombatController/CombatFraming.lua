@@ -1,6 +1,6 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatFraming
--- Fit both fighters in the player's current view without changing its orientation.
+-- Pan within the current view. The local fighter takes priority at close zoom.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
@@ -14,11 +14,10 @@ export type State = {
 	age: number,
 	hold: number,
 	offset: Vector3,
-	widen: number,
 }
 
 function CombatFraming.new(): State
-	return { opponent = nil, defending = false, age = 0, hold = 0, offset = Vector3.zero, widen = 0 }
+	return { opponent = nil, defending = false, age = 0, hold = 0, offset = Vector3.zero }
 end
 
 local function weight(state: State): number
@@ -27,7 +26,7 @@ local function weight(state: State): number
 end
 
 function CombatFraming.Contact(state: State, opponent: Model, blocked: boolean, defending: boolean)
-	-- A sweep can confirm several targets. Prefer a launch over a slide,
+	-- A sweep can confirm several targets. Prefer a launch over a block,
 	-- and always give a hit on the local player priority.
 	local hold = if blocked then tuning.blockHoldSeconds else tuning.hitHoldSeconds
 	if
@@ -41,15 +40,14 @@ function CombatFraming.Contact(state: State, opponent: Model, blocked: boolean, 
 	-- A second hit can interrupt the return. Start from the visible position.
 	local remaining = weight(state)
 	state.offset *= remaining
-	state.widen *= remaining
 	state.opponent = opponent
 	state.defending = defending
 	state.age = 0
 	state.hold = hold
 end
 
--- Positions are in camera space, looking down -Z. At each fighter's own
--- depth, fit a padded body inside the horizontal AND vertical screen margins.
+-- Positions are in camera space, looking down -Z. At the chosen zoom, each
+-- fighter's depth and body size set how far we can pan and keep them visible.
 function CombatFraming.Fit(
 	viewport: Vector2,
 	fov: number,
@@ -57,9 +55,9 @@ function CombatFraming.Fit(
 	away: Vector3,
 	homeHeight: number,
 	awayHeight: number
-): (Vector3, number)
+): Vector3
 	if viewport.X < 1 or viewport.Y < 1 or home.Z >= 0 then
-		return Vector3.zero, 0
+		return Vector3.zero
 	end
 	local aspect = viewport.X / viewport.Y
 	-- Foreshortening already keeps distant launches close to screen center.
@@ -71,34 +69,25 @@ function CombatFraming.Fit(
 	local separation = Vector2.new(gap.X, gap.Y).Magnitude
 	local overlap = math.clamp(1 - separation / (homeHeight + awayHeight), 0, 1)
 	x += tuning.shoulderStuds * overlap * math.min(1, math.abs(away.Z - home.Z) / 8)
-	x = math.clamp(x, -tuning.maxSideStuds, tuning.maxSideStuds)
-	y = math.clamp(y, -tuning.maxLiftStuds, tuning.maxLiftStuds)
-
-	local function extent(point: Vector3, height: number): number
-		return math.max(
-			(math.abs(point.X - x) + height * 0.65) / (aspect * tuning.safeWidth),
-			(math.abs(point.Y - y) + height) / tuning.safeHeight
-		)
+	local slope = math.tan(math.rad(fov * 0.5))
+	local function margins(point: Vector3, height: number): (number, number)
+		local half = -point.Z * slope
+		return math.max(0, half * aspect - height * 0.65) * tuning.safeWidth,
+			math.max(0, half - height) * tuning.safeHeight
 	end
-	local a, b = extent(home, homeHeight), extent(away, awayHeight)
-	local function pullback(degrees: number): number
-		local slope = math.tan(math.rad(degrees * 0.5))
-		return math.max(0, a / slope + home.Z, b / slope + away.Z)
-	end
-
-	-- Share the extra room between a modest lens change and a physical pullback.
-	local widen = math.min(tuning.maxWidenDegrees, 120 - fov, pullback(fov))
-	local z = math.min(tuning.maxPullbackStuds, pullback(fov + widen))
-	-- When both cannot fit (portrait or a very close zoom), protect the local fighter.
-	local half = (z - home.Z) * math.tan(math.rad((fov + widen) * 0.5))
-	local side = half * aspect * 0.62
-	local lift = half * 0.58
+	-- Try to keep the opponent visible, then protect the local fighter even
+	-- when a long launch carries the opponent past the edge of the viewport.
+	local side, lift = margins(away, awayHeight)
+	x = math.clamp(x, away.X - side, away.X + side)
+	y = math.clamp(y, away.Y - lift, away.Y + lift)
+	side, lift = margins(home, homeHeight)
+	x = math.clamp(x, home.X - side, home.X + side)
+	y = math.clamp(y, home.Y - lift, home.Y + lift)
 	return Vector3.new(
-		math.clamp(x, home.X - side, home.X + side),
-		math.clamp(y, home.Y - lift, home.Y + lift),
-		z
-	),
-		widen
+		math.clamp(x, -tuning.maxSideStuds, tuning.maxSideStuds),
+		math.clamp(y, -tuning.maxLiftStuds, tuning.maxLiftStuds),
+		0
+	)
 end
 
 local function fighter(model: Model?): (BasePart?, number)
@@ -113,12 +102,7 @@ local function fighter(model: Model?): (BasePart?, number)
 	return nil, 0
 end
 
-function CombatFraming.Step(
-	state: State,
-	character: Model,
-	camera: Camera,
-	dt: number
-): (Vector3, number)
+function CombatFraming.Step(state: State, character: Model, camera: Camera, dt: number): Vector3
 	local view = camera.CFrame
 	local home, h1 = fighter(character)
 	local away, h2 = fighter(state.opponent)
@@ -126,8 +110,7 @@ function CombatFraming.Step(
 		home
 		and away
 		and (home.Position - away.Position).Magnitude <= tuning.maxSeparationStuds
-		-- An incoming fighter can pass the original camera while still in view.
-		and view:PointToObjectSpace(away.Position).Z < state.offset.Z
+		and view:PointToObjectSpace(away.Position).Z < 0
 		and state.age < state.hold
 	then
 		local lead = (away.AssemblyLinearVelocity - home.AssemblyLinearVelocity)
@@ -135,7 +118,7 @@ function CombatFraming.Step(
 		if lead.Magnitude > tuning.maxLeadStuds then
 			lead = lead.Unit * tuning.maxLeadStuds
 		end
-		local goal, widen = CombatFraming.Fit(
+		local goal = CombatFraming.Fit(
 			camera.ViewportSize,
 			camera.FieldOfView,
 			view:PointToObjectSpace(home.Position),
@@ -145,7 +128,6 @@ function CombatFraming.Step(
 		)
 		local alpha = 1 - math.exp(-dt / tuning.responseSeconds)
 		state.offset = state.offset:Lerp(goal, alpha)
-		state.widen += (widen - state.widen) * alpha
 	else
 		-- Stop following immediately. Ease out the last offset without chasing
 		-- a despawned, teleported or now behind-camera opponent.
@@ -153,8 +135,7 @@ function CombatFraming.Step(
 		state.hold = math.min(state.hold, state.age)
 	end
 	state.age += dt
-	local remaining = weight(state)
-	return state.offset * remaining, state.widen * remaining
+	return state.offset * weight(state)
 end
 
 return table.freeze(CombatFraming)

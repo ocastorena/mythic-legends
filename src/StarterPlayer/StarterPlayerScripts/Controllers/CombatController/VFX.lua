@@ -127,12 +127,12 @@ function VFX.Start()
 		point: Vector3?,
 		hitId: number,
 		planar: Vector3,
-		slide: GuardFeedback.Slide?,
+		recoil: GuardFeedback.Recoil?,
 		involved: boolean,
 		move: unknown
 	)
-		if slide then
-			local shell = GuardShell.Impact(character, slide.reduced, planar.Unit)
+		if recoil then
+			local shell = GuardShell.Impact(character, recoil.reduced, planar.Unit)
 			local shield = getShieldModel(character)
 			local face = shield and shield:FindFirstChild("ShieldFace", true)
 			if shell then
@@ -146,12 +146,22 @@ function VFX.Start()
 			return
 		end
 
-		local crowded = not slide and overlapping(hitId, point or part.Position, involved)
-		ImpactBurst.Play(lifetime, part, attacker, slide, point, involved, planar, move, crowded)
+		local crowded = not recoil and overlapping(hitId, point or part.Position, involved)
+		ImpactBurst.Play(
+			lifetime,
+			part,
+			attacker,
+			recoil ~= nil,
+			point,
+			involved,
+			planar,
+			move,
+			crowded
+		)
 		if not involved or Motion.IsReduced() then
 			return
 		end
-		local blocked = slide ~= nil
+		local blocked = recoil ~= nil
 		local profile = ImpactBurst.Profile(move)
 		local flash = Instance.new("Highlight")
 		flash.Name = if blocked then "ShieldImpactFlash" else "CombatHitFlash"
@@ -178,7 +188,7 @@ function VFX.Start()
 	local function startReaction(
 		character: Model,
 		hitId: number,
-		slide: GuardFeedback.Slide?,
+		recoil: GuardFeedback.Recoil?,
 		duration: number,
 		exhausted: boolean,
 		planar: Vector3,
@@ -208,20 +218,11 @@ function VFX.Start()
 		end
 		scope:Connect(character.Destroying, finish)
 		scope:Connect(humanoid.Died, finish)
-		if slide then
+		if recoil then
 			-- Hold the guard through hit stop even if the last charge has
 			-- already started the live avatar's lowering animation.
 			local resumeAt = os.clock() + CombatRuntime.hitStop.blockSeconds
-			local origin = root.Position
-			local scuff = LaunchDust.StartSlide(
-				lifetime,
-				root,
-				humanoid,
-				planar.Unit,
-				involved,
-				slide.reduced
-			)
-			ReactionPose.Bind(scope, character, humanoid, root, slide, exhausted, nil)
+			ReactionPose.Bind(scope, character, humanoid, root, recoil, exhausted, nil)
 			scope:Connect(RunService.Heartbeat, function(dt: number)
 				if not root:IsDescendantOf(workspace) then
 					finish()
@@ -230,24 +231,12 @@ function VFX.Start()
 				if os.clock() < resumeAt then
 					return
 				end
-				if slide.elapsed < slide.duration then
-					scuff()
-				end
 				local releasedAtRest = (
 					exhausted or character:GetAttribute("ShieldGuarding") ~= true
 				)
 					and humanoid.MoveDirection.Magnitude < 0.01
 					and humanoid.FloorMaterial ~= Enum.Material.Air
-				if
-					GuardFeedback.Advance(
-						slide,
-						dt,
-						root.Position - origin,
-						root.AssemblyLinearVelocity,
-						planar,
-						releasedAtRest
-					)
-				then
+				if GuardFeedback.Advance(recoil, dt, releasedAtRest) then
 					finish()
 				end
 			end)
@@ -446,8 +435,9 @@ function VFX.Start()
 		then
 			return
 		end
+		local blocked = payload.blocked == true
 		local planar = Vector3.new(launch.X, 0, launch.Z)
-		if planar.Magnitude <= 0.001 then
+		if not blocked and planar.Magnitude <= 0.001 then
 			return
 		end
 		lastHits[character] = hitId
@@ -455,7 +445,6 @@ function VFX.Start()
 		local attacker = if type(payload.attackerUserId) == "number"
 			then Players:GetPlayerByUserId(payload.attackerUserId)
 			else nil
-		local blocked = payload.blocked == true
 		local pause = HitFreeze.Duration(payload.move, blocked)
 		-- Resolve once in this viewer's pose. Do not drag the burst or sound
 		-- along with the limb when the defender launches.
@@ -478,13 +467,19 @@ function VFX.Start()
 		if exhausted and type(sequence) == "number" then
 			GuardShell.Exhaust(character, sequence)
 		end
-		local slide = if blocked
-			then GuardFeedback.new(
-				Equipment.presentationDefaults.slideDurationSeconds,
-				Motion.IsReduced()
-			)
-			else nil
+		local recoil = if blocked then GuardFeedback.new(Motion.IsReduced()) else nil
 		local root = character:FindFirstChild("HumanoidRootPart")
+		if blocked then
+			local source = attacker and attacker.Character
+			local center = if root and root:IsA("BasePart")
+				then root.CFrame
+				else character:GetPivot()
+			planar = GuardFeedback.Direction(
+				center,
+				point,
+				if source then source:GetPivot().Position else nil
+			)
+		end
 		if exhausted and root and root:IsA("BasePart") and type(diameter) == "number" then
 			ImpactBurst.Exhaust(lifetime, root.Position, diameter, involved, planar.Unit)
 		else
@@ -495,7 +490,7 @@ function VFX.Start()
 				point,
 				hitId,
 				planar,
-				slide,
+				recoil,
 				involved,
 				payload.move
 			)
@@ -515,12 +510,12 @@ function VFX.Start()
 			HitFreeze.Pose(lifetime, attacker.Character, pause)
 		end
 		local duration = payload.airTrailSeconds
-		if slide then
+		if recoil then
 			startReaction(
 				character,
 				hitId,
-				slide,
-				slide.duration,
+				recoil,
+				recoil.duration,
 				exhausted,
 				planar,
 				involved,

@@ -363,13 +363,12 @@ any eligibility, guard, immunity or launch calculation.
 `Reaction` includes the target character and server-authorized `move`,
 and the receiving client rejects reactions for a replaced character.
 
-`SetShieldGuard` carries `{ action, sequence, character }`. `action` is `Begin`, `Raised`,
-`Release`, or `Lowered`; `sequence` increases for each new press, and `character` must match the
-sender's current character. Send `Begin` when eligible and `Release` on the last release of
-a started guard, independently of animation loading. `Raised` and `Lowered` report animation
-markers for the same attempt. Messages from a previous character and stale markers cannot
-affect a later attempt. Release and lowering cleanup bypass the
-activation rate limit. Hold LT/L2, the touch Shield, the right mouse button or `F` to guard.
+`SetShieldGuard` carries `{ action, sequence, character }`. Send `Begin` once per eligible
+press with a new sequence and the sender's current character. The server enters `Guarding`
+and protects that character immediately on acceptance. Send `Release` on the last release
+and `Lowered` at the lower marker for the same attempt. The raise track is cosmetic.
+Messages from a previous character and stale markers cannot affect a later attempt.
+Release and lowering cleanup bypass the activation rate limit. Hold LT/L2, the touch Shield, the right mouse button or `F` to guard.
 Right mouse input still allows camera drag. Overlapping holds share a guard sequence until
 the last release. Forced lowering clears held intent and requires a fresh press.
 
@@ -389,16 +388,15 @@ and at least one complete charge before sending one `Begin`. Losing focus, openi
 changing Equipment or releasing the last input clears the queue. An unstarted hold sends
 no guard messages and leaves movement and Shield recovery unchanged.
 
-The server publishes character `GuardPhase` (`Lowered`, `Raising`, `Guarding`, `Lowering`),
+The server publishes character `GuardPhase` (`Lowered`, `Guarding`, `Lowering`),
 `GuardSequence`, `ShieldGuarding` (actual protection), and `SwingLocked`. `GuardRequestSequence`
 records a processed Begin request; `GuardRejectedSequence` identifies a rejected press in one
 attribute, avoiding a split sequence/boolean acknowledgment. Client prediction grants no protection.
 The server publishes `ShieldStrength` and `MaxShieldStrength` on the player. The client
 requires a fresh press after a rejection or guard break, even when strength recovers.
-Once the raise marker has been sent, the client allows one extra measured round trip for
-confirmation, capped at the configured raise timeout. This keeps a held Shield from lowering
-on a slow connection. Release, cancellation and explicit rejection still take effect immediately.
-The server keeps the original timing and remains the sole authority for protection.
+The client allows `CombatRuntime.guard.confirmationTimeoutSeconds` plus one measured round
+trip capped at that timeout for acknowledgement of `Begin`. Missing confirmation ends the
+predicted hold. Release, cancellation and explicit rejection take effect immediately.
 
 ### Combat Loadout presentation
 
@@ -639,7 +637,7 @@ immunity expires or a character respawns. Other targets on the same swing remain
 The report limiter supports seven opponents per shortest swing interval with a burst of 21.
 
 For each accepted target, the server assigns a hit ID, settles combat accounting and checks
-for a block. It resolves the launch or slide, applies eligible elemental effects, records
+for a block. It resolves the launch or block, applies eligible elemental effects, records
 temporary knockback immunity, relays the reaction to the target client and broadcasts the
 confirmed impact. Each hit, including any Dark restoration, resolves once. The server
 never applies health damage.
@@ -656,7 +654,8 @@ remove the window and its replicated hints.
 `CombatRuntime.swordReaction` scales the equipped sword's planar speed, lift, initial
 push duration and landing recovery per authorized move. Air and Light still modify only
 horizontal speed. The opener and sweep use low lifts so real support still controls Earth
-and landing input. The finisher uses the full profile. Shield slides use the Shield profile.
+and landing input. The finisher uses the full profile. A Shield block carries zero
+launch velocity and zero launch timers.
 
 The server keeps only a finite, bounded offset on a direct R15 body part of the
 target or its Shield bubble. It checks queued hints again at activation. A body hint is
@@ -710,7 +709,7 @@ effect's parameters and server deadlines into runtime state; Equipment changes c
   guard/effect state when an effect expires; do not restore stale movement values over another rule.
 - Air adds 15% horizontal force to the same unblocked hit. If its attacker is affected by Light,
   multiply the entire horizontal force by 0.80 after the Air bonus: `1.15 * 0.80 = 0.92` of normal.
-  Neither changes vertical launch, blocked-hit slides, or charges per block. Air does not create a
+  Neither changes vertical launch or charges per block. Air does not create a
   second hit or bypass immunity.
 - Dark restores `shieldRestore` charges to the attacker, initially 0.1 per accepted unblocked
   opponent, up to capacity. Air and Dark apply immediately even when the affected character's
@@ -744,7 +743,7 @@ Private `ElementalHits.ApplyAcceptedHit` resolves the outcome for each eligible 
 the server checks the swing, loadout, Arena, immunity, distance, sight and guard. Only an
 unblocked hit applies the authorized named sword's effect metadata, never a client effect
 ID. Its returned multiplier changes only the horizontal launch. The same owners still control
-lift, Shield slides, charge use and immunity. One swing cannot grant another
+lift, charge use and immunity. One swing cannot grant another
 effect or restoration for the same target. Plain sword hits still receive an outgoing Light modifier.
 
 `EarthLanding.Sample` observes the affected current character each Heartbeat while Earth is pending.
@@ -776,14 +775,13 @@ connected-player launch behavior still needs multiplayer verification with appro
 
 ### Target client and presentation
 
-- The target client accepts increasing server hit IDs across launches and Shield slides. It
-  discards old and repeated IDs before replacing the active reaction and removes the force or
-  slide constraint when the character leaves.
+- The target client accepts increasing server hit IDs across `Launch` and `ShieldBlock`
+  reactions. Discard old and repeated IDs before replacing the active reaction. Remove
+  launch forces on character cleanup. A block applies only the paired hit-stop and visuals.
 - [LaunchMotion](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchMotion.lua)
   integrates the eased launch and gravity compensation over the active part of each simulation
   step. If the floor cancels a fall during launch, the remaining lift stops at the authorized
-  vertical speed. The Shield slide averages its full-speed and braking portions over each step
-  and constrains only horizontal velocity through the last step.
+  vertical speed.
 - The defender captures the horizontal facing at impact, before hit-stop. The reaction keeps
   its existing `angularVelocity` field at zero for compatibility. On release the defender
   clears residual spin and holds the captured heading with one `AlignOrientation` on the
@@ -801,7 +799,7 @@ connected-player launch behavior still needs multiplayer verification with appro
   16° over 360 ms. The window elapses even with no input. Clip the final step and apply only
   the impulse needed to rotate the current horizontal velocity at constant speed. Never
   restore lost speed or redirect a rebound. Steering stops at ground support or landing braking
-  and shares the launch's replacement and cleanup lifetime. Shield slides bypass it entirely.
+  and shares the launch's replacement and cleanup lifetime. Blocks skip flight steering.
   No additional input remote, capture rule or server-side hit calculation is involved.
 - Temporary knockback immunity protects against other attackers and unlinked hits. It
   leaves player-body collisions unchanged. Those contacts cannot grant or refresh immunity.
@@ -845,7 +843,7 @@ connected-player launch behavior still needs multiplayer verification with appro
 - On a confirmed hit or block, `HitFreeze` holds each owner's movement and animation for
   the accepted cut's `pauseSeconds` (2, 3 or 4 frames at 60 Hz) or `hitStop.blockSeconds`
   (50 ms) on any block. The attacker uses the matching swing's
-  `Impact`. The defender uses the matching `Reaction` and starts the full launch or slide
+  `Impact`. The defender uses the matching `Reaction`. Only an unblocked hit starts a launch
   on release. A trade gives the incoming reaction priority. Other clients hold only the
   displayed pose. Impact sounds, bursts and camera feedback start on confirmation.
 - `HitStop` separates consecutive attacker pauses with an advancing frame and caps them
@@ -876,7 +874,7 @@ connected-player launch behavior still needs multiplayer verification with appro
   its own shell. The client replaces the normal ripple with a
   nonqueryable fracture and a deeper recoil on the visual rig. The server still clears the real
   bubble immediately. Cracks start on the incoming side, and the pieces scatter from the
-  last point of protection as the defender slides clear. Replayed hit IDs and impacts
+  last point of protection around the stationary defender. Replayed hit IDs and impacts
   for a replaced character are ignored.
   Reduce Motion uses a stationary fracture and suppresses camera movement and impact flashes.
 - [ImpactCamera](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ImpactCamera.lua)
@@ -885,21 +883,21 @@ connected-player launch behavior still needs multiplayer verification with appro
   the strongest kick. Observed takeoff adds a short lead and only the local defender gets
   a vertical dip on a hard landing.
   [CombatFraming](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatFraming.lua)
-  uses the two participants' positions, avatar heights and relative velocity to fit the
-  exchange into the current viewport. It shifts toward the opponent, opens room for a
-  launch and eases back after the landing window or a shorter Shield slide. Simultaneous
-  contacts prefer the local defender's exchange, then a launch over a slide. A turn past
-  the opponent, a teleport or a missing fighter ends tracking. Travel is bounded by scenery
-  and the local fighter takes priority when space runs out. Tune these responses in
-  `CombatRuntime.impactCamera`.
-  The controller leaves camera rotation, subject and controls to Roblox. It restores only
-  the position and field of view it still owns before each follow update and on cleanup.
+  uses the two participants' positions, avatar heights and relative velocity to pan
+  horizontally and vertically at the player's current zoom. Depth offsets stay zero
+  throughout the kick, launch, landing and return. The controller reads the field of
+  view to calculate margins and never writes it. Long launches can carry the opponent
+  out of frame to keep the local fighter visible. Simultaneous contacts prefer the
+  local defender's exchange, then a launch over a block. A turn past the opponent,
+  teleport or missing fighter ends tracking. Scenery bounds travel. Tune these responses
+  in `CombatRuntime.impactCamera`. The controller restores its own position offset
+  before each follow update and on cleanup. Roblox retains rotation, subject and zoom.
   First person, VR, Scriptable cameras and Reduce Motion skip these effects.
 - [ShieldRing](../src/StarterPlayer/StarterPlayerScripts/UI/Components/ShieldRing.lua)
   surrounds the touch Shield button with a segment per charge. The colored arc shows
   whole charges. The white arc shows partial recovery from replicated strength, including
   while the button is disabled. The pressure tint and a static exclamation mark warn of the
-  last block. The separate outline indicates a queued or raising hold. Only server-confirmed
+  last block. The separate outline indicates a queued hold or a press awaiting confirmation. Only server-confirmed
   guard shows the pressed symbol. No separate bar or HUD binding is required.
 - [ActionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ActionPose.lua)
   drives the wooden pair's R15 poses for the local player and observers.
@@ -935,7 +933,8 @@ connected-player launch behavior still needs multiplayer verification with appro
   the underlying avatar motion, including on cancellation. Input preloads the clips and
   plays the existing Shield tracks at negligible weight for marker timing and replication.
   Source marker times in `CombatRuntime.guard` must match the bound tracks. Playback speed
-  maps them to the Equipment profile's raise and lower durations.
+  maps the lift to `Equipment.presentationDefaults.raiseSeconds` and the lowering
+  motion to the equipped Shield's `lowerSeconds`.
 - After the confirmed hit pause, the client poses a temporary, noncolliding R15 copy near
   the camera. The live assembly retains its normal joints and mass distribution.
   If the defender is also swinging, keep the live blade visible through its final
@@ -959,13 +958,10 @@ connected-player launch behavior still needs multiplayer verification with appro
   rechecks support through the skid so the copy can follow a fall from a ledge.
   A new attack or guard releases the landing pose. An Equipment change releases the
   copy at any point.
-- On a Shield block the local copy holds the brace through hit stop. Absolute joint keys keep
-  the running animation out of the forced slide. The shield arm folds under the hit and
-  extends again as the feet brake. A final block opens the arms instead. A stationary
-  defender who lowered the Shield blends to idle after the slide. Movement or a new
-  action can interrupt that blend. Low dust puffs alternate behind the boots with
-  distance traveled on anchored support. Observers see fewer puffs. Reduce Motion
-  softens the recoil and skips the dust. Shield slides never emit a flight trail.
+- On a Shield block the visual rig braces during hit-stop. Feet stay planted as the
+  Shield arm folds and extends. The last block opens the arms and blends back to idle,
+  interrupted by movement or a new action. Reduce Motion softens the recoil. Blocks
+  produce neither skid dust nor flight trails.
 - The finisher's observed takeoff starts the camera lead, air rush, tapered ribbon and
   distance-spaced smoke. Ordinary opener and sweep recoils skip these cues and their
   light landings skip the dust and thud. A hard drop still gets landing feedback. Smoke
@@ -996,8 +992,8 @@ connected-player launch behavior still needs multiplayer verification with appro
   action locks and Arena membership. Check available
   charges only for guard. A held Shield takes priority over a queued opener. Releasing
   before recovery sends no guard request. A queued input neither spends a charge nor grants
-  protection. Preserve any accepted swing and its contact window. Server validation, ordinary
-  jumps and Shield slides are unchanged. The matching local landing signal includes impact
+  protection. Preserve any accepted swing and its contact window. Ordinary jumps and
+  stationary blocks skip landing recovery. The matching local landing signal includes impact
   severity. Observers use visible descent. A new action or resumed walking releases the
   temporary landing pose without waiting for a replicated action lock.
 - Visual and audio presentation is cosmetic. Failure to render an effect must not change hit
@@ -1031,10 +1027,9 @@ exclusion even when guard is depleted.
 The current implementation isolates deterministic accounting in
 [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua). A completed hit
 does not shorten its independent swing deadline. Equipment defines the initial 0.60-second swing
-lock and 1-second start interval separately. Initial guard transitions use a 120 ms raise
-minimum, a 100 ms lower minimum and a 0.8-second timeout in each direction. Early markers wait
-for the minimum. Missing raise markers force an unprotected lowering, and missing lower markers
-finish cleanup at the timeout.
+lock and 1-second start interval separately. Guard begins on acceptance. Voluntary lowering
+uses a 100 ms minimum and a 0.8-second timeout measured from release. Early lower markers
+wait for the minimum. Missing lower markers finish cleanup at the timeout.
 Lazy settlement splits at those deadlines before adding lowered-time recovery.
 
 - `Equipment.combat.shieldRechargeSeconds` must be positive and finite. Each Shield profile
@@ -1046,58 +1041,43 @@ Lazy settlement splits at those deadlines before adding lowered-time recovery.
   strength by the ratio of new to old capacity. Unequipping preserves the existing runtime
   balance. Re-equipping, crossing the Arena boundary or releasing guard cannot refill it.
 - Recover one charge per three seconds fully lowered, including during sword attacks.
-  Raising, guarding and lowering pause recovery without erasing its fractional progress.
+  Guarding and lowering pause recovery without erasing its fractional progress.
   Holding alone causes no drain. A full charge is necessary both to start and to keep guard.
-- When processing guard requests, protection markers, and incoming hits, grant Shield protection
+- When processing guard requests, lowering markers and incoming hits, grant Shield protection
   only for an owned, equipped Shield and a compatible Loadout. Remove protection immediately if
   eligibility is lost, regardless of delayed callbacks. The two-handed compatibility
   contract uses this same path; ordinary unshielded hits remain valid.
 - `CombatState.Block` settles elapsed time and validates active protection and at least
-  one charge. A successful block spends exactly one charge. It still grants the Shield
-  slide and immunity when the remainder falls below one and forces immediate lowering.
-  Preserve the remainder. Recovery cannot start a new guard without a fresh eligible press.
-  Rejected contacts and ordinary body collisions consume nothing.
+  one charge. A block spends exactly one charge and grants immunity without moving the
+  defender. A remainder below one forces immediate lowering after the paid block.
+  Preserve the remainder. Recovery requires a fresh press to restart guard. Rejected
+  contacts and ordinary body collisions consume nothing.
 - [ShieldPressure](../src/ReplicatedStorage/Shared/ShieldPressure.lua) uses the number
-  of full charges available just before payment. For capacity above one, divide
-  `capacity - floor(strength)` by `capacity - 1`. A one-charge Shield always uses
-  maximum pressure when ready. Only a successful block scales `slideKnockback` from
-  `CombatRuntime.guard.freshSlideFraction` to the full profile value. The existing
-  reaction carries the velocity to the client. Contact geometry, immunity, slide
-  duration and braking remain unchanged.
+  of full charges available to tint and crack the visual shell. For capacity above one,
+  divide `capacity - floor(strength)` by `capacity - 1`. A one-charge Shield always uses
+  maximum pressure when ready. Every successful block prevents weapon displacement.
 - Serialize Loadout changes, attack authorization, guard activation/release, elemental effect
-  application/expiry, and incoming-hit resolution against the same combat state. Raising, raised, and lowering guard states reject
+  application/expiry, and incoming-hit resolution against the same combat state. Guarding and lowering reject
   attacks, independently of whether protection remains eligible. An active swing rejects guard
   activation until its action lock ends. An animation transition cannot leave Shield protection
   active during an attack.
-- The server recognizes eligible protection at the authored `GuardRaised` marker and normally
-  removes it at `GuardLowered`. A marker callback is timing input, not authority to override current
-  eligibility. Insufficient strength, leaving the Arena, or unequipping removes protection
-  immediately; delayed visuals must not extend it.
-- The server's invisible `ShieldBubble` preserves the original 180 ms sword-contact expansion.
-  [GuardShell](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardShell.lua)
-  draws a nonqueryable shell once both the part and `ShieldGuarding` are present. It stays
-  welded to the bubble outside the character hierarchy so immunity outlines the avatar. The shell
-  expands from 85% to full diameter in 50 ms, instantly with Reduce Motion, and disappears on
-  loss of either signal. Replicated strength and capacity drive the same
-  pressure calculation on every client. The cyan rim turns amber with one crack under
-  pressure and two above half pressure. With one block left it turns rose with three
-  cracks. A bright inner edge and tinted outer band follow the apparent outline of
-  the sphere. On impact the rim flexes in the direction of the hit and brightens
-  briefly. Reduce Motion keeps the rim steady. Only a confirmed final block triggers
-  the fracture.
-  Shared timing and diameter live in `CombatRuntime.guard`. Guard requires the raise
-  marker and a 120 ms minimum.
-  The pose settles for a further 60 ms. Normal lowering takes 100 ms. An early queued
-  marker is checked each server frame until its minimum passes.
+- The server activates protection and creates a full-size queryable `ShieldBubble`
+  on accepted `Begin`. Normal protection ends after lowering. Insufficient strength, Arena
+  exit or unequipping ends protection immediately. The client sends no raise marker.
+- [GuardShell](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardShell.lua)
+  predicts a full-size, nonqueryable shell on local `Begin` and reuses it on confirmation.
+  Pending input during recovery draws no shell. Remote observers follow `ShieldGuarding`
+  and `GuardSequence`. A canceled or rejected prediction is retired. A confirmed final
+  block fractures the shell and retires that sequence. The shell follows the root outside
+  the character hierarchy to keep immunity outlines on the avatar.
+  Replicated strength and capacity drive the cyan, amber and rose pressure colors. The
+  last available block shows three cracks. The rim flexes and brightens on a hit, or
+  stays still with Reduce Motion. Diameter and visual timing live in `CombatRuntime.guard`.
 - [GuardFeedback](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardFeedback.lua)
-  starts the brace and ripple immediately on a confirmed block. The ripple attaches to
-  the original visual shell. The arm rebounds as the visible slide advances, with a
-  bounded wait for remote movement or a slide stopped by scenery. The pose only affects
-  the visual rig. Reduce Motion keeps the warning and a stationary impact pattern with a
-  smaller brace, omitting the rim pulse, expanding shock wave and flying pieces.
-- Bound raise/lower transitions with configured server-owned timing. Missing markers, interrupted
-  animations, or lost client callbacks must reach a valid lowered/cleanup state within that bound;
-  they cannot leave an unprotected player permanently unable to attack or recover strength.
+  starts a stationary brace and ripple on confirmed block. Resolve direction from contact,
+  attacker position or the defender's facing. The recoil runs for `blockRecoilSeconds`
+  independently of root travel. Reduce Motion keeps the warning and a smaller brace,
+  omitting the rim pulse, expanding shock wave and flying pieces.
 - For each refresh, action, incoming hit, effect change and forced cleanup, advance the
   timeline under the previous guard and effect state. Split at transition deadlines, effect
   expiry and Fire crossing the guard minimum. Apply the net recovery minus burn rate before

@@ -40,53 +40,50 @@ local function visible(
 end
 
 describe("Combat framing", function()
-	it("fits the ascent and landing of either fighter on both sides", function()
+	it("keeps nearby fighters in view at the player's zoom during ascent and landing", function()
 		for _, screen in { desktop, Vector2.new(844, 390), Vector2.new(1024, 768) } do
 			for _, sign in { -1, 1 } do
-				for _, gap: Vector3 in
-					{ Vector3.new(15, 8, 2), Vector3.new(26, 0, 0), Vector3.new(16, -8, 0) }
-				do
+				for _, gap: Vector3 in { Vector3.new(15, 8, 2), Vector3.new(16, -8, 0) } do
 					local away = home + gap * sign
-					local pan, wide = Framing.Fit(screen, 70, home, away, 2.5, 4)
-					expect(visible(home, 2.5, pan, 70 + wide, screen)).toBe(true)
-					expect(visible(away, 4, pan, 70 + wide, screen)).toBe(true)
+					local pan = Framing.Fit(screen, 70, home, away, 2.5, 4)
+					expect(visible(home, 2.5, pan, 70, screen)).toBe(true)
+					expect(visible(away, 4, pan, 70, screen)).toBe(true)
 					expect(pan.X * sign > 0).toBe(true)
+					expect(pan.Z).toBe(0)
 				end
 			end
 		end
 	end)
-	it(
-		"makes room based on depth and avatar size, without pulling back on a close block",
-		function()
-			local close, still = Framing.Fit(desktop, 70, home, home + 4 * Vector3.xAxis, 3, 3)
-			expect(close.Z).toBe(0)
-			expect(still).toBe(0)
-			local far = Framing.Fit(desktop, 70, home, Vector3.new(12, 4, -28), 3, 3)
-			local near = Framing.Fit(desktop, 70, home, Vector3.new(12, 4, -6), 3, 3)
-			local tall = Framing.Fit(desktop, 70, home, Vector3.new(12, 4, -6), 3, 5)
-			expect(far.Z).toBe(0)
-			expect(near.Z > far.Z and tall.Z > near.Z).toBe(true)
-			local linedUp = Framing.Fit(desktop, 70, home, Vector3.new(0, -1.4, -25), 3, 3)
-			expect(linedUp.X > 0 and linedUp.X <= tuning.shoulderStuds).toBe(true)
+	it("adjusts the pan for depth and avatar size without pulling back", function()
+		local close = Framing.Fit(desktop, 70, home, home + 4 * Vector3.xAxis, 3, 3)
+		expect(close.Z).toBe(0)
+		local far = Framing.Fit(desktop, 70, home, Vector3.new(10, 1, -28), 3, 3)
+		local near = Framing.Fit(desktop, 70, home, Vector3.new(10, 1, -8), 3, 3)
+		local tall = Framing.Fit(desktop, 70, home, Vector3.new(10, 1, -8), 3, 5)
+		expect(far.Z == 0 and near.Z == 0 and tall.Z == 0).toBe(true)
+		expect(near.X > far.X and tall.X > near.X).toBe(true)
+		local linedUp = Framing.Fit(desktop, 70, home, Vector3.new(0, -1.4, -25), 3, 3)
+		expect(linedUp.X > 0 and linedUp.X <= tuning.shoulderStuds).toBe(true)
+	end)
+	it("protects the local fighter during a long launch without increasing zoom", function()
+		for _, screen in { desktop, Vector2.new(390, 844) } do
+			for _, fov in { 45, 70, 90 } do
+				for _, away in { home + Vector3.new(26, 0, 0), Vector3.new(-36, 14, -5) } do
+					local pan = Framing.Fit(screen, fov, home, away, 3, 4)
+					expect(visible(home, 3, pan, fov, screen)).toBe(true)
+					expect(math.abs(pan.X) <= tuning.maxSideStuds).toBe(true)
+					expect(math.abs(pan.Y) <= tuning.maxLiftStuds).toBe(true)
+					expect(pan.Z).toBe(0)
+				end
+			end
 		end
-	)
-	it(
-		"bounds travel and protects the local player when a portrait view cannot fit both",
-		function()
-			local portrait = Vector2.new(390, 844)
-			local pan, wide = Framing.Fit(portrait, 70, home, Vector3.new(36, 14, -5), 3, 4)
-			expect(visible(home, 3, pan, 70 + wide, portrait)).toBe(true)
-			expect(pan.X <= tuning.maxSideStuds and pan.Y <= tuning.maxLiftStuds).toBe(true)
-			expect(pan.Z <= tuning.maxPullbackStuds and wide <= tuning.maxWidenDegrees).toBe(true)
-		end
-	)
+	end)
 	it("ignores a missing viewport", function()
-		local pan, wide = Framing.Fit(Vector2.zero, 70, home, Vector3.new(5, 8, -4), 3, 3)
+		local pan = Framing.Fit(Vector2.zero, 70, home, Vector3.new(5, 8, -4), 3, 3)
 		expect(pan).toBe(Vector3.zero)
-		expect(wide).toBe(0)
 	end)
 
-	it("chooses one launch over a slide, prioritizing the local defender", function()
+	it("chooses one launch over a block, prioritizing the local defender", function()
 		local first, second = Instance.new("Model"), Instance.new("Model")
 		local state = Framing.new()
 		Framing.Contact(state, first, true, false)
@@ -101,17 +98,20 @@ describe("Combat framing", function()
 		second:Destroy()
 	end)
 
-	it("continues an incoming launch until the fighter passes the pulled-back camera", function()
-		local character, opponent = actor(home), actor(Vector3.new(2, 0, 1))
+	it("ends framing when the opponent passes behind the player's camera", function()
+		local character, opponent = actor(home), actor(Vector3.new(2, 0, -1))
 		local camera = Instance.new("Camera")
 		camera.CFrame = CFrame.identity
+		camera.FieldOfView = 63
+		local zoom = camera.FieldOfView
 		local state = Framing.new()
 		Framing.Contact(state, opponent, false, true)
-		state.offset = Vector3.new(0, 0, 6)
-		Framing.Step(state, character, camera, 1 / 60)
+		local pan = Framing.Step(state, character, camera, 1 / 60)
+		expect(pan.Z).toBe(0)
+		expect(camera.FieldOfView).toBe(zoom)
 		expect(state.opponent).toBe(opponent)
 		local root = opponent:FindFirstChild("HumanoidRootPart") :: BasePart
-		root.Position = Vector3.new(2, 0, 12)
+		root.Position = Vector3.new(2, 0, 1)
 		Framing.Step(state, character, camera, 1 / 60)
 		expect(state.opponent == nil).toBe(true)
 		character:Destroy()
@@ -126,22 +126,19 @@ describe("Combat framing", function()
 			local opponent = actor(Vector3.new(20, 2, -12))
 			local state = Framing.new()
 			Framing.Contact(state, opponent, false, false)
-			state.offset = Vector3.new(9, 1, 3)
-			state.widen = 4
+			state.offset = Vector3.new(9, 1, 0)
 			opponent:Destroy()
-			local pan, wide = Framing.Step(state, character, camera, tuning.returnSeconds / 2)
+			local pan = Framing.Step(state, character, camera, tuning.returnSeconds / 2)
 			expect(state.opponent == nil).toBe(true)
 			expect(pan.X).toBe(4.5)
-			expect(wide).toBe(2)
 			local nextActor = Instance.new("Model")
 			Framing.Contact(state, nextActor, true, true)
 			expect(state.offset).toBe(pan)
-			expect(state.widen).toBe(wide)
 			for _ = 1, rate do
-				pan, wide = Framing.Step(state, character, camera, 1 / rate)
+				pan = Framing.Step(state, character, camera, 1 / rate)
+				expect(pan.Z).toBe(0)
 			end
 			expect(pan).toBe(Vector3.zero)
-			expect(wide).toBe(0)
 			nextActor:Destroy()
 		end
 		camera:Destroy()

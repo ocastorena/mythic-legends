@@ -238,8 +238,8 @@ linked sweep. The jump must keep its normal arc. Landing must cause no contact r
 impact, reaction, pause or Shield cost.
 Both owners must pause for about 33/50/67 ms across the three unblocked cuts and 50 ms
 for a block, allowing for frame timing. The trial measures
-root and hand drift, checks that launch or slide begins after release, and rejects pauses
-on a miss.
+root and hand drift, checks that launches begin after release and that blocked hits
+leave the defender in place. A miss must produce no pause.
 Set `gamepadTrial` to `true` in the Command Bar copy to exercise the controller attack and
 guard actions without virtual touch input or a phone preset.
 Wait for the temporary `Workspace.Runtime.SwordMovesTrial` script to clear before saving.
@@ -248,10 +248,11 @@ Wait for the temporary `Workspace.Runtime.SwordMovesTrial` script to clear befor
 
 Using the same landscape phone and network settings, run
 [StudioShieldPressure.lua](tools/StudioShieldPressure.lua) from the Edit mode Command Bar.
-One client holds the wooden Shield while the other closes the gap and taps three times.
-The three blocks leave two, one and zero charges and slide the defender about 7.9, 8.9 and
-9.9 studs. The runner checks both clients, including the pressure colors, ring divisions,
-last-block warning, final protection and server travel. While the shield is broken, the
+One client holds the wooden Shield while the other taps three times from the same spot.
+Guard and the full-size contact bubble must be active when the server accepts the press.
+The blocks leave two, one and zero charges. The runner checks pressure colors, ring divisions,
+the last-block warning, final protection and less than 0.1 studs of horizontal drift
+on the defender and server. While the shield is broken, the
 defender uses a second finger for a two-cut combo. The first full charge returns after
 three lowered seconds. Pressing the outer ring then raises guard again and pauses partial
 recovery. Releasing resumes the ring through full strength. Wait for

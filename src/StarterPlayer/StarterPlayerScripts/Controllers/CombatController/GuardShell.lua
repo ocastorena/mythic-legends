@@ -1,15 +1,13 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/GuardShell
--- Show confirmed protection independently of the server's blade contact geometry.
+-- A cosmetic field follows the root. Only the server creates a contact bubble.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local guard = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).guard
 local ShieldPressure = require(ReplicatedStorage.Shared.ShieldPressure)
-local Motion = require(script.Parent.Parent.Parent.UI.Motion)
 
 local GuardShell = {}
 local READY = Color3.fromRGB(83, 215, 255)
@@ -19,10 +17,26 @@ type Presentation = {
 	shell: BasePart?,
 	pulseAt: number,
 	push: Vector3,
-	exhausted: number,
+	predicted: number?,
+	retired: number,
 	refresh: () -> (),
 }
 local active: { [Model]: Presentation } = {}
+
+-- The local input owner supplies only an eligible Begin. Its existing release,
+-- rejection and acknowledgement timeout paths withdraw an unconfirmed press.
+function GuardShell.Predict(character: Model, sequence: number?)
+	local state = active[character]
+	if not state then
+		return
+	end
+	if not sequence and state.predicted then
+		-- A fast tap can finish before the server's first update arrives.
+		state.retired = math.max(state.retired, state.predicted)
+	end
+	state.predicted = sequence
+	state.refresh()
+end
 
 function GuardShell.Impact(character: Model, reduced: boolean, direction: Vector3): BasePart?
 	local state = active[character]
@@ -40,8 +54,8 @@ end
 -- part. Retire only the confirmed guard, including a late-arriving shell.
 function GuardShell.Exhaust(character: Model, sequence: number)
 	local state = active[character]
-	if state and sequence > state.exhausted then
-		state.exhausted = sequence
+	if state and sequence > state.retired then
+		state.retired = sequence
 		state.refresh()
 	end
 end
@@ -229,25 +243,31 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 	local current: BasePart? = nil
 	local state: Presentation
 	local function refresh()
-		-- Either the replicated flag or the contact part can arrive first.
-		local bubble = character:FindFirstChild("ShieldBubble")
+		local root = character:FindFirstChild("HumanoidRootPart")
 		local sequence = character:GetAttribute("GuardSequence")
-		if
-			character:GetAttribute("ShieldGuarding") ~= true
-			or (state.exhausted > 0 and (type(sequence) ~= "number" or sequence <= state.exhausted))
-			or not bubble
-			or not bubble:IsA("BasePart")
-		then
+		local confirmed = character:GetAttribute("ShieldGuarding") == true
+			and type(sequence) == "number"
+			and sequence > state.retired
+		local predicted = state.predicted
+		if predicted then
+			if character:GetAttribute("GuardRejectedSequence") == predicted then
+				state.retired = math.max(state.retired, predicted)
+				state.predicted = nil
+			elseif predicted <= state.retired or (confirmed and sequence == predicted) then
+				state.predicted = nil
+			end
+		end
+		if (not confirmed and not state.predicted) or not root or not root:IsA("BasePart") then
 			current = nil
 			state.shell = nil
 			scope:Clean()
 			return
 		end
-		if current == bubble then
+		if current == root then
 			return
 		end
 		scope:Clean()
-		current = bubble
+		current = root
 		local shell = scope:Add(Instance.new("Part"))
 		shell.Name = "GuardShell"
 		shell.Shape = Enum.PartType.Ball
@@ -259,35 +279,20 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 		shell.CanTouch = false
 		shell.CanQuery = false
 		shell.Massless = true
-		shell.CFrame = bubble.CFrame
+		shell.CFrame = root.CFrame
+		shell.Size = Vector3.one * guard.diameterStuds
 		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = bubble
+		weld.Part0 = root
 		weld.Part1 = shell
 		weld.Parent = shell
-		local size = Vector3.one * guard.diameterStuds
-		local reduced = Motion.IsReduced()
-		shell.Size = if reduced then size else size * guard.shellStartFraction
-		-- Keep the cosmetic sphere out of the avatar's immunity silhouette.
-		-- The weld still follows the original, server-owned contact bubble.
+		-- The root and server bubble share a center. Keep this same shell,
+		-- including any ripple already on it, when the server confirms.
 		state.shell = shell
 		shell.Parent = workspace
 		bindRim(scope, character, shell, state)
-		if not reduced then
-			local info = TweenInfo.new(
-				guard.shellExpansionSeconds,
-				Enum.EasingStyle.Quad,
-				Enum.EasingDirection.Out
-			)
-			-- A single bright edge settles as the field opens. No flash on reduced motion.
-			shell.Transparency = 0.46
-			local tween = scope:Add(
-				TweenService:Create(shell, info, { Size = size, Transparency = SHELL_TRANSPARENCY })
-			)
-			tween:Play()
-		end
 	end
 	local function onChild(child: Instance)
-		if child.Name == "ShieldBubble" then
+		if child.Name == "HumanoidRootPart" then
 			refresh()
 		end
 	end
@@ -295,7 +300,8 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 		shell = nil :: BasePart?,
 		pulseAt = -math.huge,
 		push = Vector3.zero,
-		exhausted = 0,
+		predicted = nil :: number?,
+		retired = 0,
 		refresh = refresh,
 	}
 	active[character] = state
@@ -305,6 +311,7 @@ function GuardShell.Bind(owner: Trove.Trove, character: Model)
 	owner:Connect(character.ChildAdded, onChild)
 	owner:Connect(character.ChildRemoved, onChild)
 	owner:Connect(character:GetAttributeChangedSignal("GuardSequence"), refresh)
+	owner:Connect(character:GetAttributeChangedSignal("GuardRejectedSequence"), refresh)
 	owner:Connect(character:GetAttributeChangedSignal("ShieldGuarding"), refresh)
 	refresh()
 end

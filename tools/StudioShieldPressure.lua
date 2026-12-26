@@ -153,7 +153,12 @@ local function defend()
 			and #ring.Dividers:GetChildren() == 3
 	end, "Shield button unavailable in Arena")
 	local center = button.AbsolutePosition + button.AbsoluteSize / 2
-	local startZ = body.Position.Z
+	local startPosition = body.Position
+	local maxDrift = 0
+	local observer = step:Connect(function()
+		local shift = (body.Position - startPosition) * Vector3.new(1, 0, 1)
+		maxDrift = math.max(maxDrift, shift.Magnitude)
+	end)
 	guardInput(2, Enum.UserInputState.Begin, center)
 	for count = 0, 3 do
 		local broken = count == 3
@@ -174,9 +179,9 @@ local function defend()
 				)
 		end, "Wrong guard, impact count or touch warning after " .. count .. " blocks")
 		if count > 0 then
-			local hit, slide = impacts[count], reactions[count]
+			local hit, block = impacts[count], reactions[count]
 			assert(
-				hit.blocked and hit.targetCharacter == character and hit.hitId == slide.hitId,
+				hit.blocked and hit.targetCharacter == character and hit.hitId == block.hitId,
 				"Expected one confirmed block"
 			)
 			assert(
@@ -185,20 +190,16 @@ local function defend()
 				"Incorrect shatter cue"
 			)
 			assert(
-				slide.reactionType == "ShieldSlide" and slide.launchVelocity.Y == 0,
-				"Block launched the defender"
+				block.reactionType == "ShieldBlock" and block.launchVelocity == Vector3.zero
+					and hit.launchVelocity == Vector3.zero,
+				"Expected a stationary block"
 			)
-			assert(
-				math.abs(slide.launchVelocity.Magnitude - (28 + 4 * count)) < 0.01,
-				"Unexpected slide velocity " .. tostring(slide.launchVelocity)
-			)
-			settled(function()
-				return startZ - body.Position.Z > 1
-					and not body:FindFirstChild("ShieldGroundSlide")
-					and body.AssemblyLinearVelocity.Magnitude < 0.4
-			end, "Local slide never settled")
-			travel = startZ - body.Position.Z
-			startZ = body.Position.Z
+			task.wait(0.4)
+			travel = maxDrift
+			assert(travel < 0.1, "Block moved the defender " .. travel .. " studs")
+			if broken then
+				observer:Disconnect()
+			end
 		end
 		if broken then
 			-- Keep the original guard held and chain both cuts during recharge.
@@ -346,9 +347,21 @@ local function run()
 	local a, b = root(attacker), root(defender)
 	local starts, payments = 0, {}
 	local guard = combat:WaitForChild("SetShieldGuard") :: RemoteEvent
+	local instant = 0
 	guard.OnServerEvent:Connect(function(player, request)
 		if player == defender and request.action == "Begin" then
 			starts += 1
+			-- Observe after the production handler, without waiting for a marker or frame.
+			task.defer(function()
+				local bubble = character:FindFirstChild("ShieldBubble")
+				if character:GetAttribute("GuardSequence") == request.sequence
+					and character:GetAttribute("ShieldGuarding") == true
+					and bubble and bubble:IsA("BasePart")
+					and bubble.Size == Vector3.one * require(storage.Shared.Configurations.CombatRuntime).guard.diameterStuds
+				then
+					instant += 1
+				end
+			end)
 		end
 	end)
 	local last = strength(defender)
@@ -381,6 +394,7 @@ local function run()
 			assert(not failure, failure or "")
 		until confirmed == count
 		assert(starts == 1 and #payments == count, "Unexpected guard or payment count")
+		assert(instant == starts, "Protection or full-size contact waited past Begin")
 	end
 
 	progress = "raising Shield"
@@ -394,36 +408,35 @@ local function run()
 	channel:FireClient(defender, nil, 0)
 	waitForBlock(0)
 	local results = { string.format("Defender ping %.0f ms", defender:GetNetworkPing() * 1000) }
-	local previousUntil = 0
-	for index, expected in { 7.9, 8.9, 9.9 } do
-		progress = "block " .. index
-		local before = b.Position
-		if index > 1 then
-			-- Close the new gap without moving the defender or resetting their guard.
-			fighter:PivotTo(CFrame.new(before - offset))
+	-- The final client response also checks recharge, well after immunity expires.
+	local deadlines: { number } = {}
+	character:GetAttributeChangedSignal("KnockbackImmuneUntil"):Connect(function()
+		local deadline = character:GetAttribute("KnockbackImmuneUntil")
+		if type(deadline) == "number" then
+			table.insert(deadlines, deadline)
 		end
+	end)
+	local before = b.Position
+	for index = 1, 3 do
+		progress = "block " .. index
 		channel:FireClient(attacker, defender, index)
 		waitForBlock(index)
 		assert(payments[index] == 3 - index, "Expected one charge spent per block")
 		assert(strength(attacker) == 3, "Attacking spent Shield strength")
-		local untilTime = character:GetAttribute("KnockbackImmuneUntil")
-		assert(type(untilTime) == "number" and untilTime > previousUntil, "No new immunity")
-		previousUntil = untilTime
-		-- Physics snapshots can pause between packets even during an active slide.
+		local untilTime = deadlines[index]
+		assert(#deadlines == index and untilTime > (deadlines[index - 1] or 0), "No new immunity")
 		settled(function()
-			return workspace:GetServerTimeNow() >= untilTime
-				and b.AssemblyLinearVelocity.Magnitude < 0.4
-				and math.abs(before.Z - b.Position.Z - clientTravel) < 0.15
-		end, "Server did not converge on local travel of " .. clientTravel .. " studs")
-		local distance = before.Z - b.Position.Z
+			return workspace:GetServerTimeNow() >= untilTime and b.AssemblyLinearVelocity.Magnitude < 0.4
+		end, "Defender did not settle after block")
+		local distance = ((b.Position - before) * Vector3.new(1, 0, 1)).Magnitude
 		local summary = string.format(
-			"Block %d  Charges %d  Slide %.2f studs  Client %.2f studs",
+			"Block %d  Charges %d  Server drift %.3f studs  Max client drift %.3f studs",
 			index,
 			payments[index],
 			distance,
 			clientTravel
 		)
-		assert(math.abs(distance - expected) < 0.75, summary)
+		assert(distance < 0.1 and clientTravel < 0.1, summary)
 		table.insert(results, summary)
 		task.wait(0.55) -- Let the previous swing's chain window expire.
 	end
@@ -434,6 +447,7 @@ local function run()
 	until confirmed == 4
 	assert(emptySwings == 2, "Expected two swings with an empty Shield, got " .. emptySwings)
 	assert(starts == 2 and #payments == 3, "Auto-raised or spent a charge without a hit")
+	assert(instant == starts, "Re-raise waited past Begin")
 	assert(strength(defender) == 3, "Missing full recovery on server")
 	assert(math.abs(firstCharge - 3) < 0.3, "Unexpected first recharge interval " .. firstCharge)
 	table.insert(

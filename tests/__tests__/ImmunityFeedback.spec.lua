@@ -31,7 +31,7 @@ describe("Knockback immunity presentation", function()
 		expect(ImmunityFeedback.Opacity(peak, true)).toBe(ImmunityFeedback.Opacity(trough, true))
 	end)
 
-	it("follows the visible pose and returns to the avatar if the slide ends first", function()
+	it("returns from the visible pose to the avatar if recoil ends first", function()
 		local owner = Trove.new()
 		local character = owner:Add(Instance.new("Model"))
 		local root = Instance.new("Part")

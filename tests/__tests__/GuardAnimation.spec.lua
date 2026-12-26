@@ -75,6 +75,8 @@ describe("Shield guard animation", function()
 		local brace, catch, drive = GuardAnimation.Block(false)
 		local _, _, broken, recover = GuardAnimation.Block(true)
 		for _, pose in { brace, catch, drive, broken, recover } do
+			expect(pose.Root.X).toBe(0)
+			expect(pose.Root.Z).toBe(0)
 			local front = boot(pose, "Left", -1)
 			local back = boot(pose, "Right", 1)
 			expect(front.Z < back.Z - 0.6).toBe(true)

@@ -350,8 +350,6 @@ describe("SwingAuthorization", function()
 				expect(state.strength).toBeCloseTo(ready / 3)
 				state.strength = 3
 				local shield = {
-					raiseSeconds = 0.12,
-					raiseTimeoutSeconds = 0.8,
 					lowerSeconds = 0.15,
 					lowerTimeoutSeconds = 0.8,
 				}
@@ -359,6 +357,7 @@ describe("SwingAuthorization", function()
 				expect(CombatState.BeginGuard(state, ready + tuning.durationSeconds, 2, shield)).toBe(
 					true
 				)
+				expect(state.protecting).toBe(true)
 				expect(attack(ready + 1.1, 3)).toBe(false)
 				expect(state.strength).toBe(3)
 			end

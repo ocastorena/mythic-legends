@@ -10,17 +10,15 @@ local ElementalSwordEffects = require(script.Parent.ElementalSwordEffects)
 local PRESENTATION_DEFAULTS = {
 	cooldownSeconds = 1,
 	swingDurationSeconds = 0.60,
+	-- Cosmetic arm motion only. Guard protects immediately on acceptance.
 	raiseSeconds = 0.12,
-	raiseTimeoutSeconds = 0.8,
 	lowerSeconds = 0.10,
 	lowerTimeoutSeconds = 0.8,
 	hitStartFallbackSeconds = 0.22,
 	contactWindowSeconds = 0.22,
-	slideDurationSeconds = 0.32,
 	launchControlSeconds = 0.1,
 	maximumReactionSeconds = 3.5,
 	landingRecoverySeconds = 0.2,
-	shieldSlideFullSpeedFraction = 0.55,
 }
 
 local Equipment: Types.EquipmentConfiguration = {
@@ -72,13 +70,9 @@ local Equipment: Types.EquipmentConfiguration = {
 			thumbnail = "",
 
 			shieldCapacity = 3,
-			raiseSeconds = PRESENTATION_DEFAULTS.raiseSeconds,
-			raiseTimeoutSeconds = PRESENTATION_DEFAULTS.raiseTimeoutSeconds,
 			lowerSeconds = PRESENTATION_DEFAULTS.lowerSeconds,
 			lowerTimeoutSeconds = PRESENTATION_DEFAULTS.lowerTimeoutSeconds,
 			blockArcDegrees = 360,
-			slideKnockback = 40,
-			slideDurationSeconds = PRESENTATION_DEFAULTS.slideDurationSeconds,
 			raiseAnimationId = "rbxassetid://14022926289",
 			holdAnimationId = "rbxassetid://13382364012",
 			lowerAnimationId = "rbxassetid://13382274130",

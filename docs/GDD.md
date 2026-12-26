@@ -94,7 +94,7 @@ damage.
 | Gold | The primary currency, earned principally from selling duplicate Mythlings and spent in shops and upgrades. |
 | Sword & Shield | One Equipment item that equips a sword in the right hand and its matching Shield in the left. |
 | Primary Weapon | The attacking part of the equipped item. At launch this is the sword. |
-| Shield | The defensive part of Sword & Shield, used to reduce positional knockback in the Arena. |
+| Shield | The defensive part of Sword & Shield, used to stop weapon knockback in the Arena. |
 | Equipment | The Inventory category that holds owned weapons. Each Sword & Shield uses one slot. |
 | Consumable | A planned post-launch stackable Hotbar entry that grants a temporary Arena combat buff when consumed. |
 | Crafting Station | A permanent facility included with every Base that runs one time-based Equipment job at a time at launch; expanded queues are planned for a future update. |
@@ -259,8 +259,9 @@ available through its existing free action.
 
 - Launch movement uses only Roblox's standard walking and jumping. There is no sprint, dash, crouch,
   climbing ability, or other movement action.
-- The game uses Roblox's default third-person follow camera. There is no camera lock or aim mode at
-  launch.
+- The game uses Roblox's default third-person follow camera. Impacts may shift framing
+  sideways or vertically to follow the fight. Players keep control of zoom and rotation
+  throughout a launch.
 - **Mobile:** move with the thumbstick, drag to rotate the camera and tap the playfield to
   attack. Keep the dedicated Shield hold beside Jump. A moving player can tap with a free finger.
 - **Keyboard/mouse:** Left click attacks with the equipped Primary Weapon. Hold the right mouse
@@ -511,11 +512,10 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   16° over 0.36 seconds. A held input keeps its direction if the camera turns. Releasing
   keeps the current flight heading. Holding directly toward or away
   from the attacker cannot brake or boost the launch. Steering preserves lift and horizontal
-  speed, ends before landing recovery, and never applies to Shield slides.
-- Hold Shield at any point during incoming hit-stop, flight or landing to start raising
-  it as soon as control returns and action locks clear. Keep holding through another
-  hit to guard after the latest recovery. Releasing early cancels the hold. Protection
-  still begins only after the Shield finishes rising.
+  speed and ends before landing recovery. Only unblocked launches allow steering.
+- Hold Shield during incoming hit-stop, flight or landing to guard as soon as control
+  returns and action locks clear. Keep holding through another hit to guard after the
+  latest recovery. Releasing early cancels the hold.
 - To attack on recovery, tap the playfield or click about 0.16 seconds before touchdown
   or during the landing. Earlier attack taps during flight are ignored. A Shield hold,
   a new launch or loss of ground support cancels queued attacks.
@@ -525,7 +525,7 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   hard landing, with a deeper crouch, more dust and a stronger thud through the skid.
   Held movement resumes through the standard controls when recovery ends, subject to guard
   and elemental restrictions. The usual cooldown and guard rules still apply.
-  Normal jumps and blocked Shield slides skip this launch recovery.
+  Normal jumps and Shield blocks skip this launch recovery.
 - After a launch or Shield block, all players see a soft white outline on the immune
   character. It pulses gently and fades as protection ends. Reduce Motion keeps the outline
   steady before the fade. A blade crossing an immune opponent shows two pale streaks to the
@@ -585,7 +585,7 @@ Crafted and Featured copies of the same named sword have the same effect.
   Holding guard causes no drain of its own.
 - Air's additional push is part of the original hit's reaction, not a second hit or an immunity
   bypass. Light reduces the complete outgoing horizontal weapon force, including Air's bonus.
-  Neither effect changes upward launch, Shield slides, or the number of charges spent per block.
+  Neither effect changes upward launch or the number of charges spent per block.
 - Dark restores Shield strength only on an accepted, unblocked hit. It cannot exceed capacity.
 - Leaving or re-entering the Arena does not clear, pause, or restart active or pending elemental
   effects or their timers. Fire continues ticking outside the Arena, and an already pending Earth
@@ -639,33 +639,31 @@ validation. The initial values do not establish that the six effects are equally
 #### Shield actions
 
 - Guard requires an [equipped Sword & Shield](#equipment-compatibility).
-- Hold to raise; release to lower. Guard cannot start during a swing; attacks cannot start during
-  raising, holding, or lowering, even after protection has ended.
+- Hold to guard. Protection starts as soon as the server accepts the press, while the arm
+  lifts into position. Release to lower. Guard cannot start during a swing. Attacks cannot
+  start while guarding or lowering, even after protection has ended.
 - Holding Shield during the final 0.4 seconds of a sword action cancels all queued
   cuts. Finish the current swing before raising. A fresh hold while lowering also waits
   for that transition to finish. Releasing early cancels the hold without restoring
   the cuts. A guard break requires a fresh press.
 - Guard needs one complete Shield charge. Holding guard alone never spends strength.
-  Raising, guarding and lowering pause recovery and preserve any partial charge.
+  Guarding and lowering pause recovery and preserve any partial charge.
 - Each accepted block uses one charge. An eligible Shield absorbs hits from any direction,
-  slides the defender away from the attacker, grants temporary knockback immunity and sparks
-  on contact. Rejected hits, including contacts during immunity, use no charges.
+  prevents all weapon displacement, grants temporary knockback immunity and sparks on
+  contact. Rejected hits, including contacts during immunity, use no charges.
 - If less than one charge remains after a block, that hit still receives full protection,
-  the usual Shield slide and immunity. The Shield breaks and immediately loses protection.
+  including immunity and zero pushback. The Shield breaks and immediately loses protection.
   The defender needs one complete charge and a fresh press to guard again. Holding through
   recovery cannot automatically restart guard.
-- Protection follows animation transitions. Insufficient strength, Arena exit or unequip
-  removes protection immediately. Guard prevents voluntary walking and jumping. Forced
-  sliding still applies, so even a successful block can push a defender out of a Capture Ring.
+- Protection lasts through normal lowering. Insufficient strength, Arena exit or unequip
+  removes protection immediately. Guard prevents voluntary walking and jumping. A blocked
+  sword cannot push a defender out of a Capture Ring. Normal body collisions still apply.
 - **Shield strength recovers only while fully lowered**, including during sword attacks.
   Recovery begins as soon as lowering finishes, even after a break. Lowering, raising again,
   crossing the Arena boundary or swapping Equipment cannot reset progress or refill the Shield.
   Changing capacity preserves the fraction of maximum strength left.
-- **Shield pressure** depends on the number of complete charges just before impact. A full
-  Shield slides at 80% of its configured speed. Each lost block increases that speed in equal
-  steps to 100% on the last available block. On wood the three speeds are 32, 36 and 40 studs
-  per second. Slide duration and guard coverage stay the same.
-- The shell turns amber and cracks as pressure builds. Rose with three cracks means one block
+- **Shield pressure** shows the number of complete charges remaining. The shell turns
+  amber and cracks as pressure builds. Rose with three cracks means one block
   remains. The touch Shield shows an exclamation mark at that point. Its segmented ring tracks
   charges and recovery even with guard down. Each completed segment restores one usable block.
 
@@ -684,7 +682,7 @@ copies. Each Shield starts full on character spawn or respawn.
 | Time to recover one charge while fully lowered | 3 seconds |
 | Minimum interval between sword starts | 1 second normally, 0.33 seconds for each linked attack |
 | Sword recovery before guard | 0.60 seconds from each start and until the swing finishes |
-| Shield raise and lower minimums | 0.12 seconds to raise, 0.10 seconds to lower |
+| Shield activation and lowering | Instant activation on acceptance, 0.10 seconds minimum to lower |
 
 From empty, a fully lowered Shield can block again after three seconds. Without additional
 hits or effects it takes nine seconds to refill a wooden Shield and twelve for a crafted
@@ -1308,10 +1306,10 @@ checks belong in Technical Design and README.
    required to guard again.
    Verify the [initial Shield and attack tuning](#initial-shield-strength-and-attack-tuning).
    From full strength, hold guard without taking hits and confirm no drain. Space hits beyond
-   immunity. Check each increase in slide speed and the last-block warning. A wooden Shield
+   immunity. Check for zero pushback and the last-block warning. A wooden Shield
    blocks three times. Verify four blocks on all crafted and Featured copies in automated
    tests until live integration. Rejected hits cost no charges. The last block still protects
-   and slides before guard becomes unavailable. Ring displacement remains independent of capacity.
+   and grants immunity before guard becomes unavailable. Check that the defender stays in the ring.
    Check the segmented touch ring while lowering, re-raising mid-charge and recovering from
    a break. Each three seconds fully lowered adds one charge. Preserve fractional progress
    through repeated holds, Arena re-entry and Equipment swaps. Confirm that attacks and
@@ -1323,7 +1321,7 @@ checks belong in Technical Design and README.
    new effect or Dark restoration. Check Fire alongside normal recovery and guard depletion,
    Water/Earth without blocking forced movement, Earth after landing with no queued/repeated roots
    during its recovery window, Air as one hit reaction, Light weakening outgoing horizontal force
-   without changing upward launch, Shield slides, or charges per block. Verify the
+   without changing upward launch or charges per block. Verify the
    [initial elemental effect values](#initial-elemental-effect-tuning), including Fire's
    fully lowered example, Earth's landing deadline and post-root recovery, Light's reduction
    of Air's complete horizontal push and Dark's capped restoration per unblocked opponent.

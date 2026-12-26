@@ -122,7 +122,7 @@ function ReactionRig.Create(owner: Trove.Trove, character: Model): Rig?
 	if highlight and highlight:IsA("Highlight") then
 		highlight.Adornee = copy
 	end
-	-- Immunity can outlast a short Shield slide, or arrive after the rig was cloned.
+	-- Immunity can outlast the Shield recoil, or arrive after the rig was cloned.
 	local outline = character:FindFirstChild("KnockbackImmunity")
 	if outline and outline:IsA("Highlight") then
 		outline.Adornee = copy

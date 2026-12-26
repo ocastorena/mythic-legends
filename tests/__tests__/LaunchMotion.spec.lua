@@ -155,27 +155,3 @@ describe("LaunchMotion.InfluenceStep", function()
 		end
 	)
 end)
-
-describe("LaunchMotion.SlideScale", function()
-	local scale = LaunchMotion.SlideScale
-
-	it("covers 9.92 studs at 40 studs per second across uneven frames and braking", function()
-		for _, pattern in framePatterns do
-			local elapsed, index, distance = 0, 1, 0
-			while elapsed < 0.32 do
-				local dt = pattern[index]
-				distance += 40 * dt * scale(elapsed, 0.32, dt, 0.55)
-				elapsed += dt
-				index = index % #pattern + 1
-			end
-			expect(distance).toBeCloseTo(9.92, 5)
-		end
-	end)
-
-	it("holds full speed before braking and stops at the deadline", function()
-		expect(scale(0, 0.32, 0.16, 0.55)).toBeCloseTo(1, 5)
-		expect(scale(0.32, 0.32, 0.02, 0.55)).toBe(0)
-		expect(scale(0, 0.32, 0, 0.55)).toBe(0)
-		expect(scale(0, 0.32, -0.01, 0.55)).toBe(0)
-	end)
-end)

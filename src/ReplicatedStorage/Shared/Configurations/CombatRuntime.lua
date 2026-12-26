@@ -43,8 +43,7 @@ local swordReaction: { [SharedTypes.SwordMove]: SwordReaction } = {
 export type ContactCue = "hit" | "sweepHit" | "finisherHit" | "block" | "exhausted"
 export type CameraKick = ContactCue | "land"
 export type ImpactCue = CameraKick | "contact" | "launch" | "softLand"
-type KickProfile =
-	{ read durationSeconds: number, read kickStuds: number, read zoomDegrees: number }
+type KickProfile = { read durationSeconds: number, read kickStuds: number }
 export type AudioLayer = {
 	read asset: string?,
 	read startSeconds: number,
@@ -239,17 +238,16 @@ return FreezeUtil.DeepFreeze({
 	-- Keep contact short and leave most of the camera travel to the fighters' separation.
 	impactCamera = {
 		kicks = {
-			hit = { durationSeconds = 0.13, kickStuds = 0.19, zoomDegrees = 1.6 },
-			sweepHit = { durationSeconds = 0.15, kickStuds = 0.21, zoomDegrees = 2 },
-			finisherHit = { durationSeconds = 0.18, kickStuds = 0.25, zoomDegrees = 2.6 },
-			block = { durationSeconds = 0.11, kickStuds = 0.09, zoomDegrees = 0.8 },
-			exhausted = { durationSeconds = 0.16, kickStuds = 0.18, zoomDegrees = 2.2 },
-			land = { durationSeconds = 0.16, kickStuds = 0.15, zoomDegrees = 0 },
+			hit = { durationSeconds = 0.13, kickStuds = 0.19 },
+			sweepHit = { durationSeconds = 0.15, kickStuds = 0.21 },
+			finisherHit = { durationSeconds = 0.18, kickStuds = 0.25 },
+			block = { durationSeconds = 0.11, kickStuds = 0.09 },
+			exhausted = { durationSeconds = 0.16, kickStuds = 0.18 },
+			land = { durationSeconds = 0.16, kickStuds = 0.15 },
 		} :: { [CameraKick]: KickProfile },
 		launch = {
 			riseSeconds = 0.2,
 			durationSeconds = 0.58,
-			widenDegrees = 2.5,
 			leadStuds = 0.4,
 			liftStuds = 0.2,
 			defenderScale = 0.7,
@@ -268,8 +266,6 @@ return FreezeUtil.DeepFreeze({
 			safeHeight = 0.74,
 			maxSideStuds = 12,
 			maxLiftStuds = 4.5,
-			maxPullbackStuds = 10,
-			maxWidenDegrees = 9,
 			clearanceStuds = 0.45,
 			obstructionRecoverySeconds = 0.2,
 			maxSeparationStuds = 48,
@@ -284,9 +280,6 @@ return FreezeUtil.DeepFreeze({
 	swingAudio = swingAudio,
 	impactAudio = impactAudio,
 	guard = {
-		-- A full-strength guard gives up less ground. The last paid block
-		-- keeps the Shield profile's full slide without becoming a launch.
-		freshSlideFraction = 0.8,
 		wornColor = Color3.fromRGB(255, 179, 79),
 		criticalColor = Color3.fromRGB(255, 88, 141),
 		-- A fresh hold can take priority over an unsent cut in late recovery.
@@ -294,10 +287,8 @@ return FreezeUtil.DeepFreeze({
 		-- Bound the wait for replicated unlocks and a previous guard's lowering.
 		bufferTimeoutSeconds = 1,
 		diameterStuds = 9,
-		contactExpansionSeconds = 0.18,
-		shellExpansionSeconds = 0.05,
-		shellStartFraction = 0.85,
-		slideWaitSeconds = 0.55,
+		confirmationTimeoutSeconds = 0.8,
+		blockRecoilSeconds = 0.22,
 		rippleOpenSeconds = 0.095,
 		fractureSeconds = 0.105,
 		shatterSeconds = 0.34,

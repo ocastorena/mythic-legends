@@ -7,7 +7,6 @@ local RunService = game:GetService("RunService")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
-local GuardFeedback = require(script.Parent.GuardFeedback)
 local HitFreeze = require(script.Parent.HitFreeze)
 local guard = CombatRuntime.guard
 
@@ -322,7 +321,7 @@ local function strike(
 end
 
 -- The ring travels with a surviving shell. Keep the flash and the reflected
--- sparks at the contact point, even if replication delays the start of the skid.
+-- sparks at the contact point even when the defender releases guard.
 local function clash(root: Attachment, scale: number, broken: boolean): (number) -> ()
 	local stroke = strokeBuilder(root, scale, STRIKE_TRANSPARENCY)
 	local edge = if broken then FRACTURE else BLOCK
@@ -597,7 +596,7 @@ function ImpactBurst.Play(
 	owner: Trove.Trove,
 	part: BasePart,
 	attacker: Model?,
-	slide: GuardFeedback.Slide?,
+	blocked: boolean,
 	contactPoint: Vector3?,
 	involved: boolean,
 	launchVelocity: Vector3?,
@@ -623,7 +622,7 @@ function ImpactBurst.Play(
 	-- the visible hemisphere and lift the core clear of the foreground.
 	local near = toCamera.Unit
 	local side = outward:Dot(view.RightVector)
-	local shellSample = if slide and contactPoint
+	local shellSample = if blocked and contactPoint
 		then part.CFrame:PointToObjectSpace(contactPoint)
 		else nil
 	local function surface(cf: CFrame): Vector3
@@ -647,14 +646,14 @@ function ImpactBurst.Play(
 	end
 	local chest = view.RightVector * (side * 0.8)
 		+ view.UpVector * (0.8 * math.abs(outward:Dot(near)))
-	local follows = slide ~= nil and part.Name == "GuardShell"
+	local follows = blocked and part.Name == "GuardShell"
 	local scale = if involved then 1 else CombatRuntime.observerImpact.burstScale
 	if crowded then
 		scale *= profiles.overlapScale
 	end
 	local origin = if follows
 		then surface(view)
-		elseif contactPoint and not slide then ImpactBurst.VisiblePoint(
+		elseif contactPoint and not blocked then ImpactBurst.VisiblePoint(
 			part.CFrame,
 			part.Size,
 			contactPoint,
@@ -665,7 +664,7 @@ function ImpactBurst.Play(
 		elseif part.Name == "ShieldFace" then part.Position + near * 0.28
 		else part.Position + chest + near * math.min(1.2, toCamera.Magnitude * 0.25)
 
-	if contactPoint and not slide then
+	if contactPoint and not blocked then
 		-- Preserve the intended screen size even for a deeply occluded sample.
 		local distance = (contactPoint - view.Position).Magnitude
 		if distance > 0.01 then
@@ -674,7 +673,7 @@ function ImpactBurst.Play(
 	end
 	local scope = owner:Extend()
 	local root = scope:Add(Instance.new("Attachment"))
-	root.Name = if slide then "ShieldRipple" else "SwordImpact"
+	root.Name = if blocked then "ShieldRipple" else "SwordImpact"
 	root.Parent = if follows then part else workspace.Terrain
 	-- Orient the longest rays along the projected launch, with a diagonal silhouette head-on.
 	local forward = -outward
@@ -684,7 +683,7 @@ function ImpactBurst.Play(
 	local steps: { (number) -> () } = {}
 	local flash: ((number) -> ())? = nil
 	local reduced = isReduced()
-	if slide then
+	if blocked then
 		local aspect = 1 - 0.51 * math.abs(side)
 		table.insert(steps, ripple(root, CYAN, 3.1 * scale, 0.36 * scale, aspect))
 		if involved and not reduced then
@@ -700,10 +699,9 @@ function ImpactBurst.Play(
 		local angle = if cut then math.deg(cut - heading) else nil
 		table.insert(steps, strike(root, scale, involved and not crowded, reduced, angle, move))
 	end
-	local seconds = if slide and follows
-		then slide.duration + guard.slideWaitSeconds
+	local seconds = if blocked
+		then CombatRuntime.hitStop.blockSeconds + guard.blockRecoilSeconds
 		elseif reduced then 0.3
-		elseif slide then slide.duration
 		else ImpactBurst.Profile(move).durationSeconds
 	for _, draw in steps do
 		draw(if reduced then 0.38 else 0)
@@ -713,7 +711,7 @@ function ImpactBurst.Play(
 		if follows then RunService.PreRender else RunService.Heartbeat,
 		function(dt: number)
 			elapsed += dt
-			if elapsed >= seconds or (slide and slide.elapsed >= slide.duration) then
+			if elapsed >= seconds then
 				owner:Remove(scope)
 				return
 			end
@@ -735,7 +733,7 @@ function ImpactBurst.Play(
 			if flash then
 				flash(elapsed)
 			end
-			local t = if slide and follows then GuardFeedback.Ripple(slide) else elapsed / seconds
+			local t = elapsed / seconds
 			for _, draw in steps do
 				draw(t)
 			end

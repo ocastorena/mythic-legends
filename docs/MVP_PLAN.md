@@ -8,6 +8,12 @@ The [remaining combat additions](#combat-after-the-mvp) follow the MVP.
 
 ### 1. Make the wooden Shield feel responsive
 
+- [x] **Activate guard immediately and hold position.** The server protects on an
+  accepted press, including full-size sword contact. In the two-client
+  [pressure test](../tools/StudioShieldPressure.lua), the defender and server measured
+  0.000 studs of horizontal movement on all three wooden Shield blocks. The last block
+  still broke guard and granted immunity. Earlier raise delays, bubble expansion and
+  slide distances below describe previous builds.
 - [x] **Speed up the raise and bubble.** Unpublished Studio version 3688 uses a 30 ms
   raise blend, an earlier lift and a 75 ms visual expansion. Solo keyboard tests measured
   334–366 ms from press to full size across three trials, down from 433–478 ms in two
@@ -243,7 +249,10 @@ Use bold poses, sharp shapes and short bursts that leave the Capture Ring visibl
   mobile delay, jitter and packet loss heard distinct strikes, blocks, final blocks, launches
   and landings. Playback checks found one full impact per confirmed target on each client,
   including a three-target swing. Misses and immunity rejections produced no full impact.
-- [x] **Check combat camera effects in Studio.** With two clients at 75 ms each way and four
+- [x] **Preserve the player's zoom.** Both Studio clients measured zero camera pullback
+  and zero field of view change during finisher launches. Sideways and vertical framing
+  remain active. This supersedes the previous zoom behavior.
+- [x] **Check earlier combat camera effects in Studio.** With two clients at 75 ms each way and four
   under simulated mobile latency, jitter and loss, the camera tightened on confirmation and
   widened on observed takeoff. A three-target swing produced one bounded zoom. Observers,
   misses, rejected hits, locked cameras and Reduce Motion received no added movement.

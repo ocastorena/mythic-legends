@@ -10,13 +10,14 @@ local tuning = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).im
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 describe("Impact camera", function()
-	it("increases contact weight through the chain without overriding launch framing", function()
+	it("increases contact weight through the chain without moving in depth", function()
 		local strength = 0
 		for _, cue: "hit" | "sweepHit" | "finisherHit" in { "hit", "sweepHit", "finisherHit" } do
 			local state: ImpactCamera.State = {}
 			ImpactCamera.Play(state, cue, Vector3.xAxis, false)
-			local offset, zoom = ImpactCamera.Step(state, CFrame.identity, 0)
-			expect(offset.Magnitude > strength and zoom < 0).toBe(true)
+			local offset = ImpactCamera.Step(state, CFrame.identity, 0)
+			expect(offset.Magnitude > strength).toBe(true)
+			expect(offset.Z).toBe(0)
 			strength = offset.Magnitude
 		end
 	end)
@@ -36,41 +37,39 @@ describe("Impact camera", function()
 		expect(straight.Z).toBe(0)
 	end)
 
-	it("retains a hit through simultaneous blocks and lift without stacking close-ups", function()
+	it("retains a hit through simultaneous blocks and lift without stacking leads", function()
 		local state: ImpactCamera.State = {}
 		ImpactCamera.Play(state, "block", Vector3.xAxis, false)
 		ImpactCamera.Play(state, "hit", -Vector3.xAxis, false)
 		ImpactCamera.Play(state, "exhausted", Vector3.xAxis, false)
 		ImpactCamera.Play(state, "launch", -Vector3.xAxis, false)
-		local offset, zoom = ImpactCamera.Step(state, CFrame.identity, tuning.launch.riseSeconds)
+		local offset = ImpactCamera.Step(state, CFrame.identity, tuning.launch.riseSeconds)
 		expect(offset.X > 0).toBe(true)
-		expect(zoom).toBe(-tuning.kicks.hit.zoomDegrees)
+		expect(offset.Z).toBe(0)
 		ImpactCamera.Play(state, "launch", Vector3.xAxis, false)
-		local lead, wide = ImpactCamera.Step(state, CFrame.identity, 0)
+		local lead = ImpactCamera.Step(state, CFrame.identity, 0)
 		expect(lead.X < 0 and lead.Y > 0).toBe(true)
-		expect(wide).toBe(tuning.launch.widenDegrees)
+		expect(lead.Z).toBe(0)
 	end)
 
 	it("waits for lift even when the impact has completely settled", function()
 		local state: ImpactCamera.State = {}
 		ImpactCamera.Play(state, "hit", Vector3.xAxis, true)
 		ImpactCamera.Step(state, CFrame.identity, 0.4)
-		local idle, normal = ImpactCamera.Step(state, CFrame.identity, 0.1)
+		local idle = ImpactCamera.Step(state, CFrame.identity, 0.1)
 		expect(idle).toBe(Vector3.zero)
-		expect(normal).toBe(0)
 		ImpactCamera.Play(state, "launch", Vector3.xAxis, true)
 		ImpactCamera.Step(state, CFrame.identity, tuning.launch.riseSeconds)
-		local lag, wide = ImpactCamera.Step(state, CFrame.identity, 0)
+		local lag = ImpactCamera.Step(state, CFrame.identity, 0)
 		expect(lag.X < 0 and lag.Y > 0).toBe(true)
-		expect(wide > 0 and wide < tuning.launch.widenDegrees).toBe(true)
+		expect(lag.Z).toBe(0)
 	end)
 
-	it("dips vertically on landing without a second zoom", function()
+	it("dips vertically on landing", function()
 		local state: ImpactCamera.State = {}
 		ImpactCamera.Play(state, "land", Vector3.xAxis, true)
-		local offset, zoom = ImpactCamera.Step(state, CFrame.identity, 0)
+		local offset = ImpactCamera.Step(state, CFrame.identity, 0)
 		expect(offset.Y < 0 and offset.X == 0 and offset.Z == 0).toBe(true)
-		expect(zoom == 0).toBe(true)
 	end)
 
 	it("limits repeated launches and settles at low and high frame rates", function()
@@ -81,13 +80,10 @@ describe("Impact camera", function()
 					ImpactCamera.Play(state, "hit", Vector3.xAxis, false)
 					ImpactCamera.Play(state, "launch", Vector3.xAxis, false)
 				end
-				local offset, fov = ImpactCamera.Step(state, CFrame.identity, 1 / rate)
-				expect(fov >= -tuning.kicks.hit.zoomDegrees and fov <= tuning.launch.widenDegrees).toBe(
-					true
-				)
+				local offset = ImpactCamera.Step(state, CFrame.identity, 1 / rate)
+				expect(offset.Z).toBe(0)
 				if frame == rate then
 					expect(offset).toBe(Vector3.zero)
-					expect(fov).toBe(0)
 				end
 			end
 		end

@@ -7,52 +7,46 @@ local guard = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).gua
 
 local GuardFeedback = {}
 
-export type Slide = {
+export type Recoil = {
 	elapsed: number,
 	settle: number,
-	age: number,
 	duration: number,
 	reduced: boolean,
 }
 
-function GuardFeedback.new(duration: number, reduced: boolean): Slide
-	return { elapsed = 0, settle = 0, age = 0, duration = duration, reduced = reduced }
+function GuardFeedback.new(reduced: boolean): Recoil
+	return { elapsed = 0, settle = 0, duration = guard.blockRecoilSeconds, reduced = reduced }
 end
 
--- Remote motion often arrives after the sound and flash. Hold the brace until
--- the first forward sample, then catch up if several positions arrived at once.
-function GuardFeedback.Advance(
-	slide: Slide,
-	dt: number,
-	displacement: Vector3,
-	velocity: Vector3,
-	planar: Vector3,
-	releasedAtRest: boolean?
-): boolean
-	-- The Animator takes a few frames to leave its run cycle after a skid.
-	-- Only a stationary, lowered guard needs this visual handoff.
-	if slide.elapsed >= slide.duration then
-		slide.settle = math.min(1, slide.settle + dt / (slide.duration * 0.5))
-		return not releasedAtRest or slide.settle >= 1
+-- A stationary block has zero launch velocity. Use the incoming side of
+-- the field for sparks and rim flex, even if the attacker has moved away.
+function GuardFeedback.Direction(center: CFrame, contact: Vector3?, attacker: Vector3?): Vector3
+	local flat = Vector3.new(1, 0, 1)
+	if contact then
+		local inward = (center.Position - contact) * flat
+		if inward.Magnitude > 0.01 then
+			return inward.Unit
+		end
 	end
-	slide.age += dt
-	local speed = planar.Magnitude
-	local along = displacement:Dot(planar.Unit)
-	if
-		slide.elapsed > 0
-		or along > 0.2
-		or velocity:Dot(planar.Unit) > speed * 0.5
-		or slide.age >= guard.slideWaitSeconds
-	then
-		slide.elapsed = math.min(slide.duration, math.max(slide.elapsed + dt, along / speed))
+	if attacker then
+		local incoming = (center.Position - attacker) * flat
+		if incoming.Magnitude > 0.01 then
+			return incoming.Unit
+		end
 	end
-	return slide.elapsed >= slide.duration and not releasedAtRest
+	local back = -center.LookVector * flat
+	return if back.Magnitude > 0.01 then back.Unit else Vector3.zAxis
 end
 
--- Spend the first part of the ripple on the clang, the rest on the skid.
-function GuardFeedback.Ripple(slide: Slide): number
-	local opening = math.min(1, slide.age / guard.rippleOpenSeconds)
-	return 0.36 * opening + 0.64 * (slide.elapsed / slide.duration)
+-- The arm recoils after hit-stop regardless of the defender's position.
+-- Only a released guard at rest needs a short blend back to idle.
+function GuardFeedback.Advance(recoil: Recoil, dt: number, releasedAtRest: boolean): boolean
+	if recoil.elapsed >= recoil.duration then
+		recoil.settle = math.min(1, recoil.settle + dt / (recoil.duration * 0.5))
+		return not releasedAtRest or recoil.settle >= 1
+	end
+	recoil.elapsed = math.min(recoil.duration, recoil.elapsed + dt)
+	return recoil.elapsed >= recoil.duration and not releasedAtRest
 end
 
 return table.freeze(GuardFeedback)

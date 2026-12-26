@@ -28,8 +28,6 @@ end
 
 local function shield(): CombatState.ShieldTuning
 	return {
-		raiseSeconds = 0.25,
-		raiseTimeoutSeconds = 1,
 		lowerSeconds = 0.25,
 		lowerTimeoutSeconds = 0.75,
 	}
@@ -47,7 +45,6 @@ end
 
 local function raise(state: CombatState.State)
 	expect(CombatState.BeginGuard(state, 0, 1, shield())).toBe(true)
-	expect(CombatState.Marker(state, 0.25, 1, "Raised")).toBe(true)
 	expect(state.protecting).toBe(true)
 end
 
@@ -87,7 +84,7 @@ describe("Elemental CombatState Shield Strength accounting", function()
 	end)
 
 	it(
-		"settles Fire threshold crossings during raising, guarding, and existing lowering chronologically",
+		"settles Fire threshold crossings during guard and existing lowering chronologically",
 		function()
 			local scenarios: {
 				{
@@ -103,8 +100,7 @@ describe("Elemental CombatState Shield Strength accounting", function()
 					{
 						spawn = 1.1,
 						prepare = function(state)
-							expect(CombatState.BeginGuard(state, 0, 1, shield())).toBe(true)
-							expect(CombatState.Marker(state, 0, 1, "Raised")).toBe(true)
+							raise(state)
 							apply(state, 0, "fire_burn")
 						end,
 						samples = { 0.1, 0.2, 0.3, 0.9, 0.95, 1.5, 2 },
@@ -188,9 +184,7 @@ describe("Elemental CombatState Shield Strength accounting", function()
 				expect(exact.phase).toBe("Guarding")
 				expect(exact.protecting).toBe(true)
 				expect(CombatState.GetEffect(exact, 2.25)).toBeNil()
-				local paid, pressure = CombatState.Block(exact, 2.25)
-				expect(paid).toBe(true)
-				expect(pressure).toBe(1)
+				expect(CombatState.Block(exact, 2.25)).toBe(true)
 				expect(exact.strength).toBeCloseTo(0, 10)
 			end
 		end
@@ -332,14 +326,14 @@ describe("Elemental CombatState projections and cleanup", function()
 				blockRotation = false,
 			})
 			expect(CombatState.BeginGuard(water, 0.1, 1, shield())).toBe(true)
-			expect(CombatState.Marker(water, 0.35, 1, "Raised")).toBe(true)
+			expect(water.protecting).toBe(true)
 			expect(CombatState.GetMovement(water, 2)).toEqual({
 				walkSpeedMultiplier = 0,
 				blockJump = true,
 				blockRotation = true,
 			})
 			CombatState.ReleaseGuard(water, 2, 1, false)
-			expect(CombatState.Marker(water, 2, 1, "Lowered")).toBe(true)
+			expect(CombatState.Lowered(water, 2, 1)).toBe(true)
 			expect(CombatState.GetMovement(water, 2.25)).toEqual({
 				walkSpeedMultiplier = 1,
 				blockJump = false,
@@ -355,7 +349,7 @@ describe("Elemental CombatState projections and cleanup", function()
 			})
 			expect(CombatState.TryAttack(attacker, 0.25, ATTACK)).toBe(true)
 			expect(CombatState.BeginGuard(defender, 0.25, 1, shield())).toBe(true)
-			expect(CombatState.Marker(defender, 0.5, 1, "Raised")).toBe(true)
+			expect(defender.protecting).toBe(true)
 			expect(CombatState.GetMovement(defender, 1)).toEqual({
 				walkSpeedMultiplier = 0,
 				blockJump = true,

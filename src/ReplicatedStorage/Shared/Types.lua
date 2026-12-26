@@ -147,13 +147,9 @@ export type EquipmentProfile = {
 	airTrailSeconds: number?,
 	impactSoundId: string?,
 	shieldCapacity: number?,
-	raiseSeconds: number?,
-	raiseTimeoutSeconds: number?,
 	lowerSeconds: number?,
 	lowerTimeoutSeconds: number?,
 	blockArcDegrees: number?,
-	slideKnockback: number?,
-	slideDurationSeconds: number?,
 	raiseAnimationId: string?,
 	holdAnimationId: string?,
 	lowerAnimationId: string?,
@@ -164,16 +160,13 @@ export type EquipmentConfiguration = {
 		cooldownSeconds: number,
 		swingDurationSeconds: number,
 		raiseSeconds: number,
-		raiseTimeoutSeconds: number,
 		lowerSeconds: number,
 		lowerTimeoutSeconds: number,
 		hitStartFallbackSeconds: number,
 		contactWindowSeconds: number,
-		slideDurationSeconds: number,
 		launchControlSeconds: number,
 		maximumReactionSeconds: number,
 		landingRecoverySeconds: number,
-		shieldSlideFullSpeedFraction: number,
 	},
 	combat: {
 		shieldRechargeSeconds: number,
@@ -784,7 +777,7 @@ export type ProductionCollection = {
 }
 
 export type CombatGuardRequest = {
-	action: "Begin" | "Raised" | "Release" | "Lowered",
+	action: "Begin" | "Release" | "Lowered",
 	sequence: number,
 	character: Model,
 }
@@ -809,7 +802,7 @@ export type CombatHitReport = {
 	contact: SwordContact?,
 }
 
-export type CombatReactionType = "Launch" | "ShieldSlide"
+export type CombatReactionType = "Launch" | "ShieldBlock"
 
 export type CombatReaction = {
 	move: SwordMove,
@@ -819,7 +812,6 @@ export type CombatReaction = {
 	angularVelocity: Vector3,
 	controlSeconds: number,
 	reactionType: CombatReactionType,
-	slideDurationSeconds: number,
 	maximumReactionSeconds: number,
 	landingRecoverySeconds: number,
 }

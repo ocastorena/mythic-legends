@@ -15,8 +15,8 @@ function ElementalHits.ApplyAcceptedHit(
 	effectId: string?,
 	blocked: boolean
 ): number
-	-- Existing burns/timers continue through a block. Neither Air nor Light scales Shield slides,
-	-- and even a final paid block prevents the new effect or Dark restoration.
+	-- Existing burns/timers continue through a block. Even the final paid block
+	-- prevents the new effect or Dark restoration.
 	CombatState.Advance(attacker, now)
 	CombatState.Advance(target, now)
 	if blocked then

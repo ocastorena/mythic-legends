@@ -5,9 +5,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
-local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
-local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).presentationDefaults
-
 local LaunchDust = {}
 local WHITE = Color3.fromRGB(255, 255, 255)
 local ICE = Color3.fromRGB(180, 223, 255)
@@ -17,7 +14,6 @@ local MIST = "rbxasset://textures/particles/smoke_main.dds"
 local MAX_STEP_STUDS = 10
 local SMOKE_SECONDS = 0.41
 local DUST_SECONDS = 0.38
-local SCUFF_SECONDS = 0.21
 local TAPER = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 0.16),
 	NumberSequenceKeypoint.new(0.23, 1),
@@ -246,81 +242,6 @@ function LaunchDust.Start(
 		end
 	end
 	return sample, stop
-end
-
--- The block can precede replicated movement. Sample each boot scrape along
--- the observed path, including the ground between batched position updates.
-function LaunchDust.StartSlide(
-	owner: Trove.Trove,
-	root: BasePart,
-	humanoid: Humanoid,
-	direction: Vector3,
-	involved: boolean,
-	reduced: boolean
-): () -> ()
-	local character = humanoid.Parent
-	local previous = root.Position
-	if reduced or not character or not visible(previous) then
-		return function() end
-	end
-	local scope = owner:Extend()
-	local node = scope:Add(anchor(workspace.Terrain, "ShieldSkid", previous))
-	local size = if involved then 0.62 else 0.48
-	local puff = cloud(node, "Scuff", size, SCUFF_SECONDS, ColorSequence.new(WHITE, ICE), false)
-	puff.Squash = NumberSequence.new(-0.55, -0.1)
-	puff.EmissionDirection = Enum.NormalId.Front
-	puff.Speed = NumberRange.new(2, 4)
-	puff.SpreadAngle = Vector2.new(12, 32)
-	local fleck = if involved
-		then cloud(node, "Fleck", 0.21, 0.14, ColorSequence.new(WHITE, ICE), false)
-		else nil
-	if fleck then
-		fleck.EmissionDirection = Enum.NormalId.Front
-		fleck.Speed = NumberRange.new(6, 10)
-		fleck.SpreadAngle = Vector2.new(30, 48)
-		fleck.Orientation = Enum.ParticleOrientation.VelocityParallel
-		fleck.Squash = NumberSequence.new(1.5, 0)
-		fleck.Rotation = NumberRange.new(0)
-	end
-	retire(
-		owner,
-		scope,
-		runtime.guard.slideWaitSeconds + defaults.slideDurationSeconds + SCUFF_SECONDS
-	)
-
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = { character }
-	params.RespectCanCollide = true
-	params.CollisionGroup = root.CollisionGroup
-	params.IgnoreWater = true
-	local reach = humanoid.HipHeight + root.Size.Y * 0.5 + runtime.landing.supportAllowanceStuds
-	local spacing = if involved then 0.8 else 1.45
-	local remainder = 0
-	local side = direction:Cross(Vector3.yAxis)
-	local function emit(position: Vector3, _heading: Vector3)
-		side = -side
-		local hit = workspace:Raycast(position + side * 0.54, -Vector3.yAxis * reach, params)
-		if
-			not hit
-			or not hit.Instance.Anchored
-			or hit.Normal.Y <= runtime.landing.minimumGroundNormalY
-		then
-			return
-		end
-		local peel = -direction + side * 0.38 + hit.Normal * 0.43
-		node.WorldCFrame = CFrame.lookAlong(hit.Position + hit.Normal * 0.16, peel, hit.Normal)
-		puff:Emit(1)
-		if fleck then
-			fleck:Emit(1)
-		end
-	end
-	return function()
-		local position = root.Position
-		if node.Parent and visible(position) and (position - previous):Dot(direction) > 0.001 then
-			remainder = LaunchDust.Sample(previous, position, spacing, remainder, emit)
-		end
-		previous = position
-	end
 end
 
 local SPLASH_SECONDS = 0.22

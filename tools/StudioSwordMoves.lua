@@ -90,7 +90,8 @@ local sequence = 0
 -- The three cuts share an asset. Match tracks to accepted moves in start order
 -- and sample before follow-through easing or a confirmed hit can pause them.
 local runtime = require(storage.Shared.Configurations.CombatRuntime)
-local profiles = require(storage.Shared.Configurations.Equipment).profiles
+local equipment = require(storage.Shared.Configurations.Equipment)
+local profiles = equipment.profiles
 local shield = profiles.wooden_shield
 type Playback = {
 	track: AnimationTrack,
@@ -186,7 +187,9 @@ local function watchFreeze()
 			started, released = os.clock(), nil
 			frames, drift, handDrift = 0, 0, 0
 			channel:FireServer("Freeze")
-		elseif child.Name == "CombatLaunchForce" or child.Name == "ShieldGroundSlide" then
+		elseif child.Name == "ShieldGroundSlide" then
+			channel:FireServer("Error", "A Shield block applied a slide force")
+		elseif child.Name == "CombatLaunchForce" then
 			if started or not released or os.clock() - released > 0.15 then
 				channel:FireServer("Error", "Reaction did not follow a freeze release")
 				return
@@ -330,7 +333,7 @@ channel.OnClientEvent:Connect(function(target: Player?, move: string, offset: Ve
 			settled(function()
 				return raiseSpeed > 0 and holdSpeed > 0
 			end, "Missing Shield animation")
-			local expected = runtime.guard.raiseMarkerSeconds / assert(shield.raiseSeconds, "Missing raise time")
+			local expected = runtime.guard.raiseMarkerSeconds / equipment.presentationDefaults.raiseSeconds
 			assert(math.abs(raiseSpeed - expected) < 0.001 and holdSpeed == 1, "Shield playback changed")
 			channel:FireServer("GuardReady")
 		end
@@ -495,6 +498,7 @@ local function run()
 				return guardReady and character:GetAttribute("ShieldGuarding") == true
 			end, "Defender did not raise guard")
 		end
+		local before = b.Position
 		accepted = nil
 		table.clear(freezes)
 		table.clear(releases)
@@ -534,8 +538,10 @@ local function run()
 			assert((freezes[player] or 0) == trial.hits, role .. " freeze count. " .. summary)
 			assert(#(releases[player] or {}) == trial.hits, role .. " still frozen. " .. summary)
 		end
-		assert(#movement == trial.hits, "Post-freeze movement count. " .. summary)
+		assert(#movement == (if trial.guard then 0 else trial.hits), "Post-freeze movement count. " .. summary)
 		if trial.guard then
+			local travel = (b.Position - before) * Vector3.new(1, 0, 1)
+			assert(travel.Magnitude < 0.1, "Block moved the defender. " .. summary)
 			assert(character:GetAttribute("ShieldGuarding") == true, "Guard dropped. " .. summary)
 			blocks += trial.hits
 		end
@@ -549,7 +555,7 @@ local function run()
 			local tuning = runtime.swordReaction[move]
 			local blocked = trial.guard == true
 			assert(reports[i].sequence == starts[cut].sequence, summary)
-			assert(movement[i] == (if blocked then "ShieldGroundSlide" else "CombatLaunchForce"), summary)
+			assert(blocked or movement[i] == "CombatLaunchForce", summary)
 			assert(
 				hit.sequence == reports[i].sequence and hit.hitId == reaction.hitId
 					and (i == 1 or hit.hitId > hits[i - 1].hitId)
@@ -557,14 +563,14 @@ local function run()
 					and reaction.character == character and hit.blocked == blocked,
 				summary
 			)
-			local velocity = if blocked then Vector3.new(0, 0, -(28 + 4 * blocks))
+			local velocity = if blocked then Vector3.zero
 				else Vector3.new(0, lift * tuning.liftScale, -planar * tuning.planarScale)
 			if not blocked then
 				assert(math.abs(reaction.controlSeconds - control * tuning.controlScale) < 0.001, summary)
 				assert(math.abs(reaction.landingRecoverySeconds - recovery * tuning.recoveryScale) < 0.001, summary)
 			end
 			assert(
-				reaction.reactionType == (if blocked then "ShieldSlide" else "Launch")
+				reaction.reactionType == (if blocked then "ShieldBlock" else "Launch")
 					and (reaction.launchVelocity - velocity).Magnitude < 0.15
 					and reaction.launchVelocity == hit.launchVelocity,
 				summary .. "  Unexpected velocity " .. tostring(reaction.launchVelocity)

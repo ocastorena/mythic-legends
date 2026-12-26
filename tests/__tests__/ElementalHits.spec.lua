@@ -38,21 +38,18 @@ describe("ElementalHits", function()
 		end
 	)
 
-	it(
-		"keeps Shield slides unscaled and prevents every new effect/refund on paid blocks",
-		function()
-			for id in Effects do
-				local attacker, target = state(), state()
-				attacker.strength = 2
-				CombatState.ApplyNegative(attacker, 0, "light_weaken", Effects.light_weaken)
-				CombatState.ApplyNegative(target, 0, "fire_burn", Effects.fire_burn)
-				local retained = CombatState.GetEffect(target, 0)
-				expect(ElementalHits.ApplyAcceptedHit(attacker, target, 0, id, true)).toBe(1)
-				expect(attacker.strength).toBe(2)
-				expect(CombatState.GetEffect(target, 0)).toEqual(retained)
-			end
+	it("prevents every new effect and restoration on paid blocks", function()
+		for id in Effects do
+			local attacker, target = state(), state()
+			attacker.strength = 2
+			CombatState.ApplyNegative(attacker, 0, "light_weaken", Effects.light_weaken)
+			CombatState.ApplyNegative(target, 0, "fire_burn", Effects.fire_burn)
+			local retained = CombatState.GetEffect(target, 0)
+			expect(ElementalHits.ApplyAcceptedHit(attacker, target, 0, id, true)).toBe(1)
+			expect(attacker.strength).toBe(2)
+			expect(CombatState.GetEffect(target, 0)).toEqual(retained)
 		end
-	)
+	end)
 
 	it(
 		"applies Air before outgoing Light while leaving the target's existing timed effect intact",

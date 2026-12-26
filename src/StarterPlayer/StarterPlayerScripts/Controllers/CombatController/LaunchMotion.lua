@@ -94,27 +94,4 @@ function LaunchMotion.InfluenceStep(
 	return planar * (math.cos(turn) - 1) + planar:Cross(Vector3.yAxis) * math.sin(turn)
 end
 
--- Integral of full speed followed by a smoothstep brake, in normalized time.
-local function slideDistance(t: number, fullFraction: number): number
-	if t <= fullFraction then
-		return t
-	end
-	local u = (t - fullFraction) / (1 - fullFraction)
-	return fullFraction + (1 - fullFraction) * (u - u ^ 3 + 0.5 * u ^ 4)
-end
-
-function LaunchMotion.SlideScale(
-	elapsed: number,
-	duration: number,
-	dt: number,
-	fullFraction: number
-): number
-	if dt <= 0 or elapsed >= duration then
-		return 0
-	end
-	local from = slideDistance(elapsed / duration, fullFraction)
-	local to = slideDistance(math.min(1, (elapsed + dt) / duration), fullFraction)
-	return (to - from) * duration / dt
-end
-
 return table.freeze(LaunchMotion)

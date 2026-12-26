@@ -52,7 +52,7 @@ local BRACE: Pose = {
 	RightAnkle = turn(51, 0, -22),
 }
 
--- The raise reaches its extension on GuardRaised, then settles at the elbow.
+-- The marker times the arm extension only. The field is already up.
 local EXTEND = table.clone(BRACE)
 EXTEND.Waist = turn(-20, -10, -3)
 EXTEND.Neck = turn(14, 29, 3)
@@ -68,10 +68,10 @@ INHALE.Neck = turn(10, 25, 3)
 INHALE.LeftShoulder = turn(72, -4, -7)
 INHALE.RightElbow = turn(59, 6, -14)
 
--- Absolute block keys keep the forced slide from picking up a running stride.
+-- Keep the pelvis centered over the same spot through recoil and break.
 -- The elbow folds back under the blow while the rear leg takes the weight.
 local CATCH = table.clone(BRACE)
-CATCH.Root = CFrame.new(0, -0.57, 0.14) * turn(0, -27, 0)
+CATCH.Root = CFrame.new(0, -0.57, 0) * turn(0, -27, 0)
 CATCH.Waist = turn(-5, -9, -8)
 CATCH.Neck = turn(-6, 28, 6)
 CATCH.LeftShoulder = turn(51, -1, -10)
@@ -86,7 +86,7 @@ CATCH.RightHip = turn(24, 24, 25)
 CATCH.RightKnee = turn(-83, 0, 0)
 CATCH.RightAnkle = turn(55, -3, -32)
 
--- Stay low as the arm drives the shield forward again and the skid brakes.
+-- Stay low as the arm drives the shield forward again.
 local DRIVE = table.clone(EXTEND)
 DRIVE.Root = CFrame.new(0, -0.44, 0) * turn(0, -23, 0)
 DRIVE.Waist = turn(-23, -9, -3)
@@ -100,7 +100,7 @@ DRIVE.RightAnkle = turn(59, -2, -22)
 
 -- Losing the final charge opens the arms and rocks the chest back.
 local BREAK = table.clone(CATCH)
-BREAK.Root = CFrame.new(0, -0.63, 0.21) * turn(0, -9, 0)
+BREAK.Root = CFrame.new(0, -0.63, 0) * turn(0, -9, 0)
 BREAK.Waist = turn(21, -11, 8)
 BREAK.Neck = turn(-8, 16, -5)
 BREAK.LeftShoulder = turn(15, 8, -62)

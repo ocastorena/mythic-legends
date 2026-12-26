@@ -8,7 +8,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local RemoteUtil = require(ServerScriptService.Infrastructure.RemoteUtil)
-local TweenService = game:GetService("TweenService")
 
 local infrastructure = ServerScriptService:WaitForChild("Infrastructure")
 local RateLimiter = require(infrastructure:WaitForChild("RateLimiter"))
@@ -25,7 +24,6 @@ local ArenaBounds = require(script.ArenaBounds)
 local CombatMath = require(script.CombatMath)
 local SwordContact = require(ReplicatedStorage.Shared.SwordContact)
 local SwordSight = require(ReplicatedStorage.Shared.SwordSight)
-local ShieldPressure = require(ReplicatedStorage.Shared.ShieldPressure)
 local CombatState = require(script.CombatState)
 local ElementalHits = require(script.ElementalHits)
 local EarthLanding = require(script.EarthLanding)
@@ -66,8 +64,6 @@ local DEFAULT_ARENA_HEIGHT_ALLOWANCE = 20
 local SHIELD_BUBBLE_NAME = "ShieldBubble"
 local guard = CombatRuntimeConfiguration.guard
 
-type ImpactReactionType = Types.CombatReactionType
-
 type CombatRuntime = {
 	accounting: CombatState.State,
 	immunity: KnockbackImmunity.Window?,
@@ -87,7 +83,6 @@ local runtimes: { [Player]: CombatRuntime } = {}
 local playerLifecycles: { [Player]: PlayerLifecycle } = {}
 local nextHitId = 0
 local serviceTrove: TroveInstance?
-local shieldTweens: { [Model]: Tween } = {}
 local loadoutLimiter: RateLimiter.RateLimiter?
 local guardLimiter = RateLimiter.new(16, 8)
 local startAttackLimiter = RateLimiter.new(8, 4)
@@ -164,14 +159,6 @@ local function restoreMovement(runtime: CombatRuntime)
 end
 
 local function clearShieldBubble(character: Model?)
-	if character then
-		local tween = shieldTweens[character]
-		if tween then
-			shieldTweens[character] = nil
-			tween:Cancel()
-			tween:Destroy()
-		end
-	end
 	local bubble = character and character:FindFirstChild(SHIELD_BUBBLE_NAME)
 	if bubble then
 		bubble:Destroy()
@@ -179,13 +166,12 @@ local function clearShieldBubble(character: Model?)
 end
 
 local function createShieldBubble(character: Model, root: BasePart)
-	clearShieldBubble(character)
 	local bubble = Instance.new("Part")
 	bubble.Name = SHIELD_BUBBLE_NAME
 	bubble.Shape = Enum.PartType.Ball
-	bubble.Size = Vector3.one
+	-- The entire guard surface is queryable as soon as the server accepts Begin.
+	bubble.Size = Vector3.one * guard.diameterStuds
 	bubble.CFrame = root.CFrame
-	-- Preserve the blade sweep's original contact curve. Each client draws its own shell.
 	bubble.Transparency = 1
 	bubble.CastShadow = false
 	bubble.Anchored = false
@@ -200,17 +186,6 @@ local function createShieldBubble(character: Model, root: BasePart)
 	weld.Part0 = root
 	weld.Part1 = bubble
 	weld.Parent = bubble
-	local tween = TweenService:Create(
-		bubble,
-		TweenInfo.new(
-			guard.contactExpansionSeconds,
-			Enum.EasingStyle.Back,
-			Enum.EasingDirection.Out
-		),
-		{ Size = Vector3.one * guard.diameterStuds }
-	)
-	shieldTweens[character] = tween
-	tween:Play()
 end
 
 local function snapshotLoadout(player: Player): LoadoutRequests.Snapshot
@@ -231,14 +206,11 @@ end
 
 local function shieldTuning(profile: Types.EquipmentProfile): CombatState.ShieldTuning?
 	local capacity = profile.shieldCapacity
-	local raise, raiseTimeout = profile.raiseSeconds, profile.raiseTimeoutSeconds
 	local lower, lowerTimeout = profile.lowerSeconds, profile.lowerTimeoutSeconds
-	if not capacity or not raise or not raiseTimeout or not lower or not lowerTimeout then
+	if not capacity or not lower or not lowerTimeout then
 		return nil
 	end
 	return {
-		raiseSeconds = raise,
-		raiseTimeoutSeconds = raiseTimeout,
 		lowerSeconds = lower,
 		lowerTimeoutSeconds = lowerTimeout,
 	}
@@ -384,12 +356,20 @@ local function handleGuardRequest(player: Player, input: unknown)
 	then
 		return
 	end
-	if action ~= "Begin" and action ~= "Raised" and action ~= "Release" and action ~= "Lowered" then
+	if action ~= "Begin" and action ~= "Release" and action ~= "Lowered" then
 		return
 	end
-	-- Release/finish are idempotent cleanup, including when other guard messages are limited.
-	if (action == "Begin" or action == "Raised") and not guardLimiter:Allow(player) then
-		return
+	-- Only a fresh Begin can create protection. Cleanup still works while limited.
+	if action == "Begin" then
+		local lastRequest = character:GetAttribute("GuardRequestSequence")
+		if type(lastRequest) == "number" and sequence <= lastRequest then
+			return
+		end
+		if not guardLimiter:Allow(player) then
+			character:SetAttribute("GuardRejectedSequence", sequence)
+			character:SetAttribute("GuardRequestSequence", sequence)
+			return
+		end
 	end
 	local now = os.clock()
 	local runtime = refreshRuntime(player, now)
@@ -403,15 +383,14 @@ local function handleGuardRequest(player: Player, input: unknown)
 		if accepted then
 			runtime.guardShield = shield
 			SwingAuthorization.Clear(runtime.attacks)
-		end
-		if not accepted then
+		else
 			character:SetAttribute("GuardRejectedSequence", sequence)
 		end
 		character:SetAttribute("GuardRequestSequence", sequence)
 	elseif action == "Release" then
 		CombatState.ReleaseGuard(runtime.accounting, now, sequence, false)
 	else
-		CombatState.Marker(runtime.accounting, now, sequence, action)
+		CombatState.Lowered(runtime.accounting, now, sequence)
 	end
 	publishRuntime(player, runtime, now)
 end
@@ -545,8 +524,6 @@ local function sendImpact(
 	targetCharacter: Model,
 	launchVelocity: Vector3,
 	controlSeconds: number,
-	reactionType: ImpactReactionType,
-	slideDurationSeconds: number,
 	maximumReactionSeconds: number,
 	landingRecoverySeconds: number,
 	airTrailSeconds: number,
@@ -566,8 +543,7 @@ local function sendImpact(
 		-- Preserve the reaction payload for clients that still read launch spin.
 		angularVelocity = Vector3.zero,
 		controlSeconds = controlSeconds,
-		reactionType = reactionType,
-		slideDurationSeconds = slideDurationSeconds,
+		reactionType = if blocked then "ShieldBlock" else "Launch",
 		maximumReactionSeconds = maximumReactionSeconds,
 		landingRecoverySeconds = landingRecoverySeconds,
 	}
@@ -692,24 +668,13 @@ local function applySwordHit(
 		return
 	end
 
-	local directionDelta = targetRoot.Position - attackerRoot.Position
-	local planar = Vector3.new(directionDelta.X, 0, directionDelta.Z)
-	local attackerFacing =
-		Vector3.new(attackerRoot.CFrame.LookVector.X, 0, attackerRoot.CFrame.LookVector.Z)
-	local direction = if planar.Magnitude > 0.001
-		then planar.Unit
-		elseif attackerFacing.Magnitude > 0.001 then attackerFacing.Unit
-		else Vector3.zAxis
 	local blocked = false
-	local launchVelocity: Vector3
-	local controlSeconds: number
-	local reactionType: ImpactReactionType = "Launch"
-	local slideDurationSeconds = 0
+	local launchVelocity = Vector3.zero
+	local controlSeconds = 0
 	local maximumReactionSeconds = 0
 	local landingRecoverySeconds = 0
 	local airTrailSeconds = 0
 	local _, shieldProfile = getGuardProfile(target)
-	local pressure = 0
 	if
 		targetRuntime.accounting.protecting
 		and shieldProfile
@@ -721,16 +686,17 @@ local function applySwordHit(
 			getNumber(shieldProfile.blockArcDegrees, 110, 0, 360)
 		)
 	then
-		blocked, pressure = CombatState.Block(targetRuntime.accounting, now)
+		blocked = CombatState.Block(targetRuntime.accounting, now)
 	end
-	if blocked and shieldProfile then
-		reactionType = "ShieldSlide"
-		launchVelocity = direction
-			* getNumber(shieldProfile.slideKnockback, 28, 0, 100)
-			* ShieldPressure.SlideScale(pressure)
-		controlSeconds = 0
-		slideDurationSeconds = getNumber(shieldProfile.slideDurationSeconds, 0.32, 0.08, 0.75)
-	else
+	if not blocked then
+		local directionDelta = targetRoot.Position - attackerRoot.Position
+		local planar = Vector3.new(directionDelta.X, 0, directionDelta.Z)
+		local attackerFacing =
+			Vector3.new(attackerRoot.CFrame.LookVector.X, 0, attackerRoot.CFrame.LookVector.Z)
+		local direction = if planar.Magnitude > 0.001
+			then planar.Unit
+			elseif attackerFacing.Magnitude > 0.001 then attackerFacing.Unit
+			else Vector3.zAxis
 		local horizontalMultiplier = ElementalHits.ApplyAcceptedHit(
 			runtime.accounting,
 			targetRuntime.accounting,
@@ -760,8 +726,7 @@ local function applySwordHit(
 		now,
 		immunity
 	)
-	-- The final paid block still slides and grants immunity even though its cost has
-	-- already removed protection. Publishing immediately prevents any extra free block.
+	-- A paid block always absorbs the hit and grants immunity, including on break.
 	publishRuntime(target, targetRuntime, now)
 	publishRuntime(player, runtime, now)
 	sendImpact(
@@ -770,8 +735,6 @@ local function applySwordHit(
 		targetCharacter,
 		launchVelocity,
 		controlSeconds,
-		reactionType,
-		slideDurationSeconds,
 		maximumReactionSeconds,
 		landingRecoverySeconds,
 		airTrailSeconds,
@@ -1142,17 +1105,16 @@ function CombatService.Start()
 					handleHitReport(player, report)
 				end
 			end
-			-- A marker can arrive just before its minimum. Publish on the first eligible
+			-- Lowered can arrive just before its minimum. Publish on the first eligible
 			-- frame instead of waiting up to another full state observation interval.
 			local state = runtime.accounting
 			local shield = state.shield
-			if state.queuedMarker and shield then
-				local minimum = if state.phase == "Raising"
-					then shield.raiseSeconds
-					else shield.lowerSeconds
-				if now >= state.phaseStartedAt + minimum then
-					refreshRuntime(player, now)
-				end
+			if
+				state.queuedMarker
+				and shield
+				and now >= state.phaseStartedAt + shield.lowerSeconds
+			then
+				refreshRuntime(player, now)
 			end
 		end
 		stateAccumulator += deltaTime

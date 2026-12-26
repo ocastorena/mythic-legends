@@ -3,15 +3,11 @@
 -- Pure, mutable combat accounting. Callers own character eligibility and hit authorization.
 
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
-local ShieldPressure = require(game:GetService("ReplicatedStorage").Shared.ShieldPressure)
 
-export type Phase = "Lowered" | "Raising" | "Guarding" | "Lowering"
-export type Marker = "Raised" | "Lowered"
+export type Phase = "Lowered" | "Guarding" | "Lowering"
 export type Tuning = { capacity: number?, rechargeSeconds: number }
 export type AttackTuning = { cooldownSeconds: number, durationSeconds: number }
 export type ShieldTuning = {
-	raiseSeconds: number,
-	raiseTimeoutSeconds: number,
 	lowerSeconds: number,
 	lowerTimeoutSeconds: number,
 }
@@ -67,11 +63,7 @@ local function isFinite(value: unknown): boolean
 end
 
 local function validShield(tuning: ShieldTuning): boolean
-	return isFinite(tuning.raiseSeconds)
-		and isFinite(tuning.raiseTimeoutSeconds)
-		and tuning.raiseSeconds >= 0
-		and tuning.raiseTimeoutSeconds >= tuning.raiseSeconds
-		and isFinite(tuning.lowerSeconds)
+	return isFinite(tuning.lowerSeconds)
 		and isFinite(tuning.lowerTimeoutSeconds)
 		and tuning.lowerSeconds >= 0
 		and tuning.lowerTimeoutSeconds >= tuning.lowerSeconds
@@ -149,29 +141,13 @@ function CombatState.Advance(state: State, now: number)
 
 		local shield = state.shield
 		local transitionAt: number? = nil
-		if shield and (state.phase == "Raising" or state.phase == "Lowering") then
-			local isRaising = state.phase == "Raising"
-			local minimum = if isRaising then shield.raiseSeconds else shield.lowerSeconds
-			local timeout = if isRaising
-				then shield.raiseTimeoutSeconds
+		if shield and state.phase == "Lowering" then
+			local duration = if state.queuedMarker
+				then shield.lowerSeconds
 				else shield.lowerTimeoutSeconds
-			transitionAt = math.max(
-				at,
-				state.phaseStartedAt + (if state.queuedMarker then minimum else timeout)
-			)
+			transitionAt = math.max(at, state.phaseStartedAt + duration)
 			if transitionAt <= at or sameInstant(transitionAt, at) then
-				if isRaising then
-					if state.queuedMarker and state.strength >= 1 then
-						state.phase = "Guarding"
-						state.phaseStartedAt = at
-						state.protecting = true
-						state.queuedMarker = false
-					else
-						startLowering(state, at, true)
-					end
-				else
-					finishLowering(state, at)
-				end
+				finishLowering(state, at)
 				continue
 			end
 		end
@@ -190,12 +166,7 @@ function CombatState.Advance(state: State, now: number)
 			then effect.shieldDrainPerSecond or 0
 			else 0
 		local reachesMinimum = false
-		if
-			burnRate > 0
-			and shield
-			and state.phase ~= "Lowered"
-			and (state.phase ~= "Lowering" or state.protecting)
-		then
+		if burnRate > 0 and shield and state.protecting then
 			local crossingAt = at + math.max(0, state.strength - 1) / burnRate
 			-- Repeated integrations can place the same mathematical boundary a few machine
 			-- steps apart. Normalize that arithmetic tie, not a gameplay grace interval.
@@ -516,33 +487,21 @@ function CombatState.BeginGuard(
 		return false
 	end
 	state.shield = {
-		raiseSeconds = tuning.raiseSeconds,
-		raiseTimeoutSeconds = tuning.raiseTimeoutSeconds,
 		lowerSeconds = tuning.lowerSeconds,
 		lowerTimeoutSeconds = tuning.lowerTimeoutSeconds,
 	}
 	state.guardSequence = sequence
-	state.phase = "Raising"
+	-- A hit processed at this same instant must already see protection.
+	state.phase = "Guarding"
 	state.phaseStartedAt = at
-	state.protecting = false
+	state.protecting = true
 	state.queuedMarker = false
-	CombatState.Advance(state, at)
 	return true
 end
 
-function CombatState.Marker(state: State, now: number, sequence: number, marker: Marker): boolean
+function CombatState.Lowered(state: State, now: number, sequence: number): boolean
 	CombatState.Advance(state, now)
-	if
-		not isFinite(now)
-		or sequence ~= state.guardSequence
-		or (marker ~= "Raised" and marker ~= "Lowered")
-	then
-		return false
-	end
-	if
-		(marker == "Raised" and state.phase ~= "Raising")
-		or (marker == "Lowered" and state.phase ~= "Lowering")
-	then
+	if not isFinite(now) or sequence ~= state.guardSequence or state.phase ~= "Lowering" then
 		return false
 	end
 	state.queuedMarker = true
@@ -563,25 +522,20 @@ function CombatState.ReleaseGuard(state: State, now: number, sequence: number?, 
 	CombatState.Advance(state, state.lastUpdatedAt)
 end
 
-function CombatState.Block(state: State, now: number): (boolean, number)
+function CombatState.Block(state: State, now: number): boolean
 	CombatState.Advance(state, now)
-	local shield = state.shield
-	if not isFinite(now) or not shield or not state.protecting then
-		return false, 0
+	if not isFinite(now) or not state.shield or not state.protecting then
+		return false
+	end
+	local paid = state.strength >= 1
+	if paid then
+		state.strength -= 1
 	end
 	if state.strength < 1 then
 		startLowering(state, state.lastUpdatedAt, true)
 		CombatState.Advance(state, state.lastUpdatedAt)
-		return false, 0
 	end
-	-- Use pre-impact strength so the last block gets the strongest slide.
-	local pressure = ShieldPressure.Level(state.strength, state.capacity)
-	state.strength -= 1
-	if state.strength < 1 then
-		startLowering(state, state.lastUpdatedAt, true)
-		CombatState.Advance(state, state.lastUpdatedAt)
-	end
-	return true, pressure
+	return paid
 end
 
 return table.freeze(CombatState)

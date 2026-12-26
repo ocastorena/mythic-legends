@@ -16,10 +16,6 @@ function ShieldPressure.Level(strength: number, capacity: number): number
 	return math.clamp((capacity - available) / (capacity - 1), 0, 1)
 end
 
-function ShieldPressure.SlideScale(level: number): number
-	return guard.freshSlideFraction + (1 - guard.freshSlideFraction) * level
-end
-
 function ShieldPressure.Color(level: number): Color3?
 	return if level >= 1 then guard.criticalColor elseif level > 0 then guard.wornColor else nil
 end
