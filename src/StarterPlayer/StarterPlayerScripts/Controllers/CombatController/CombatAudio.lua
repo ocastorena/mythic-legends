@@ -14,8 +14,7 @@ local CombatAudio = {}
 local mix = CombatRuntime.combatMix
 type Cue = CombatRuntime.ImpactCue | SharedTypes.SwordMove
 
--- Only the server-confirmed outcome can select a strike or break. The
--- animation and early client contact have their own, much lighter sounds.
+-- A swing can play locally. Only the server-confirmed outcome selects an impact.
 function CombatAudio.Impact(
 	move: unknown,
 	blocked: boolean,
@@ -36,7 +35,7 @@ function CombatAudio.Group(cue: Cue): string
 		return "swing"
 	elseif cue == "land" or cue == "softLand" then
 		return "land"
-	elseif cue == "contact" or cue == "launch" then
+	elseif cue == "launch" then
 		return cue
 	end
 	return "hit"

@@ -42,7 +42,7 @@ local swordReaction: { [SharedTypes.SwordMove]: SwordReaction } = {
 
 export type ContactCue = "hit" | "sweepHit" | "finisherHit" | "block" | "exhausted"
 export type CameraKick = ContactCue | "land"
-export type ImpactCue = CameraKick | "contact" | "launch" | "softLand"
+export type ImpactCue = CameraKick | "launch" | "softLand"
 type KickProfile = { read durationSeconds: number, read kickStuds: number }
 export type AudioLayer = {
 	read asset: string?,
@@ -100,7 +100,6 @@ local swingAudio: { [SharedTypes.SwordMove]: { AudioLayer } } = {
 }
 
 local impactAudio: { [ImpactCue]: { AudioLayer } } = {
-	contact = { layer(nil, 0.22, 0.29, 0.075, 1.65) },
 	hit = {
 		layer(nil, 0.221, 0.5, 0.34, 1.41),
 		layer(PUNCH, 0.019, 0.314, 0.38, 1.16),
@@ -231,9 +230,12 @@ return FreezeUtil.DeepFreeze({
 	hitStop = {
 		blockSeconds = BLOCK_PAUSE_SECONDS,
 		maxPauses = 2,
-		followThroughSpeed = 0.4,
-		maxWaitSeconds = 0.22,
-		recoverySpeed = 1.25,
+		-- Animation only. Keep the edge moving a little while awaiting the result.
+		pendingSpeed = 0.12,
+		-- Allow for network dispatch and animation frames beyond measured ping.
+		replyAllowanceSeconds = 0.09,
+		maxWaitSeconds = 0.30,
+		maxRecoverySpeed = 1.9,
 	},
 	-- Keep contact short and leave most of the camera travel to the fighters' separation.
 	impactCamera = {

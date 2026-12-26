@@ -394,7 +394,7 @@ local function ripple(
 end
 
 -- Two separated wisps pass the blade. Leave the center empty to distinguish
--- immunity from a solid strike, a contact glint or a circular Shield ripple.
+-- immunity from a solid strike or a circular Shield ripple.
 function ImpactBurst.Glance(owner: Trove.Trove, position: Vector3)
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -556,40 +556,6 @@ local function directionToAttacker(part: BasePart, attacker: Model?): Vector3
 		end
 	end
 	return part.CFrame.LookVector
-end
-
--- The local blade tap is intentionally independent of server confirmation.
-function ImpactBurst.Glint(owner: Trove.Trove, position: Vector3)
-	local camera = workspace.CurrentCamera
-	if not camera or (camera.CFrame.Position - position).Magnitude > 140 then
-		return
-	end
-	local scope = owner:Extend()
-	local root = scope:Add(Instance.new("Attachment"))
-	root.Name = "ContactGlint"
-	root.Parent = workspace.Terrain
-	root.WorldCFrame = CFrame.new(position) * camera.CFrame.Rotation * CFrame.Angles(0, 0, 0.48)
-	local stroke = strokeBuilder(root, 1, nil)
-	local strokes: { Stroke } = {}
-	for i = 0, 3 do
-		table.insert(strokes, stroke(90 * i, if i % 2 == 0 then 0.98 else 0.58, 0.24, SPARK))
-	end
-	local reduced = isReduced()
-	local function draw(t: number)
-		for _, glint in strokes do
-			glint(t ^ 3, 1 - 0.56 * (1 - t) ^ 3, (1 - t) ^ 2)
-		end
-	end
-	draw(if reduced then 0.38 else 0)
-	local elapsed = 0
-	scope:Connect(RunService.Heartbeat, function(dt: number)
-		elapsed += dt
-		if elapsed >= 0.09 then
-			owner:Remove(scope)
-		elseif not reduced then
-			draw(elapsed / 0.09)
-		end
-	end)
 end
 
 function ImpactBurst.Play(

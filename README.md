@@ -237,12 +237,22 @@ Jump facing away from a defender at 4 studs and attack, both as an opener and as
 linked sweep. The jump must keep its normal arc. Landing must cause no contact report,
 impact, reaction, pause or Shield cost.
 Both owners must pause for about 33/50/67 ms across the three unblocked cuts and 50 ms
-for a block, allowing for frame timing. The trial measures
-root and hand drift, checks that launches begin after release and that blocked hits
-leave the defender in place. A miss must produce no pause.
+for a block, allowing for frame timing. The trial logs the time from the first local
+report to the matching server reply, the delay from reply to freeze and the sword's
+clip position at contact and freeze. With simulated latency, check that the blade
+keeps moving slightly until confirmation. The trial also measures root and hand drift,
+checks that launches begin after release and that blocked hits leave the defender
+in place. A miss must produce no pause.
 Set `gamepadTrial` to `true` in the Command Bar copy to exercise the controller attack and
 guard actions without virtual touch input or a phone preset.
 Wait for the temporary `Workspace.Runtime.SwordMovesTrial` script to clear before saving.
+
+To check a rejected contact separately, simulate 75 ms of delay each way with two
+clients. Start four studs apart. In a disposable test server, move the defender 18
+studs farther away 80 ms after the server receives the start of the cut being
+tested. Turn away for preceding cuts. Verify the attacker saw contact and the
+report arrived after separation. The blade should resume without a freeze, strike
+sound, burst, launch or Shield charge spent. Restore the network settings afterward.
 
 ### Studio Shield pressure check
 

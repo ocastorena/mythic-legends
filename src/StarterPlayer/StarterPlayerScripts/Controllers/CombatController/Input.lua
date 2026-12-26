@@ -834,16 +834,7 @@ function Input.Start()
 				PresentationBus.Fire("ImmuneContact", hit.character, nil, hit.userId, hit.point)
 				return
 			end
-			-- A single quiet tap and glint keep a crowded swing from sounding
-			-- like multiple confirmed hits before the server replies.
-			if next(reported) == nil then
-				PresentationBus.Fire(
-					"LocalContact",
-					hit.character,
-					profile.impactSoundId,
-					hit.point
-				)
-			end
+			local first = next(reported) == nil
 			reported[hit.userId] = hit.character
 			pending[hit.character] = hit
 			local hitReport: SharedTypes.CombatHitReport = {
@@ -854,6 +845,16 @@ function Input.Start()
 				contact = hit.anchor,
 			}
 			reportHit:FireServer(hitReport)
+			if first then
+				-- Pending contact is only a playback hint. Never choose an impact here.
+				PresentationBus.Fire(
+					"LocalContact",
+					hit.character,
+					sequence,
+					hit.userId,
+					os.clock()
+				)
+			end
 		end
 
 		-- Activation is charged by the server immediately, including a swing that misses.
@@ -915,7 +916,8 @@ function Input.Start()
 			reported,
 			character,
 			endTime,
-			attackLockedUntil
+			attackLockedUntil,
+			(profile.reachStuds or 0) + (profile.serverToleranceStuds or 0)
 		)
 		local drawing = markers ~= nil
 		if drawing then
@@ -977,6 +979,13 @@ function Input.Start()
 				started = true
 			end
 			if started then
+				-- Easing an isolated contact must never buy more time to hit a late arrival.
+				endTime = HitStop.SampleLimit(
+					previousTime,
+					currentTime,
+					endTime,
+					track.Speed / swordSpeed
+				)
 				local startGrip, endGrip, firstAlpha, lastAlpha = MeleeHitbox.ClipSweep(
 					previousGrip,
 					currentGrip,

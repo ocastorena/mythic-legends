@@ -527,10 +527,10 @@ selected again. Preserve existing Shield strength and timing rules.
    player. Within a frame order reports by sample, contact distance, root distance and user ID.
    Both client and server use `SwordSight` to check scenery. Player bodies, accessories and
    guard bubbles are excluded from the ray so they cannot obstruct another player's contact.
-5. On first local contact the attacker sees one glint on the sampled blade and hears one quiet
-   tap. Send a separate `HitReport` per touched player using the same swing sequence. Remember
+5. Send a separate `HitReport` per touched player using the same swing sequence. Remember
    user IDs across samples and frames so repeated limb or bubble contact sends no further
-   reports. The glint position stays local. For each opponent,
+   reports. The first report gives `HitStop` a local timestamp for sword playback only.
+   For each opponent,
    [SwordContact](../src/ReplicatedStorage/Shared/SwordContact.lua) expresses the blade
    point in the sampled limb or bubble pose and clamps it to that volume. Only this
    part-relative hint accompanies the report. No pose history is transmitted.
@@ -571,7 +571,7 @@ or sweep the character also publishes `KnockbackFollowUpUserId`, `KnockbackFollo
 and `KnockbackFollowUpAt`. The attacking client may sample the target as eligible at that
 time only when its current cut links to that exact swing. Otherwise it still tests immune
 bodies and active bubbles for a local glance using the same geometry and sight rules. A glance
-plays once per opponent per swing, without a report, contact tap or hit-stop. It leaves the
+plays once per opponent per swing, without a report, impact sound or hit-stop. It leaves the
 target eligible for a later sample after immunity expires. Never interpolate an immune pose
 into a hittable one. At expiry use the current endpoint, independent of the Player flag.
 
@@ -813,7 +813,7 @@ connected-player launch behavior still needs multiplayer verification with appro
   `SwingSound` marker and the blade trail clock share a single trigger. The sweep
   and finisher start their sounds when their procedural cuts begin. A missing
   ribbon does not silence the swing. The mounted legacy `SwordSlash` stays silent.
-  Swings use a separate mix from the attacker's brief local contact tap and confirmed hits.
+  Swings use a separate mix from confirmed hits and blocks.
 - Only a confirmed impact triggers the full sound and burst, once per target character and hit
   ID. The accepted move selects the blade and punch layers. A block replaces them with
   a short metallic ping and thump. The last block drops the pitch and shatters as the
@@ -847,9 +847,15 @@ connected-player launch behavior still needs multiplayer verification with appro
   on release. A trade gives the incoming reaction priority. Other clients hold only the
   displayed pose. Impact sounds, bursts and camera feedback start on confirmation.
 - `HitStop` separates consecutive attacker pauses with an advancing frame and caps them
-  at two per swing. Every eligible defender gets a full pause. Pending blade reports can
-  slow the follow-through to 40% for up to 220 ms, then recover at 125%. Keep listening
-  briefly after the clip for replies matching a reported character and swing sequence.
+  at two per swing. Every eligible defender gets a full pause. Keep listening briefly
+  after the clip for replies matching a reported character, user ID and swing sequence.
+- From the first local report, the sword track can ease to 12% speed for the measured
+  ping plus 90 ms of scheduling allowance, capped at 300 ms. A reply ends the wait early.
+  Keep the active arc at full speed while another nearby player could be hit. During
+  slowdown, spend the normal sampling budget and clip both blade and target poses to
+  its end. Subsequent reports cannot extend the wait. A confirmed impact, resolution
+  of all reports as immune, or timeout ends the slowdown. Recover the lost motion at
+  up to 190% speed without rewinding. A timeout alone produces no impact or pause.
   The next attack or guard clears the previous listener. Report, cooldown, immunity
   and Shield timers keep their original deadlines.
 - The confirmed impact carries the target character, hit ID, accepted swing's `move` and

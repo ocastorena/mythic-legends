@@ -27,7 +27,7 @@ describe("Combat audio", function()
 		expect(CombatAudio.Impact("exhausted", false, true)).toBe("hit")
 	end)
 
-	it("keeps swishes and early taps out of the confirmed impact mix", function()
+	it("keeps swishes out of the confirmed impact mix", function()
 		for _, move in moves do
 			expect(CombatAudio.Group(move)).toBe("swing")
 			for _, layer in config.swingAudio[move] do
@@ -45,7 +45,6 @@ describe("Combat audio", function()
 				end
 			end
 		end
-		expect(CombatAudio.Group("contact")).toBe("contact")
 		expect(CombatAudio.Group("block")).toBe("hit")
 		expect(CombatAudio.Group("exhausted")).toBe("hit")
 	end)
@@ -100,12 +99,10 @@ describe("Combat audio", function()
 		expect(reset).toBe(1)
 	end)
 
-	it("keeps the early tap shorter and quieter than a confirmed strike", function()
-		local cues = config.impactAudio
-		local tap, edge = cues.contact[1], cues.hit[1]
-		expect(#cues.contact).toBe(1)
-		expect(tap.volume < edge.volume).toBe(true)
-		expect((tap.endSeconds - tap.startSeconds) / tap.playbackSpeed < 0.05).toBe(true)
+	it("has no impact sound for an unconfirmed blade report", function()
+		for cue in config.impactAudio do
+			expect(cue == "contact").toBe(false)
+		end
 	end)
 
 	it("uses a quieter, shorter cut of the landing thud for a light descent", function()

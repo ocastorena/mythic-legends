@@ -1,16 +1,69 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/Controllers/CombatController/HitStop
--- Queue confirmed contacts on the live swing. All participants use the same hold.
+-- An unanswered report can ease the sword. Only an accepted impact can stop a fighter.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
-local tuning = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).hitStop
+local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local tuning = runtime.hitStop
 local HitFreeze = require(script.Parent.HitFreeze)
 local Knockback = require(script.Parent.Knockback)
 local PresentationBus = require(script.Parent.PresentationBus)
 
 local HitStop = {}
+
+function HitStop.WaitSeconds(ping: number): number
+	return math.min(tuning.maxWaitSeconds, math.max(0, ping) + tuning.replyAllowanceSeconds)
+end
+
+-- Spend the normal clip-time budget even when the visible edge slows down.
+-- If the budget ends inside this step, clip both blade and target to that instant.
+function HitStop.SampleLimit(previous: number, current: number, limit: number, rate: number): number
+	if rate <= 0 or rate >= 1 or current <= previous or previous >= limit then
+		return limit
+	end
+	local remaining = limit - previous
+	local spent = (current - previous) / rate
+	if spent >= remaining then
+		return previous + remaining * rate
+	end
+	return current + remaining - spent
+end
+
+-- Recover only the time actually lost to waiting. Low ping should not
+-- accelerate an entire follow-through for a single slowed frame.
+function HitStop.RecoveryRate(waited: number, remaining: number): number
+	if remaining <= 0 or waited <= 0 then
+		return 1
+	end
+	local lost = waited * (1 - tuning.pendingSpeed)
+	return remaining / math.max(remaining / tuning.maxRecoverySpeed, remaining - lost)
+end
+
+local function hasOtherTargets(
+	attacker: Model,
+	reported: { [number]: Model },
+	reach: number
+): boolean
+	-- Leave room for both players to move. This test can only postpone the
+	-- animation change. The actual sweep and server checks decide every hit.
+	local origin = attacker:GetPivot().Position
+	local margin = reach + 2 * runtime.maxContactStepStuds
+	for _, player in Players:GetPlayers() do
+		local target = player.Character
+		if
+			target
+			and target ~= attacker
+			and not reported[player.UserId]
+			and (target:GetPivot().Position - origin).Magnitude <= margin
+		then
+			return true
+		end
+	end
+	return false
+end
 
 function HitStop.Bind(
 	owner: Trove.Trove,
@@ -19,37 +72,59 @@ function HitStop.Bind(
 	reported: { [number]: Model },
 	attacker: Model,
 	contactEnd: number,
-	recoveryEnd: number
+	recoveryEnd: number,
+	reach: number
 )
 	local scope = owner:Extend()
-	local confirmed: { [number]: boolean } = {}
-	-- A single arc can connect with a body and a Shield on different frames.
+	local resolved: { [number]: boolean } = {}
 	local pauses: { number } = {}
 	local played = 0
 	local resumePosition: number? = nil
 	local speed = track.Speed
 	local waitUntil: number? = nil
-	local resolved = false
+	local easedAt: number? = nil
 	local listenUntil = recoveryEnd + tuning.maxWaitSeconds
+
+	local function releaseBlade(now: number)
+		local started = easedAt
+		if started and track.IsPlaying and track.Speed > 0 then
+			easedAt = nil
+			local remaining = (track.Length - track.TimePosition) / speed
+			track:AdjustSpeed(speed * HitStop.RecoveryRate(now - started, remaining))
+		end
+	end
 
 	scope:Connect(PresentationBus.GetEvent(), function(action, character, swing, userId, detail)
 		if
-			(action ~= "SwingImpact" and action ~= "ImmuneContact")
-			or swing ~= sequence
-			or confirmed[userId]
+			swing ~= sequence
+			or not character
+			or reported[userId] ~= character
+			or resolved[userId]
 		then
 			return
 		end
-		if character and reported[userId] == character then
-			confirmed[userId] = true
-			resolved = true
-			if
-				action == "SwingImpact"
-				and type(detail) == "number"
-				and #pauses < tuning.maxPauses
-			then
-				table.insert(pauses, detail)
+		if action == "LocalContact" then
+			-- Once per swing, after the first report. Later targets cannot extend it.
+			if not next(resolved) and not waitUntil and type(detail) == "number" then
+				waitUntil = detail + HitStop.WaitSeconds(Players.LocalPlayer:GetNetworkPing())
 			end
+			return
+		end
+		if action ~= "SwingImpact" and action ~= "ImmuneContact" then
+			return
+		end
+		resolved[userId] = true
+		if action == "ImmuneContact" then
+			-- A glance on one target cannot dismiss another pending report.
+			for id in reported do
+				if not resolved[id] then
+					return
+				end
+			end
+		end
+		waitUntil = nil
+		if action == "SwingImpact" and type(detail) == "number" and #pauses < tuning.maxPauses then
+			table.insert(pauses, detail)
 		end
 	end)
 	scope:Connect(RunService.PreAnimation, function()
@@ -66,14 +141,33 @@ function HitStop.Bind(
 		if HitFreeze.Receiving(attacker) or Knockback.Phase(attacker) then
 			-- In a trade the incoming hit already froze us. Never brake its launch.
 			played = #pauses
+			waitUntil = nil
+			if not HitFreeze.Active(attacker) then
+				releaseBlade(now)
+			end
 			return
 		end
 		if HitFreeze.Active(attacker) then
 			return
 		end
-		-- Freeze immediately on confirmation, even mid-cut. The same track
-		-- resumes blade sampling at its held position. Leave one moving frame
-		-- between confirmations that arrived together.
+		local deadline = waitUntil
+		if deadline and now < deadline and track.IsPlaying then
+			if
+				not easedAt
+				and (
+					track.TimePosition >= contactEnd
+					or not hasOtherTargets(attacker, reported, reach)
+				)
+			then
+				easedAt = now
+				track:AdjustSpeed(speed * tuning.pendingSpeed)
+			end
+			return
+		end
+		waitUntil = nil
+		-- Hold snapshots the release speed. Never resume at the pending rate.
+		releaseBlade(now)
+		-- Separate simultaneous confirmations by one moving animation frame.
 		if
 			played < #pauses
 			and (not track.IsPlaying or (track.TimePosition ~= resumePosition and track.Speed > 0))
@@ -81,28 +175,7 @@ function HitStop.Bind(
 			if HitFreeze.Hold(scope, attacker, pauses[played + 1], nil) then
 				played += 1
 				resumePosition = track.TimePosition
-				return
 			end
-		end
-		if not track.IsPlaying or track.TimePosition < contactEnd then
-			return
-		end
-		-- Keep the blade moving while a report is in flight. Only slow the
-		-- follow-through, after every possible contact has been sampled.
-		if not resolved then
-			if not waitUntil then
-				waitUntil = now + tuning.maxWaitSeconds
-				track:AdjustSpeed(speed * tuning.followThroughSpeed)
-				return
-			end
-			if now < waitUntil then
-				return
-			end
-			resolved = true
-		end
-		if waitUntil then
-			waitUntil = nil
-			track:AdjustSpeed(speed * tuning.recoverySpeed)
 		end
 	end)
 	scope:Add(function()

@@ -398,7 +398,7 @@ function VFX.Start()
 		function(
 			action: string,
 			character: Model,
-			soundId: unknown,
+			_sequence: unknown,
 			value: unknown,
 			detail: unknown
 		)
@@ -409,9 +409,6 @@ function VFX.Start()
 				end
 			elseif action == "ImmuneContact" and typeof(detail) == "Vector3" then
 				ImpactBurst.Glance(lifetime, detail)
-			elseif action == "LocalContact" and typeof(value) == "Vector3" then
-				ImpactBurst.Glint(lifetime, value)
-				play(lifetime, "contact", value, true, 1, soundId)
 			end
 		end
 	)

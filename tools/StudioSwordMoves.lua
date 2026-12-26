@@ -93,14 +93,23 @@ local runtime = require(storage.Shared.Configurations.CombatRuntime)
 local equipment = require(storage.Shared.Configurations.Equipment)
 local profiles = equipment.profiles
 local shield = profiles.wooden_shield
+type Stamp = { time: number, frame: number, position: number }
 type Playback = {
 	track: AnimationTrack,
 	startedAt: number,
 	airborne: boolean,
 	draw: number?,
 	cut: number?,
+	contact: { swing: number, target: Model, sample: Stamp, waitSeconds: number }?,
+	confirmed: Stamp?,
+	frozen: Stamp?,
 }
 local playback: { Playback } = {}
+local frame = 0
+local function stamp(sample: Playback): Stamp
+	return { time = os.clock(), frame = frame, position = sample.track.TimePosition }
+end
+
 local raiseSpeed, holdSpeed = 0, 0
 local function watchPlayback()
 	local character = assert(player.Character, "Missing fighter")
@@ -120,21 +129,47 @@ local function watchPlayback()
 			holdSpeed = track.Speed
 		end
 	end)
-	game:GetService("RunService").PreAnimation:Connect(function()
+	local controller = player.PlayerScripts.Controllers.CombatController
+	local PresentationBus = require(controller.PresentationBus)
+	local HitStop = require(controller.HitStop)
+	PresentationBus.GetEvent():Connect(function(action, target, swing)
+		if action ~= "LocalContact" then
+			return
+		end
+		local sample = playback[#playback]
+		if not sample or sample.contact or type(swing) ~= "number" then
+			channel:FireServer("Error", "Unexpected or duplicate local contact")
+			return
+		end
+		sample.contact = {
+			swing = swing,
+			target = target,
+			sample = stamp(sample),
+			waitSeconds = HitStop.WaitSeconds(player:GetNetworkPing()),
+		}
+	end)
+	game:GetService("RunService").PreAnimation:Connect(function(dt)
+		frame += 1
 		local sample = playback[#playback]
 		if not sample or sample.cut or not sample.track.IsPlaying or sample.track.Speed == 0 then
 			return
 		end
-		if sample.track.TimePosition < runtime.swordOpener.drawEndSeconds then
+		local drawEnd = runtime.swordOpener.drawEndSeconds
+		local t = sample.track.TimePosition
+		if t < drawEnd then
 			sample.draw = sample.track.Speed
-		else
+		end
+		-- A linked cut can touch on its first active frame. Sample the speed
+		-- entering that frame, before contact can ease the track.
+		if t >= drawEnd or (#playback > 1 and t + dt * sample.track.Speed >= drawEnd) then
 			sample.cut = sample.track.Speed
 		end
 	end)
 end
 
-local function verifyPlayback()
+local function verifyPlayback(): string
 	local speed = runtime.swordPlaybackSpeed
+	local timing = ""
 	assert(#playback == #moves, "Expected one clip per accepted attack")
 	for i, move in moves do
 		local draw = if move == "Opener" then speed * runtime.swordOpener.drawSpeed else speed
@@ -142,7 +177,45 @@ local function verifyPlayback()
 		local observed = move .. " draw " .. tostring(sample.draw) .. " cut " .. tostring(sample.cut)
 		assert(sample.draw and math.abs(sample.draw - draw) < 0.001, observed)
 		assert(sample.cut and math.abs(sample.cut - speed) < 0.001, observed)
+		local contact, confirmed, frozen = sample.contact, sample.confirmed, sample.frozen
+		if contact or confirmed or frozen then
+			assert(
+				contact and confirmed and frozen,
+				move .. " missing contact, confirmation or freeze"
+			)
+			local first = contact.sample
+			local elapsed = confirmed.time - first.time
+			local detail = string.format(
+				"  %s reply %.0f ms  freeze %+.1f ms  clip %.3f to %.3f",
+				move,
+				elapsed * 1000,
+				(frozen.time - confirmed.time) * 1000,
+				first.position,
+				frozen.position
+			)
+			-- Compare frames because deferred callbacks can arrive in either
+			-- order within the same animation step.
+			assert(
+				first.time <= confirmed.time and frozen.frame >= confirmed.frame,
+				"Early freeze." .. detail
+			)
+			assert(frozen.frame <= confirmed.frame + 2, "Late freeze." .. detail)
+			assert(frozen.position >= first.position, "Clip rewound." .. detail)
+			-- One isolated target. Allow one 30 Hz frame of scheduling variance.
+			if elapsed < contact.waitSeconds then
+				local limit = speed * (elapsed * runtime.hitStop.pendingSpeed + 1 / 30)
+				assert(frozen.position - first.position <= limit, "Blade overran contact." .. detail)
+			end
+			if confirmed.frame > first.frame + 1 then
+				assert(
+					frozen.position > first.position,
+					"Clip stopped before confirmation." .. detail
+				)
+			end
+			timing ..= detail
+		end
 	end
+	return timing
 end
 
 -- Each client observes its own physics. Replicated positions can stay still
@@ -186,6 +259,10 @@ local function watchFreeze()
 		if child.Name == "CombatHitFreeze" and child:IsA("LinearVelocity") then
 			started, released = os.clock(), nil
 			frames, drift, handDrift = 0, 0, 0
+			local sample = playback[#playback]
+			if sample then
+				sample.frozen = stamp(sample)
+			end
 			channel:FireServer("Freeze")
 		elseif child.Name == "ShieldGroundSlide" then
 			channel:FireServer("Error", "A Shield block applied a slide force")
@@ -215,6 +292,19 @@ start.OnClientEvent:Connect(function(owner, accepted, _followUp, _unlockAt, move
 	end
 end)
 impact.OnClientEvent:Connect(function(info)
+	if info.attackerUserId == player.UserId then
+		local sample = playback[#playback]
+		local contact = sample and sample.contact
+		if
+			not contact
+			or info.sequence ~= contact.swing
+			or info.targetCharacter ~= contact.target
+		then
+			channel:FireServer("Error", "Impact did not match the reported swing and character")
+			return
+		end
+		sample.confirmed = stamp(sample)
+	end
 	-- Count every broadcast on the attacker's client. A landing must be silent.
 	channel:FireServer("Impact", info)
 end)
@@ -301,7 +391,7 @@ local function attack(target: Player, move: string, offset: Vector3, jumping: bo
 	end
 	-- Include landing, possible duplicate confirmations and the full chain window.
 	task.wait(1.45)
-	verifyPlayback()
+	local timing = verifyPlayback()
 	local cadence = ""
 	if move == "Finisher" or move == "Combo" then
 		for i = 2, 3 do
@@ -309,7 +399,7 @@ local function attack(target: Player, move: string, offset: Vector3, jumping: bo
 			cadence ..= string.format("  %.0f ms", interval * 1000)
 		end
 	end
-	channel:FireServer("Done", table.concat(moves, "/"), sequence, cadence)
+	channel:FireServer("Done", table.concat(moves, "/"), sequence, cadence .. timing)
 end
 
 channel.OnClientEvent:Connect(function(target: Player?, move: string, offset: Vector3, jump: boolean?)
@@ -385,7 +475,18 @@ local function run()
 	local cadence = ""
 	local guardReady = false
 	local sequence = 0
-	local hits, reactions = {}, {}
+	local Types = require(storage.Shared.Types)
+	type ObservedImpact = {
+		sequence: number,
+		move: Types.SwordMove,
+		hitId: number,
+		targetUserId: number,
+		targetCharacter: Model,
+		blocked: boolean,
+		launchVelocity: Vector3,
+	}
+	local hits: { ObservedImpact } = {}
+	local reactions: { Types.CombatReaction } = {}
 	local freezes: { [Player]: number } = {}
 	type Release = { seconds: number, frames: number, drift: number, handDrift: number }
 	local releases: { [Player]: { Release } } = {}

@@ -498,12 +498,14 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   multiple opponents, once each. Each defender's guard and immunity
   resolve independently. A Shield protects its wearer. Solid scenery still blocks the sword.
   Merely approaching another player without swinging cannot produce a hit.
-- Attacks produce immediate local swing and contact feedback. A confirmed hit applies one knockback
-  reaction and temporary knockback immunity, with no health damage. During the initial
-  0.65-second immunity, only the same attacker's very next linked cut can connect, and
-  only after 0.12 seconds from an unblocked opener or sweep. A missed link cannot be
-  skipped. Blocks and finishers protect against all sword hits for the full interval.
-  Normal body collisions still apply.
+- Swing feedback starts locally. As the sword meets a target, the blade can slow briefly
+  while movement stays free. Keep sweeping at full speed if other opponents are still
+  in reach. Only a confirmed hit or block triggers impact audio, sparks and hit-stop.
+  An unblocked hit applies one knockback reaction and temporary knockback immunity,
+  with no health damage. During the initial 0.65-second immunity, only the same attacker's
+  very next linked cut can connect, and only after 0.12 seconds from an unblocked opener
+  or sweep. A missed link cannot be skipped. Blocks and finishers protect against all
+  sword hits for the full interval. Normal body collisions still apply.
 - A launched player keeps the direction they faced at impact through the landing skid.
   The body leans with the hit and recovers feet first. Steering changes only the flight
   path. Normal turning resumes with movement control.
