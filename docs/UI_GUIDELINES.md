@@ -64,19 +64,23 @@ unless a feature-specific design explicitly overrides these conventions.
 - The central altar opens **Manage Base** for the owner. Match Inventory and Shop's panel, tabs,
   typography, selection feedback, and action buttons. On **Shrines**, show **0 / 2** built on a
   fresh Base. Count only constructed Shrines. Keep build slots distinct from Mythling assignments.
+- Show the six elemental gems in one row above the slot map. Keep unintegrated Shrine types dimmed
+  and unavailable. Switching elements updates the preview and price while keeping the selected
+  open slot. Compact layouts may show just the gems. Only **Build in slot** confirms a build.
 - Identify each [build location](GDD.md#shrine-rules) by number and position relative to the Arena
   bridge. Distinguish open, locked, and occupied locations. Selecting an open slot previews the
   choice. Show the Shrine name, level, worker capacity, storage, and Gold cost before purchase.
   If the slot or price changes, refresh the offer and require another confirmation.
-- **Expand** shows **+1 Shrine slot**, its Gold and required Material amounts, and the resulting unlocked
-  capacity, up to **6 slots**. Keep used/unlocked capacity separate from this maximum. Once all six
+- Select the next locked slot on **Shrines** to preview its Gold and required Material amounts
+  and the resulting capacity. Keep the map visible. Only **Unlock slot** confirms the purchase.
+  Leave later slots locked and select the new open slot after a successful unlock. Once all six
   are unlocked, show **Maximum build slots unlocked** with no further purchase action or price.
   Dismantling reduces occupied slots without reducing the displayed unlocked capacity.
   Show each required element and owned/needed quantity; do not offer substitute-Material choices.
 - A built Fire Shrine offers its owner **Manage Shrine** at the Shrine itself. Reuse the
   **Manage Base** panel, tabs and responsive layout. Keep the Shrine model, level, Base slot,
-  storage, assigned count and total Yield in the details column across both tabs. Omit the
-  header X on the individual Shrine. Support an outside tap, E, Backspace and controller B.
+  storage, assigned count and total Yield in the details column across both tabs.
+- Omit the header X on both management menus. Support an outside tap, E, Backspace and controller B.
 - **Mythlings** shows the Shrine level, assigned count and unlocked Mythling slots. Reuse
   Inventory cards for available Fire Mythlings and group the selected copy's level, XP and
   Yield with the cards. Highlight the selected empty slot

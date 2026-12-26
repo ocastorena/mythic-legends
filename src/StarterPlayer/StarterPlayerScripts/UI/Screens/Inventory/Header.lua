@@ -9,7 +9,7 @@ local Gallery = require(script.Parent.Gallery)
 
 local Header = {}
 
-function Header.Bind(panel: Panel.Panel, scale: UIScale, reservedRight: number?): () -> ()
+function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
 	local actions = panel.Header:WaitForChild("Actions") :: Frame
 	local tabs = panel.Header:WaitForChild("Tabs") :: Frame
 	local row = assert(tabs:FindFirstChildOfClass("UIListLayout"))
@@ -19,7 +19,7 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, reservedRight: number?)
 		tab.NextSelectionUp = tab
 	end
 	local hints = Primitives.NewLabel("Controls", actions)
-	hints.Text = "A Select    B Back    LB/RB Tabs"
+	hints.Text = if count > 1 then "A Select    B Back    LB/RB Tabs" else "A Select    B Back"
 	hints.TextSize = 13
 	hints.TextXAlignment = Enum.TextXAlignment.Right
 	hints.Size = UDim2.fromOffset(190, 28)
@@ -32,12 +32,11 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, reservedRight: number?)
 			- Theme.metric.headerPadLeft
 			- Theme.metric.headerPadRight
 		-- Preserve centered tabs where possible. Shift them before shrinking labels.
-		panel.TitleLabel.Visible = (not phone or width >= 680)
-			and (not reservedRight or width >= 520)
+		panel.TitleLabel.Visible = not phone or width >= 680
 		local left = if panel.TitleLabel.Visible
 			then math.max(98, panel.TitleLabel.AbsoluteSize.X / scale.Scale) + 16
 			else 0
-		local available = math.max(0, width - left - (reservedRight or 0))
+		local available = math.max(0, width - left)
 		local gap = if available >= 500 then Theme.metric.tabGap else 4
 		row.Padding = UDim.new(0, gap)
 		local tabWidth = math.clamp(
@@ -46,8 +45,7 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, reservedRight: number?)
 			Theme.metric.tabWidth
 		)
 		local span = tabWidth * count + gap * (count - 1)
-		local start =
-			math.max(left, math.min((width - span) / 2, width - (reservedRight or 0) - span))
+		local start = math.max(left, math.min((width - span) / 2, width - span))
 		tabs.Position = UDim2.new(0, math.floor(start + span / 2), 0.5, 0)
 		for _, tab in panel.Tabs do
 			tab.Size = UDim2.fromOffset(tabWidth, if phone then 44 else Theme.metric.tabHeight)
@@ -59,7 +57,7 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, reservedRight: number?)
 		end
 		hints.Visible = not phone
 			and Gallery.Gamepad()
-			and width - start - span >= hints.Size.X.Offset + 10 + (reservedRight or 0)
+			and width - start - span >= hints.Size.X.Offset + 10
 	end
 	panel.Card:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	panel.TitleLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)

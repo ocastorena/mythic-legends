@@ -37,7 +37,7 @@ local function Shrine(
 	props: { shrineMenu: Types.ShrineMenuSession, selectedShrine: () -> string? }
 ): ScreenGui
 	local session = props.shrineMenu
-	local gui, panel, scale, layout = ManagementPanel(scope, "Shrine", "Fire Shrine", {
+	local gui, panel, scale, layout, outside = ManagementPanel(scope, "Shrine", "Fire Shrine", {
 		{ name = "Mythlings", icon = "rbxassetid://15909461117", color = Theme.tabIcon.mythlings },
 		{ name = "Production", icon = "rbxassetid://15562720000", color = Theme.tabIcon.materials },
 	})
@@ -130,15 +130,6 @@ local function Shrine(
 	output.Root.Parent = mask
 	fitPages()
 
-	local outside = Instance.new("TextButton")
-	outside.Name = "Dismiss"
-	outside.Text = ""
-	outside.BackgroundTransparency = 1
-	outside.Selectable = false
-	outside.Size = UDim2.fromScale(1, 1)
-	outside.ZIndex = 0
-	outside.Parent = gui
-	panel.Card.Active = true
 	ButtonUtil.HookClick(outside, function()
 		if not picker.Root.Visible then
 			MenuState.Close("Shrine")

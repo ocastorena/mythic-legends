@@ -1,0 +1,87 @@
+--!strict
+-- ServerStorage/Tests/__tests__/BaseOffers.spec
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
+local Shared = require(ReplicatedStorage.Shared.Types)
+local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
+local Shrines = require(ReplicatedStorage.Shared.Configurations.Shrines)
+local Offers = require(StarterPlayer.StarterPlayerScripts.UI.Screens.Base.Offers)
+local expect, it = JestGlobals.expect, JestGlobals.it
+
+local function fixture(): Shared.BaseView
+	local offers: { Shared.ShrineBuildOffer } = {}
+	for id, shrine in Shrines do
+		table.insert(offers, { shrineId = id, goldCost = shrine.buildGoldCost, canBuild = true })
+	end
+	table.sort(offers, function(a: Shared.ShrineBuildOffer, b: Shared.ShrineBuildOffer)
+		return a.shrineId < b.shrineId
+	end)
+	return {
+		status = {
+			usedShrineSlots = 1,
+			unlockedShrineSlots = 2,
+			maxShrineSlots = 6,
+			craftingStation = { id = "station", craftingStationId = "basic_crafting_station" },
+		},
+		buildSlotUpgradeCount = 0,
+		shrines = { { id = "first", shrineId = "fire_shrine", buildSlotId = 1, level = 1 } },
+		buildOffers = offers,
+	}
+end
+
+it("lists all six quoted Shrines in element order without changing the server view", function()
+	local view = fixture()
+	local options = Offers.List(view)
+	local expected = {
+		"fire_shrine",
+		"water_shrine",
+		"earth_shrine",
+		"air_shrine",
+		"light_shrine",
+		"dark_shrine",
+	}
+	expect(#options).toBe(#expected)
+	for index, id in expected do
+		expect(options[index].offer.shrineId).toBe(id)
+		expect(options[index].available).toBe(Bases.shrineTemplates[id] ~= nil)
+	end
+	expect(view.buildOffers[1].shrineId).toBe("air_shrine")
+	expect(Offers.Selected(options, nil)).toBe(options[1].offer)
+end)
+
+it("keeps model readiness distinct from price, occupancy and an existing copy", function()
+	local view = fixture()
+	local models = { fire_shrine = "Fire", water_shrine = "Water" }
+	local fire = assert(Offers.Selected(Offers.List(view, models), "fire_shrine"))
+	expect(fire.canBuild).toBe(true)
+	for _, reason in { "InsufficientGold", "BaseFull" } do
+		fire.goldCost = 153
+		fire.canBuild = false
+		fire.buildCode = reason
+		local options = Offers.List(view, models)
+		expect(options[1].available).toBe(true)
+		local selected = assert(Offers.Selected(options, "fire_shrine"))
+		expect(selected.goldCost).toBe(153)
+		expect(selected.canBuild).toBe(false)
+		expect(selected.buildCode).toBe(reason)
+		expect(Offers.Selected(options, "water_shrine")).toBe(options[2].offer)
+	end
+end)
+
+it("never replaces a disabled, removed or unknown selection with a different Shrine", function()
+	local view = fixture()
+	local models = { fire_shrine = "", water_shrine = "Water", unknown = "Unknown" }
+	table.insert(view.buildOffers, { shrineId = "unknown", goldCost = 1, canBuild = true })
+	local options = Offers.List(view, models)
+	expect(#options).toBe(6)
+	expect(Offers.Selected(options, nil)).toBe(options[2].offer)
+	expect(Offers.Selected(options, "fire_shrine")).toBeNil()
+	expect(Offers.Selected(options, "earth_shrine")).toBeNil()
+	expect(Offers.Selected(options, "unknown")).toBeNil()
+	view.buildOffers = { options[1].offer }
+	local refreshed = Offers.List(view, { fire_shrine = "Fire", water_shrine = "Water" })
+	expect(Offers.Selected(refreshed, "water_shrine")).toBeNil()
+	expect(Offers.Selected(Offers.List(view, {}), nil)).toBeNil()
+end)

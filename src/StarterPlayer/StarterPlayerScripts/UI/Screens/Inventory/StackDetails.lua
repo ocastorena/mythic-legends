@@ -108,6 +108,7 @@ return function(
 		Source = source,
 		Art = art,
 		Caption = headline,
+		Tiles = tiles,
 		Value = owned,
 		First = firstStat,
 		Second = secondStat,

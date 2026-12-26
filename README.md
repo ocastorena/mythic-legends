@@ -549,12 +549,15 @@ profile with a second player.
 
 1. Approach the front of your central altar and open **Manage Base**. Check that the panel matches
    Inventory and Shop, movement locks while open, and the other player cannot manage your Base.
-2. On **Shrines**, choose slot 2 while slot 1 is empty. Close the menu without building.
-   Confirm the starting 100 Gold and both empty slots remain.
+2. On **Shrines**, check the six elemental gems above the map. Fire is selectable while the other
+   models await integration. Choose slot 2 while slot 1 is empty. Close without building and
+   confirm the starting 100 Gold and both empty slots remain.
 3. Reopen and build a Fire Shrine in slot 2. Confirm one charge, one model on the right as seen
    from the bridge, and one of two slots used. Reset and rejoin to check the same saved position.
-4. On **Expand**, check the six required Materials and Gold. With enough funds, unlock slot 3
-   and verify the Fire Shrine stays in slot 2. Continue to six and check the maximum state.
+4. Select slot 3 to preview the six required Materials and Gold on **Shrines**. Confirm the
+   other locked slots are unavailable and switching back to slot 1 costs nothing. With enough
+   funds, choose **Unlock slot 3** and verify the empty third slot becomes selected, the Fire
+   Shrine stays in slot 2 and slot 4 becomes the next unlock. Continue to six and check the maximum state.
 5. Repeat selection and dismissal on a landscape phone and with a controller. Check locked
    and occupied slots, range loss, stale offers, and repeated requests for unintended charges.
 

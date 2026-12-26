@@ -17,8 +17,7 @@ return function(
 	scope: Fusion.Scope<typeof(Fusion)>,
 	name: string,
 	title: string,
-	tabs: { string | { name: string, icon: string?, color: Color3? } },
-	reservedRight: number?
+	tabs: { string | { name: string, icon: string?, color: Color3? } }
 )
 	local gui = scope:New("ScreenGui")({
 		Name = name .. "Gui",
@@ -49,7 +48,7 @@ return function(
 	scale.Parent = panel.Card
 	local margins = Instance.new("UIPadding")
 	margins.Parent = panel.MotionRoot
-	local layoutHeader = Header.Bind(panel, scale, reservedRight)
+	local layoutHeader = Header.Bind(panel, scale)
 	local function layout(viewport: Vector2)
 		local side = if Theme.IsPhone(viewport) then PhoneLayout.sideMargin else UDim.new()
 		margins.PaddingLeft = side
@@ -61,5 +60,14 @@ return function(
 	table.insert(scope, ViewportUtil.Observe(gui, layout))
 	Panel.ApplyTextScale(gui, panel.rootScale, Theme.menuTextScale)
 
-	return gui, panel, scale, layout
+	local outside = Instance.new("TextButton")
+	outside.Name = "Dismiss"
+	outside.Text = ""
+	outside.BackgroundTransparency = 1
+	outside.Selectable = false
+	outside.Size = UDim2.fromScale(1, 1)
+	outside.ZIndex = 0
+	outside.Parent = gui
+	panel.Card.Active = true
+	return gui, panel, scale, layout, outside
 end

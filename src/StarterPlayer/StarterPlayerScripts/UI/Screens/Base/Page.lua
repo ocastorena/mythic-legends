@@ -6,7 +6,6 @@ local GuiService = game:GetService("GuiService")
 local Config = ReplicatedStorage.Shared.Configurations
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Shrines = require(Config.Shrines)
-local Materials = require(Config.Materials)
 local Ui = script.Parent.Parent.Parent
 local Inventory = script.Parent.Parent.Inventory
 local Gallery = require(Inventory.Gallery)
@@ -20,185 +19,227 @@ local Primitives = require(Ui.Components.Panel.Primitives)
 local ButtonUtil = require(Ui.ButtonUtil)
 local Theme = require(Ui.Theme)
 local Locations = require(script.Parent.Locations)
+local Picker = require(script.Parent.Picker)
+local Payment = require(script.Parent.Payment)
+local Offers = require(script.Parent.Offers)
 
 local Page = {}
-local FIRE_ID = "fire_shrine"
+export type Selection = { slot: number?, shrineId: string?, unlock: number? }
 local DISABLED: { [string]: string } = {
 	InsufficientMaterials = "More Materials needed",
 	InsufficientGold = "Not enough Gold",
 	BaseFull = "No open slots",
-	MaxBaseSlots = "Maximum build slots unlocked",
 }
-
-local function placementOffer(view: Shared.BaseView): Shared.ShrineBuildOffer?
-	for _, offer in view.buildOffers do
-		if offer.shrineId == FIRE_ID then
-			return offer
-		end
-	end
-	return nil
-end
 
 function Page.Create(
 	root: CanvasGroup,
 	tab: TextButton,
 	scale: UIScale,
 	view: Shared.BaseView,
-	selection: { slot: number? },
+	selection: Selection,
 	submit: (string?, number?) -> boolean
 )
-	local building = tab.Name == "Shrines"
-	local accent = if building then Theme.accent.gold else Theme.tabIcon.upgrades
 	local status = view.status
+	local options = Offers.List(view)
+	local offer = Offers.Selected(options, selection.shrineId)
+	local expansion = view.expansion
+	if offer then
+		selection.shrineId = offer.shrineId
+	end
+	if not expansion or expansion.nextUnlockedSlots ~= selection.unlock then
+		selection.unlock = nil
+	end
 	local left = Primitives.NewFrame("Gallery", root)
 	local heading = Primitives.NewLabel("Heading", left)
-	heading.Text = if not building
-		then "Materials"
+	heading.Text = if status.unlockedShrineSlots == status.maxShrineSlots
+		then "Maximum build slots unlocked"
 		elseif status.usedShrineSlots == status.unlockedShrineSlots then "Shrine slots"
 		else "Choose a slot"
-	heading.TextSize = 18
-	heading.Size = UDim2.fromScale(0.58, 1)
+	heading.TextScaled = true
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.Parent = heading
 	local count = Primitives.NewLabel("Count", left)
-	count.Size = UDim2.fromScale(0.52, 1)
-	count.Position = UDim2.fromScale(0.48, 0)
 	count.TextXAlignment = Enum.TextXAlignment.Right
-	count.TextSize = 16
 	count.TextColor3 = Theme.textColors.body
-	count.Text = if building
-		then `{status.usedShrineSlots} / {status.unlockedShrineSlots} built`
-		else "Owned / required"
-
+	count.Text = `{status.usedShrineSlots} / {status.unlockedShrineSlots} built`
 	local grid = Primitives.NewFrame("Items", left)
 	local cells = Instance.new("UIGridLayout")
 	cells.SortOrder = Enum.SortOrder.LayoutOrder
-	cells.CellPadding = UDim2.fromOffset(10, 10)
 	cells.FillDirectionMaxCells = 2
 	cells.Parent = grid
-	local details = StackDetails(
-		root,
-		if building then "Shrine" else "Expansion",
-		accent,
-		if building then "Build" else "Unlock",
-		if building then "Build cost" else "Build slots",
-		if building then "Mythling slots" else "Gold",
-		if building then "Storage" else "Each Material"
-	)
-	local info = details.InfoButton
-	local action = details.Primary
+
+	local gold = Theme.accent.gold
+	local details =
+		StackDetails(root, "Shrine", gold, "Build", "Build cost", "Mythling slots", "Storage")
+	local info, action = details.InfoButton, details.Primary
+	local showElement = ElementIcon.Bind(details.Subtitle)
 	details.SecondaryButton.Visible = false
 	action.Size = UDim2.new(1, 0, 0, 48)
 	action.NextSelectionRight = action
 	action.NextSelectionDown = action
 	info.NextSelectionUp = tab
-	info.NextSelectionLeft = tab
-	action.NextSelectionLeft = tab
-	tab.NextSelectionDown = info
 	ButtonUtil.HookClick(info, details.Information.Toggle)
-
-	local function enable(eligible: boolean, label: string, reason: string?)
-		action.Text = if eligible then label else DISABLED[reason or ""] or "Unavailable"
-		Panel.SetButtonEnabled(action, eligible, accent)
-		info.NextSelectionDown = if eligible then action else info
+	local costs: Frame? = nil
+	local ingredients = ""
+	if expansion then
+		costs, ingredients = Payment(details.Tiles, expansion)
+	end
+	local function enable(canBuy: boolean, label: string, reason: string?)
+		action.Text = if canBuy then label else DISABLED[reason or ""] or label
+		Panel.SetButtonEnabled(
+			action,
+			canBuy,
+			if selection.unlock then Theme.tabIcon.upgrades else gold
+		)
+		info.NextSelectionDown = if canBuy then action else info
 	end
 
-	if building then
-		local offer = placementOffer(view)
-		local meta = Shrines[FIRE_ID]
-		local level = meta.levels[meta.initialLevel]
-		details.Gradient.Color = Theme.ElementGradient(meta.element, accent)
-		details.Title.Text = meta.displayName
-		local showElement = ElementIcon.Bind(details.Subtitle)
-		showElement(meta.element, meta.element)
-		details.Source.Text = `Level {meta.initialLevel}`
-		details.First.Text = tostring(level.workerSlots)
-		details.Second.Text = `{number(level.capacity)} Materials`
-		details.Information.Set(
-			FIRE_ID,
-			"Produces Fire Material with an assigned Fire Mythling. Slot positions are shown as you face the Base from the Arena bridge.",
-			if offer then `Build cost · {number(offer.goldCost)} Gold` else nil
-		)
-		details.Value.Text = if offer then `{number(offer.goldCost)} Gold` else "—"
-		details.Value.TextColor3 = Theme.accent.gold
-		ShrinePreview(details.Art, FIRE_ID)
-		enable(false, "", if offer then offer.buildCode else nil)
-		Locations.Bind(grid, view, tab, info, action, selection.slot, function(id)
-			selection.slot = id
-			if offer then
-				enable(offer.canBuild, `Build in slot {id}`, offer.buildCode)
+	local previewId: string? = nil
+	local function preview()
+		local building = not selection.unlock
+		local first = details.First.Parent :: Frame
+		local second = details.Second.Parent :: Frame
+		first.Visible = building
+		second.Visible = building
+		if costs then
+			costs.Visible = not building
+		end
+		local chosen = offer
+		local id = if building and chosen then chosen.shrineId else nil
+		if id ~= previewId then
+			local old = details.Art:FindFirstChild("Model")
+			if old then
+				old:Destroy()
 			end
-		end)
-	else
-		local expansion = assert(view.expansion, "[Page] Missing Base expansion")
-		details.Title.Text = "Expansion"
-		details.Gradient.Color = Theme.ElementGradient(nil, accent)
-		details.Subtitle.Text = "+1 Shrine slot"
-		details.Subtitle.TextColor3 = accent:Lerp(Theme.textColors.strong, 0.35)
-		details.Source.Text = "Permanent"
-		details.Art.Image = (tab:FindFirstChild("Icon", true) :: ImageLabel).Image
-		details.Art.ImageColor3 = accent
-		details.Value.Text = `{status.unlockedShrineSlots} → {expansion.nextUnlockedSlots}`
-		details.First.Text = number(expansion.goldCost)
-		details.Second.Text = number(expansion.materialQuantity)
-		details.Information.Set(
-			"Expand",
-			`Unlock slot {expansion.nextUnlockedSlots} permanently. Pay {number(expansion.goldCost)} Gold and {expansion.materialQuantity} of each Material from Inventory.`,
-			nil
-		)
-		for index, cost in expansion.materials do
-			local meta = Materials[cost.materialId]
-			local card, icon, title, state =
-				Locations.Card(grid, index, meta.element or meta.displayName)
-			card.Name = cost.materialId
-			ElementIcon.Set(icon, meta.element)
-			local visual = Theme.Element(meta.element)
-			if visual then
-				title.TextColor3 = visual.tint
-				card.BackgroundColor3 = Theme.textColors.strong
-				local gradient = Instance.new("UIGradient")
-				gradient.Rotation = 180
-				gradient.Color = Theme.ElementGradient(meta.element, accent)
-				gradient.Parent = card
-			end
-			state.Text = `{number(cost.ownedQuantity)} / {number(cost.quantity)}`
-			if cost.ownedQuantity < cost.quantity then
-				state.TextColor3 = Theme.accent.red
+			previewId = id
+			details.Art.Image = ""
+			details.Art.ImageColor3 = Color3.new(1, 1, 1)
+			if id then
+				ShrinePreview(details.Art, id)
 			end
 		end
-		enable(
-			expansion.canPurchase,
-			`Unlock slot {expansion.nextUnlockedSlots}`,
-			expansion.purchaseCode
-		)
+
+		details.Value.TextColor3 = gold
+		if selection.unlock and expansion then
+			local accent = Theme.tabIcon.upgrades
+			details.Title.Text = `Slot {selection.unlock}`
+			details.Gradient.Color = Theme.ElementGradient(nil, accent)
+			showElement(nil, `{status.unlockedShrineSlots} → {expansion.nextUnlockedSlots} slots`)
+			details.Subtitle.TextColor3 = accent:Lerp(Theme.textColors.strong, 0.35)
+			details.Source.Text = "Owned / required"
+			details.Art.Image = "rbxassetid://12338897538"
+			details.Art.ImageColor3 = accent
+			details.Caption.Text = "Unlock cost"
+			details.Value.Text = `{number(expansion.goldCost)} Gold`
+			details.Information.Set("Unlock", ingredients, "Permanently adds one Shrine slot.")
+			enable(expansion.canPurchase, `Unlock slot {selection.unlock}`, expansion.purchaseCode)
+		elseif chosen then
+			local meta = Shrines[chosen.shrineId]
+			local level = meta.levels[meta.initialLevel]
+			details.Title.Text = meta.displayName
+			details.Gradient.Color = Theme.ElementGradient(meta.element, gold)
+			showElement(meta.element, meta.element)
+			details.Source.Text = `Level {meta.initialLevel}`
+			details.First.Text = tostring(level.workerSlots)
+			details.Second.Text = `{number(level.capacity)} Materials`
+			details.Caption.Text = "Build cost"
+			details.Value.Text = `{number(chosen.goldCost)} Gold`
+			details.Information.Set(
+				chosen.shrineId,
+				`Assign a {meta.element} Mythling to produce {meta.element} Material. Slot positions face the Base from the Arena bridge.`,
+				`Build cost · {number(chosen.goldCost)} Gold`
+			)
+			local slot = selection.slot
+			enable(
+				slot ~= nil and chosen.canBuild,
+				if slot then `Build in slot {slot}` else "Choose a slot",
+				chosen.buildCode
+			)
+		else
+			details.Title.Text = "Choose a Shrine"
+			showElement(nil, "")
+			details.Source.Text = ""
+			details.Art.Image = ""
+			details.Caption.Text = "Build cost"
+			details.Value.Text = "—"
+			details.First.Text = "—"
+			details.Second.Text = "—"
+			details.Information.Set(
+				"Unavailable",
+				"Select an available element above the slots.",
+				nil
+			)
+			enable(false, "Choose a Shrine", nil)
+		end
 	end
+
+	local selectLocation: (number?) -> ()
+	local picker = Picker.Create(left, tab, info, options, function(chosen)
+		if not root.Interactable then
+			return
+		end
+		offer = chosen
+		selection.shrineId = chosen.shrineId
+		selectLocation(selection.slot)
+	end)
+	selectLocation = Locations.Bind(
+		grid,
+		view,
+		tab,
+		info,
+		action,
+		selection.unlock or selection.slot,
+		function(id, below)
+			if expansion and id == expansion.nextUnlockedSlots then
+				selection.unlock = id
+			else
+				selection.unlock = nil
+				selection.slot = id
+			end
+			preview()
+			return picker.Highlight(if selection.unlock then nil else selection.shrineId, below)
+		end
+	)
 
 	ButtonUtil.HookClick(action, function()
 		if not action.Active or not root.Interactable or not root.Visible then
 			return
 		end
-		if submit(if building then FIRE_ID else nil, if building then selection.slot else nil) then
-			action.Text = if building then "Building…" else "Expanding…"
+		local unlocking = selection.unlock ~= nil
+		local sent = if unlocking
+			then submit(nil, nil)
+			else offer ~= nil and selection.slot ~= nil and submit(
+				offer.shrineId,
+				selection.slot
+			)
+		if sent then
+			root.Interactable = false
+			action.Text = if unlocking then "Unlocking…" else "Building…"
 			Panel.SetButtonEnabled(action, false)
-			grid.Interactable = false
 		end
 	end)
 	local function layout()
 		local size = root.AbsoluteSize / scale.Scale
 		local phone = Gallery.Phone(size)
 		details.Layout(phone, size)
-		if building and not phone then
+		if not phone then
 			details.Art.Position = UDim2.fromScale(0.4, 0.015)
 			details.Art.Size = UDim2.fromScale(0.48, 0.97)
 		end
 		local width = if phone then PhoneLayout.Split(size.X) else math.floor(size.X * 0.61) - 8
-		local top = if phone then 28 else 38
 		left.Size = UDim2.new(0, width, 1, 0)
-		heading.Size = UDim2.new(0.58, 0, 0, top - 5)
-		count.Size = UDim2.new(0.52, 0, 0, top - 5)
-		heading.TextSize = if phone then 15 else 18
+		local offset = picker.Layout(width, phone)
+		local line = if phone then 26 else 36
+		heading.Position = UDim2.fromOffset(0, offset)
+		heading.Size = UDim2.new(0.66, 0, 0, line - 5)
+		count.Position = UDim2.new(0.66, 0, 0, offset)
+		count.Size = UDim2.new(0.34, 0, 0, line - 5)
+		limit.MaxTextSize = if phone then 15 else 18
 		count.TextSize = if phone then 14 else 16
+		local top = offset + line
 		grid.Position = UDim2.fromOffset(3, top)
 		grid.Size = UDim2.new(1, -6, 1, -top - 4)
-		local gap = if phone then 7 else 10
+		local gap = if phone then 6 else 10
 		cells.CellPadding = UDim2.fromOffset(gap, gap)
 		cells.CellSize = UDim2.new(0.5, -math.ceil(gap / 2), 1 / 3, -math.ceil(2 * gap / 3))
 	end
@@ -210,8 +251,14 @@ function Page.Create(
 		end
 		local focused = GuiService.SelectedObject
 		if focused and focused:IsDescendantOf(details.Root) then
-			GuiService.SelectedObject = tab.NextSelectionDown
-			if GuiService.SelectedObject == info then
+			GuiService.SelectedObject = if tab.NextSelectionDown == info
+				then tab
+				else tab.NextSelectionDown
+			return true
+		end
+		if selection.unlock and root.Interactable then
+			selectLocation(selection.slot)
+			if Gallery.Gamepad() then
 				GuiService.SelectedObject = tab
 			end
 			return true

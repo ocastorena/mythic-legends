@@ -2256,6 +2256,13 @@ while the player chooses a slot. The request keeps the displayed price, selected
 expansion step, and Material requirement. It never uses the state packet sequence as a transaction
 revision. An unsuccessful or uncertain result refreshes the view without resubmitting the purchase.
 
+The [Shrines page](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Page.lua) pairs
+the selected build offer with an open slot. [Offers](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Offers.lua)
+keeps the server quotes and uses the configured Shrine templates to enable integrated elements.
+Only the next slot identified by the expansion offer can preview an unlock. Selecting it switches
+the details column to the quoted payment. Returning to the element restores the prior build
+selection. An unlock refreshes the view and selects the newly opened slot without building.
+
 ### Base request endpoints and world access
 
 `Network.Base.GetBase`, `BuildShrine`, and `ExpandBase` are Rojo-declared RemoteFunctions returning

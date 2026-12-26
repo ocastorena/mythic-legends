@@ -17,8 +17,7 @@ local Gallery = require(script.Parent.Parent.Inventory.Gallery)
 local Locations = {}
 local NAMES = { "Front left", "Front right", "Left side", "Right side", "Rear left", "Rear right" }
 
--- Shared two-line style for the six locations and the six expansion ingredients.
-function Locations.Card(parent: Frame, index: number, title: string)
+local function makeCard(parent: Frame, index: number, title: string)
 	local card = Instance.new("ImageButton")
 	card.Name = `Slot{index}`
 	card.AutoButtonColor = false
@@ -60,7 +59,7 @@ function Locations.Bind(
 	info: TextButton,
 	action: TextButton,
 	preferred: number?,
-	selectSlot: (number) -> ()
+	selectSlot: (number?, GuiObject) -> GuiButton
 )
 	local status = view.status
 	local occupied: { [number]: Shared.BaseShrineView } = {}
@@ -69,22 +68,29 @@ function Locations.Bind(
 	end
 
 	local choices: { GuiButton } = {}
-	local selectedId = 0
-	local selectedButton: GuiButton? = nil
-	local highlights: { (number) -> () } = {}
-	local function choose(id: number, button: GuiButton)
-		tab.NextSelectionDown = button
-		info.NextSelectionLeft = button
-		action.NextSelectionLeft = button
+	local byId: { [number]: GuiButton } = {}
+	local firstOpen: number? = nil
+	local top: { GuiButton } = {}
+	local highlights: { (number?) -> () } = {}
+	local unlock = if view.expansion then view.expansion.nextUnlockedSlots else nil
+	local function choose(id: number?)
+		local button = if id then byId[id] else nil
+		local target = button or choices[1] or info
+		tab.NextSelectionDown = target
+		info.NextSelectionLeft = if target == info then tab else target
+		action.NextSelectionLeft = info.NextSelectionLeft
 		for _, update in highlights do
-			update(id)
+			update(if button then id else nil)
 		end
-		selectSlot(id)
+		local above = selectSlot(if button then id else nil, target)
+		for _, item in top do
+			item.NextSelectionUp = above
+		end
 	end
 
 	for id = 1, status.maxShrineSlots do
 		local location = NAMES[id] or `Slot {id}`
-		local card, icon, title, state = Locations.Card(parent, id, location)
+		local card, icon, title, state = makeCard(parent, id, location)
 		-- LayoutOrder counts from the back of the island towards the bridge.
 		card.LayoutOrder = -math.floor((id - 1) / 2) * 2 + (id - 1) % 2
 		local badge = Primitives.NewLabel("Number", card)
@@ -111,7 +117,7 @@ function Locations.Bind(
 				badge.Visible = false
 				ElementIcon.Set(icon, definition.element)
 			end
-		elseif id > status.unlockedShrineSlots then
+		elseif id > status.unlockedShrineSlots and id ~= unlock then
 			Theme.Paint(card, Theme.surface.cellLocked)
 			state.Text = "Locked"
 			state.TextTransparency = 0.32
@@ -120,45 +126,45 @@ function Locations.Bind(
 		else
 			card.Active = true
 			card.Selectable = true
-			if not selectedButton or id == preferred then
-				selectedId = id
-				selectedButton = card
+			local expanding = id == unlock
+			if not expanding then
+				firstOpen = firstOpen or id
 			end
+			byId[id] = card
 			table.insert(choices, card)
-			local ring = Theme.Ring(card, Theme.accent.gold, 2)
-			table.insert(highlights, function(selected)
+			local accent = if expanding then Theme.tabIcon.upgrades else Theme.accent.gold
+			local ring = Theme.Ring(card, accent, 2)
+			table.insert(highlights, function(selected: number?)
 				local active = selected == id
 				ring.Enabled = active
 				Theme.Paint(card, if active then Theme.surface.cellSelected else Theme.surface.cell)
-				badge.BackgroundColor3 = if active
-					then Theme.accent.gold
-					else Theme.surface.chipStrong.color
+				badge.BackgroundColor3 = if active then accent else Theme.surface.chipStrong.color
 				badge.BackgroundTransparency = if active
 					then 0
 					else Theme.surface.chipStrong.transparency
-				badge.TextColor3 = if active then Theme.ink.onGold else Theme.textColors.strong
-				state.Text = if active then "Selected" else "Available"
-				state.TextColor3 = if active then Theme.accent.gold else Theme.textColors.body
+				badge.TextColor3 = if active
+					then Theme.ink.onGold
+					elseif expanding then accent
+					else Theme.textColors.strong
+				state.Text = if expanding
+					then `Unlock slot {id}`
+					elseif active then "Selected"
+					else "Available"
+				state.TextColor3 = if active or expanding then accent else Theme.textColors.body
 			end)
 			card.SelectionGained:Connect(function()
 				if card:IsDescendantOf(parent) then
-					choose(id, card)
+					choose(id)
 				end
 			end)
 			ButtonUtil.HookClick(card, function()
-				choose(id, card)
+				choose(id)
 				if GuiService.SelectedObject == card and Gallery.Gamepad() then
 					GuiService.SelectedObject = if action.Selectable then action else info
 				end
 			end)
 		end
 	end
-	if not selectedButton then
-		tab.NextSelectionDown = info
-		info.NextSelectionLeft = tab
-		return
-	end
-	choose(selectedId, selectedButton)
 	for _, button in choices do
 		local order = button.LayoutOrder
 		local row = math.floor(order / 2)
@@ -186,7 +192,16 @@ function Locations.Bind(
 				end
 			end
 		end
+		if button.NextSelectionUp == tab then
+			table.insert(top, button)
+		end
 	end
+	-- A refreshed, occupied destination must never silently select another location.
+	local function selectLocation(id: number?)
+		choose(id or firstOpen)
+	end
+	selectLocation(preferred)
+	return selectLocation
 end
 
 return table.freeze(Locations)
