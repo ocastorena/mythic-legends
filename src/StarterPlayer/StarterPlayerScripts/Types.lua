@@ -49,6 +49,18 @@ export type BaseMenuSession = {
 	Close: () -> (),
 	Destroy: () -> (),
 }
+export type ShrineMenuSession = {
+	Open: (
+		shrineInstanceId: string,
+		receive: (SharedTypes.ShrineView?, string?) -> (),
+		onResult: (action: string, reply: SharedTypes.TransactionResult?) -> ()
+	) -> (),
+	Assign: (slotId: number, workerId: string) -> boolean,
+	Remove: (slotId: number, expectedWorkerId: string) -> boolean,
+	Collect: (quantity: number) -> boolean,
+	Close: () -> (),
+	Destroy: () -> (),
+}
 export type HotbarSlotView = {
 	button: ImageButton,
 	icon: ImageLabel,

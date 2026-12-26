@@ -1319,9 +1319,9 @@ The private selection is `{ typeId, variantId, legacyPrototype? }`, with nonempt
 server input, never a client-selected acquisition mode. Without `legacyPrototype = true`, canonical
 forms take precedence and accept only `variantId = "regular"`, the existing save schema's ordinary
 sentinel; it creates no cosmetic option or prototype model mapping. Explicit prototype provenance
-requires an actual configured prototype form and variant. The live Inventory capture wrapper adds
-that flag when the active prototype pool shares a canonical ID, currently Sparcub, Plipole,
-Spriglet, Fiffi, Glimpup and Mewisp.
+requires an actual configured prototype form and variant. The live Inventory wrapper forwards
+only `typeId` and `variantId`. New captures of Sparcub, Plipole, Spriglet, Fiffi, Glimpup and
+Mewisp use their permanent launch definitions and qualify for matching Shrine work.
 Other known, non-overlapping prototype IDs retain their compatibility path. Private
 `CaptureGrant.new(dataSource, clock?, createId?).Grant(player, params)` returns the normal transaction
 result with `values.instanceId` on success; the public wrapper retains its `string?` result.
@@ -1352,10 +1352,9 @@ a client retry endpoint or claim that its asynchronous save request acknowledges
 The six active and two archived prototype definitions remain readable for existing saves.
 Saved `dragon` records adopt Salennu's permanent `mythling_0001` identity during profile
 preparation and receive `legacyPrototype = true`. These copies remain ineligible for Shrine work.
-Direct canonical grants of the same ID omit the flag. Supporting canonical
-grant records does not choose creative names/assets, map model templates, change the live spawn
-distribution, or add UI/remotes. Complete that live integration separately; runtime tests of
-injected dependencies and serialized data do not establish multiplayer capture or durable saves.
+New Arena grants of the same ID omit the flag. The verified spawn pool and selection weights
+remain unchanged. Validate multiplayer capture and durable saves separately from tests with
+injected dependencies and serialized data.
 
 ## Production accrual
 
@@ -1463,12 +1462,12 @@ derive capacity solely from Shrine level, never from assigned workers or a targe
    checkpoint as an estimated offline boundary. This recovery can treat unsaved online time as
    offline; it must never replay time before the profile's saved `lastAccruedAt`. On join, settle
    the saved offline interval before clearing `offlineSince` and starting online accounting.
-7. Collection settles accrual, computes the whole quantity that fits in destination Material
-   capacity after active crafting reservations, and atomically transfers that quantity. Keep the
-   uncollected Materials in the Shrine and preserve unfinished production progress and batch timing.
-   Zero available space produces a capacity rejection; a positive partial transfer returns its
-   actual quantity and the remaining stored output. If no completed Material is stored, return the
-   empty-storage state instead of misreporting an Inventory capacity problem.
+7. Collection settles accrual and computes the whole quantity that fits in destination Material
+   capacity after active crafting reservations. Transfer the exact requested quantity atomically
+   or reject if it exceeds storage or available space. Requests without a quantity transfer as
+   much as fits. Keep uncollected Materials in the Shrine and preserve unfinished production
+   progress and batch timing. Return the transferred quantity and remaining stored output.
+   If no completed Material is stored, return the empty-storage state before checking capacity.
 
 Production and XP retain their working-batch cadence; completing an individual Material does not
 create an extra XP award. Future Luck, Traits, and rare-Material output must preserve whole-output,
@@ -1724,7 +1723,9 @@ cannot advance without workers; already-earned whole work awaiting a batch still
 after unassignment. Future level gains or roster changes can change the estimate. No read samples
 time, advances a batch, settles a job, awards XP, or starts a transaction/save.
 
-`collectable` is the whole quantity that fits now, protecting active crafting refund reservations;
+`inventoryRoom` counts the whole units of the selected Material that can fit, including compatible
+partial stacks and excluding space reserved for crafting refunds. It remains visible when the Shrine
+is empty. The collection picker's maximum, `collectable`, is the lesser of `stored` and `inventoryRoom`.
 `canCollect` and `collectCode` distinguish `NothingToCollect` from `InventoryFull`, with emptiness
 taking precedence. Positive partial collection remains available. `canDismantle`/`dismantleCode`
 report `ShrineOccupied` before `MaterialsStored`; unfinished work alone does not prohibit removal.
@@ -1740,9 +1741,41 @@ the mutation's path and pre-debit checks without calling it or changing its stal
 Only ordinary Gold/Material shortages remain offer reasons; malformed state/configuration rejects
 the whole view. Stored production and reservations cannot pay a purchase.
 
-The [Shrine endpoint](#shrine-request-endpoints-and-world-access) exposes this view with server-owned
-world access checks. Individual Shrine menus, connected-player interaction, and durable retention
-require separate work or verification.
+The [Shrine endpoint](#shrine-request-endpoints-and-world-access) supplies the individual Shrine
+menu with this view after server-owned world access checks.
+
+### Fire Shrine menu
+
+[ShrinePrompt](../src/StarterPlayer/StarterPlayerScripts/Controllers/ShrinePrompt.lua) binds
+**Manage Shrine** to the local owner's permanent [slot attachments](#base-placement). The prompt
+is available when the slot identifies a built Fire Shrine and no modal is open. It opens the menu
+for the slot's `ShrineInstanceId`. Character removal, loss of the attachment or replacement of the
+selected Shrine closes the menu. The server checks ownership and range on every fresh request.
+
+The [Fire Shrine screen](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Shrine/init.lua)
+shares [ManagementPanel](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/ManagementPanel.lua)
+with **Manage Base**. The two tabs use the [confirmed view](#shrine-management-read-view).
+The [details column](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Shrine/Details.lua)
+keeps the Shrine model, level, Base slot, storage, assigned count and total Yield in place as the
+left pane changes. The individual Shrine omits the header X. Tap outside or use E, Backspace or
+controller B to dismiss it.
+
+- **Mythlings** shows the selected copy's stats below its Inventory gallery. Select an unlocked empty worker slot and an
+  available owned copy to assign it. Selecting an occupied slot offers removal of that exact copy.
+  Replacing a worker requires separate removal and assignment.
+- **Production** shows storage, Inventory room, total Yield, progress and the server's next-item
+  estimate when producing. **Collect** uses Inventory's
+  [quantity dialog](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/QuantityDialog.lua).
+  Even **Max** submits an exact amount with the selected Material ID.
+
+[ShrineMenu](../src/StarterPlayer/StarterPlayerScripts/Controllers/ShrineMenu.lua) owns one session
+per opening. It reads `Base.GetShrine` on open, after each action and when `LocalData` publishes
+a newer `transactionRevision`, including production checkpoints. It coalesces updates during a
+read and retains the last confirmed view during background refreshes. The client never polls or
+advances production locally. A write blocks another submission until a fresh view arrives.
+Success requires a matching Shrine and worker/slot or Material/quantity in the reply. Rejected
+or missing replies trigger a fresh read without repeating the action. Closing or switching
+Shrines discards late replies. See the [playtest](../README.md#fire-shrine-menu-playtest).
 
 ### Atomic Shrine-assignment commands
 
@@ -1771,8 +1804,7 @@ owned instance, pending XP, all earned Shrine work, and the common batch schedul
 
 The retired `Inventory.DeleteMythling` endpoint now rejects all requests without reading ownership,
 unassigning, or deleting anything; retained prototype and canonical entries remain untouched. The
-private legacy removal helper also retains its canonical/pending-work protections. Assignment itself
-adds no acquisition path, save schema, timer, `SaveNow` call, model, or menu. Its
+private legacy removal helper also retains its canonical/pending-work protections. The
 [admitted endpoints](#shrine-request-endpoints-and-world-access) preserve the transaction boundary.
 Controlled transaction tests establish in-session atomicity, not durable saves; actual
 connected/disconnected-player dispatch and persistence still require a playtest.
@@ -1781,12 +1813,13 @@ connected/disconnected-player dispatch and persistence still require a playtest.
 
 `ProductionService.CollectShrine(player, request)` exposes collection through the typed
 `ProductionApi` and `MainServer` service facade. It requires a running service, connected player,
-and already-loaded profile. The strict request contains only `requestId`, `expectedRevision`,
-`shrineInstanceId`, and `expectedMaterialId`. The request ID is
-`<expectedRevision>:<unique token>`; retry the original request unchanged. The server derives a
-length-delimited signature from the selected Shrine and expected Material identities and fixes the
-operation as `Production.CollectShrine`. Clients cannot supply an amount, ledger, clock, metadata,
-capacity, or reservations.
+and already-loaded profile. The menu sends `requestId`, `expectedRevision`, `shrineInstanceId`,
+`expectedMaterialId`, and a positive whole `quantity`. The server rejects malformed quantities
+and unknown fields with `InvalidRequest` before starting a transaction. Retry the original
+`<expectedRevision>:<unique token>` request unchanged. The server binds the selected Shrine,
+expected Material, and exact quantity to the `Production.CollectShrine` receipt. Older requests
+that omit `quantity` retain their original signature and collect all that fits. Clients cannot
+supply a ledger, clock, metadata, capacity, or reservations.
 
 Private `ProductionService/ShrineCollector.new(DataService, clock?, checkAccess?)` implements `Collect`
 using `DataService.GetLoadedData` and `Transact`. Inside the fresh callback, check access, read the
@@ -1800,19 +1833,19 @@ install the reducer's returned Material map in the same callback. Never use sepa
 must commit or roll back together.
 
 Success returns `values = { shrineInstanceId, materialId, collected, remaining, settledAt }`.
-Transfer all whole Materials that fit, accepting a positive partial collection while retaining the
-rest in Shrine storage. Preserve unfinished production, assignments, identities, inactive metadata,
-jobs, and reservations. No whole output returns `NothingToCollect` even when Inventory is full;
-positive stored output with no room returns `InventoryFull`. All domain rejections discard staged
+After settlement, transfer the exact quantity and retain the rest in storage. Preserve unfinished
+production, assignments, identities, inactive metadata, jobs, and reservations. No whole output
+returns `NothingToCollect` even when Inventory is full. A selection exceeding positive stored
+output returns `QuantityChanged`. Insufficient room for the selected amount returns `InventoryFull`.
+The client refreshes the picker before another confirmation. All domain rejections discard staged
 gameplay changes, including accounting; DataService may still record a failure receipt and revision.
 DataService owns active-session checks, rollback, revision-bound receipts, normal state publication,
 and persistence. A matching retry replays the original result without resampling time, rerunning
 accrual, or granting Materials again.
 
-Its [admitted endpoint](#shrine-request-endpoints-and-world-access) adds no menu, model, new acquisition,
-schema migration, automatic production lifecycle, profile auto-load, or explicit save request.
-Controlled transaction tests establish in-session atomicity and serialized continuation, not durable
-saves. Actual connected/disconnected-player dispatch and persistence still require a playtest.
+The [admitted endpoint](#shrine-request-endpoints-and-world-access) uses the loaded profile and
+normal save lifecycle. Controlled transaction tests cover atomicity and serialized continuation.
+Verify connected-player dispatch and durable persistence in a playtest.
 
 ### Atomic Shrine-upgrade command
 
@@ -2006,8 +2039,8 @@ that retain a legacy stand link. The isolated Shrine view cannot detect this con
 
 `ServerScriptService.Services.ProductionService.ShrineCollection.Collect` composes the same reducer
 with whole-Material collection. Its accounting and Inventory views must come from the same
-authenticated loaded profile. The request selects `shrineInstanceId` and `expectedMaterialId`;
-reject an unowned Shrine, changed output ID, backdated time, malformed Material
+authenticated loaded profile. The request selects `shrineInstanceId`, `expectedMaterialId` and an
+optional `quantity`. Reject an unowned Shrine, changed output ID, backdated time, malformed Material
 quantities/reservations, or invalid purchased Material-capacity state without changing either input.
 Settle all prior work before calculating the selected Shrine's transfer, preserving unfinished work,
 pending XP, and the existing batch schedule. A previously full Shrine resumes work after collection
@@ -2019,8 +2052,8 @@ validation for new collection callers; the existing capacity methods and live pr
 retain their previous behavior. Refund reservations reduce available space but are never consumed
 or released by collection, and unknown retained Material IDs still occupy capacity.
 `NothingToCollect` takes precedence over `InventoryFull` when settlement leaves no whole output.
-Otherwise transfer all that fits, retaining any excess in Shrine storage. Collection itself awards
-no XP.
+Otherwise transfer the exact selection or, when omitted, all that fits. Retain any excess in Shrine
+storage. Collection itself awards no XP.
 
 A successful result returns the detached accounting ledger, replacement Material map, actual
 collected quantity, and remaining storage. The [collection command](#atomic-shrine-collection-command)
@@ -2331,7 +2364,8 @@ true after relocation, reset, Base removal, or Shrine replacement. Successful fr
 refreshes Base capacity attributes from committed state; replay skips that refresh and profile reread.
 
 Automatic Ready/Checkpoint/Release production, server settlement, and started Crafting Jobs never
-require proximity. Individual Shrine menus remain separate from **Manage Base**.
+require proximity. The [Fire Shrine menu](#fire-shrine-menu) opens at its own slot, independently
+of **Manage Base** at the central altar.
 Disposable tests cover routes, ordering, rollback/replay,
 saved-slot resolution, range, and cleanup, not positive connected-player dispatch or durable saves.
 
@@ -3185,8 +3219,8 @@ before that purchase, including crafting reservations. The Material category's f
 upgrades must fit 12 and 24 Material slots respectively; Mythling and Equipment upgrade costs must
 fit Material capacity reachable beforehand. Round required stack slots up separately for every Material ID.
 A single full level-3 Shrine needs 36 free slots. Six require 216. Verify partial collection
-across all bag tiers and account for existing stock and reservations. For the planned quantity
-picker, extend the current collect-as-much-as-fits command with an explicit whole quantity.
+across all bag tiers and account for existing stock and reservations. The quantity picker sends
+the explicit whole quantity selected by the player, including when they choose Max.
 Recheck availability server-side and reject a stale selection without silently reducing it.
 Keep the current Max behavior for requests without a quantity.
 Validate the other categories' initial limits, both +12 grants, and
@@ -3457,10 +3491,9 @@ owned-Mythling/worker map and changes no Mythling progression or inactive Luck/T
 [draft adapter](#shrine-accounting-draft-adapter) now has on-demand settlement, atomic assignment,
 collection, upgrade, dismantling, evolution, and sale callers. Automatic production lifecycle
 settlement now uses the same adapter through the [profile hook](#automatic-shrine-production-lifecycle).
-Player-facing Shrine actions remain separate work. Optional
-`lastOnlineCheckpointAt`/`offlineSince` hints are validated and preserved during preparation; both
-absent remains compatible. Preparation does not initialize those hints or award work: Ready,
-Checkpoint, and Release update them with their successful settlements. Serialized-state tests do
+Preparation validates and preserves optional `lastOnlineCheckpointAt` and `offlineSince` hints.
+Both may be absent. Ready, Checkpoint, and Release update them with their successful settlements.
+Preparation itself neither initializes these hints nor awards work. Serialized-state tests do
 not establish live durable-save behavior.
 
 ### Salennu identity compatibility
@@ -3473,8 +3506,8 @@ Repeated preparation is idempotent, and rejected preparation installs no identit
 canonical `mythling_0001` entries without the flag remain canonical. No namespace or schema-version
 change, conversion to Shrine production, new earnings, or destructive saved-data cleanup is implied.
 
-New captures from any active prototype definition receive the same provenance from the
-trusted server wrapper. Canonical grants omit it. Only canonical entries are eligible for Shrine
+New Arena captures omit the flag even when their visual binding shares the same form ID as a
+retained prototype. Only canonical entries are eligible for Shrine
 operations. Shared Shrine accounting leaves flagged entries opaque and unchanged, failing closed
 if one has a Shrine assignment or unresolved Shrine XP. The flag records how an owned entry
 was acquired.
@@ -3889,12 +3922,12 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Mythling form catalogue | [MythlingForms](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua) defines 18 permanent neutral IDs, six complete launch chains, and explicit Yield, sale, capture, rarity, and evolution metadata. [MythlingCatalogUtil](../src/ServerScriptService/Shared/MythlingCatalogUtil.lua) validates the business catalogue; spawn initialization also compiles its configured 75/20/5 selection pool and validates every form's capture/lifetime policy. Canonical grants, Shrine commands, evolution, and sales consume these IDs. See [spawn selection and lifetime policy](#arena-spawn-selection-and-lifetime-policy). | Finalize creative names/concepts/assets and bind the live canonical pool separately. Validated asset-independent selection and lifetimes do not activate launch models or replace the active Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp templates. No model/radius substitution or menu is supplied; ownership changes remain transactional. |
 | Capture grants | Server-only `InventoryService.SaveWonMythling` retains its loaded Inventory-session gate and delegates to private [CaptureGrant](../src/ServerScriptService/Services/InventoryService/CaptureGrant.lua). It validates supported selection, generated identity/time, and capacity before granting the exact canonical form at level 1, XP 0, and pending XP 0 through `DataService.Update`. No Luck/Trait roll or static metadata is copied into the new record; configured prototype captures remain supported temporarily. | ClaimService supplies contest-level award uniqueness; the grant is not a retryable client endpoint. Canonical model bindings and live spawn selection remain separate work; Salennu identity compatibility is documented above. Validate connected-player capture and durable saves; injected/serialized tests and asynchronous save requests do not establish them. No GUI, remote, or schema migration is added. |
 | Mythling production | [ProductionLedger](../src/ServerScriptService/Shared/ProductionLedger.lua) supports legacy save migration. Canonical [ProfileProduction](../src/ServerScriptService/Services/ProductionService/ProfileProduction.lua) settles Ready/Checkpoint/Release through shared [ShrineAccounting](../src/ServerScriptService/Shared/ShrineAccounting.lua), with [ProfileCheckpoints](../src/ServerScriptService/Services/ProductionService/ProfileCheckpoints.lua) initially scheduling loaded-profile checkpoints every 30 seconds. Server-only `SettleShrines` and atomic assignment/collection/upgrade/dismantling/evolution/sale commands use the same accounting engine in their own transactions. | Integrate remaining features and player-facing views separately. Keep settlement and input changes in one draft. Preserve archived stand records and inactive Luck/Traits. The private clock and pending XP stay out of projection. Mock/serialized tests and asynchronous save requests do not establish live durable persistence; validate join/leave/shutdown and reconnect behavior in play. |
-| Shrine management view | `BaseService.GetShrine` and its admitted Base endpoint use [ShrineView](../src/ServerScriptService/Services/BaseService/ShrineView.lua) and the shared read-only accounting snapshot to return detached worker slots/candidates, committed storage/progress and nominal production estimates, collection room, upgrade quotes, and dismantle eligibility. World access follows revision/request validation and precedes projection; the read never settles or saves. | Connect individual Shrine menus separately. Real actions settle and revalidate after the preview. Private work and XP ledgers stay on the server. |
-| Shrine assignment | `BaseService.AssignShrineWorker`/`RemoveShrineWorker` and their admitted Base endpoints delegate to private [ShrineWorkers](../src/ServerScriptService/Services/BaseService/ShrineWorkers.lua). It uses [ShrineAssignments](../src/ServerScriptService/Services/BaseService/ShrineAssignments.lua) and the shared adapter to check fresh world access, settle, and mutate canonical state in one revision-bound transaction. Explicit unassignment, empty matching slots, stable slot identities, expected-worker checks, and duplicate-safe receipts are enforced. | Add worker assignment and removal to individual Shrine menus. Preserve legacy stand ownership and prevent double production. |
-| Shrine collection | `ProductionService.CollectShrine` and its admitted Production endpoint delegate to private [ShrineCollector](../src/ServerScriptService/Services/ProductionService/ShrineCollector.lua), with a required production Base-access guard and separate configured twelve/four admission budget. [ShrineCollection](../src/ServerScriptService/Services/ProductionService/ShrineCollection.lua) and the shared storage bridge settle work/XP and commit the stored debit with the Inventory grant in one revision-bound transaction. Partial transfers retain excess and unfinished work; receipts prevent replayed grants. | Add the Shrine collection picker. Protect crafting reservations and verify partial transfers. Automatic settlement never requires proximity. |
+| Shrine management view | `BaseService.GetShrine` and its admitted Base endpoint use [ShrineView](../src/ServerScriptService/Services/BaseService/ShrineView.lua) and the shared read-only accounting snapshot to return detached worker slots/candidates, committed storage/progress and nominal production estimates, collection room, upgrade quotes, and dismantle eligibility. World access follows revision/request validation and precedes projection; the read never settles or saves. | The [Fire Shrine menu](#fire-shrine-menu) reads this view on open and refreshes it after actions and production checkpoints. Real actions settle and revalidate after the preview. Private work and XP ledgers stay on the server. |
+| Shrine assignment | `BaseService.AssignShrineWorker`/`RemoveShrineWorker` and their admitted Base endpoints delegate to private [ShrineWorkers](../src/ServerScriptService/Services/BaseService/ShrineWorkers.lua). It uses [ShrineAssignments](../src/ServerScriptService/Services/BaseService/ShrineAssignments.lua) and the shared adapter to check fresh world access, settle, and mutate canonical state in one revision-bound transaction. Explicit unassignment, empty matching slots, stable slot identities, expected-worker checks, and duplicate-safe receipts are enforced. | The Fire Shrine’s **Mythlings** tab targets an exact slot and owned copy for assignment and removal. Preserve legacy stand ownership and prevent double production. |
+| Shrine collection | `ProductionService.CollectShrine` and its admitted Production endpoint delegate to private [ShrineCollector](../src/ServerScriptService/Services/ProductionService/ShrineCollector.lua), with a required production Base-access guard and separate configured twelve/four admission budget. [ShrineCollection](../src/ServerScriptService/Services/ProductionService/ShrineCollection.lua) and the shared storage bridge settle work/XP and commit the stored debit with the Inventory grant in one revision-bound transaction. Partial transfers retain excess and unfinished work; receipts prevent replayed grants. | The Fire Shrine’s **Production** tab sends the exact amount selected in **Collect**. Verify partial transfers with crafting reservations. Automatic settlement never requires proximity. |
 | Shrine upgrades | `BaseService.UpgradeShrine` and its admitted Base endpoint delegate to private [ShrineUpgradePurchase](../src/ServerScriptService/Services/BaseService/ShrineUpgradePurchase.lua). It composes fresh access checks, [ShrineUpgrades](../src/ServerScriptService/Services/BaseService/ShrineUpgrades.lua), and the shared sequential-level bridge inside one revision-bound transaction, settling at the old capacity and committing collected Material/Gold payment and exactly the next level together. Real launch metadata owns prices, capacity, slots, and output IDs; quote-bound receipts prevent replayed charges. | Add individual Shrine upgrade previews and actions. Retain assignments, stored output, earned work and XP, and crafting reservations. |
 | Shrine dismantling | `BaseService.DismantleShrine` and its admitted Base endpoint delegate to private [ShrineRemoval](../src/ServerScriptService/Services/BaseService/ShrineRemoval.lua). It composes fresh access checks, [ShrineDismantling](../src/ServerScriptService/Services/BaseService/ShrineDismantling.lua), and the shared removal bridge inside one revision-bound transaction, rejecting workers or settled whole output before removing the selected record. Unfinished work is discarded without erasing owned workers or pending XP; identity/level-bound receipts protect replacements. A fresh success refreshes Base capacity and placement. Replay skips the refresh and profile reread. | Connect dismantling to individual Shrine menus. Remove only the confirmed model. Preserve purchased slots, surviving accounting, Station identity, and crafting reservations. No refund is granted. |
-| Shrine world access | [ShrineAccess](../src/ServerScriptService/Services/BaseService/ShrineAccess.lua) resolves the saved Shrine `buildSlotId` to its own server-owned Base's unique `ShrineSlots/SlotN/ShrinePromptAttachment` binding, requiring an anchored slot part and living character within four studs. All six slots are supported, without prototype/model/client fallbacks. Fresh mutation guards run after receipt/revision admission and shared preparation, before feature clocks/accounting; committed retries skip world checks, preparation, and clocks/accounting. See [Shrine endpoints and world access](#shrine-request-endpoints-and-world-access). | Use the permanent [Base slot bindings](#base-placement) for individual Shrine prompts. Playtest connected-player access and durable saves separately. |
+| Shrine world access | [ShrineAccess](../src/ServerScriptService/Services/BaseService/ShrineAccess.lua) resolves the saved Shrine `buildSlotId` to its own server-owned Base's unique `ShrineSlots/SlotN/ShrinePromptAttachment` binding, requiring an anchored slot part and living character within four studs. All six slots are supported, without prototype/model/client fallbacks. Fresh mutation guards run after receipt/revision admission and shared preparation, before feature clocks/accounting; committed retries skip world checks, preparation, and clocks/accounting. See [Shrine endpoints and world access](#shrine-request-endpoints-and-world-access). | The owner’s **Manage Shrine** prompt uses the permanent [Base slot bindings](#base-placement) for built Fire Shrines. Playtest connected-player access and durable saves separately. |
 | Mythling evolution | `InventoryService.EvolveMythling` and its admitted Inventory endpoint delegate to private [MythlingEvolutionCommand](../src/ServerScriptService/Services/InventoryService/MythlingEvolutionCommand.lua). It composes [MythlingEvolution](../src/ServerScriptService/Services/InventoryService/MythlingEvolution.lua) with the shared form-change bridge and canonical launch links inside one revision-bound `DataService.Transact`. Old-form settlement, eligibility, selected `typeId`, and identity/form/target-bound receipts commit together. Assigned and consecutive eligible evolutions retain work, progression, inactive legacy fields, and batch timing. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. No menu, acquisition grant, schema migration, or automatic lifecycle is added. Prototype capture remains separate. Pending XP stays private. |
 | Mythling sales | `InventoryService.SellMythling` and its admitted Inventory endpoint delegate to private [MythlingSaleCommand](../src/ServerScriptService/Services/InventoryService/MythlingSaleCommand.lua). It composes [MythlingSales](../src/ServerScriptService/Services/InventoryService/MythlingSales.lua) and the shared worker-removal bridge with canonical sale definitions inside one revision-bound `DataService.Transact`. Unassignment and stale form/price checks protect the selected deletion and Gold grant; final-copy sales remain allowed. All earned Shrine work and surviving workers' XP are retained, while the sold instance's pending XP retires. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. The legacy `DeleteMythling` endpoint returns nonmutating `UnsupportedAction` after admission, without unassignment or ownership access; it is not a sale API. Materials and crafting reservations remain unchanged. No menu, acquisition grant, or schema migration is added. |
 | Equipment sales | `InventoryService.SellEquipment` and its admitted Inventory endpoint delegate to private [EquipmentSaleCommand](../src/ServerScriptService/Services/InventoryService/EquipmentSaleCommand.lua). One revision-bound transaction checks ownership, exact definition/finish/price, starter protection, and all hand references before removing the selected item and crediting configured Gold while preserving refund headroom. | Equipment asks for confirmation before selling an eligible unequipped item. Verify connected-player dispatch and durable retention separately. |

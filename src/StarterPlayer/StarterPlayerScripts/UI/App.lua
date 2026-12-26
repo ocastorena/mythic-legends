@@ -9,12 +9,15 @@ local Hotbar = require(script.Parent:WaitForChild("Screens"):WaitForChild("Hotba
 local CombatActions = require(script.Parent:WaitForChild("Screens"):WaitForChild("CombatActions"))
 local Inventory = require(script.Parent:WaitForChild("Screens"):WaitForChild("Inventory"))
 local Shop = require(script.Parent:WaitForChild("Screens"):WaitForChild("Shop"))
+local Shrine = require(script.Parent.Screens.Shrine)
 local Base = require(script.Parent.Screens.Base)
 local ModalBackdrop = require(script.Parent:WaitForChild("Overlays"):WaitForChild("ModalBackdrop"))
 local Toast = require(script.Parent:WaitForChild("Overlays"):WaitForChild("Toast"))
 
 export type Props = {
 	baseMenu: Types.BaseMenuSession,
+	shrineMenu: Types.ShrineMenuSession,
+	selectedShrine: () -> string?,
 	shortcuts: Types.HudShortcuts,
 	shopView: Types.ShopViewSession,
 	localData: Types.LocalDataApi,
@@ -29,10 +32,11 @@ local function App(scope: Fusion.Scope<typeof(Fusion)>, props: Props): { ScreenG
 	local inventory = Inventory(scope, props)
 	local shop = Shop(scope, props)
 	local base = Base(scope, props)
+	local shrine = Shrine(scope, props)
 	local hotbar = Hotbar(scope, props)
 	local combatActions = CombatActions(scope, props)
 	local hud = HUD(scope, props)
-	return { modalBackdrop, toast, inventory, shop, base, hotbar, combatActions, hud }
+	return { modalBackdrop, toast, inventory, shop, base, shrine, hotbar, combatActions, hud }
 end
 
 return App

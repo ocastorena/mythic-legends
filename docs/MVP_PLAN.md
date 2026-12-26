@@ -317,7 +317,7 @@ playtest and unpublished save in version 3667 followed that review.
 | --- | --- |
 | Arena | The solo session started with 12 contests across all five active Commons. Sparcub entered escort and a new Spriglet restored 12 available contests. |
 | Traversal | Bridge0 and BaseIsland0 originally allowed jumps into the void. Both reproductions passed after the wall work below. Studio still reported a 60-player limit for eight Base islands. |
-| Progression | The caught Sparcub was level 1 with 0 XP and `legacyPrototype = true`. [Capture handling](../src/ServerScriptService/Services/InventoryService/Mythlings.lua) sets this flag for the current pool. [Shrine accounting](../src/ServerScriptService/Shared/ShrineAccounting.lua) excludes those copies from workers. Adding a menu alone cannot fix this. |
+| Progression | The caught Sparcub was level 1 with 0 XP and `legacyPrototype = true`. [Shrine accounting](../src/ServerScriptService/Shared/ShrineAccounting.lua) excludes those historical copies from workers. |
 | Base and menus | The Base had two unlocked Shrine slots in state, four prototype stand prompts, and no Base or Station interaction attachment. The six-slot Hotbar was visible. [Shop](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Shop/init.lua) had empty tabs at review time. It now displays read-only offers and upgrade previews. |
 | Content | Five of 18 launch forms have active templates. Studio's Equipment folder contains the wooden pair. The server already has [commands and validation](TECHNICAL_DESIGN.md#implementation-alignment) for much of the remaining loop. |
 
@@ -334,9 +334,10 @@ playtest and unpublished save in version 3667 followed that review.
     in both directions. Repeated jumps on Bridge0 and BaseIsland0 stayed on the map.
   - Recheck player contact, real multiplayer hits, mobile camera behavior and escort routes
     during release testing. Add walls as the five scenery-only elemental islands become playable.
-- [ ] **Connect new captures to Shrine work.** Separate verified visual bindings from the
-  decision to grant a prototype copy. Test a real Arena win through assignment, XP and sale
-  eligibility. Preserve existing IDs, archived stand assignments, saved output and earned XP.
+- [ ] **Verify new captures through Shrine work.** New
+  [Arena catches](../src/ServerScriptService/Services/InventoryService/Mythlings.lua) now arrive
+  without the prototype flag. Test a real Arena win through assignment, XP and sale eligibility.
+  Preserve existing IDs, archived stand assignments, saved output and earned XP.
   Test old saves alongside new catches and prevent double production during migration.
 - [x] **Build Fire Shrines from the central altar.** Saved in unpublished Studio version 4003.
   In a solo playtest with mock data, selecting slot 2 kept slot 1 empty and spent 100 Gold once.
@@ -347,13 +348,22 @@ playtest and unpublished save in version 3667 followed that review.
   The Base spawns without the old models, prompts or menu. The central altar opened Manage Base
   and a Fire Shrine built in slot 2 for 100 Gold while slot 1 stayed empty. Legacy assignments
   and stored output remain in saved data, inactive until a separate migration.
+- [x] **Manage a built Fire Shrine.** The owner's **Manage Shrine** prompt opens **Mythlings**
+  for assigning and removing individual workers and **Production** for checking storage and
+  collecting a chosen quantity. Both tabs keep the Shrine in the details column.
+  - In solo Studio play with mock data, removing and reassigning Sparcub retained XP and
+    unfinished work. A second Shrine excluded the assigned copy. With two Materials ready,
+    cancellation preserved both, collecting one left one, and Max transferred the remainder.
+  - A character reset closed the menu and retained the assignment. The server rejected a read
+    from the central altar. Desktop and simulated landscape phone checks covered the tabs,
+    Shrine details and dismissal. A separate three-slot UI fixture checked exact copy selection.
 - [ ] **Verify Base management across sessions.** Check the saved placement on another island,
   the four sequential expansions, gamepad controls, and access from another player's Base.
-  Follow the [Studio checks](../README.md#base-request-and-proximity-review).
+  Follow the [Base checks](../README.md#base-request-and-proximity-review) and
+  [Fire Shrine menu playtest](../README.md#fire-shrine-menu-playtest).
 - [ ] **Finish Shrine and Station interactions.** Add the other five elemental Shrine models
-  and build choices. Connect individual Shrine prompts at the permanent
-  [slot anchors](../src/ReplicatedStorage/Shared/Configurations/ShrineInteractions.lua)
-  for assigning, removing, and collecting. Author the separate
+  and build choices. Extend **Manage Shrine** to those elements and add upgrade and dismantle
+  actions. Author the separate
   [Station attachment](../src/ReplicatedStorage/Shared/Configurations/CraftingStations.lua).
 - [ ] **Make the next action clear.** From spawn, point players toward the Arena. After
   capture, surface the matching Shrine and its cost. Show production progress and collection

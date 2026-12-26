@@ -10,6 +10,8 @@ local LocalData = require(script.Parent.Parent:WaitForChild("State"):WaitForChil
 local App = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("App"))
 local HudGamepad = require(script.Parent.HudGamepad)
 local BaseMenu = require(script.Parent.BaseMenu)
+local ShrineMenu = require(script.Parent.ShrineMenu)
+local ShrinePrompt = require(script.Parent.ShrinePrompt)
 local BasePrompt = require(script.Parent.BasePrompt)
 local ShopView = require(script.Parent.ShopView)
 local InventoryController = require(script.Parent:WaitForChild("InventoryController"))
@@ -99,7 +101,13 @@ function UIController.Start()
 		lifetime:Add(function()
 			baseMenu.Destroy()
 		end)
+		local shrineMenu = ShrineMenu.new((context :: Types.ClientContext).LocalData)
+		lifetime:Add(function()
+			shrineMenu.Destroy()
+		end)
 		App(scope, {
+			shrineMenu = shrineMenu,
+			selectedShrine = ShrinePrompt.Bind(lifetime),
 			baseMenu = baseMenu,
 			shortcuts = HudGamepad.Bind(lifetime, HotbarController.Cycle),
 			shopView = shopView,

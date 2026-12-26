@@ -8,8 +8,11 @@ local ServerStorage = game:GetService("ServerStorage")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
 local MythlingForms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
+local MythlingSpawns = require(ReplicatedStorage.Shared.Configurations.MythlingSpawns)
 local ServerTypes = require(ServerScriptService.Shared.Types)
 local Mythlings = require(ServerScriptService.Services.InventoryService.Mythlings)
+local ShrineView = require(ServerScriptService.Services.BaseService.ShrineView)
+local ShrineWorkers = require(ServerScriptService.Services.BaseService.ShrineWorkers)
 local Capacity = require(ServerScriptService.Shared.InventoryCapacity)
 local Transactions = require(ServerScriptService.Services.DataService.Transactions)
 local ProfileSchema = require(ServerScriptService.Services.DataService.ProfileSchema)
@@ -102,7 +105,7 @@ local function fixture(count: number, upgradeLevel: number?)
 	local context = ({ Services = { DataService = dataService } } :: unknown) :: ServerTypes.Context
 	local sessions: ServerTypes.InventorySessions = { [player.UserId] = { mythlings = owned } }
 	Mythlings.Init(context, sessions)
-	return state
+	return state, dataService
 end
 
 local function snapshot(owned: ServerTypes.Mythlings): ServerTypes.Mythlings
@@ -118,6 +121,63 @@ local function capture(player: Player): string?
 end
 
 describe("Mythling capture inventory", function()
+	it("offers a newly caught Sparcub for Fire work and preserves archived copies", function()
+		local f, dataService = fixture(0)
+		local archived: Types.MythlingEntry = {
+			typeId = "mythling_0001",
+			variantId = "regular",
+			claimedAt = 0,
+			legacyPrototype = true,
+			standId = 1,
+			level = 5,
+			xp = 25,
+		}
+		f.data.mythlings.archived = table.clone(archived)
+		f.data.base.shrines = {
+			hearth = {
+				id = "hearth",
+				shrineId = "fire_shrine",
+				buildSlotId = 2,
+				level = 1,
+				stored = 0,
+				progress = 0,
+				newWork = 0,
+				workerIdsBySlot = {},
+			},
+		}
+		local caught: { [string]: string } = {}
+		for _, formId in MythlingSpawns.prototypeFormIds do
+			local id = Mythlings.SaveWon(f.player, { typeId = formId, variantId = "regular" })
+			assert(id, "[MythlingCapture.spec] Expected an Arena grant")
+			caught[formId] = id
+			expect(f.data.mythlings[id].typeId).toBe(formId)
+			expect(f.data.mythlings[id].legacyPrototype).toBeNil()
+		end
+		local sparcub = caught.mythling_0001
+		local reader = ShrineView.new(dataService)
+		local preview = reader.Get(f.player, { shrineInstanceId = "hearth" })
+		local view = assert(preview.view, "[MythlingCapture.spec] Expected Shrine view")
+		expect(#view.availableWorkers).toBe(1)
+		expect(view.availableWorkers[1].workerId).toBe(sparcub)
+		local workers = ShrineWorkers.new(dataService, function()
+			return 100
+		end)
+		local assigned = workers.Assign(f.player, {
+			requestId = `{preview.revision}:assign`,
+			expectedRevision = preview.revision,
+			shrineInstanceId = "hearth",
+			slotId = 1,
+			workerId = sparcub,
+		})
+		expect(assigned.ok).toBe(true)
+		local current = reader.Get(f.player, { shrineInstanceId = "hearth" })
+		local active = assert(current.view, "[MythlingCapture.spec] Expected working Shrine")
+		expect(active.slots[1].worker).toEqual(view.availableWorkers[1])
+		expect(active.isProducing).toBe(true)
+		expect(active.yieldPerHour).toBe(MythlingForms.mythling_0001.baseYieldPerHour)
+		expect(f.data.mythlings.archived).toEqual(archived)
+	end)
+
 	it(
 		"keeps two catches of the same form distinct through profile reload and projection",
 		function()

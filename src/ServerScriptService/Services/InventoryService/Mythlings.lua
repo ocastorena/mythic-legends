@@ -7,7 +7,6 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local MythlingForms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
-local PrototypeMythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
 
 local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
 local ServerTypes = require(ServerScriptService.Shared.Types)
@@ -98,13 +97,11 @@ function Mythlings.SaveWon(player: Player, params: { typeId: string, variantId: 
 		return nil
 	end
 
+	-- An Arena template binding identifies the visual. CaptureGrant resolves the caught
+	-- form against the launch catalogue without inheriting prototype ownership flags.
 	local result = grant.Grant(player, {
 		typeId = params.typeId,
 		variantId = params.variantId,
-		legacyPrototype = if PrototypeMythlings[params.typeId]
-				and MythlingForms[params.typeId]
-			then true
-			else nil,
 	})
 	local instanceId = result.values and result.values.instanceId
 	if not result.ok or type(instanceId) ~= "string" then

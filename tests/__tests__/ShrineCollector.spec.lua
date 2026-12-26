@@ -245,6 +245,60 @@ describe("ShrineCollector", function()
 		expect(gameplay(data)).toEqual(before)
 	end)
 
+	it("transfers exactly the selected amount once and binds it to the receipt", function()
+		local f = fixture()
+		f.state.now = 1
+		local data = f.profiles[f.first]
+		local request = collect(0, "chosen")
+		request.quantity = 2
+		local result = f.api.Collect(f.first, request)
+		expect(result.ok).toBe(true)
+		expect(assert(result.values).collected).toBe(2)
+		expect(assert(result.values).remaining).toBe(3)
+		expect(savedShrines(data).first.stored).toBe(3)
+		expect(savedShrines(data).first.progress).toBeCloseTo(12 / 3_600)
+		expect(data.materials.fire_material.total).toBe(2)
+		local after = copy(data)
+		f.state.now = 400
+		expect(f.api.Collect(f.first, request).replayed).toBe(true)
+		request.quantity = 3
+		expect(f.api.Collect(f.first, request).code).toBe("RequestConflict")
+		request.quantity = nil
+		expect(f.api.Collect(f.first, request).code).toBe("RequestConflict")
+		expect(data).toEqual(after)
+		expect(f.state.clockCalls).toBe(1)
+	end)
+
+	it("rolls back an exact transfer if stored output or unreserved room is short", function()
+		local f = fixture()
+		local data = f.profiles[f.first]
+		fillMaterialSlots(data, 11)
+		data.materials.fire_material = { total = 95 }
+		data.craftingJobs = {
+			active = {
+				status = "Active",
+				reservations = { equipment = 1, materials = { fire_material = 3 } },
+			},
+		}
+		f.state.now = 1
+		local before = gameplay(data)
+		local tooMany = collect(0, "storage")
+		tooMany.quantity = 6
+		expect(f.api.Collect(f.first, tooMany).code).toBe("QuantityChanged")
+		expect(gameplay(data)).toEqual(before)
+		local tooLarge = collect(1, "space")
+		tooLarge.quantity = 3
+		expect(f.api.Collect(f.first, tooLarge).code).toBe("InventoryFull")
+		expect(gameplay(data)).toEqual(before)
+		local fits = collect(2, "fits")
+		fits.quantity = 2
+		expect(f.api.Collect(f.first, fits).ok).toBe(true)
+		expect(savedShrines(data).first.stored).toBe(3)
+		expect(data.materials.fire_material.total).toBe(97)
+		expect(data.craftingJobs).toEqual(before.craftingJobs)
+		expect(data.mythlings.worker.xp).toBe(1)
+	end)
+
 	it(
 		"derives upgraded Material capacity solely from the player's purchased upgrade state",
 		function()
@@ -421,7 +475,7 @@ describe("ShrineCollector", function()
 					"ledger",
 					"materials",
 					"metadata",
-					"quantity",
+					"amount",
 					"player",
 					"signature",
 					"operation",
@@ -435,6 +489,11 @@ describe("ShrineCollector", function()
 				local request = collect(0, "revision")
 				request.expectedRevision = revision
 				table.insert(invalidRequests, request)
+			end
+			for _, quantity in { -1, 0, 0.5, math.huge, 0 / 0, 2 ^ 53, "3", false, {} } do
+				local raw: { [string]: any } = collect(0, "quantity") :: any
+				raw.quantity = quantity
+				table.insert(invalidRequests, raw)
 			end
 			for _, field in { "requestId", "shrineInstanceId", "expectedMaterialId" } do
 				for _, value in { "", string.rep("x", 129), 10 } do

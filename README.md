@@ -334,11 +334,10 @@ The catalogue keeps form IDs distinct from display names and owned-instance IDs.
 `MythlingCatalogUtil.ValidateLaunch` validates this separate catalogue before server services start.
 Run the static suite and runtime tests above for catalogue and invalid-fixture checks. After syncing,
 a fresh Studio session should draw from Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp.
-Archived Axolotl and Satyr retain Inventory definitions. Active prototype captures carry
-`legacyPrototype = true` while canonical entries remain separate. The definitions are not exposed
-through the service context. Metadata validation alone does
-not activate them in the Arena or menus. Canonical capture grants, Shrine commands, evolution, and
-Mythling sales consume the relevant metadata directly. Explicit profile preparation adapts saved
+Archived Axolotl and Satyr retain Inventory definitions. New captures of the six active forms can
+work at matching Shrines. Saved copies marked `legacyPrototype = true` remain ineligible.
+Canonical capture grants, Shrine commands, evolution, and Mythling sales consume the relevant
+metadata directly. Explicit profile preparation adapts saved
 Salennu `dragon` identities without changing earned state, production rules, namespace, or schema
 version. See [identity compatibility](docs/TECHNICAL_DESIGN.md#salennu-identity-compatibility).
 
@@ -377,8 +376,8 @@ and inactive legacy records remain unchanged.
 
 The private closed selection is `{ typeId, variantId, legacyPrototype? }`; the optional boolean
 provenance is trusted server input. Canonical grants omit it and accept only the retained `"regular"`
-sentinel. The active prototype wrapper sets it to keep prototype captures separate from canonical
-Shrine workers. The grant validates supported
+sentinel. The Arena wrapper forwards only the caught form and variant, so a verified model binding
+cannot mark a new worker as a legacy copy. The grant validates supported
 form/variant IDs, current-schema owned state, owned-instance identity, server time, and available
 Mythling capacity. Ownership creation and the repeated capacity check share one `DataService.Update`
 transaction. ClaimService owns the non-yielding contest resolution
@@ -387,7 +386,8 @@ An asynchronous save request does not establish durable delivery. See the
 [grant contract](docs/TECHNICAL_DESIGN.md#canonical-capture-grant-boundary).
 
 Run the static suite and runtime tests above. Tests cover canonical grant defaults and rejection
-boundaries while retaining unrelated saved data. After syncing, verify that only Sparcub, Plipole,
+boundaries, assignment of a newly caught Sparcub to a Fire Shrine, and preservation of archived
+copies. After syncing, verify that only Sparcub, Plipole,
 Spriglet, Fiffi, Glimpup and Mewisp can appear in new contests and that saved records keep their
 original identity.
 Activating the 18-form spawn pool still requires approved asset bindings and spawn
@@ -768,12 +768,37 @@ in slot 2.
 Accepted changes settle prior production and XP before changing the slot map. Unassignment retains
 ownership, pending XP, stored Materials, unfinished work, and the shared batch schedule. Invalid
 requests return an error without changing the input, and backdated changes are rejected. Tests cover
-all six elements with synthetic content; there are no new catalogue entries, menus, or model changes.
+all six elements with synthetic content.
 
 The ledger uses `workerIdsBySlot` with string slot keys instead of its former dense array. That
 earlier test-ledger shape was never persisted, so no player-data migration is needed. The atomic
 commands below now derive this view from canonical owned state and commit through the existing
 transaction and duplicate-request protection.
+
+### Fire Shrine menu playtest
+
+On a disposable profile, [build a Fire Shrine](#base-request-and-proximity-review) and catch a
+Fire Mythling in the Arena. Use the [Fire Shrine menu](docs/TECHNICAL_DESIGN.md#fire-shrine-menu)
+to check the full loop.
+
+1. Approach your built Fire Shrine and open **Manage Shrine**. Check that the panel matches
+   **Manage Base**, locks movement while open and closes on character reset. Check that the Shrine
+   stays in the details column on both tabs. Tap outside or use E, Backspace or controller B to
+   leave the individual Shrine without a header X. Empty build slots
+   and another player's Shrines should have no management prompt for you.
+2. On **Mythlings**, select an empty Mythling slot, select the catch and check its details.
+   Choose **Assign to slot 1** on a level 1 Shrine. With two copies of the same form, verify
+   the selected copy starts work and disappears from the available list at every Shrine.
+3. On **Production**, check the hourly Yield, progress toward the next Material, whole Materials
+   stored and available Inventory room. Wait for server checkpoints and confirm progress and XP
+   advance. Select the occupied slot on **Mythlings** and choose **Remove Mythling**. Check
+   that work pauses and earned XP and output remain. Reassign the worker to resume production.
+4. With at least two Materials ready and room for both, open **Collect**, enter 1 and cancel.
+   Reopen and collect 1. Verify the confirmation, remaining storage and Inventory gain. Repeat with
+   less room than stored output and check **Max**. Test empty storage and a full Inventory.
+5. Repeat on a landscape phone and with a controller. Check rapid taps, losing access during a
+   request and reopening a different Shrine while a reply is pending. Rejoin to verify saved
+   assignments and Materials.
 
 ### Shrine management read view review
 
@@ -820,8 +845,8 @@ settlement remain independent of proximity. See the
 [endpoint contract](docs/TECHNICAL_DESIGN.md#shrine-request-endpoints-and-world-access).
 
 Run the verification commands above for admission, cleanup, exact slot/distance resolution,
-transaction replay and rollback, and retained automatic settlement. Individual Shrine menus,
-connected-player interaction, and durable-save verification remain separate work.
+transaction replay and rollback, and retained automatic settlement. Follow the
+[Fire Shrine menu playtest](#fire-shrine-menu-playtest) for connected players and saved state.
 
 ### Atomic Shrine-assignment command review
 
@@ -842,52 +867,49 @@ without touching assignments or earned work; its private removal helper retains 
 
 Run the static suite and runtime tests above. Transaction fixtures cover duplicate/stale requests,
 profile isolation, rollback, assignments across all six elements, and retained work. Actual connected/
-disconnected-player dispatch and durable saves still need a playtest. The endpoints above add no
-menu, model, automatic production loop, acquisition grant, profile auto-load, or schema migration.
+disconnected-player dispatch and durable saves still need a playtest.
 The [command contract](docs/TECHNICAL_DESIGN.md#atomic-shrine-assignment-commands) owns implementation details.
 
 ### Shrine-collection logic review
 
 `ServerScriptService.Services.ProductionService.ShrineCollection.Collect` is a feature-private pure
-operation taking the selected Shrine and its expected Material ID. It settles elapsed production
-and XP, transfers every whole Material that fits in Inventory, and retains the remainder in the
-Shrine. Capacity uses the shared Inventory rules: separately rounded Material stacks, purchased
-upgrades, and active crafting-refund reservations. Collection neither releases reservations nor
-grants extra XP.
+operation taking the selected Shrine, its expected Material ID and an optional quantity. It settles
+elapsed production and XP, transfers the requested whole amount and retains the remainder in the
+Shrine. Omitting the quantity transfers as much as fits. Capacity accounts for separately rounded
+Material stacks, purchased upgrades, and active crafting-refund reservations. Collection neither
+releases reservations nor grants extra XP.
 
 Tests cover partial/full bags, matching and other Material reservations, retained unfinished work,
 full-storage pauses, repeated timestamps, stale selections, and detached serialized results using
-synthetic content. Empty storage returns `NothingToCollect`, including when Inventory is full;
-stored output with no room returns `InventoryFull`. Rejections leave both inputs unchanged.
+synthetic content. Empty storage returns `NothingToCollect`, including when Inventory is full.
+An amount above positive storage returns `QuantityChanged`. Insufficient room returns
+`InventoryFull`. Rejections leave both inputs unchanged.
 
 The result contains the settled accounting ledger and updated Material map; the atomic command
 below now commits both in one profile transaction with revision/receipt protection. The shared
 capacity helper lives under `ServerScriptService/Shared/InventoryCapacity`; existing prototype
-callers retain their behavior. The pure operation adds no remote, save-schema change, or menu, and
-its isolated tests do not establish durable-save behavior.
+callers retain their behavior. Isolated tests do not establish durable-save behavior.
 
 ### Atomic Shrine-collection command review
 
 `ProductionService.CollectShrine(player, request)` is the atomic command behind the admitted
 Production endpoint for a connected player's already-loaded profile. Requests contain `requestId`
-(`<expectedRevision>:<unique token>`), `expectedRevision`, `shrineInstanceId`, and
-`expectedMaterialId`. Retry the original request unchanged. Success returns `shrineInstanceId`,
+(`<expectedRevision>:<unique token>`), `expectedRevision`, `shrineInstanceId`, `expectedMaterialId`
+and optional `quantity`. The menu always sends the exact selected quantity, including for **Max**.
+Retry the original request unchanged. Success returns `shrineInstanceId`,
 `materialId`, `collected`, `remaining`, and `settledAt` in transaction `values`.
 
 The command derives accounting, Materials, purchased capacity, and crafting reservations from the
 same transaction draft. One `DataService.Transact` callback settles prior work and commits the
 Shrine debit with the Inventory grant, using one server timestamp and real launch metadata. It
-never calls standalone settlement or a separate Material grant. A positive partial transfer
-succeeds and leaves the remainder in Shrine storage; full bags reject with `InventoryFull`, while
-no whole output returns `NothingToCollect`. Rejection rolls back gameplay changes, including staged
+never calls standalone settlement or a separate Material grant. The server rejects a selected
+quantity it cannot transfer in full. Rejection rolls back gameplay changes, including staged
 accounting, though DataService may record the rejection receipt and revision. Receipt replay never
 resamples time or grants Materials twice. Jobs and reservations remain unchanged.
 
 Run the static suite and runtime tests above. Transaction fixtures cover receipt safety, stale
 selections, profile isolation, rollback, reservations, partial transfers, and retained work. Actual
-connected/disconnected-player dispatch and durable saves still need a playtest. The endpoint adds no
-menu, model, automatic production loop, acquisition grant, profile auto-load, save request,
-or schema migration. See the
+connected/disconnected-player dispatch and durable saves still need a playtest. See the
 [command contract](docs/TECHNICAL_DESIGN.md#atomic-shrine-collection-command).
 
 ### Shrine-upgrade logic review

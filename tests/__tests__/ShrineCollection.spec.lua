@@ -294,6 +294,13 @@ describe("ShrineCollection", function()
 		local inventory = inventoryState()
 		expectRejected(production, inventory, 0, nil, "InvalidRequest")
 		expectRejected(production, inventory, 0, "collect", "InvalidRequest")
+		for _, quantity in { -1, 0, 0.5, math.huge, 0 / 0, 2 ^ 53, "3", false, {} } do
+			expectRejected(production, inventory, 0, {
+				shrineInstanceId = "shrine_fire",
+				expectedMaterialId = "test_fire_material",
+				quantity = quantity,
+			}, "InvalidRequest")
+		end
 		expectRejected(production, inventory, 0, {
 			shrineInstanceId = "shrine_fire",
 			expectedMaterialId = "test_fire_material",
@@ -348,10 +355,31 @@ describe("ShrineCollection", function()
 		fillMaterialSlots(inventory, 12)
 
 		expectRejected(production, inventory, 0.5, request("fire"), "NothingToCollect")
+		local exact = request("fire")
+		exact.quantity = 1
+		expectRejected(production, inventory, 0.5, exact, "NothingToCollect")
 
 		local completed = productionState()
 		completed.shrines.shrine_fire.stored = 1
 		expectRejected(completed, inventory, 0, request("fire"), "InventoryFull")
+	end)
+
+	it("checks the exact selection against settled output and preserves unfinished work", function()
+		local production = productionState()
+		local shrine = production.shrines.shrine_fire
+		shrine.workerIdsBySlot["1"] = "worker_fire"
+		shrine.stored = 4
+		shrine.progress = 0.25
+		local selection = request("fire")
+		selection.quantity = 5
+		local inventory = inventoryState()
+		expectRejected(production, inventory, 0, selection, "QuantityChanged")
+		local result = collect(production, inventory, 2, selection)
+		expect(result.collected).toBe(5)
+		expect(result.remaining).toBe(1)
+		expect(result.production.shrines.shrine_fire.progress).toBeCloseTo(0.25)
+		expect(result.production.workers.worker_fire.xp).toBe(2)
+		expect(result.materials.test_fire_material.total).toBe(5)
 	end)
 
 	it("grants the batch-filling XP before transfer without awarding XP for collection", function()

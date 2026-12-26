@@ -30,6 +30,7 @@ local REQUEST_FIELDS = {
 	expectedRevision = true,
 	shrineInstanceId = true,
 	expectedMaterialId = true,
+	quantity = true,
 }
 
 local function whole(value: unknown): boolean
@@ -73,6 +74,7 @@ local function parseRequest(value: unknown): Types.CollectShrineRequest?
 		or not whole(fields.expectedRevision)
 		or not isId(fields.shrineInstanceId)
 		or not isId(fields.expectedMaterialId)
+		or (fields.quantity ~= nil and not ShrineCollection.IsValidQuantity(fields.quantity))
 	then
 		return nil
 	end
@@ -81,6 +83,7 @@ local function parseRequest(value: unknown): Types.CollectShrineRequest?
 		expectedRevision = fields.expectedRevision :: number,
 		shrineInstanceId = fields.shrineInstanceId :: string,
 		expectedMaterialId = fields.expectedMaterialId :: string,
+		quantity = fields.quantity :: number?,
 	}
 end
 
@@ -114,6 +117,10 @@ function ShrineCollector.new(
 		end
 		local signature =
 			`shrine={#request.shrineInstanceId}:{request.shrineInstanceId};material={#request.expectedMaterialId}:{request.expectedMaterialId}`
+		-- Omission must still match existing collect-all receipts.
+		if request.quantity ~= nil then
+			signature ..= ";quantity=" .. string.format("%.0f", request.quantity)
+		end
 		return DataService.Transact(player, {
 			id = request.requestId,
 			expectedRevision = request.expectedRevision,
@@ -144,6 +151,7 @@ function ShrineCollector.new(
 						{
 							shrineInstanceId = request.shrineInstanceId,
 							expectedMaterialId = request.expectedMaterialId,
+							quantity = request.quantity,
 						},
 						metadata,
 						production,

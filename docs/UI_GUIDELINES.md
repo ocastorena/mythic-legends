@@ -73,6 +73,20 @@ unless a feature-specific design explicitly overrides these conventions.
   are unlocked, show **Maximum build slots unlocked** with no further purchase action or price.
   Dismantling reduces occupied slots without reducing the displayed unlocked capacity.
   Show each required element and owned/needed quantity; do not offer substitute-Material choices.
+- A built Fire Shrine offers its owner **Manage Shrine** at the Shrine itself. Reuse the
+  **Manage Base** panel, tabs and responsive layout. Keep the Shrine model, level, Base slot,
+  storage, assigned count and total Yield in the details column across both tabs. Omit the
+  header X on the individual Shrine. Support an outside tap, E, Backspace and controller B.
+- **Mythlings** shows the Shrine level, assigned count and unlocked Mythling slots. Reuse
+  Inventory cards for available Fire Mythlings and group the selected copy's level, XP and
+  Yield with the cards. Highlight the selected empty slot
+  and include its number in the action, such as **Assign to slot 1**. Selecting an occupied slot
+  shows that worker and **Remove Mythling**. Require removal before replacement. When no
+  candidates are available, explain how to catch or free a Fire Mythling for an open slot.
+  If every slot is occupied, explain how to free a slot.
+- **Production** identifies the Shrine and its Base slot. Show confirmed whole Materials in
+  storage, room for that Material in Inventory, total Yield and progress toward the next item.
+  Show the server estimate while working and explain how to resume when paused.
 - Each Shrine has one **Upgrade** action for its next level, with a preview of assignment slots
   and storage before/after plus its Gold and matching-Material costs. Levels 1/2/3 offer 1/2/3
   Mythling slots; show **Maximum Shrine level** at level 3 without another purchase action.
@@ -116,8 +130,9 @@ unless a feature-specific design explicitly overrides these conventions.
 - Shrine Collect opens a quantity picker showing the stored amount, available Inventory room
   and selected quantity. Provide whole-number entry, minus/plus, 100, 500, 1,000 and Max,
   plus Cancel and Collect. Disable unavailable presets. Max respects both storage and room after
-  reservations. Show the confirmed transfer and remaining storage. If nothing fits, show why.
-  Keep selling in Inventory.
+  reservations. Submit the exact selected amount. If it no longer fits, refresh the amounts and
+  require another confirmation. Show the confirmed transfer and remaining storage. If nothing
+  fits, show why. Keep selling in Inventory.
 - Show ready Materials as whole quantities. Represent unfinished production separately as progress
   or time until the next item, never as a fractional Material count. Collecting ready items must not
   reset that progress display. Swaps and evolution retain progress while the estimate reflects the

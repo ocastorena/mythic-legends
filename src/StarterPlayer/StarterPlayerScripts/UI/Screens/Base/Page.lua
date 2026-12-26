@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
 local Config = ReplicatedStorage.Shared.Configurations
 local Shared = require(ReplicatedStorage.Shared.Types)
-local Bases = require(Config.Bases)
 local Shrines = require(Config.Shrines)
 local Materials = require(Config.Materials)
 local Ui = script.Parent.Parent.Parent
@@ -14,7 +13,7 @@ local Gallery = require(Inventory.Gallery)
 local PhoneLayout = require(Inventory.PhoneLayout)
 local number = require(Inventory.MaterialDetails).Number
 local StackDetails = require(Inventory.StackDetails)
-local Preview = require(Ui.EquipmentPreviewUtil)
+local ShrinePreview = require(script.Parent.Parent.ShrinePreview)
 local Panel = require(Ui.Components.Panel)
 local ElementIcon = require(Ui.Components.ElementIcon)
 local Primitives = require(Ui.Components.Panel.Primitives)
@@ -120,16 +119,7 @@ function Page.Create(
 		)
 		details.Value.Text = if offer then `{number(offer.goldCost)} Gold` else "—"
 		details.Value.TextColor3 = Theme.accent.gold
-		local assets = ReplicatedStorage.Assets:FindFirstChild("Shrines")
-		local model = assets and assets:FindFirstChild(Bases.shrineTemplates[FIRE_ID])
-		local box = Primitives.NewFrame("Model", details.Art)
-		box.AnchorPoint = Vector2.new(0.5, 0.5)
-		box.Position = UDim2.fromScale(0.5, 0.5)
-		box.Size = UDim2.fromScale(1, 1)
-		Instance.new("UIAspectRatioConstraint").Parent = box
-		if not Preview.Render(box, model, CFrame.Angles(math.rad(22), math.rad(158), 0)) then
-			ElementIcon.Set(details.Art, meta.element)
-		end
+		ShrinePreview(details.Art, FIRE_ID)
 		enable(false, "", if offer then offer.buildCode else nil)
 		Locations.Bind(grid, view, tab, info, action, selection.slot, function(id)
 			selection.slot = id

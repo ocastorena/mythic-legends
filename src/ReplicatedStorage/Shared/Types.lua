@@ -418,6 +418,7 @@ export type ShrineView = {
 	estimatedSecondsToNextMaterial: number?,
 	slots: { ShrineSlotView },
 	availableWorkers: { ShrineWorkerView },
+	inventoryRoom: number,
 	collectable: number,
 	canCollect: boolean,
 	collectCode: string?,
@@ -510,6 +511,8 @@ export type CollectShrineRequest = {
 	expectedRevision: number,
 	shrineInstanceId: string,
 	expectedMaterialId: string,
+	-- The menu sends an exact amount. Older requests without a quantity collect all that fits.
+	quantity: number?,
 }
 
 export type UpgradeShrineRequest = {

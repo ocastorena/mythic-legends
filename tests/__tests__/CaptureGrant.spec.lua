@@ -193,7 +193,7 @@ describe("CaptureGrant", function()
 	)
 
 	it(
-		"keeps canonical and live prototype grants distinct under Salennu's shared form ID",
+		"keeps canonical and explicit prototype grants distinct under the same Fire form ID",
 		function()
 			local f = fixture()
 			expect(grant(f.api, f.player).ok).toBe(true)

@@ -170,6 +170,7 @@ describe("ShrineView", function()
 						estimatedSecondsToNextMaterial = view.estimatedSecondsToNextMaterial,
 						slots = view.slots,
 						availableWorkers = {},
+						inventoryRoom = 200,
 						collectable = 10,
 						canCollect = true,
 						canDismantle = false,
@@ -284,6 +285,7 @@ describe("ShrineView", function()
 				"estimatedSecondsToNextMaterial",
 				"slots",
 				"availableWorkers",
+				"inventoryRoom",
 				"collectable",
 				"canCollect",
 				"canDismantle",
@@ -327,6 +329,7 @@ describe("ShrineView", function()
 				}
 				local before = copy(f.data)
 				local view = get(f.api, f.player)
+				expect(view.inventoryRoom).toBe(sample.amount)
 				expect(view.collectable).toBe(sample.amount)
 				expect(view.canCollect).toBe(sample.amount > 0)
 				expect(view.collectCode).toBe(if sample.amount > 0 then nil else "InventoryFull")
@@ -344,6 +347,7 @@ describe("ShrineView", function()
 				expect(f.data).toEqual(before)
 				f.selected.stored = 0
 				local empty = get(f.api, f.player)
+				expect(empty.inventoryRoom).toBe(sample.amount)
 				expect(empty.collectable).toBe(0)
 				expect(empty.collectCode).toBe("NothingToCollect")
 			end

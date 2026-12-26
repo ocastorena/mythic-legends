@@ -10,7 +10,7 @@ local ShrineAccrual = require(ServerScriptService.Shared.ShrineAccrual)
 export type State = ShrineAccrual.State
 export type Metadata = ShrineAccrual.Metadata
 export type InventoryState = InventoryCapacity.MaterialState
-export type Request = { shrineInstanceId: string, expectedMaterialId: string }
+export type Request = { shrineInstanceId: string, expectedMaterialId: string, quantity: number? }
 export type Result = {
 	production: State,
 	materials: InventoryCapacity.MaterialEntries,
@@ -20,11 +20,15 @@ export type Result = {
 	remaining: number,
 }
 
-local REQUEST_FIELDS = { shrineInstanceId = true, expectedMaterialId = true }
+local REQUEST_FIELDS = { shrineInstanceId = true, expectedMaterialId = true, quantity = true }
 local ShrineCollection = {}
 
 local function isId(value: unknown): boolean
 	return type(value) == "string" and #value > 0 and #value <= 128
+end
+
+function ShrineCollection.IsValidQuantity(value: unknown): boolean
+	return type(value) == "number" and value > 0 and value < 2 ^ 53 and value % 1 == 0
 end
 
 local function parseRequest(request: unknown): Request?
@@ -40,9 +44,13 @@ local function parseRequest(request: unknown): Request?
 	if not isId(fields.shrineInstanceId) or not isId(fields.expectedMaterialId) then
 		return nil
 	end
+	if fields.quantity ~= nil and not ShrineCollection.IsValidQuantity(fields.quantity) then
+		return nil
+	end
 	return {
 		shrineInstanceId = fields.shrineInstanceId :: string,
 		expectedMaterialId = fields.expectedMaterialId :: string,
+		quantity = fields.quantity :: number?,
 	}
 end
 
@@ -93,8 +101,11 @@ function ShrineCollection.Collect(
 		return nil, "NothingToCollect"
 	end
 	local room = InventoryCapacity.GetMaterialRoom(inventory, materialId)
-	local amount = math.min(shrine.stored, room)
-	if amount <= 0 then
+	local amount = request.quantity or math.min(shrine.stored, room)
+	if amount > shrine.stored then
+		return nil, "QuantityChanged"
+	end
+	if amount <= 0 or amount > room then
 		return nil, "InventoryFull"
 	end
 

@@ -53,10 +53,15 @@ function Details.Name(id: string): string
 		else "Mythling"
 end
 
-function Details.Image(entry: Types.MythlingEntry): string?
-	local metadata = Art[entry.typeId]
-	local variant = metadata and (metadata.variants[entry.variantId] or metadata.variants.regular)
+function Details.Portrait(id: string, variantId: string?): string?
+	local metadata = Art[id]
+	local variant = metadata
+		and (metadata.variants[variantId or "regular"] or metadata.variants.regular)
 	return if variant then variant.thumbnail else nil
+end
+
+function Details.Image(entry: Types.MythlingEntry): string?
+	return Details.Portrait(entry.typeId, entry.variantId)
 end
 
 function Details.Rate(id: string, level: number): string
