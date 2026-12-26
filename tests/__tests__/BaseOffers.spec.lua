@@ -13,7 +13,13 @@ local expect, it = JestGlobals.expect, JestGlobals.it
 local function fixture(): Shared.BaseView
 	local offers: { Shared.ShrineBuildOffer } = {}
 	for id, shrine in Shrines do
-		table.insert(offers, { shrineId = id, goldCost = shrine.buildGoldCost, canBuild = true })
+		table.insert(offers, {
+			shrineId = id,
+			materialId = shrine.materialId,
+			materialQuantity = shrine.buildMaterialQuantity,
+			ownedQuantity = 24,
+			canBuild = true,
+		})
 	end
 	table.sort(offers, function(a: Shared.ShrineBuildOffer, b: Shared.ShrineBuildOffer)
 		return a.shrineId < b.shrineId
@@ -26,7 +32,17 @@ local function fixture(): Shared.BaseView
 			craftingStation = { id = "station", craftingStationId = "basic_crafting_station" },
 		},
 		buildSlotUpgradeCount = 0,
-		shrines = { { id = "first", shrineId = "fire_shrine", buildSlotId = 1, level = 1 } },
+		shrines = {
+			{
+				id = "first",
+				shrineId = "fire_shrine",
+				buildSlotId = 1,
+				level = 1,
+				stored = 0,
+				workerCount = 0,
+				yieldPerHour = 0,
+			},
+		},
 		buildOffers = offers,
 	}
 end
@@ -56,14 +72,14 @@ it("keeps model readiness distinct from price, occupancy and an existing copy", 
 	local models = { fire_shrine = "Fire", water_shrine = "Water" }
 	local fire = assert(Offers.Selected(Offers.List(view, models), "fire_shrine"))
 	expect(fire.canBuild).toBe(true)
-	for _, reason in { "InsufficientGold", "BaseFull" } do
-		fire.goldCost = 153
+	for _, reason in { "InsufficientMaterials", "BaseFull" } do
+		fire.materialQuantity = 153
 		fire.canBuild = false
 		fire.buildCode = reason
 		local options = Offers.List(view, models)
 		expect(options[1].available).toBe(true)
 		local selected = assert(Offers.Selected(options, "fire_shrine"))
-		expect(selected.goldCost).toBe(153)
+		expect(selected.materialQuantity).toBe(153)
 		expect(selected.canBuild).toBe(false)
 		expect(selected.buildCode).toBe(reason)
 		expect(Offers.Selected(options, "water_shrine")).toBe(options[2].offer)
@@ -73,7 +89,13 @@ end)
 it("never replaces a disabled, removed or unknown selection with a different Shrine", function()
 	local view = fixture()
 	local models = { fire_shrine = "", water_shrine = "Water", unknown = "Unknown" }
-	table.insert(view.buildOffers, { shrineId = "unknown", goldCost = 1, canBuild = true })
+	table.insert(view.buildOffers, {
+		shrineId = "unknown",
+		materialId = "unknown",
+		materialQuantity = 1,
+		ownedQuantity = 1,
+		canBuild = true,
+	})
 	local options = Offers.List(view, models)
 	expect(#options).toBe(6)
 	expect(Offers.Selected(options, nil)).toBe(options[2].offer)

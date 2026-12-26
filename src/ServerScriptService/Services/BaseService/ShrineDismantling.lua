@@ -1,6 +1,6 @@
 --!strict
 -- ServerScriptService/Services/BaseService/ShrineDismantling
--- Detached removal of an empty Shrine and its logical build-slot ownership.
+-- Settle through removal time, then free the selected Shrine's slot and assignments.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -11,7 +11,11 @@ local ShrineAccrual = require(ServerScriptService.Shared.ShrineAccrual)
 
 export type State = ShrineAccrual.State
 export type Metadata = ShrineAccrual.Metadata
-export type Request = { shrineInstanceId: string, expectedLevel: number }
+export type Request = {
+	shrineInstanceId: string,
+	expectedLevel: number,
+	expectedBuildSlotId: number?,
+}
 export type Result = {
 	production: State,
 	shrines: { [string]: Types.ShrineRecord },
@@ -21,8 +25,12 @@ export type Result = {
 	level: number,
 }
 
-local REQUEST_FIELDS = { shrineInstanceId = true, expectedLevel = true }
+local REQUEST_FIELDS = { shrineInstanceId = true, expectedLevel = true, expectedBuildSlotId = true }
 local ShrineDismantling = {}
+
+local function positiveInteger(value: unknown): boolean
+	return type(value) == "number" and value >= 1 and value < 2 ^ 53 and value % 1 == 0
+end
 
 local function parseRequest(rawRequest: unknown): Request?
 	if type(rawRequest) ~= "table" or getmetatable(rawRequest) ~= nil then
@@ -36,19 +44,21 @@ local function parseRequest(rawRequest: unknown): Request?
 	end
 	local id = fields.shrineInstanceId
 	local level = fields.expectedLevel
+	local slot = fields.expectedBuildSlotId
 	if
 		type(id) ~= "string"
 		or #id == 0
 		or #id > 128
-		or type(level) ~= "number"
-		or level ~= level
-		or level < 1
-		or level >= 2 ^ 53
-		or level % 1 ~= 0
+		or not positiveInteger(level)
+		or (slot ~= nil and not positiveInteger(slot))
 	then
 		return nil
 	end
-	return { shrineInstanceId = id, expectedLevel = level }
+	return {
+		shrineInstanceId = id,
+		expectedLevel = level :: number,
+		expectedBuildSlotId = slot :: number?,
+	}
 end
 
 local function viewsMatch(state: State, shrines: { [string]: Types.ShrineRecord }): boolean
@@ -109,7 +119,11 @@ function ShrineDismantling.Dismantle(
 	if built.level ~= request.expectedLevel then
 		return nil, "LevelChanged"
 	end
-	if next(state.shrines[request.shrineInstanceId].workerIdsBySlot) ~= nil then
+	if request.expectedBuildSlotId then
+		if built.buildSlotId ~= request.expectedBuildSlotId then
+			return nil, "BuildSlotChanged"
+		end
+	elseif next(state.shrines[request.shrineInstanceId].workerIdsBySlot) ~= nil then
 		return nil, "ShrineOccupied"
 	end
 
@@ -119,7 +133,7 @@ function ShrineDismantling.Dismantle(
 		return nil, accrualError
 	end
 	if settled.shrines[request.shrineInstanceId].stored > 0 then
-		-- A due batch may have completed output after its worker was removed. Collect it first.
+		-- Include completed output from a batch due at the time of confirmation.
 		return nil, "MaterialsStored"
 	end
 
@@ -129,7 +143,8 @@ function ShrineDismantling.Dismantle(
 			shrines[id] = table.clone(record)
 		end
 	end
-	-- Unfinished work belongs to this Shrine and is discarded; earned XP belongs to workers.
+	-- The Shrine owns the only assignment links. Removing them after settlement frees every
+	-- worker in Inventory, retaining owned identities and earned/pending XP in settled.workers.
 	settled.shrines[request.shrineInstanceId] = nil
 	return {
 		production = settled,

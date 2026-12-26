@@ -100,6 +100,8 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 		loseSessionAfterCallback = false,
 		inCallback = false,
 		clockCalls = 0,
+		baseAccessChecks = 0,
+		baseAccessError = nil :: string?,
 		transactionCalls = 0,
 		callbackCalls = 0,
 		operations = {} :: { string },
@@ -131,11 +133,23 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 			end)
 		end,
 	}
-	local api = ShrineRemoval.new(dataSource, function(): number
-		state.clockCalls += 1
-		assert(state.inCallback, "[ShrineRemoval.spec] Clock must be inside transaction")
-		return if clockOverride then clockOverride() else state.now
-	end)
+	local api = ShrineRemoval.new(
+		dataSource,
+		function(): number
+			state.clockCalls += 1
+			assert(state.inCallback, "[ShrineRemoval.spec] Clock must be inside transaction")
+			return if clockOverride then clockOverride() else state.now
+		end,
+		nil,
+		function(player, draft)
+			assert(
+				state.inCallback and draft ~= profiles[player],
+				"[ShrineRemoval.spec] Expected fresh draft"
+			)
+			state.baseAccessChecks += 1
+			return state.baseAccessError
+		end
+	)
 	return {
 		first = first,
 		second = second,
@@ -147,6 +161,95 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 end
 
 describe("ShrineRemoval", function()
+	it("returns all assigned Mythlings at the altar after their final interval of work", function()
+		local f = fixture()
+		local data = f.profiles[f.first]
+		local first = savedShrines(data).first
+		first.level = 3
+		first.workerIdsBySlot = { ["1"] = "worker", ["3"] = "last" }
+		data.mythlings.last = worker("mythling_0001")
+		data.mythlings.last.xp = 119
+		data.mythlings.worker.pendingXp = 0.25
+		local other = shrine("other", "fire_shrine", 2)
+		savedShrines(data).other = other
+		f.state.now = 1.5
+		local request = dismantle(0, "from-base", 3)
+		request.expectedBuildSlotId = 1
+		expect(f.api.Dismantle(f.first, request).ok).toBe(true)
+		expect(savedShrines(data).first).toBeNil()
+		expect(savedShrines(data).other).toEqual(other)
+		expect(data.mythlings.last.level).toBe(2)
+		expect(data.mythlings.last.xp).toBe(0)
+		expect(data.mythlings.last.pendingXp).toBe(0.5)
+		expect(data.mythlings.worker.xp).toBe(1.25)
+		expect(data.mythlings.worker.pendingXp).toBe(0.5)
+		expect(f.state.baseAccessChecks).toBe(1)
+
+		local workers = ShrineWorkers.new(f.dataSource, function()
+			return f.state.now
+		end)
+		expect(workers.Assign(f.first, {
+			requestId = "1:assign-again",
+			expectedRevision = 1,
+			shrineInstanceId = "other",
+			slotId = 1,
+			workerId = "worker",
+		}).ok).toBe(true)
+		local after = copy(data)
+		f.state.baseAccessError = "OutOfRange"
+		expect(f.api.Dismantle(f.first, request).replayed).toBe(true)
+		expect(f.api.Dismantle(f.first, dismantle(0, "from-base", 3)).code).toBe("RequestConflict")
+		request.expectedBuildSlotId = 2
+		expect(f.api.Dismantle(f.first, request).code).toBe("RequestConflict")
+		expect(f.state.baseAccessChecks).toBe(1)
+		expect(data).toEqual(after)
+	end)
+
+	it(
+		"requires the selected slot and central altar access even with local Shrine access",
+		function()
+			local f = fixture()
+			local data = f.profiles[f.first]
+			local before = gameplay(data)
+			local request = dismantle(0, "no-guard")
+			request.expectedBuildSlotId = 1
+			local localOnly = ShrineRemoval.new(f.dataSource, nil, function()
+				return nil
+			end)
+			expect(localOnly.Dismantle(f.first, request).code).toBe("BaseUnavailable")
+			f.state.baseAccessError = "OutOfRange"
+			request = dismantle(1, "far")
+			request.expectedBuildSlotId = 1
+			expect(f.api.Dismantle(f.first, request).code).toBe("OutOfRange")
+			expect(f.state.clockCalls).toBe(0)
+			f.state.baseAccessError = nil
+			request = dismantle(2, "changed-slot")
+			request.expectedBuildSlotId = 2
+			expect(f.api.Dismantle(f.first, request).code).toBe("BuildSlotChanged")
+			expect(gameplay(data)).toEqual(before)
+		end
+	)
+
+	it(
+		"preserves assignments and output if Materials exist or finish during Base confirmation",
+		function()
+			for _, stored in { 0, 1 } do
+				local f = fixture()
+				local data = f.profiles[f.first]
+				local first = savedShrines(data).first
+				first.workerIdsBySlot = { ["1"] = "worker" }
+				first.stored = stored
+				first.progress = if stored == 0 then 0.999 else 0
+				f.state.now = 1
+				local before = gameplay(data)
+				local request = dismantle(0, "collect-first")
+				request.expectedBuildSlotId = 1
+				expect(f.api.Dismantle(f.first, request).code).toBe("MaterialsStored")
+				expect(gameplay(data)).toEqual(before)
+			end
+		end
+	)
+
 	it("dismantles every launch element at all three levels without a refund", function()
 		for _, element in { "fire", "water", "earth", "air", "light", "dark" } do
 			for level = 1, 3 do
@@ -358,11 +461,13 @@ describe("ShrineRemoval", function()
 			local construction = ShrineConstruction.new(f.dataSource, function()
 				return "replacement"
 			end)
+			data.materials.earth_material = { total = 10 }
 			expect(construction.Build(f.first, {
 				requestId = "1:rebuild",
 				expectedRevision = 1,
 				shrineId = "earth_shrine",
-				expectedGoldCost = 100,
+				expectedMaterialId = "earth_material",
+				expectedMaterialQuantity = 10,
 			}).ok).toBe(true)
 			expect(savedShrines(data).replacement.buildSlotId).toBe(1)
 			local before = copy(data)
@@ -414,7 +519,7 @@ describe("ShrineRemoval", function()
 			raw[field] = 1
 			table.insert(invalid, raw)
 		end
-		for _, field in { "expectedRevision", "expectedLevel" } do
+		for _, field in { "expectedRevision", "expectedLevel", "expectedBuildSlotId" } do
 			for _, value in { -1, 0.5, math.huge, 0 / 0, 2 ^ 53, "1" } do
 				local raw: { [string]: any } = copy(dismantle(0, "number")) :: any
 				raw[field] = value
@@ -424,6 +529,9 @@ describe("ShrineRemoval", function()
 		local zero = dismantle(0, "zero")
 		zero.expectedLevel = 0
 		table.insert(invalid, zero)
+		local zeroSlot = dismantle(0, "zero-slot")
+		zeroSlot.expectedBuildSlotId = 0
+		table.insert(invalid, zeroSlot)
 		for _, field in { "requestId", "shrineInstanceId" } do
 			for _, value in { "", string.rep("x", 129), 10 } do
 				local raw: { [string]: any } = copy(dismantle(0, "id")) :: any

@@ -1,6 +1,6 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Shop/Offers
--- Browse server quotes without issuing purchase or equipment requests.
+-- Keep the original Material quote attached to its card for purchase review.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
@@ -27,6 +27,7 @@ export type Entry = {
 	color: Color3,
 	element: Shared.Element?,
 	equipment: boolean?,
+	material: Shared.ShopOfferView?,
 	upgrade: Shared.ShopUpgradeView?,
 	art: (ImageLabel) -> (),
 }
@@ -92,6 +93,7 @@ function Offers.List(tab: string, view: Shared.ShopView, data: Types.LocalDataAp
 			local quantity = if owned[id] then owned[id].total else 0
 			table.insert(entries, {
 				id = offer.offerId,
+				material = offer,
 				title = meta.displayName,
 				caption = stock,
 				price = price .. " each",

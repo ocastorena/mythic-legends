@@ -1,6 +1,6 @@
 --!strict
 -- ReplicatedStorage/Shared/Configurations/UpgradeMaterials
--- The fixed normal-Material mix shared by paid Base and Inventory-capacity upgrades.
+-- The fixed normal-Material mix for Inventory-capacity upgrades, in elemental display order.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 

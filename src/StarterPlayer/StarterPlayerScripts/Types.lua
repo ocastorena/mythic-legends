@@ -37,15 +37,18 @@ export type InventoryControllerApi = {
 export type HudShortcuts = { inventory: InputAction, shop: InputAction }
 export type ShopViewSession = {
 	Open: ((SharedTypes.ShopView?) -> ()) -> (),
+	Buy: (SharedTypes.ShopOfferView, number, (SharedTypes.TransactionResult?) -> ()) -> boolean,
 	Close: () -> (),
 }
+export type BaseAction = "Build" | "Unlock" | "Dismantle"
 export type BaseMenuSession = {
 	Open: (
 		receive: (SharedTypes.BaseView?, string?) -> (),
-		onResult: (SharedTypes.TransactionResult?, number?) -> ()
+		onResult: (SharedTypes.TransactionResult?, BaseAction, number) -> ()
 	) -> (),
 	Build: (shrineId: string, slot: number) -> boolean,
 	Expand: () -> boolean,
+	Dismantle: (slot: number) -> boolean,
 	Close: () -> (),
 	Destroy: () -> (),
 }

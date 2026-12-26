@@ -97,6 +97,8 @@ return function(
 	end
 	return {
 		Root = root,
+		Hero = hero,
+		Statistics = section,
 		InfoButton = info,
 		SecondaryButton = more,
 		Primary = primary,

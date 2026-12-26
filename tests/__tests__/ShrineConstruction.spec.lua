@@ -12,6 +12,8 @@ local Production = require(ReplicatedStorage.Shared.Configurations.Production)
 local Shrines = require(ReplicatedStorage.Shared.Configurations.Shrines)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ShrineConstruction = require(ServerScriptService.Services.BaseService.ShrineConstruction)
+local ProfileSchema = require(ServerScriptService.Services.DataService.ProfileSchema)
+local ShopCommands = require(ServerScriptService.Services.ShopService.ShopCommands)
 local Transactions = require(ServerScriptService.Services.DataService.Transactions)
 local PlayerDataTemplate = require(ServerStorage.Databases.PlayerDataTemplate)
 
@@ -40,8 +42,10 @@ end
 
 local function freshData(gold: number?): Types.PlayerDoc
 	local data = (copy(PlayerDataTemplate) :: unknown) :: Types.PlayerDoc
-	data.currency.gold = gold or 100
-	data.materials = {}
+	data.currency.gold = gold or data.currency.gold
+	for _, definition in Shrines do
+		data.materials[definition.materialId] = { total = 20 }
+	end
 	data.mythlings = {}
 	data.base.stands = {}
 	data.base.buildSlotUpgrades = 0
@@ -61,14 +65,15 @@ local function buildRequest(
 	revision: number,
 	token: string,
 	shrineId: string,
-	expectedGoldCost: number?,
+	expectedMaterialQuantity: number?,
 	buildSlotId: number?
 ): Types.BuildShrineRequest
 	return {
 		requestId = `{revision}:{token}`,
 		expectedRevision = revision,
 		shrineId = shrineId,
-		expectedGoldCost = if expectedGoldCost == nil then 100 else expectedGoldCost,
+		expectedMaterialId = if Shrines[shrineId] then Shrines[shrineId].materialId else "unknown",
+		expectedMaterialQuantity = expectedMaterialQuantity or 10,
 		buildSlotId = buildSlotId,
 	}
 end
@@ -110,71 +115,106 @@ local function fixture(data: Types.PlayerDoc?, generatedIds: { string }?)
 end
 
 describe("ShrineConstruction", function()
-	it(
-		"builds every configured Shrine for 100 Gold at level 1 without Materials or Mythlings",
-		function()
-			for index, shrineId in SHRINE_IDS do
-				local instanceId = `shrine_instance_{index}`
-				local f = fixture(freshData(100), { instanceId })
-				local definition = assert(
-					Shrines[shrineId],
-					"[ShrineConstruction.spec] Expected configured Shrine"
-				)
-				expect(definition.buildGoldCost).toBe(100)
-				expect(definition.initialLevel).toBe(1)
+	it("builds each level-1 Shrine from a single Shop allowance with the starting Gold", function()
+		for index, shrineId in SHRINE_IDS do
+			local instanceId = `shrine_instance_{index}`
+			local data = (copy(PlayerDataTemplate) :: unknown) :: Types.PlayerDoc
+			assert(ProfileSchema.Prepare(data, function()
+				return "starter_station"
+			end, 0))
+			local f = fixture(data, { instanceId })
+			local definition =
+				assert(Shrines[shrineId], "[ShrineConstruction.spec] Expected configured Shrine")
+			expect(definition.buildMaterialQuantity).toBe(10)
+			expect(definition.initialLevel).toBe(1)
+			expect(data.currency.gold).toBe(100)
+			local empty = assert(ShrineConstruction.ReadOffer(data, shrineId))
+			expect(empty.canBuild).toBe(false)
+			expect(empty.buildCode).toBe("InsufficientMaterials")
 
-				local result = f.api.Build(
-					f.player,
-					buildRequest(0, `definition-{index}`, shrineId, definition.buildGoldCost)
-				)
+			local shop = ShopCommands.new(f.dataSource, {
+				clock = function()
+					return 0
+				end,
+			})
+			local view = assert(shop.Get(f.player).view, "[ShrineConstruction.spec] Missing Shop")
+			local offer = nil :: Types.ShopOfferView?
+			for _, entry in view.offers do
+				if entry.materialId == definition.materialId then
+					offer = entry
+					break
+				end
+			end
+			assert(offer, "[ShrineConstruction.spec] Missing matching Material")
+			local purchase = shop.Buy(f.player, {
+				requestId = "0:initial-stock",
+				expectedRevision = 0,
+				periodId = view.periodId,
+				offerId = offer.offerId,
+				offerRevision = offer.offerRevision,
+				quantity = definition.buildMaterialQuantity,
+			})
+			expect(purchase.ok).toBe(true)
+			expect(f.state.data.currency.gold).toBe(0)
+			local funded = assert(ShrineConstruction.ReadOffer(data, shrineId))
+			expect(funded.canBuild).toBe(true)
+			expect(funded.ownedQuantity).toBe(10)
+			local result = f.api.Build(
+				f.player,
+				buildRequest(1, `definition-{index}`, shrineId, definition.buildMaterialQuantity)
+			)
 
-				expect(result).toEqual({
-					ok = true,
-					values = {
-						shrineInstanceId = instanceId,
-						shrineId = shrineId,
-						buildSlotId = 1,
-						level = 1,
-						goldSpent = 100,
-					},
-					revision = 1,
-				})
-				expect(f.state.data.currency.gold).toBe(0)
-				expect(f.state.data.materials).toEqual({})
-				expect(f.state.data.mythlings).toEqual({})
-
-				local shrines = assert(
-					f.state.data.base.shrines,
-					"[ShrineConstruction.spec] Expected Shrine map"
-				)
-				local record = shrines[instanceId]
-				expect(record).toEqual({
-					id = instanceId,
+			expect(result).toEqual({
+				ok = true,
+				values = {
+					shrineInstanceId = instanceId,
 					shrineId = shrineId,
 					buildSlotId = 1,
 					level = 1,
-					stored = 0,
-					progress = 0,
-					newWork = 0,
-					workerIdsBySlot = {},
-				})
-				expect(getmetatable(record)).toBeNil()
-				local encoded, json = pcall(function()
-					return HttpService:JSONEncode(record)
-				end)
-				expect(encoded).toBe(true)
-				expect(HttpService:JSONDecode(json :: string)).toEqual(record)
-				local documentEncoded, documentJson = pcall(function()
-					return HttpService:JSONEncode(f.state.data)
-				end)
-				expect(documentEncoded).toBe(true)
-				expect(HttpService:JSONDecode(documentJson :: string)).toEqual(f.state.data)
-			end
-		end
-	)
+					materialId = definition.materialId,
+					materialsSpent = 10,
+				},
+				revision = 2,
+			})
+			expect(f.state.data.currency.gold).toBe(0)
+			expect(f.state.data.materials).toEqual({})
+			expect(f.state.data.mythlings).toEqual({})
 
-	it("requires the four quote fields and rejects unknown fields before transacting", function()
-		local requiredFields = { "requestId", "expectedRevision", "shrineId", "expectedGoldCost" }
+			local shrines =
+				assert(f.state.data.base.shrines, "[ShrineConstruction.spec] Expected Shrine map")
+			local record = shrines[instanceId]
+			expect(record).toEqual({
+				id = instanceId,
+				shrineId = shrineId,
+				buildSlotId = 1,
+				level = 1,
+				stored = 0,
+				progress = 0,
+				newWork = 0,
+				workerIdsBySlot = {},
+			})
+			expect(getmetatable(record)).toBeNil()
+			local encoded, json = pcall(function()
+				return HttpService:JSONEncode(record)
+			end)
+			expect(encoded).toBe(true)
+			expect(HttpService:JSONDecode(json :: string)).toEqual(record)
+			local documentEncoded, documentJson = pcall(function()
+				return HttpService:JSONEncode(f.state.data)
+			end)
+			expect(documentEncoded).toBe(true)
+			expect(HttpService:JSONDecode(documentJson :: string)).toEqual(f.state.data)
+		end
+	end)
+
+	it("requires the exact Material quote and rejects unknown fields before transacting", function()
+		local requiredFields = {
+			"requestId",
+			"expectedRevision",
+			"shrineId",
+			"expectedMaterialId",
+			"expectedMaterialQuantity",
+		}
 		for index, field in requiredFields do
 			local f = fixture()
 			local raw: { [string]: any } = buildRequest(0, `missing-{index}`, "fire_shrine") :: any
@@ -200,6 +240,18 @@ describe("ShrineConstruction", function()
 		expect(f.state.data).toEqual(before)
 	end)
 
+	it("rejects legacy Gold and mixed quotes for new builds", function()
+		local f = fixture()
+		local before = copy(f.state.data)
+		local raw: any = buildRequest(0, "mixed", "fire_shrine")
+		raw.expectedGoldCost = 100
+		expect(f.api.Build(f.player, raw).code).toBe("InvalidRequest")
+		raw.expectedMaterialId, raw.expectedMaterialQuantity = nil, nil
+		expect(f.api.Build(f.player, raw).code).toBe("InvalidRequest")
+		expect(f.state.data).toEqual(before)
+		expect(f.state.generated).toBe(0)
+	end)
+
 	it("rejects malformed slot choices without starting a transaction", function()
 		local f = fixture()
 		local before = copy(f.state.data)
@@ -218,7 +270,7 @@ describe("ShrineConstruction", function()
 
 	it("keeps slot two on a fresh Base and binds that choice to the saved receipt", function()
 		local f = fixture(freshData(200), { "chosen" })
-		local request = buildRequest(0, "chosen", "fire_shrine", 100, 2)
+		local request = buildRequest(0, "chosen", "fire_shrine", 10, 2)
 		local result = f.api.Build(f.player, request)
 		expect(result.ok).toBe(true)
 		local values = assert(result.values, "[ShrineConstruction.spec] Expected build values")
@@ -231,27 +283,28 @@ describe("ShrineConstruction", function()
 		local replay = restored.api.Build(restored.player, request)
 		expect(replay.replayed).toBe(true)
 		expect(replay.values).toEqual(result.values)
-		local other = buildRequest(0, "chosen", "fire_shrine", 100, 1)
+		local other = buildRequest(0, "chosen", "fire_shrine", 10, 1)
 		expect(restored.api.Build(restored.player, other).code).toBe("RequestConflict")
 		local automatic = buildRequest(0, "chosen", "fire_shrine")
 		expect(restored.api.Build(restored.player, automatic).code).toBe("RequestConflict")
 		expect(restored.state.generated).toBe(0)
-		expect(restored.state.data.currency.gold).toBe(100)
+		expect(restored.state.data.currency.gold).toBe(200)
+		expect(restored.state.data.materials.fire_material.total).toBe(10)
 		expect(shrineCount(restored.state.data)).toBe(1)
 	end)
 
 	it("never substitutes another slot when a chosen slot is unavailable", function()
 		local f = fixture(freshData(300))
-		local first = buildRequest(0, "first", "fire_shrine", 100, 2)
+		local first = buildRequest(0, "first", "fire_shrine", 10, 2)
 		expect(f.api.Build(f.player, first).ok).toBe(true)
 		local before = gameplaySnapshot(f.state.data)
-		local stale = buildRequest(0, "stale", "fire_shrine", 100, 2)
+		local stale = buildRequest(0, "stale", "fire_shrine", 10, 2)
 		expect(f.api.Build(f.player, stale).code).toBe("StaleRevision")
-		local occupied = buildRequest(1, "occupied", "fire_shrine", 100, 2)
+		local occupied = buildRequest(1, "occupied", "fire_shrine", 10, 2)
 		expect(f.api.Build(f.player, occupied).code).toBe("BuildSlotOccupied")
-		local locked = buildRequest(2, "locked", "fire_shrine", 100, 3)
+		local locked = buildRequest(2, "locked", "fire_shrine", 10, 3)
 		expect(f.api.Build(f.player, locked).code).toBe("BuildSlotLocked")
-		local invalid = buildRequest(3, "invalid", "fire_shrine", 100, 7)
+		local invalid = buildRequest(3, "invalid", "fire_shrine", 10, 7)
 		expect(f.api.Build(f.player, invalid).code).toBe("InvalidRequest")
 		expect(f.state.generated).toBe(1)
 		expect(gameplaySnapshot(f.state.data)).toEqual(before)
@@ -263,11 +316,12 @@ describe("ShrineConstruction", function()
 			data.base.buildSlotUpgrades = upgrades
 			local f = fixture(data, { "expanded" })
 			local slot = 2 + upgrades
-			local request = buildRequest(0, "expanded", "fire_shrine", 100, slot)
+			local request = buildRequest(0, "expanded", "fire_shrine", 10, slot)
 			expect(f.api.Build(f.player, request).ok).toBe(true)
 			local shrines = assert(data.base.shrines, "[ShrineConstruction.spec] Expected Shrines")
 			expect(shrines.expanded.buildSlotId).toBe(slot)
-			expect(data.currency.gold).toBe(0)
+			expect(data.currency.gold).toBe(100)
+			expect(data.materials.fire_material.total).toBe(10)
 		end
 	end)
 
@@ -289,7 +343,7 @@ describe("ShrineConstruction", function()
 				return "ShrineUnavailable"
 			end
 		)
-		local request = buildRequest(0, "unavailable", "fire_shrine", 100, 2)
+		local request = buildRequest(0, "unavailable", "fire_shrine", 10, 2)
 		expect(api.Build(f.player, request).code).toBe("ShrineUnavailable")
 		expect(api.Build(f.player, request).replayed).toBe(true)
 		expect(checks).toBe(1)
@@ -314,7 +368,8 @@ describe("ShrineConstruction", function()
 			assert(second.values, "[ShrineConstruction.spec] Expected second values").buildSlotId
 		).toBe(2)
 		expect(full).toEqual({ ok = false, code = "BaseFull", revision = 3 })
-		expect(f.state.data.currency.gold).toBe(100)
+		expect(f.state.data.currency.gold).toBe(300)
+		expect(f.state.data.materials.fire_material).toBeNil()
 		expect(shrineCount(f.state.data)).toBe(2)
 		local shrines = assert(
 			f.state.data.base.shrines,
@@ -354,7 +409,10 @@ describe("ShrineConstruction", function()
 
 		expect(full).toEqual({ ok = false, code = "BaseFull", revision = 7 })
 		expect(shrineCount(data)).toBe(6)
-		expect(data.currency.gold).toBe(100)
+		expect(data.currency.gold).toBe(700)
+		for _, material in data.materials do
+			expect(material.total).toBe(10)
+		end
 		expect(f.state.generated).toBe(6)
 	end)
 
@@ -404,7 +462,8 @@ describe("ShrineConstruction", function()
 			assert(first.values, "[ShrineConstruction.spec] Expected original values")
 		expect(replayValues.shrineInstanceId).toBe(firstValues.shrineInstanceId)
 		expect(replayValues.shrineInstanceId).toBe("stable_shrine")
-		expect(f.state.data.currency.gold).toBe(100)
+		expect(f.state.data.currency.gold).toBe(200)
+		expect(f.state.data.materials.air_material.total).toBe(10)
 		expect(shrineCount(f.state.data)).toBe(1)
 		expect(f.state.generated).toBe(1)
 		expect(replayGeneratorCalls).toBe(0)
@@ -420,7 +479,8 @@ describe("ShrineConstruction", function()
 
 		expect(changedShrine).toEqual({ ok = false, code = "RequestConflict", revision = 1 })
 		expect(changedCost).toEqual({ ok = false, code = "RequestConflict", revision = 1 })
-		expect(f.state.data.currency.gold).toBe(200)
+		expect(f.state.data.currency.gold).toBe(300)
+		expect(f.state.data.materials.fire_material.total).toBe(10)
 		expect(shrineCount(f.state.data)).toBe(1)
 		expect(f.state.generated).toBe(1)
 	end)
@@ -445,7 +505,9 @@ describe("ShrineConstruction", function()
 			assert(winner.values, "[ShrineConstruction.spec] Expected winning build values").buildSlotId
 		).toBe(2)
 		expect(stale).toEqual({ ok = false, code = "StaleRevision", revision = 1 })
-		expect(data.currency.gold).toBe(200)
+		expect(data.currency.gold).toBe(300)
+		expect(data.materials.light_material.total).toBe(10)
+		expect(data.materials.dark_material.total).toBe(20)
 		expect(shrineCount(data)).toBe(2)
 		expect(f.state.generated).toBe(1)
 	end)
@@ -454,9 +516,12 @@ describe("ShrineConstruction", function()
 		"replays a saved old-price receipt before current price validation or ID generation",
 		function()
 			local data = freshData(200)
-			local historicalRequest = buildRequest(0, "historical-price", "fire_shrine", 99)
-			expect(Shrines.fire_shrine.buildGoldCost).toBe(100)
-			expect(historicalRequest.expectedGoldCost).never.toBe(Shrines.fire_shrine.buildGoldCost)
+			local historicalRequest = {
+				requestId = "0:historical-price",
+				expectedRevision = 0,
+				shrineId = "fire_shrine",
+				expectedGoldCost = 99,
+			}
 			local signature =
 				`shrineId={#historicalRequest.shrineId}:{historicalRequest.shrineId};expectedGoldCost={historicalRequest.expectedGoldCost}`
 			local seeded = Transactions.Run(data, {
@@ -511,7 +576,8 @@ describe("ShrineConstruction", function()
 			end)
 			local player = (table.freeze({}) :: unknown) :: Player
 
-			local replay = api.Build(player, historicalRequest)
+			local replay =
+				api.Build(player, (historicalRequest :: unknown) :: Types.BuildShrineRequest)
 
 			expect(replay).toEqual({
 				ok = true,
@@ -531,40 +597,44 @@ describe("ShrineConstruction", function()
 		end
 	)
 
-	it("does not generate IDs for invalid definitions, currency, or insufficient Gold", function()
-		local unknown = fixture(freshData(200), { "must_not_generate" })
-		local unknownBefore = gameplaySnapshot(unknown.state.data)
-		expect(unknown.api.Build(unknown.player, buildRequest(0, "unknown", "unknown_shrine"))).toEqual({
-			ok = false,
-			code = "InvalidShrine",
-			revision = 1,
-		})
-		expect(gameplaySnapshot(unknown.state.data)).toEqual(unknownBefore)
-		expect(unknown.state.generated).toBe(0)
+	it(
+		"does not generate IDs for invalid definitions, malformed stock, or insufficient Materials",
+		function()
+			local unknown = fixture(freshData(200), { "must_not_generate" })
+			local unknownBefore = gameplaySnapshot(unknown.state.data)
+			expect(unknown.api.Build(unknown.player, buildRequest(0, "unknown", "unknown_shrine"))).toEqual({
+				ok = false,
+				code = "InvalidShrine",
+				revision = 1,
+			})
+			expect(gameplaySnapshot(unknown.state.data)).toEqual(unknownBefore)
+			expect(unknown.state.generated).toBe(0)
 
-		local invalidCurrencyData = freshData(200)
-		invalidCurrencyData.currency.gold = -1
-		local invalidCurrency = fixture(invalidCurrencyData, { "must_not_generate" })
-		local currencyBefore = gameplaySnapshot(invalidCurrency.state.data)
-		expect(
-			invalidCurrency.api.Build(
-				invalidCurrency.player,
-				buildRequest(0, "invalid-currency", "fire_shrine")
-			)
-		).toEqual({ ok = false, code = "InvalidCurrency", revision = 1 })
-		expect(gameplaySnapshot(invalidCurrency.state.data)).toEqual(currencyBefore)
-		expect(invalidCurrency.state.generated).toBe(0)
+			local invalidStockData = freshData(200)
+			invalidStockData.materials.fire_material.total = -1
+			local invalidStock = fixture(invalidStockData, { "must_not_generate" })
+			local stockBefore = gameplaySnapshot(invalidStock.state.data)
+			expect(
+				invalidStock.api.Build(
+					invalidStock.player,
+					buildRequest(0, "invalid-stock", "fire_shrine")
+				)
+			).toEqual({ ok = false, code = "InvalidInventoryState", revision = 1 })
+			expect(gameplaySnapshot(invalidStock.state.data)).toEqual(stockBefore)
+			expect(invalidStock.state.generated).toBe(0)
 
-		local poor = fixture(freshData(99), { "must_not_generate" })
-		local poorBefore = gameplaySnapshot(poor.state.data)
-		expect(poor.api.Build(poor.player, buildRequest(0, "poor", "fire_shrine"))).toEqual({
-			ok = false,
-			code = "InsufficientGold",
-			revision = 1,
-		})
-		expect(gameplaySnapshot(poor.state.data)).toEqual(poorBefore)
-		expect(poor.state.generated).toBe(0)
-	end)
+			local poor = fixture(freshData(100_000), { "must_not_generate" })
+			poor.state.data.materials.fire_material.total = 9
+			local poorBefore = gameplaySnapshot(poor.state.data)
+			expect(poor.api.Build(poor.player, buildRequest(0, "poor", "fire_shrine"))).toEqual({
+				ok = false,
+				code = "InsufficientMaterials",
+				revision = 1,
+			})
+			expect(gameplaySnapshot(poor.state.data)).toEqual(poorBefore)
+			expect(poor.state.generated).toBe(0)
+		end
+	)
 
 	it("rolls back when instance-ID generation errors or yields", function()
 		local failing = fixture(freshData(200))
@@ -615,6 +685,12 @@ describe("ShrineConstruction", function()
 		expect(
 			changed.api.Build(changed.player, buildRequest(0, "changed-price", "light_shrine", 99))
 		).toEqual({ ok = false, code = "PriceChanged", revision = 1 })
+		expect(gameplaySnapshot(changed.state.data)).toEqual(changedBefore)
+		expect(changed.state.generated).toBe(0)
+
+		local otherMaterial = buildRequest(1, "changed-material", "light_shrine")
+		otherMaterial.expectedMaterialId = "water_material"
+		expect(changed.api.Build(changed.player, otherMaterial).code).toBe("MaterialChanged")
 		expect(gameplaySnapshot(changed.state.data)).toEqual(changedBefore)
 		expect(changed.state.generated).toBe(0)
 	end)
@@ -713,6 +789,7 @@ describe("ShrineConstruction", function()
 			combatLoadout = data.combatLoadout,
 			productionClock = data.productionClock,
 		})
+		preserved.materials.earth_material.total -= 10
 		local f = fixture(data, { "preserving_build" })
 
 		expect(f.api.Build(f.player, buildRequest(0, "preserve", "earth_shrine")).ok).toBe(true)
@@ -740,7 +817,7 @@ describe("ShrineConstruction", function()
 			combatLoadout = data.combatLoadout,
 			productionClock = data.productionClock,
 		})).toEqual(preserved)
-		expect(data.currency.gold).toBe(100)
+		expect(data.currency.gold).toBe(200)
 		expect(
 			assert(data.base.shrines, "[ShrineConstruction.spec] Expected preserved Shrine map").preserving_build
 		).toEqual({

@@ -4,6 +4,7 @@
 local Motion = {}
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local UserMotion = require(script.Parent.Parent.Parent.UI.Motion)
 local lifetime = Trove.new()
 local isRunning = false
 
@@ -14,13 +15,14 @@ function Motion.Start()
 		return
 	end
 	isRunning = true
-	-- Lightweight client-only motion for tagged ambient lights and arena banners.
+	-- Client-only motion for tagged lights, floating effects and arena banners.
 
 	local CollectionService = game:GetService("CollectionService")
 	local RunService = game:GetService("RunService")
 
 	local LIGHT_TAG = "AmbientLightVariation"
 	local BANNER_TAG = "AmbientBanner"
+	local FLOAT_TAG = "AmbientFloat"
 	local UPDATE_INTERVAL = 1 / 15
 
 	type LightState = {
@@ -44,11 +46,42 @@ function Motion.Start()
 
 	local lightStates: { [Light]: LightState } = {}
 	local bannerStates: { [Model]: BannerState } = {}
+	local floats: {
+		[BillboardGui]: {
+			origin: Vector3,
+			amplitude: number,
+			speed: number,
+			lastOffset: Vector3?,
+		},
+	} =
+		{}
 	local accumulator = 0
 
 	local function numberAttribute(instance: Instance, name: string, fallback: number): number
 		local value = instance:GetAttribute(name)
 		return if typeof(value) == "number" then value else fallback
+	end
+
+	local function registerFloat(instance: Instance)
+		if not instance:IsA("BillboardGui") or floats[instance] then
+			return
+		end
+		floats[instance] = {
+			origin = instance.StudsOffsetWorldSpace,
+			amplitude = numberAttribute(instance, "FloatAmplitude", 0.18),
+			speed = numberAttribute(instance, "FloatSpeed", 1.9),
+		}
+	end
+
+	local function restoreFloat(instance: Instance)
+		if not instance:IsA("BillboardGui") then
+			return
+		end
+		local state = floats[instance]
+		if state and instance.StudsOffsetWorldSpace == state.lastOffset then
+			instance.StudsOffsetWorldSpace = state.origin
+		end
+		floats[instance] = nil
 	end
 
 	local function registerLight(instance: Instance)
@@ -80,6 +113,9 @@ function Motion.Start()
 		bannerStates[instance] = nil
 	end
 	lifetime:Add(function()
+		for gui in floats do
+			restoreFloat(gui)
+		end
 		for instance in lightStates do
 			restoreLight(instance)
 		end
@@ -100,6 +136,12 @@ function Motion.Start()
 			speed = math.max(0.05, numberAttribute(instance, "SwaySpeed", 0.55)),
 			phase = numberAttribute(instance, "SwayPhase", 0),
 		}
+	end
+
+	lifetime:Add(CollectionService:GetInstanceAddedSignal(FLOAT_TAG):Connect(registerFloat))
+	lifetime:Add(CollectionService:GetInstanceRemovedSignal(FLOAT_TAG):Connect(restoreFloat))
+	for _, instance in CollectionService:GetTagged(FLOAT_TAG) do
+		registerFloat(instance)
 	end
 
 	for _, instance in ipairs(CollectionService:GetTagged(LIGHT_TAG)) do
@@ -132,6 +174,22 @@ function Motion.Start()
 		accumulator %= UPDATE_INTERVAL
 
 		local now = workspace:GetServerTimeNow()
+
+		if next(floats) then
+			local reduced = UserMotion.IsReduced()
+			for gui, state in floats do
+				if gui.Enabled and gui:IsDescendantOf(workspace) then
+					local rise = if reduced
+						then 0
+						else state.amplitude * math.sin(now * state.speed)
+					local offset = state.origin + Vector3.yAxis * rise
+					if offset ~= state.lastOffset then
+						gui.StudsOffsetWorldSpace = offset
+						state.lastOffset = offset
+					end
+				end
+			end
+		end
 
 		for light, state in pairs(lightStates) do
 			if not light.Parent then

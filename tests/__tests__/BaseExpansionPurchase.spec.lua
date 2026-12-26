@@ -28,7 +28,6 @@ local MATERIALS = {
 	"dark_material",
 }
 local GOLD_COSTS = { 10_000, 50_000, 150_000, 500_000 }
-local MATERIAL_COSTS = { 50, 100, 150, 200 }
 
 local function copy<T>(value: T): T
 	return (HttpService:JSONDecode(HttpService:JSONEncode(value)) :: unknown) :: T
@@ -100,7 +99,6 @@ local function expand(revision: number, token: string, purchased: number?): Type
 		expectedRevision = revision,
 		expectedUpgradeCount = count,
 		expectedGoldCost = GOLD_COSTS[count + 1] or 500_000,
-		expectedMaterialQuantity = MATERIAL_COSTS[count + 1] or 200,
 	}
 end
 
@@ -150,45 +148,40 @@ local function fixture(firstProfile: Types.PlayerDoc?, checkSlot: ((Player, numb
 end
 
 describe("BaseExpansionPurchase", function()
-	it(
-		"purchases exactly four sequential permanent slots using all six configured ingredients",
-		function()
-			local f = fixture()
-			local data = f.profiles[f.first]
-			for count = 0, 3 do
-				expect(f.api.Expand(f.first, expand(count, "sequential", count))).toEqual({
-					ok = true,
-					revision = count + 1,
-					values = {
-						previousUpgradeCount = count,
-						upgradeCount = count + 1,
-						unlockedShrineSlots = count + 3,
-						maxShrineSlots = 6,
-						goldSpent = GOLD_COSTS[count + 1],
-						materialsSpentPerType = MATERIAL_COSTS[count + 1],
-					},
-				})
-				expect(data.base.buildSlotUpgrades).toBe(count + 1)
-				local status = assert(
-					BaseState.GetStatus(data.base),
-					"[BaseExpansionPurchase.spec] Expected Base"
-				)
-				expect(status.unlockedShrineSlots).toBe(count + 3)
-				expect(status.usedShrineSlots).toBe(2)
-			end
-			expect(data.currency.gold).toBe(0)
-			expect(data.materials).toEqual({})
-			expect(f.state.operations).toEqual({
-				"Base.Expand",
-				"Base.Expand",
-				"Base.Expand",
-				"Base.Expand",
+	it("purchases exactly four sequential permanent slots using only Gold", function()
+		local f = fixture()
+		local data = f.profiles[f.first]
+		data.materials = {}
+		for count = 0, 3 do
+			expect(f.api.Expand(f.first, expand(count, "sequential", count))).toEqual({
+				ok = true,
+				revision = count + 1,
+				values = {
+					previousUpgradeCount = count,
+					upgradeCount = count + 1,
+					unlockedShrineSlots = count + 3,
+					maxShrineSlots = 6,
+					goldSpent = GOLD_COSTS[count + 1],
+				},
 			})
-			local before = gameplay(data)
-			expect(f.api.Expand(f.first, expand(4, "maximum", 4)).code).toBe("MaxBaseSlots")
-			expect(gameplay(data)).toEqual(before)
+			expect(data.base.buildSlotUpgrades).toBe(count + 1)
+			local status =
+				assert(BaseState.GetStatus(data.base), "[BaseExpansionPurchase.spec] Expected Base")
+			expect(status.unlockedShrineSlots).toBe(count + 3)
+			expect(status.usedShrineSlots).toBe(2)
 		end
-	)
+		expect(data.currency.gold).toBe(0)
+		expect(data.materials).toEqual({})
+		expect(f.state.operations).toEqual({
+			"Base.Expand",
+			"Base.Expand",
+			"Base.Expand",
+			"Base.Expand",
+		})
+		local before = gameplay(data)
+		expect(f.api.Expand(f.first, expand(4, "maximum", 4)).code).toBe("MaxBaseSlots")
+		expect(gameplay(data)).toEqual(before)
+	end)
 
 	it(
 		"allows expansion with duplicate-element Shrines or no Shrine and excludes the permanent Station",
@@ -216,8 +209,8 @@ describe("BaseExpansionPurchase", function()
 		end
 	)
 
-	it("rejects skipped or stale upgrade counts and either stale price field", function()
-		for _, failure in { "skip", "old", "gold", "materials" } do
+	it("rejects skipped or stale upgrade counts and a stale Gold price", function()
+		for _, failure in { "skip", "old", "gold" } do
 			local f = fixture()
 			local data = f.profiles[f.first]
 			local request = expand(0, "stale")
@@ -228,10 +221,8 @@ describe("BaseExpansionPurchase", function()
 			elseif failure == "old" then
 				data.base.buildSlotUpgrades = 1
 				code = "UpgradeCountChanged"
-			elseif failure == "gold" then
-				request.expectedGoldCost -= 1
 			else
-				request.expectedMaterialQuantity -= 1
+				request.expectedGoldCost -= 1
 			end
 			local before = gameplay(data)
 			expect(f.api.Expand(f.first, request).code).toBe(code)
@@ -239,115 +230,89 @@ describe("BaseExpansionPurchase", function()
 		end
 	end)
 
-	it("requires every exact elemental ingredient and never substitutes an equal total", function()
-		for index, missing in MATERIALS do
-			local f = fixture()
-			local data = f.profiles[f.first]
-			for _, materialId in MATERIALS do
-				data.materials[materialId].total = 50
-			end
-			data.materials[missing] = nil
-			local substitute = MATERIALS[index % #MATERIALS + 1]
-			data.materials[substitute].total += 50
-			local before = gameplay(data)
-			expect(f.api.Expand(f.first, expand(0, "missing-element")).code).toBe(
-				"InsufficientMaterials"
-			)
-			expect(gameplay(data)).toEqual(before)
-		end
+	it("quotes the next Gold cost without requiring Materials or free Inventory space", function()
+		local data = profile()
+		data.materials = {}
+		data.currency.gold = 9_999
+		local before = copy(data)
+		local offer = BaseExpansionPurchase.ReadOffer(data)
+		expect(offer).toEqual({
+			expectedUpgradeCount = 0,
+			nextUnlockedSlots = 3,
+			goldCost = 10_000,
+			ownedGold = 9_999,
+			canPurchase = false,
+			purchaseCode = "InsufficientGold",
+		})
+		expect(data).toEqual(before)
+		data.currency.gold = 10_000
+		local funded = BaseExpansionPurchase.ReadOffer(data)
+		expect(funded and funded.canPurchase).toBe(true)
 	end)
 
-	it("does not spend stored Shrine output or crafting refund reservations", function()
+	it("leaves all collected Materials and active refund reservations untouched", function()
 		local f = fixture()
 		local data = f.profiles[f.first]
-		data.materials.fire_material.total = 49
 		data.craftingJobs = {
 			active = {
 				status = "Active",
-				reservations = { equipment = 1, materials = { fire_material = 500 } },
+				reservations = {
+					equipment = 1,
+					materials = { fire_material = 50, water_material = 25 },
+				},
+			},
+			completed = {
+				status = "Completed",
+				reservations = { equipment = 1, materials = { fire_material = 10_000 } },
 			},
 		}
-		local before = gameplay(data)
-		expect(f.api.Expand(f.first, expand(0, "unowned-materials")).code).toBe(
-			"InsufficientMaterials"
-		)
-		expect(gameplay(data)).toEqual(before)
+		local jobs = data.craftingJobs
+		local before = copy(jobs)
+		expect(f.api.Expand(f.first, expand(0, "reserved")).ok).toBe(true)
+		expect(data.materials.fire_material.total).toBe(500)
+		expect(data.materials.water_material.total).toBe(500)
+		expect(data.craftingJobs).toBe(jobs)
+		expect(data.craftingJobs).toEqual(before)
 	end)
 
-	it(
-		"preserves active refund reservations when spending owned quantities of the same Material",
-		function()
-			local f = fixture()
-			local data = f.profiles[f.first]
-			data.craftingJobs = {
-				active = {
-					status = "Active",
-					reservations = {
-						equipment = 1,
-						materials = { fire_material = 50, water_material = 25 },
-					},
-				},
-				completed = {
-					status = "Completed",
-					reservations = { equipment = 1, materials = { fire_material = 10_000 } },
-				},
-			}
-			local jobs = data.craftingJobs
-			local before = copy(jobs)
-			expect(f.api.Expand(f.first, expand(0, "reserved")).ok).toBe(true)
-			expect(data.materials.fire_material.total).toBe(450)
-			expect(data.materials.water_material.total).toBe(450)
-			expect(data.craftingJobs).toBe(jobs)
-			expect(data.craftingJobs).toEqual(before)
-		end
-	)
-
-	it(
-		"fits every recipe in six or twelve pre-purchase Material slots without requiring Inventory upgrades",
-		function()
-			for count = 0, 3 do
-				local f = fixture()
-				local data = f.profiles[f.first]
-				data.base.buildSlotUpgrades = count
-				for _, materialId in MATERIALS do
-					data.materials[materialId].total = MATERIAL_COSTS[count + 1]
-				end
-				expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({
-					used = if count < 2 then 6 else 12,
-					limit = 12,
-				})
-				expect(f.api.Expand(f.first, expand(0, "recipe-fits", count)).ok).toBe(true)
-				expect(data.inventoryUpgrades).toEqual({
-					materials = 0,
-					mythlings = 0,
-					equipment = 0,
-				})
-				expect(data.materials).toEqual({})
+	it("replays old mixed-payment receipts without accepting fresh mixed quotes", function()
+		local f = fixture()
+		local data = f.profiles[f.first]
+		local oldRequest = {
+			requestId = "0:previous",
+			expectedRevision = 0,
+			expectedUpgradeCount = 0,
+			expectedGoldCost = 10_000,
+			expectedMaterialQuantity = 50,
+		}
+		local result = Transactions.Run(data, {
+			id = oldRequest.requestId,
+			expectedRevision = 0,
+			operation = "Base.Expand",
+			signature = "count=0;gold=10000;quantity=50",
+		}, function(draft)
+			draft.base.buildSlotUpgrades = 1
+			draft.currency.gold -= 10_000
+			for _, materialId in MATERIALS do
+				draft.materials[materialId].total -= 50
 			end
-		end
-	)
-
-	it(
-		"checks the recipe against existing Material capacity including immutable refund reservations",
-		function()
-			local f = fixture()
-			local data = f.profiles[f.first]
-			data.craftingJobs = {
-				active = {
-					status = "Active",
-					reservations = { equipment = 1, materials = { water_material = 700 } },
-				},
-			}
-			local before = gameplay(data)
-			expect(f.api.Expand(f.first, expand(0, "reserved-capacity")).code).toBe(
-				"MaterialCapacityTooSmall"
-			)
-			expect(gameplay(data)).toEqual(before)
-			data.inventoryUpgrades = { materials = 1, mythlings = 0, equipment = 0 }
-			expect(f.api.Expand(f.first, expand(1, "capacity-owned")).ok).toBe(true)
-			expect(data.craftingJobs).toEqual(before.craftingJobs)
-		end
-	)
+			return { ok = true, values = { goldSpent = 10_000, materialsSpentPerType = 50 } }
+		end, function()
+			return true
+		end)
+		local before = copy(data)
+		local replay = f.api.Expand(f.first, oldRequest)
+		expect(replay.replayed).toBe(true)
+		expect(replay.values).toEqual(result.values)
+		expect(f.api.Expand(f.first, expand(0, "previous")).code).toBe("RequestConflict")
+		oldRequest.expectedMaterialQuantity = 49
+		expect(f.api.Expand(f.first, oldRequest).code).toBe("RequestConflict")
+		oldRequest.expectedRevision = 1
+		oldRequest.requestId = "1:legacy"
+		expect(f.api.Expand(f.first, oldRequest).code).toBe("InvalidRequest")
+		expect(f.state.callbackCalls).toBe(0)
+		expect(data).toEqual(before)
+	end)
 
 	it(
 		"rejects insufficient Gold or malformed payment state without changing any purchase inputs",
@@ -403,21 +368,18 @@ describe("BaseExpansionPurchase", function()
 		end
 	)
 
-	it(
-		"can spend a fitting recipe while retaining unrelated legacy over-capacity holdings",
-		function()
-			local f = fixture()
-			local data = f.profiles[f.first]
-			data.materials.retained_legacy = { total = 13_000 }
-			expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 160, limit = 12 })
-			expect(f.api.Expand(f.first, expand(0, "retained-overflow")).ok).toBe(true)
-			expect(data.materials.retained_legacy.total).toBe(13_000)
-			expect(data.base.buildSlotUpgrades).toBe(1)
-			for _, materialId in MATERIALS do
-				expect(data.materials[materialId].total).toBe(450)
-			end
+	it("can unlock a slot while retaining legacy over-capacity holdings", function()
+		local f = fixture()
+		local data = f.profiles[f.first]
+		data.materials.retained_legacy = { total = 13_000 }
+		expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 160, limit = 12 })
+		expect(f.api.Expand(f.first, expand(0, "retained-overflow")).ok).toBe(true)
+		expect(data.materials.retained_legacy.total).toBe(13_000)
+		expect(data.base.buildSlotUpgrades).toBe(1)
+		for _, materialId in MATERIALS do
+			expect(data.materials[materialId].total).toBe(500)
 		end
-	)
+	end)
 
 	it("rejects malformed request envelopes before entering a transaction", function()
 		local invalid: { any } = { false, "purchase", setmetatable(expand(0, "meta"), {}) }
@@ -427,7 +389,6 @@ describe("BaseExpansionPurchase", function()
 				"expectedRevision",
 				"expectedUpgradeCount",
 				"expectedGoldCost",
-				"expectedMaterialQuantity",
 			}
 		do
 			local request: any = expand(0, "missing")
@@ -440,6 +401,7 @@ describe("BaseExpansionPurchase", function()
 				"gold",
 				"materials",
 				"materialId",
+				"expectedMaterialQuantity",
 				"upgradeCount",
 				"unlockedShrineSlots",
 				"signature",
@@ -455,7 +417,6 @@ describe("BaseExpansionPurchase", function()
 				"expectedRevision",
 				"expectedUpgradeCount",
 				"expectedGoldCost",
-				"expectedMaterialQuantity",
 			}
 		do
 			for _, value in { -1, 0.5, math.huge, 0 / 0, 2 ^ 53, "1" } do
@@ -523,7 +484,7 @@ describe("BaseExpansionPurchase", function()
 		local f = fixture()
 		expect(f.api.Expand(f.first, expand(0, "binding")).ok).toBe(true)
 		local after = copy(f.profiles[f.first])
-		for _, field in { "expectedUpgradeCount", "expectedGoldCost", "expectedMaterialQuantity" } do
+		for _, field in { "expectedUpgradeCount", "expectedGoldCost" } do
 			local changed: any = expand(0, "binding")
 			changed[field] += 1
 			expect(f.api.Expand(f.first, changed).code).toBe("RequestConflict")
@@ -588,7 +549,7 @@ describe("BaseExpansionPurchase", function()
 			expect(status.usedShrineSlots).toBe(0)
 			expect(data.currency.gold).toBe(650_000)
 			for _, materialId in MATERIALS do
-				expect(data.materials[materialId].total).toBe(350)
+				expect(data.materials[materialId].total).toBe(500)
 			end
 		end
 	)
@@ -605,20 +566,17 @@ describe("BaseExpansionPurchase", function()
 		expect(f.profiles[f.first]).toEqual(before)
 	end)
 
-	it(
-		"rolls back Gold, all six debits, purchased capacity, and receipt on session loss",
-		function()
-			local f = fixture()
-			local before = copy(f.profiles[f.first])
-			f.state.loseSessionAfterCallback = true
-			expect(f.api.Expand(f.first, expand(0, "lost-session"))).toEqual({
-				ok = false,
-				code = "DataUnavailable",
-				revision = 0,
-			})
-			expect(f.profiles[f.first]).toEqual(before)
-		end
-	)
+	it("rolls back Gold, purchased capacity, and receipt on session loss", function()
+		local f = fixture()
+		local before = copy(f.profiles[f.first])
+		f.state.loseSessionAfterCallback = true
+		expect(f.api.Expand(f.first, expand(0, "lost-session"))).toEqual({
+			ok = false,
+			code = "DataUnavailable",
+			revision = 0,
+		})
+		expect(f.profiles[f.first]).toEqual(before)
+	end)
 
 	it("isolates the request to the authenticated profile", function()
 		local f = fixture()
@@ -658,9 +616,6 @@ describe("BaseExpansionPurchase", function()
 			local expected = copy(before)
 			expected.base.buildSlotUpgrades = 1
 			expected.currency.gold -= 10_000
-			for _, materialId in MATERIALS do
-				expected.materials[materialId].total -= 50
-			end
 			expect(gameplay(data)).toEqual(expected)
 			expect(data.base).toBe(base)
 			expect(data.base.shrines).toBe(shrines)

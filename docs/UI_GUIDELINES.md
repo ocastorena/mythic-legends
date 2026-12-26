@@ -61,22 +61,31 @@ unless a feature-specific design explicitly overrides these conventions.
   and it continues to use one Equipment slot. Keep future storage features out of launch menus.
 - Crafting Station menus show recipes and one active Equipment job. Jobs are not a separate
   Inventory tab. Waiting queues and station upgrades arrive in future updates.
-- The central altar opens **Manage Base** for the owner. Match Inventory and Shop's panel, tabs,
-  typography, selection feedback, and action buttons. On **Shrines**, show **0 / 2** built on a
-  fresh Base. Count only constructed Shrines. Keep build slots distinct from Mythling assignments.
-- Show the six elemental gems in one row above the slot map. Keep unintegrated Shrine types dimmed
-  and unavailable. Switching elements updates the preview and price while keeping the selected
-  open slot. Compact layouts may show just the gems. Only **Build in slot** confirms a build.
-- Identify each [build location](GDD.md#shrine-rules) by number and position relative to the Arena
-  bridge. Distinguish open, locked, and occupied locations. Selecting an open slot previews the
-  choice. Show the Shrine name, level, worker capacity, storage, and Gold cost before purchase.
-  If the slot or price changes, refresh the offer and require another confirmation.
-- Select the next locked slot on **Shrines** to preview its Gold and required Material amounts
-  and the resulting capacity. Keep the map visible. Only **Unlock slot** confirms the purchase.
-  Leave later slots locked and select the new open slot after a successful unlock. Once all six
-  are unlocked, show **Maximum build slots unlocked** with no further purchase action or price.
-  Dismantling reduces occupied slots without reducing the displayed unlocked capacity.
-  Show each required element and owned/needed quantity; do not offer substitute-Material choices.
+- The central altar opens **Manage Base** for the owner. Match Inventory's panel, typography,
+  selection feedback and actions. Use a single **Shrines** tab with an island map on the left,
+  selected slot details on the right and one primary action at the bottom. Omit the secondary
+  dropdown, Gold pill, map title and built count.
+- Place six numbered cards around the central Base drawing in their
+  [world positions](GDD.md#shrine-rules). Leave the drawing free of a Main Shrine marker,
+  labels and bridge arrow. Initially two slots are open. Mark locked cards with a padlock
+  and occupied ones with their Shrine.
+- Empty cards read **Slot 1**, **Slot 2** and so on, without a placeholder image. Center only
+  the selected slot name above **Build Shrine** in the details column.
+- **Build Shrine** opens a modal with no location subtitle. Group the six gems under
+  **Choose an element**. Dim unavailable models and exclude them from selection. Only Fire is
+  currently integrated. Preview the chosen Shrine, matching Material cost, owned quantity and
+  remaining balance or shortage. Keep **Confirm build** disabled when short. Buying Materials
+  is a separate Shop action. Never substitute a Shop link or buy on the player's behalf.
+- Only the next locked slot can be selected. Center its Gold unlock cost above **Unlock slot N**.
+  Confirm the cost, balance and resulting capacity in a separate dialog. Select the new open
+  slot after success. At six unlocked slots, omit further unlock offers.
+- An occupied slot shows its Shrine, element, level, position, storage, assigned count and
+  total hourly Yield. **Info** shows lore. The sole bottom action is **Dismantle Shrine** in
+  red. Explain that the slot stays unlocked, assigned Mythlings return to Inventory and the
+  Shrine and its upgrades are lost without a refund. Block confirmation while output remains
+  and direct the player to collect it at the Shrine.
+- Selecting a slot or element never submits a request. Only an explicit confirmation may
+  submit once. If the target or quote changes, refresh and require another confirmation.
 - A built Fire Shrine offers its owner **Manage Shrine** at the Shrine itself. Reuse the
   **Manage Base** panel, tabs and responsive layout. Keep the Shrine model, level, Base slot,
   storage, assigned count and total Yield in the details column across both tabs.
@@ -160,9 +169,9 @@ unless a feature-specific design explicitly overrides these conventions.
 - Put Material Discard in the entry's secondary/overflow actions. Its confirmation identifies the
   Material and quantity, states that removal is permanent, and uses the destructive treatment.
   Distinguish Discard, which gives no Gold, from Sell.
-- Put Dismantle in the Shrine menu's secondary actions. Explain that assigned Mythlings and stored
-  Materials must be removed first. Its confirmation states that the building and its upgrades are
-  lost without a refund; display no implied refund or reusable-building reward.
+- Keep the individual Shrine's dismantle requirements distinct from **Manage Base**. At the
+  Shrine, require manual removal of assigned Mythlings and collection of stored Materials
+  before confirmation. Both routes permanently remove the building and upgrades without refund.
 - Clearly distinguish offline Materials waiting in Shrine storage from collected Inventory
   Materials. A full Shrine shows that production and XP have paused until storage space is freed.
 - When showing XP rates, identify the shared Shrine-work rate per working Mythling. Show each
@@ -254,8 +263,9 @@ unless a feature-specific design explicitly overrides these conventions.
   together from the server; upgrades have no Material/Featured restock allowance. Show only the
   next sequential upgrade for each category. Once its two upgrades are owned, show **Maximum
   capacity** for that category with no purchase action; do not imply a refresh will unlock more.
-- Material details show name, element, owned quantity, unit Gold price, selected whole quantity,
-  total Gold cost, and **Your stock remaining**. A missing elemental Shrine does not disable Buy.
+- Selecting a Material opens a quantity dialog. Show the name, element, owned quantity,
+  unit Gold price, selected whole quantity, total cost and **Your stock remaining**.
+  An owned Shrine is never required. Confirm **Buy** to purchase the selected amount.
   Limit the quantity selector to current stock, affordability, and unreserved Inventory capacity;
   server validation still decides the purchase. Never silently reduce a submitted quantity. The
   initial allowance is 10 of each Material per player per refresh, independent of Base size.
@@ -341,9 +351,13 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   focuses Featured once the panel is in view. Keep directional focus inside the menu.
 - A/Cross on an Inventory card moves focus to the available primary action or Info.
   A separate activation is required to use that control. In Shop, A/Cross opens
-  the highlighted offer's preview. B/Circle dismisses one layer at a time, restoring
+  the Material quantity dialog or another offer's preview. B/Circle dismisses one layer at a time, restoring
   the originating control or card before closing the menu from the grid. Keep
   LB/RB tab changes out of confirmations and secondary menus.
+- In **Manage Base**, move through eligible slots with the D-pad. A/Cross on a slot focuses
+  its action. Activate again for the dialog. Focus the element picker for builds and Cancel
+  for unlocks and dismantling. Keep focus inside each dialog. B/Circle dismisses one layer
+  at a time, returning through the action and selected slot before closing the panel.
 - When the development Hotbar is visible, show one gold outline at the selected slot,
   including empty slots. D-pad navigation in menus leaves the Hotbar selection alone.
 - Base, Shrine, and Crafting Station menus use the same movement-lock behavior as Inventory:

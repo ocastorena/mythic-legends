@@ -163,11 +163,11 @@ Check that this first press leaves the loadout unchanged. From a Material card,
 press A twice to open Sell with Cancel focused. Press B to return to Sell, B
 again to restore the same card, then B to close. Check empty slots are skipped.
 
-In Shop, use Down or A on the active tab to reach its offers. Inspect a Material,
-the Featured set and a capacity upgrade with A. B should return to the original
-card, then close Shop. The current previews only read server quotes. Verify that
-Gold, stock and ownership stay unchanged. Also try selecting by touch and
-continuing with the controller.
+In Shop, use Down or A on the active tab to reach its offers. Inspect the Featured set
+and a capacity upgrade with A. From a Material card, A opens the quantity dialog with
+Cancel focused. Verify that B restores the selected card and a second B closes the
+Shop. Only an explicit purchase can change Gold, stock or ownership. Repeat with touch
+and controller input in the same session.
 
 With the six-slot tray visible and menus closed, press D-pad left from no selection
 to highlight slot 6. Right wraps to 1. Repeated presses move the gold outline one
@@ -512,16 +512,14 @@ Durability still requires a live save test.
 
 ### Base management read view review
 
-`BaseService.GetBase(player)` returns the caller's loaded transaction revision and a
-detached Base view: used/unlocked/maximum capacity, permanent Station identity, sorted owned Shrine
-summaries, all six build quotes, and the next expansion's Gold/Material costs and owned inputs.
-At six unlocked slots it returns `MaxBaseSlots` without another price. Empty and duplicate-element
-Base layouts remain valid; capacity and affordability reasons are specific to each offer.
+`BaseService.GetBase(player)` returns the loaded transaction revision, derived Base capacity,
+permanent Station identity and sorted Shrine summaries. Check `stored`, `workerCount` and
+`yieldPerHour` against the committed accounting snapshot. Each of six construction quotes shows
+its required and owned matching Materials. The next unlock quotes its Gold cost and the player's
+balance. At six unlocked slots, expect `MaxBaseSlots` and no further price.
 
-Read-only eligibility shares the purchase commands' pre-ID/pre-debit checks, including recipe fit
-alongside crafting refund reservations. It never simulates a purchase or settlement, allocates an
-ID, modifies state, or asks for a save. A due job can still block the committed-state preview until
-normal settlement releases its reservation; mutations always revalidate after preparation.
+Reading the Base never settles work, allocates a Shrine ID, spends resources or requests a save.
+Real actions recheck their target, quote, access and affordability inside the transaction.
 
 Run the verification commands above for all six build choices, every sequential expansion and cap,
 same-snapshot quote/action parity, reservation pressure, retained over-capacity holdings, strict
@@ -547,19 +545,26 @@ Use the [authored Base and Fire Shrine templates](docs/TECHNICAL_DESIGN.md#base-
 in the development place. Run the verification commands above, then playtest on a disposable
 profile with a second player.
 
-1. Approach the front of your central altar and open **Manage Base**. Check that the panel matches
-   Inventory and Shop, movement locks while open, and the other player cannot manage your Base.
-2. On **Shrines**, check the six elemental gems above the map. Fire is selectable while the other
-   models await integration. Choose slot 2 while slot 1 is empty. Close without building and
-   confirm the starting 100 Gold and both empty slots remain.
-3. Reopen and build a Fire Shrine in slot 2. Confirm one charge, one model on the right as seen
-   from the bridge, and one of two slots used. Reset and rejoin to check the same saved position.
-4. Select slot 3 to preview the six required Materials and Gold on **Shrines**. Confirm the
-   other locked slots are unavailable and switching back to slot 1 costs nothing. With enough
-   funds, choose **Unlock slot 3** and verify the empty third slot becomes selected, the Fire
-   Shrine stays in slot 2 and slot 4 becomes the next unlock. Continue to six and check the maximum state.
-5. Repeat selection and dismissal on a landscape phone and with a controller. Check locked
-   and occupied slots, range loss, stale offers, and repeated requests for unintended charges.
+1. Open **Manage Base** at your central altar. Check that the panel matches Inventory and Shop,
+   locks movement and denies the other player access. Verify the map shows two open slots and
+   four locked ones. Only slot 3 is available to unlock.
+2. Select slot 2 while slot 1 is empty. Check that only **Slot 2** and **Build Shrine** appear
+   in the details column. Open the modal. All six elements should appear with only Fire
+   available. Check that **Confirm build** stays disabled with no Materials. Cancel and close.
+3. Open Shop, select the Fire Material, review ten units for 100 Gold and cancel. Verify that
+   nothing changed. Confirm the purchase once and check Inventory, Gold and personal stock.
+   Return to slot 2, confirm the build and verify a single ten-Material debit with no Gold
+   charge. Check one model on the right as seen from the bridge and the same slot on rejoin.
+4. Select slot 3 and review its Gold cost. Cancel, then test with enough Gold and no Materials.
+   Confirm the unlock and check that the new empty slot is selected, the Fire Shrine stays in
+   slot 2 and only slot 4 becomes eligible. Continue to six and verify there is no further offer.
+5. Select the occupied slot and check the model, level, location, storage, worker count, hourly
+   Yield and lore. Assign a worker at the Shrine. At the altar, cancel **Dismantle Shrine**,
+   test the stored-output block, collect at the Shrine, then confirm removal. Verify the worker
+   returns with its XP, the slot stays open and no building Materials are refunded.
+6. Repeat on a landscape phone and controller. A/Cross moves from a slot to its action.
+   Activate again to open a modal. Back out one layer at a time with B/Circle. Check range
+   loss, stale selections and rapid double presses for unintended charges or removal.
 
 Disposable tests do not prove durable saves. See the
 [endpoint contract](docs/TECHNICAL_DESIGN.md#base-request-endpoints-and-world-access).
@@ -568,32 +573,23 @@ Disposable tests do not prove durable saves. See the
 
 `BaseService.ExpandBase(player, request)` purchases the next permanent Shrine-only build slot through
 one server-side transaction. Starting from two slots, four sequential purchases reach the six-slot
-MVP maximum. `Configurations.Bases` owns prices: 10,000/50,000/150,000/500,000 Gold plus
-50/100/150/200 of **each** normal Material respectively. The permanent Crafting Station has no cost
-and never consumes a Shrine slot.
+MVP maximum. `Configurations.Bases` sets the prices at 10,000/50,000/150,000/500,000 Gold.
+The permanent Crafting Station has no cost and never consumes a Shrine slot.
 
 Requests contain `requestId` (`<expectedRevision>:<unique token>`), `expectedRevision`,
-`expectedUpgradeCount`, `expectedGoldCost`, and `expectedMaterialQuantity`. The Material quote is
-the quantity for each of the six fixed ingredients, not their combined total. The server resolves
-the next expansion and full Material mix; the caller cannot substitute elements, choose a target
-slot, or skip purchases. Reuse the original request for retries so its receipt returns the original
-result without spending again. Stale progression or prices are rejected rather than silently changed.
-Success returns `previousUpgradeCount`, `upgradeCount`, `unlockedShrineSlots`, `maxShrineSlots`,
-`goldSpent`, and `materialsSpentPerType` in the transaction's `values`.
+`expectedUpgradeCount` and `expectedGoldCost`. The server resolves the next slot and rejects
+stale progression or prices. Retry the original request unchanged. Old quotes that include
+Materials may only replay an existing receipt. Success returns `previousUpgradeCount`,
+`upgradeCount`, `unlockedShrineSlots`, `maxShrineSlots` and `goldSpent` in transaction `values`.
 
-Only collected Inventory Materials and owned Gold pay for the expansion. Shrine storage and crafting
-refund reservations are not payment, and reservations are not released. The purchase preserves
-existing Shrine slots/workers/output/XP, the production clock, Station identity, and other upgrades.
-It adds one empty logical build slot without requiring a particular Shrine layout or ownership of
-all six elements. There is no construction timer or production multiplier.
-The full payment mix must fit the existing Material capacity alongside active refund reservations;
-the new Base slot cannot supply capacity for its own ingredients. Confirmed State exposes the
-derived Base status, and the runtime Base's capacity attributes refresh after a fresh success.
+Only Gold pays for expansion. Preserve Materials, active crafting reservations, existing
+Shrines, worker assignments, storage, XP, the production clock and Station identity. Confirm
+the unlocked count in State and the runtime Base attributes after a fresh success.
 
 Run the static suite and runtime tests above, then verify connected-player dispatch and saved
 purchase retention through reset/rejoin in a suitable playtest. Tests cover sequential purchases,
-fixed-mix affordability, stale/replayed requests, capacity limits, and preservation of unrelated
-state. See the
+Gold affordability, stale/replayed requests, capacity limits and preservation of unrelated state.
+See the
 [command contract](docs/TECHNICAL_DESIGN.md#atomic-base-expansion-command).
 
 ### Atomic Inventory-capacity upgrade review
@@ -620,11 +616,9 @@ crafting reservations cannot pay costs. Other categories, Equipment/Loadout, Myt
 Shrine accounting, and job reservations remain unchanged. No copied capacity is saved.
 
 Inventory upgrades use no Shop stock allowance, need no refresh period, and remain owned through
-refresh, reset, reconnect, and price changes. Reaching the final upgrade means maximum capacity,
-not waiting for Shop restock. The shared fixed-payment rule also preserves existing Base-expansion
-behavior; costs remain in their respective feature configurations.
-`Inventory.capacityUpgradeCosts` owns these two prices; `Configurations.UpgradeMaterials` owns
-the shared six-Material mix.
+refresh, reset, reconnect and price changes. The final upgrade grants maximum capacity.
+`Inventory.capacityUpgradeCosts` owns the two prices and `Configurations.UpgradeMaterials` owns
+the six-Material mix.
 
 Run the static suite and runtime tests above for each category's two purchases, independent limits,
 pre-upgrade payment capacity, reservation protection, stale/replayed requests, rollback, and retained
@@ -635,24 +629,23 @@ adds no GUI, remote, timer, Shop refresh, model, or schema migration. See the
 ### Shrine-construction logic review
 
 `BaseService.BuildShrine(player, request)` uses the six elemental definitions in
-`Shared.Configurations.Shrines`. Each costs 100 configured Gold and starts at level 1. Duplicate
-elements are allowed. Neither Materials nor an owned Mythling are required. The first playable
-build choice in **Manage Base** is Fire Shrine.
+`Shared.Configurations.Shrines`. Each build or rebuild costs ten matching normal Materials
+from Inventory and starts at level 1. Duplicate elements are allowed. Players can build
+without an owned Mythling. Only Fire has an integrated model in **Manage Base**.
 
 The menu sends `requestId` (`<expectedRevision>:<unique token>`), `expectedRevision`, `shrineId`,
-`expectedGoldCost`, and the selected numeric `buildSlotId`. Only older callers that omit the slot
-use automatic lowest-free placement. An unavailable selection never redirects to another slot.
-Reuse the original request to retry. Success returns `shrineInstanceId`,
-`shrineId`, `buildSlotId`, `level`, and `goldSpent` in the transaction's `values`; the normal state
-projection carries the confirmed Gold, owned Shrines, and capacity. A stale price is rejected,
-never silently charged. Persisted receipts prevent repeat charges even after reconnect.
+`expectedMaterialId`, `expectedMaterialQuantity` and the selected numeric `buildSlotId`.
+Only omitted slots use automatic lowest-free placement. An unavailable selection never
+redirects to another slot. Success returns `shrineInstanceId`, `shrineId`, `buildSlotId`,
+`level`, `materialId` and `materialsSpent`. Check the Material debit and owned Shrine in State.
+Stale inputs reject. Exact retries replay receipts, including earlier Gold-priced purchases.
 
 The schema-6 layout upgrade adds missing slot IDs and levels to v4/v5 records without resetting
 earned state. Existing valid slots and levels are retained; incomplete older records receive
 deterministic lowest-free slots and level 1. Corrupt or conflicting ownership is rejected rather
 than erased or remapped.
 The automated suite exercises all six elements, duplicate and stale requests, full capacity,
-insufficient Gold, rollback, explicit placement, automatic gap filling, projection privacy, and
+insufficient Materials, rollback, explicit placement, automatic gap filling, projection privacy, and
 serialized reconnects. Individual Shrine management remains separate from Base construction.
 Use a live playtest to verify save durability.
 
@@ -832,7 +825,9 @@ All routes require a running service and a connected Player before rate admissio
 or world checks. They forward the original request and domain result without checking proximity
 in the adapter.
 
-The saved Shrine's `buildSlotId` selects a permanent server-owned Base anchor:
+A **Manage Base** dismantle with `expectedBuildSlotId` requires
+[central altar access](#base-request-and-proximity-review) and a matching saved slot.
+Every other request here uses the saved Shrine's `buildSlotId` to select the permanent anchor
 `ShrineSlots` Folder → anchored `SlotN` BasePart → direct `ShrinePromptAttachment` Attachment.
 Each named child must be unique. All six slots and elemental Shrine types are supported independently
 of replaceable Shrine visuals. The caller's living character must be within the configured four
@@ -964,15 +959,15 @@ model, automatic production lifecycle, profile auto-load, save request, or schem
 
 `ServerScriptService.Services.BaseService.ShrineDismantling.Dismantle` is a feature-private pure
 operation selecting a built Shrine instance and its expected level. It requires matching
-Base/accounting views for every constructed Shrine, no assigned workers, and no completed
-Materials after settling elapsed production. A due batch can complete output even after
-unassignment; collect that output before dismantling.
+Base/accounting views for every constructed Shrine. Individual Shrine requests require empty
+worker slots. The altar route checks the selected slot and releases workers after settling
+production. Either route requires collection of all whole output, including any due at removal.
 
 Success removes only the selected Shrine from the returned accounting ledger and built-Shrine map.
 Its unfinished progress and unresolved work are discarded; owned Mythlings and their earned/pending
 XP remain. Purchased build slots, other Shrine positions, the permanent Station, and legacy stand
 records are untouched. Players can reuse the freed slot for a new Shrine. There is no Gold or
-Material refund, stored building, automatic unassignment, or automatic collection.
+Material refund, stored building or automatic collection.
 
 Tests cover all six elements and levels, purchased-slot retention, stale/replaced instances, mismatched
 views, batch boundaries, rollback, pending-XP continuation, and serialized detached state. The
@@ -984,21 +979,22 @@ itself supplies no authentication, save-schema migration, model deletion, or men
 ### Atomic Shrine-dismantling command review
 
 `BaseService.DismantleShrine(player, request)` is the atomic command behind the admitted Shrine
-endpoint for a connected player's already-loaded profile. Requests contain only `requestId`
-(`<expectedRevision>:<unique token>`), `expectedRevision`, `shrineInstanceId`, and `expectedLevel`.
+endpoint for a connected player's already-loaded profile. Requests contain `requestId`
+(`<expectedRevision>:<unique token>`), `expectedRevision`, `shrineInstanceId` and `expectedLevel`.
+Include `expectedBuildSlotId` only for a confirmed altar action. The guards are independent.
 Retry the original request unchanged. Success returns `shrineInstanceId`, `shrineId`, `buildSlotId`,
 `level`, and `settledAt` in transaction `values`.
 
 One `DataService.Transact` callback uses one server timestamp, derives both views from the same
-draft, and settles production before removing exactly the selected empty Shrine. Workers must be
-unassigned and completed output collected first; a due batch that completes output also rejects
-removal. Unfinished Shrine work is discarded without forcing an early batch, while every owned
+draft and settles production before removing the selected Shrine. `MaterialsStored` blocks
+removal on either route. A stale altar slot returns `BuildSlotChanged`. Unfinished Shrine work
+is discarded without forcing an early batch, while every owned
 worker and its earned/pending XP remain. Other Shrine accounting, purchased slots, the permanent
 Station, legacy state, Materials, Gold, jobs, and reservations are preserved. No refund is granted.
 
 Failed removal rolls back gameplay changes, including staged accounting, though DataService may
-record a rejection receipt and revision. Identity/level-bound receipts prevent replayed removal
-from affecting a replacement in the freed slot; replay does not resample time. Transaction fixtures
+record a rejection receipt and revision. Receipts bind identity, level and optional slot.
+Replaying a removal cannot affect a replacement or resample time. Transaction fixtures
 cover empty/occupied/storage gates, stale selections, receipts, rollback, and retained state.
 Actual connected/disconnected-player dispatch and durable saves still need a playtest. Check that
 the model disappears only on confirmed removal and a retry leaves any replacement intact. See the
@@ -1253,7 +1249,9 @@ protected. Featured delivery retains the exact definition/finish and never equip
 `Network.Shop.GetShop` and `BuyOffer` expose those commands through rate-limited RemoteFunctions.
 Get returns the read-only Shop result; Buy returns `{ transaction, shop? }`, adding a fresh Shop
 result only for expired/changed offers. Successful retries still replay after refresh. Quote revisions
-are transaction revisions, not State packet sequences. No GUI, asset binding, or extra save is added.
+are transaction revisions. The Material quantity dialog submits the selected amount through
+`BuyOffer`. Test cancellation, shortage, expiry and double taps. A purchase should update stock,
+Inventory and Gold once. Building remains a separate confirmation at the altar.
 
 Run the verification commands above for refresh boundaries, stale quotes, retry/reconnect behavior,
 exact delivery, old capacity, crafting reservations, numeric limits, rollback, request admission,

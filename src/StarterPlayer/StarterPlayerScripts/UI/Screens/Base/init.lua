@@ -29,6 +29,11 @@ local ERRORS: { [string]: string } = {
 	PriceChanged = "The price changed. Check the new cost.",
 	InsufficientGold = "Not enough Gold.",
 	InsufficientMaterials = "Collect the required Materials first.",
+	MaterialChanged = "The required Material changed. Review the new offer.",
+	MaterialsStored = "Collect the stored Materials at this Shrine first.",
+	BuildSlotChanged = "The Shrine moved. Review the updated slot.",
+	ShrineNotOwned = "That Shrine is no longer in your Base.",
+	LevelChanged = "The Shrine level changed. Check its details again.",
 	RateLimited = "Please wait a moment and try again.",
 }
 
@@ -47,17 +52,19 @@ local function Base(
 	Panel.SetTabActive(shrines, true)
 	shrines.NextSelectionRight = shrines
 	shrines.NextSelectionLeft = shrines
-	local selection: Page.Selection = { slot = nil, shrineId = nil, unlock = nil }
+	local selection: Page.Selection = { slot = nil, shrineId = nil }
 	local pending = false
 	local page: CanvasGroup? = nil
-	local dismiss: (() -> boolean)? = nil
+	local handle: Page.Handle? = nil
 	local function focus()
 		if MenuState.GetActiveName() ~= "Base" or not gui.Enabled then
 			return
 		end
 		if Input.PreferredInput == Enum.PreferredInput.Gamepad then
 			if panel.MotionRoot.Position == UDim2.new() then
-				GuiService.SelectedObject = shrines.NextSelectionDown or shrines
+				GuiService.SelectedObject = (handle and handle.ModalFocus())
+					or shrines.NextSelectionDown
+					or shrines
 			end
 		elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(gui) then
 			GuiService.SelectedObject = nil
@@ -73,23 +80,28 @@ local function Base(
 			focus()
 		end)
 	)
-	local function submit(id: string?, slot: number?): boolean
+	local function submit(action: Types.BaseAction, slot: number, id: string?): boolean
 		if pending or MenuState.GetActiveName() ~= "Base" then
 			return false
 		end
-		if id and slot then
+		if action == "Build" and id then
 			pending = session.Build(id, slot)
-		elseif not id and not slot then
+		elseif action == "Unlock" then
 			pending = session.Expand()
+		elseif action == "Dismantle" then
+			pending = session.Dismantle(slot)
 		end
 		return pending
 	end
 
 	local function show(snapshot: Shared.BaseView?, errorCode: string?)
+		if handle then
+			handle.CloseDialog()
+			handle = nil
+		end
 		if page then
 			page:Destroy()
 		end
-		dismiss = nil
 		shrines.NextSelectionDown = shrines
 		local root = Instance.new("CanvasGroup")
 		root.Name = shrines.Name
@@ -98,7 +110,7 @@ local function Base(
 		root.Parent = panel.Content
 		page = root
 		if snapshot then
-			dismiss = Page.Create(root, shrines, scale, snapshot, selection, submit)
+			handle = Page.Create(gui, root, shrines, scale, snapshot, selection, submit)
 		else
 			local empty = Panel.CreateEmptyState({ parent = root, root = panel.rootScale })
 			empty.Root.Visible = true
@@ -130,7 +142,7 @@ local function Base(
 				and panel.MotionRoot.Position == UDim2.new()
 				and panel.MotionRoot.GroupTransparency == 0
 			if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace or toggle then
-				if not dismiss or not dismiss() then
+				if not handle or not handle.Dismiss() then
 					MenuState.Close("Base")
 				end
 			end
@@ -144,36 +156,39 @@ local function Base(
 		onOpen = function()
 			selection.slot = nil
 			selection.shrineId = nil
-			selection.unlock = nil
 			pending = false
 			show(nil, nil)
 			session.Open(function(snapshot, code)
 				pending = false
 				show(snapshot, code)
-			end, function(result, slot)
+			end, function(result, action, slot)
 				if result and result.ok then
-					if slot then
+					selection.slot = slot
+					if action == "Build" then
 						local meta = selection.shrineId and Shrines[selection.shrineId]
-						MenuState.Close("Base")
 						Toast.Show(
 							`{if meta then meta.displayName else "Shrine"} built in slot {slot}.`
 						)
+					elseif action == "Dismantle" then
+						Toast.Show(`Shrine dismantled. Slot {slot} is now empty.`)
 					else
 						Toast.Show("New Shrine slot unlocked.")
-						selection.slot = selection.unlock
-						selection.unlock = nil
 					end
 				elseif result then
 					Toast.Show(
-						ERRORS[result.code or ""] or "Purchase failed. Check the updated offer."
+						ERRORS[result.code or ""] or "Action failed. Check the updated details."
 					)
 				else
-					Toast.Show("Purchase unconfirmed. Refreshing your Base…")
+					Toast.Show("Action unconfirmed. Refreshing your Base…")
 				end
 			end)
 		end,
 		onCloseStart = function()
 			session.Close()
+			if handle then
+				handle.CloseDialog()
+				handle = nil
+			end
 			if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(gui) then
 				GuiService.SelectedObject = nil
 			end
@@ -183,7 +198,6 @@ local function Base(
 				page:Destroy()
 				page = nil
 			end
-			dismiss = nil
 		end,
 	})
 	table.insert(scope, MenuState.Register("Base", transition))

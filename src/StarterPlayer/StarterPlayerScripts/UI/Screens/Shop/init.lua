@@ -17,6 +17,7 @@ local ViewportUtil = require(Ui.ViewportUtil)
 local Shared = require(game:GetService("ReplicatedStorage").Shared.Types)
 local Types = require(Ui.Parent.Types)
 local Header = require(script.Parent.Inventory.Header)
+local MaterialPurchase = require(script.MaterialPurchase)
 local Offers = require(script.Offers)
 local Primitives = require(Ui.Components.Panel.Primitives)
 
@@ -168,6 +169,10 @@ local function Shop(
 		end
 	end
 
+	local purchase = MaterialPurchase.Create(shopGui, props.localData, props.shopView, function()
+		panel.Card.Interactable = true
+		focus(selected or selectedTab)
+	end)
 	local back = Panel.PrimaryButton(panel.Content, "Back", panel.rootScale, Theme.accent.cyan)
 	back.Name = "Back"
 	back.Size = UDim2.new(0.25, 0, 0, 44)
@@ -195,11 +200,19 @@ local function Shop(
 			not page
 			or card.Parent ~= page
 			or preview
+			or purchase.Root.Visible
 			or MenuState.GetActiveName() ~= PANEL_NAME
 		then
 			return
 		end
 		selected = card
+		if entry.material and not unavailable then
+			if view and workspace:GetServerTimeNow() < view.refreshAt then
+				purchase.Open(entry.material)
+				panel.Card.Interactable = not purchase.Root.Visible
+			end
+			return
+		end
 		page.Visible = false
 		local root = Primitives.NewFrame("Preview", panel.Content)
 		root.Size = UDim2.new(1, 0, 1, if clock.Visible then -28 else 0)
@@ -211,8 +224,11 @@ local function Shop(
 	end
 
 	local function restoreFocus()
+		purchase.Fit()
 		if UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad then
 			clearFocus()
+		elseif purchase.Root.Visible then
+			focus(purchase.Cancel)
 		else
 			focus(if preview then back else selectedTab)
 		end
@@ -319,6 +335,8 @@ local function Shop(
 		end
 	end
 	local function show(tab: TextButton, animate: boolean)
+		purchase.Close()
+		panel.Card.Interactable = true
 		removeOutgoing()
 		hidePreview()
 		local previous = selectedTab
@@ -343,7 +361,7 @@ local function Shop(
 				function()
 					old:Destroy()
 					outgoing = nil
-					if not preview then
+					if not preview and not purchase.Root.Visible then
 						focus(selected or tab)
 					end
 				end
@@ -353,6 +371,9 @@ local function Shop(
 		end
 	end
 	local function selectTab(tab: TextButton)
+		if purchase.Root.Visible then
+			return
+		end
 		if tab == selectedTab then
 			if preview then
 				hidePreview()
@@ -383,7 +404,9 @@ local function Shop(
 			end
 			local key = input.KeyCode
 			if key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace then
-				if preview then
+				if purchase.Root.Visible then
+					purchase.Dismiss()
+				elseif preview then
 					hidePreview()
 				else
 					MenuState.Close(PANEL_NAME)
@@ -416,6 +439,7 @@ local function Shop(
 			end)
 		end,
 		onCloseStart = function()
+			purchase.Close()
 			props.shopView.Close()
 			stopClock()
 			removeOutgoing()

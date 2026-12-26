@@ -1566,7 +1566,7 @@ all workers and their forms. Every surviving Shrine retains its definition, leve
 map, and `lastAccruedAt` must equal the supplied time. Validate the returned accounting and cloned
 Base state before staging removal with the surviving accounting/progression fields. Preserve all
 other canonical record fields; never replace surviving records with a reducer's ownership-only
-Shrine map. Base's dismantling reducer owns empty-worker and completed-output checks, while the
+Shrine map. Base's dismantling reducer owns route-specific worker and completed-output checks, while the
 shared bridge owns adaptation and the selected removal boundary.
 
 `ChangeWorkerFormToDraft(draft, now, workerId, targetFormId, change, metadata?, production?, progression?)`
@@ -1978,13 +1978,18 @@ dispatch and persistence still require a playtest.
 
 `BaseService.DismantleShrine(player, request)` exposes removal through the typed
 `BaseApi` and `MainServer` service facade. It requires a running service, connected player, and
-already-loaded profile. The strict request contains only `requestId`, `expectedRevision`,
-`shrineInstanceId`, and `expectedLevel`. The request ID is `<expectedRevision>:<unique token>`;
-retry the original request unchanged. The server fixes the operation as `Base.DismantleShrine`
-and derives a length-delimited signature binding the selected instance and expected level.
-Callers cannot select a build slot or owner, supply accounting, metadata, or time, or request a refund.
+already-loaded profile. The strict request contains `requestId`, `expectedRevision`,
+`shrineInstanceId`, `expectedLevel` and optional `expectedBuildSlotId`. Retry the original
+`<expectedRevision>:<unique token>` request unchanged. The `Base.DismantleShrine` receipt binds
+instance, level and, when present, slot. Omitting the slot preserves existing signatures.
 
-Private `BaseService/ShrineRemoval.new(DataService, clock?, checkAccess?)` implements `Dismantle` using
+- **Manage Base** sends the selected slot. Require the central altar access guard and match the
+  server-owned instance, level and slot. A stale slot returns `BuildSlotChanged`.
+- Individual Shrine requests omit the slot. Require access at the saved Shrine and reject assigned
+  workers with `ShrineOccupied`. Neither path falls back to the other prompt.
+
+Private `BaseService/ShrineRemoval.new(DataService, clock?, checkShrineAccess?, checkBaseAccess?)`
+implements `Dismantle` using
 `DataService.GetLoadedData` and `Transact`. Check access and read the clock exactly once inside the
 fresh transaction callback, then call `Shared.ShrineAccounting.RemoveShrineToDraft` with the selected instance and
 private `ShrineDismantling.Dismantle` reducer. The default clock is `workspace:GetServerTimeNow()`;
@@ -1993,10 +1998,11 @@ against canonical launch metadata. The bridge merges surviving canonical account
 removes only the selected record; it must not install the reducer's ownership-only Shrine map over
 records containing saved work and assignments. Do not use a separate settlement transaction.
 
-Reject assigned workers without automatically unassigning them. For an unoccupied Shrine, settle
-the entire profile, then reject if it contains any whole output, including output completed by a
-due batch. Require collection first. On success discard only the removed Shrine's unfinished
-`progress` and `newWork`; do not resolve a partial batch early or shift its schedule. Keep every
+Settle the entire profile with the existing assignments. If the selected Shrine contains any
+whole output, including a newly due batch, reject with `MaterialsStored` and require collection.
+A successful altar removal releases the assignments with the removed record. The Mythlings
+already belong to Inventory and consume no additional slots. Discard only the removed Shrine's
+unfinished `progress` and `newWork` without changing the batch schedule. Keep every
 owned worker, earned/pending XP, surviving Shrine's accounting and assignment, purchased build
 slots, permanent Station, legacy stand records, and unrelated profile state. The operation grants no
 Gold, Materials, refund, or stored-building record and touches no crafting reservations. The
@@ -2099,11 +2105,10 @@ and levels. A missing ledger must not be interpreted as an empty Shrine. This co
 does not authenticate either view; the [dismantling command](#atomic-shrine-dismantling-command)
 selects both from the requesting player's loaded canonical draft with complete accounting for every
 constructed Shrine. These are views of the same owned records, not separate persisted identity/level
-authorities. The request selects a unique
-instance ID and expected level, never a build-slot number; stale IDs cannot remove a replacement in
-the same slot.
+authorities. Check the unique instance ID and expected level. A Base request also binds the
+exact saved slot. Reusing a slot cannot redirect a stale request to its replacement.
 
-Reject occupied Shrines without automatically unassigning their workers. Otherwise settle the entire
+Only individual Shrine requests require empty worker slots. Settle the entire
 profile before checking the selected Shrine's completed storage. If settlement produces any whole
 Material, reject and require collection. Before the next batch boundary, unresolved work remains
 unfinished and can be discarded; dismantling neither completes a batch early nor shifts the schedule.
@@ -2157,46 +2162,29 @@ receipt, authentication, live endpoint, schema migration, or UI.
 
 `BaseService.ExpandBase(player, request)` is the command for the requesting connected
 player's already-loaded profile while BaseService is running. Private
-`BaseExpansionPurchase.new(dataSource, checkAccess?).Expand(player, request)` owns payment and the
-sequential purchase through one revision-bound `DataService.Transact`; no profile auto-load, GUI,
-model placement, or schema migration is introduced. Production supplies the mandatory world-access
-guard described [below](#base-request-endpoints-and-world-access); headless tests may omit it.
+`BaseExpansionPurchase.new(dataSource, checkAccess?, checkSlot?).Expand(player, request)` owns
+payment and the sequential purchase through one revision-bound `DataService.Transact`.
+Production supplies the [altar and slot checks](#base-request-endpoints-and-world-access).
 
-The closed request carries `requestId`, `expectedRevision`, `expectedUpgradeCount`,
-`expectedGoldCost`, and `expectedMaterialQuantity`. The final field quotes the whole quantity of
-**each** of the six normal Materials. Resolve the next cost from
-`Configurations.Bases.buildSlotUpgradeCosts` and fixed mix from `expansionMaterialIds`, not a
-client-selected upgrade index, Material map, build slot, or target capacity. The initial four prices
-are 10,000/50,000/150,000/500,000 Gold plus 50/100/150/200 of every normal Material respectively.
-Each purchase adds one slot to the initial two; four purchases reach six unlocked slots.
-The Material mix is shared with Inventory upgrades through `Configurations.UpgradeMaterials`;
-`UpgradePaymentUtil` validates and pays both features' fixed recipes without sharing their prices.
+The closed request carries `requestId`, `expectedRevision`, `expectedUpgradeCount` and
+`expectedGoldCost`. Resolve the next price from `Configurations.Bases.buildSlotUpgradeCosts`.
+The four unlocks cost 10,000/50,000/150,000/500,000 Gold. Each adds one slot to the initial two.
+A legacy request with `expectedMaterialQuantity` may only replay a recorded receipt.
 
-Validate the current player-data schema, Base/Station ownership and slot assignments, saved expansion
-count, current costs, Gold, collected Material quantities, Inventory-upgrade state, and crafting
-reservations against the same draft. Reject stale quoted progression/prices, missing ingredients, malformed state, and
-terminal-level requests without spending. Matching Shrine ownership and a particular element layout
-are not prerequisites; an empty Base or duplicate-element layout remains eligible when affordable.
-The included Station is unchanged and never costs Gold or occupies one of these slots.
-The complete recipe plus active refund reservations must fit the existing Material capacity before
-payment; unrelated retained holdings cannot substitute for ingredients. Configured costs must be
-positive whole quantities and the fixed mix must contain exactly one enabled normal Material per
-element. Reject capacity proof failure with `MaterialCapacityTooSmall`; stale purchase counts,
-changed prices, and a fully expanded Base return `UpgradeCountChanged`, `PriceChanged`, and
-`MaxBaseSlots` respectively.
+Validate the schema, Base, Station, slot assignments, next world binding, current Gold balance
+and Inventory integrity in the same draft. Reject a stale count with `UpgradeCountChanged`,
+changed price with `PriceChanged`, insufficient funds with `InsufficientGold` and a fully
+expanded Base with `MaxBaseSlots`. No Materials or particular Shrine layout are required.
 
-Atomically debit Gold and all six owned Material quantities, advance `base.buildSlotUpgrades` by
-exactly one, and commit the request receipt. Derive unlocked capacity from configuration and that
-purchase count rather than saving copied limits or costs. Preserve every existing Shrine's stable
-slot ID, workers, output, unfinished work, and XP; the new logical slot is empty. Adding unoccupied
-build capacity changes no production input, so it must not restart or alter the accounting clock.
-Do not consume Shrine storage, spend or release job refund reservations, create a Shrine, move a
-worker, or add a waiting timer.
+Debit only Gold, advance `base.buildSlotUpgrades` by one and commit the receipt together.
+Derive capacity from configuration and the purchase count. The new slot is empty. Preserve
+existing slots, the permanent Station, workers, production clock, accounting, XP, Materials
+and crafting reservations.
 
 Use transaction operation `Base.Expand` and bind the receipt signature to every quoted field.
 Success returns `previousUpgradeCount`, `upgradeCount`, `unlockedShrineSlots`, `maxShrineSlots`,
-`goldSpent`, and `materialsSpentPerType`. The normal State projection carries derived Base status;
-after a fresh success the service also refreshes capacity attributes on its existing runtime Base.
+and `goldSpent`. The normal State projection carries derived Base status.
+A fresh success also refreshes capacity attributes on the player's runtime Base.
 Replayed results do not perform that refresh or a second profile read. The private purchase arithmetic
 remains headless; fresh public purchases require the caller's live Base and authored interaction anchor.
 
@@ -2222,24 +2210,19 @@ The detached, allowlisted view contains:
 
 - `status`: existing derived `BaseStatus`, including used/unlocked/maximum Shrine slots and the
   permanent Station identity, which never occupies a build slot;
-- `buildSlotUpgradeCount` and `shrines` sorted by build-slot number (then ID), each containing only
-  `id`, `shrineId`, `buildSlotId`, and `level`;
-- `buildOffers` sorted by definition ID, with one row per configured launch Shrine containing
-  `shrineId`, `goldCost`, `canBuild`, and optional `buildCode` (`BaseFull` or `InsufficientGold`);
-- the next `expansion`, containing `expectedUpgradeCount`, `goldCost`, `materialQuantity`,
-  `nextUnlockedSlots`, `canPurchase`, optional `purchaseCode`, and the six sorted `materials` rows
-  with `materialId`, required `quantity`, and actual `ownedQuantity`;
-- at maximum unlocked capacity, no expansion offer/price and `expansionCode = "MaxBaseSlots"`.
+- `buildSlotUpgradeCount` and `shrines` sorted by slot then ID. Each Shrine has `id`, `shrineId`,
+  `buildSlotId`, `level`, `stored`, `workerCount` and `yieldPerHour`. Use one committed
+  `ShrineAccounting.ReadSnapshot` and derive nominal Yield with `ShrineAccrual.ReadProduction`.
+- `buildOffers` sorted by definition ID. Each offer has `shrineId`, `materialId`,
+  `materialQuantity`, `ownedQuantity`, `canBuild` and optional `buildCode` (`BaseFull` or
+  `InsufficientMaterials`).
+- The next `expansion` contains `expectedUpgradeCount`, `goldCost`, `ownedGold`,
+  `nextUnlockedSlots`, `canPurchase` and optional `purchaseCode`. Maximum capacity omits the
+  offer and sets `expansionCode = "MaxBaseSlots"`.
 
-`ShrineConstruction.ReadOffer` checks for any free slot and enough Gold. The purchase additionally
-checks the selected slot and its [world binding](#base-placement).
-`BaseExpansionPurchase.ReadOffer` shares schema/configuration/Base validation with Expand and uses
-`UpgradePaymentUtil.CheckPayment`, the same nonmutating pre-debit check called by `PayToDraft`.
-Expansion affordability/capacity failures remain visible as offer reasons; malformed state or
-configuration fails the whole view. Duplicate-element and empty Base layouts do not restrict the
-fixed Material recipe. Only owned Inventory inputs count, not Shrine output or refund reservations.
-The recipe itself must fit pre-purchase capacity alongside unchanged reservations; unrelated retained
-over-capacity holdings do not introduce a new purchase prohibition.
+`ShrineConstruction.ReadOffer` checks free slots and owned Inventory Materials.
+`BaseExpansionPurchase.ReadOffer` checks progression and Gold. Each purchase rechecks the
+specific slot and [world binding](#base-placement). Malformed data fails the whole view.
 
 Reads never call a purchase, allocate a Shrine identity, settle production/crafting, modify a
 reservation, sample time, load a profile, or save. Eligibility describes committed state, not a
@@ -2252,16 +2235,17 @@ transport and world boundary follow below.
 The owner's [Base menu session](../src/StarterPlayer/StarterPlayerScripts/Controllers/BaseMenu.lua)
 reads this view on open. At confirmation it uses the newer of the view revision and the last
 server-projected `transactionRevision`, since a production checkpoint can advance the profile
-while the player chooses a slot. The request keeps the displayed price, selected slot or
-expansion step, and Material requirement. It never uses the state packet sequence as a transaction
-revision. An unsuccessful or uncertain result refreshes the view without resubmitting the purchase.
+while the player chooses a slot. Retain the original Material or Gold quote, or the exact
+Shrine instance, level and slot selected for dismantling. Consume the view on submission and
+refresh after a reply or uncertain result without automatically retrying. Closing the panel
+invalidates pending responses.
 
-The [Shrines page](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Page.lua) pairs
-the selected build offer with an open slot. [Offers](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Offers.lua)
-keeps the server quotes and uses the configured Shrine templates to enable integrated elements.
-Only the next slot identified by the expansion offer can preview an unlock. Selecting it switches
-the details column to the quoted payment. Returning to the element restores the prior build
-selection. An unlock refreshes the view and selects the newly opened slot without building.
+Select a [slot on the island map](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Locations.lua)
+first. With an empty slot selected, **Build Shrine** opens the element picker.
+[Offers](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Offers.lua) retains all six
+quotes and enables only integrated templates. Insufficient Materials disable confirmation.
+Only the next locked slot has a Gold unlock offer. Occupied slots offer **Dismantle Shrine**
+at the altar. See [UI Guidelines](UI_GUIDELINES.md) for the selection and confirmation states.
 
 ### Base request endpoints and world access
 
@@ -2275,8 +2259,8 @@ The five Base-owned Shrine routes below share the same bucket as these three Bas
 Departures clear the player's bucket. Stop clears all eight Base handlers and limiter state.
 Retained callbacks reject after Stop.
 
-Production initialization injects one access guard into BaseView, ShrineConstruction, and
-BaseExpansionPurchase; their private constructors may omit it for headless tests. `BaseAccess`
+Production injects the central altar guard into BaseView, ShrineConstruction, BaseExpansionPurchase
+and ShrineRemoval. The altar dismantle path always requires this guard. `BaseAccess`
 validates saved Base state, resolves the caller's unique server-owned slot, and requires its Base
 model to remain directly under the runtime Bases folder in Workspace. `Configurations.Bases`
 owns `interactionAnchorPath` (`Collision/CentralAltar/BasePromptAttachment` beneath BaseLevel1)
@@ -2342,6 +2326,10 @@ Player and running service before its budget or protected work; failure returns 
 or `RateLimited` with revision zero. Stop clears the new handlers and limiter state; departures
 forget the player's buckets and retained callbacks reject after Stop.
 
+A `DismantleShrine` request with `expectedBuildSlotId` uses the
+[central altar](#base-request-endpoints-and-world-access) and verifies that slot against the
+selected instance. All other Shrine interactions use the saved Shrine binding below.
+
 `BaseService.CheckShrineAccess` and private `ShrineAccess` resolve the selected owned Shrine from
 validated saved Base state. Only its server-saved `buildSlotId` selects the permanent world binding:
 the unique `ShrineSlots` Folder beneath the caller's own runtime Base, unique anchored `SlotN`
@@ -2405,12 +2393,10 @@ a whole value from zero through two, retaining unknown saved upgrade fields. Val
 owned collection's shape and bounded instance/Material IDs without deleting or rejecting entries
 merely because their retained count is above the current limit.
 
-`Shared.Configurations.UpgradeMaterials` owns the six-normal-Material mix, re-exported through
-`Bases.expansionMaterialIds` and `Inventory.upgradeMaterialIds`. Feature configurations retain their
-own prices. Server-shared `UpgradePaymentUtil.PayToDraft` supplies both Base expansion and Inventory
-upgrades with the same whole-cost, pre-purchase Material-capacity, and reservation-safe payment
-validation. Spend only owned collected Materials and Gold; never spend Shrine storage or reservations,
-release reservations, or resolve a Crafting Job as a side effect of payment.
+Inventory's `upgradeMaterialIds` come from `Shared.Configurations.UpgradeMaterials`.
+`UpgradePaymentUtil.PayToDraft` validates the six normal Materials, whole costs, pre-purchase
+capacity and active reservations. Spend only owned collected Materials and Gold. Preserve
+Shrine storage, reservations and active jobs.
 
 Commit the payment, exactly one increment to `inventoryUpgrades[category]`, and the request receipt
 together. Derive capacity from configuration and the saved purchase count; save no copied static
@@ -2506,32 +2492,21 @@ Tests establish transaction behavior, not live durable persistence or connected-
 
 ### Space recovery transactions
 
-- **Shrine construction** accepts a Shrine definition ID, quoted Gold cost, revision, stable
-  request ID, and optional numeric `buildSlotId`. **Manage Base** always sends the selected slot.
-  Bind it to the receipt signature. Only omitted slots retain the previous signature and select
-  the lowest-numbered free unlocked slot. Reject malformed or out-of-catalogue slot numbers with
-  `InvalidRequest`. Check the requested slot against the transaction draft. Reject locked or occupied
-  locations with `BuildSlotLocked` or `BuildSlotOccupied`, without substituting another location.
-  Revalidate ownership, access, current price, Gold, capacity, and [placement](#base-placement)
-  before atomically spending Gold, creating one unique level-1 Shrine in that slot and recording
-  the receipt. The server chooses the owner, instance ID, transform and starting level.
-  Duplicate elements are allowed, with no Material, Mythling, or existing-Shrine requirement.
-  Exact retries replay the original result. Conflicting or stale requests cannot charge again.
-  Logical slot IDs are stable across reconnects and independent of authored placement geometry.
-- **Base expansion:** validate the configured build-slot upgrade, progression eligibility, and
-  sufficient Gold plus every collected Material in its fixed elemental mix. Only owned spendable
-  Inventory quantities count; Shrine output and crafting refund reservations cannot pay costs.
-  Require the requested upgrade to be the next unpurchased expansion and current
-  unlocked capacity to be below the configured six-slot MVP limit. Atomically spend all costs and
-  persist the purchase, adding exactly one unlocked Shrine slot. Reject stale, repeated, or
-  over-limit purchases without another charge or capacity grant. Derive unlocked capacity from
-  the two starting slots and saved expansion purchases, independently of current Shrine occupancy;
-  dismantling, reset, and reconnect cannot remove a purchased slot.
-  Price changes do not revoke purchased slots or require a retroactive payment.
-  Base build capacity counts constructed Shrines only; the permanent Crafting Station is outside
-  that capacity. Shrine construction must validate available build space against the same count.
-  The [atomic command](#atomic-base-expansion-command) implements this purchase through the admitted
-  Base endpoint from **Manage Base**.
+- **Shrine construction** accepts `shrineId`, `expectedMaterialId`, `expectedMaterialQuantity`,
+  `expectedRevision`, `requestId` and optional `buildSlotId`. **Manage Base** always sends
+  the selected slot. Bind the exact Material quote and slot to the receipt. Only an omitted
+  slot selects the lowest free unlocked slot. A legacy Gold quote can only replay a recorded
+  receipt. Validate current access, ownership, matching enabled normal Material,
+  `buildMaterialQuantity`, available Inventory and [placement](#base-placement).
+  Reject a stale Material or quantity with `MaterialChanged` or `PriceChanged`, a locked or
+  occupied destination with `BuildSlotLocked` or `BuildSlotOccupied`, and missing inputs with
+  `InsufficientMaterials`. Atomically debit ten matching Inventory Materials and create one
+  unique level-1 Shrine in the selected slot. Never charge Gold, buy missing inputs or spend
+  uncollected output or refund reservations. Duplicate elements are allowed. Neither Mythling
+  ownership nor an existing Shrine is required.
+- **Base expansion** uses the [atomic command](#atomic-base-expansion-command) to purchase
+  only the next slot with Gold. Built Shrines alone consume capacity. The permanent Station
+  occupies no slot. Dismantling, reset, reconnect and price changes preserve purchased slots.
 - **Shrine upgrade:** validate ownership, the expected current level, the next configured level,
   and sufficient Gold and collected matching normal Material. Launch permits only level 1 to 2
   and level 2 to 3. Settle production under the old level, then atomically spend the costs and
@@ -2541,8 +2516,9 @@ Tests establish transaction behavior, not live durable persistence or connected-
   duplicate, unaffordable, or level-3 upgrade request cannot spend costs or advance the level again.
   Changing storage does not backfill time previously spent full. Use one level field and one
   upgrade operation, with no independent storage or worker-slot purchase state.
-- **Shrine dismantling:** validate owner and the built Shrine's instance ID, settle accrued state,
-  and require no assigned Mythlings or stored whole Materials. Atomically remove that Shrine record
+- **Shrine dismantling** checks the [prompt and target](#atomic-shrine-dismantling-command),
+  settles accrued state and requires zero stored whole Materials. Altar requests release assigned
+  workers on success. Individual requests require no workers. Atomically remove the Shrine record
   and free its build slot, then remove its runtime model. Discard its unfinished production progress;
   do not issue a refund or create a stored-building record. A stale or repeated request cannot
   remove a replacement structure or generate value. The permanent Crafting Station cannot be
@@ -2955,8 +2931,9 @@ crafting receipt, or transaction history is exposed. Inventory upgrade quotes re
 [Shop screen](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Shop/init.lua) reads
 offers and upgrade quotes through a [ShopView session](../src/StarterPlayer/StarterPlayerScripts/Controllers/ShopView.lua).
 Opening the panel starts one read. The server's refresh deadline schedules the next one.
-Closing cancels pending work. Selecting a card opens a read-only preview without a purchase
-request. Purchase controls and durable-save validation remain separate work.
+Closing cancels pending work. Selecting a Material opens its quantity dialog. Confirming
+submits the chosen whole quantity through `BuyOffer`. Building a Shrine remains a separate
+transaction initiated at the Base. No build request invokes the Shop.
 
 ## Content configuration
 
@@ -2986,14 +2963,14 @@ defines:
   roll is required for launch. Retained legacy Luck/Trait data remains inactive and must not make
   those definitions, effects, or APIs launch dependencies.
 - Shrine: element, output Material, levels 1/2/3 with 1/2/3 assignment slots and increasing shared
-  storage capacities initially 300/1,200/3,600, Gold-only level-1 build
-  cost, and Gold/matching normal Material upgrade costs. All six elements use the same level
+  storage capacities initially 300/1,200/3,600, ten matching Materials for a level-1 build,
+  and Gold/matching normal Material upgrade costs. All six elements use the same level
   structure. No Shrine production multiplier
   is needed for the MVP; validate the three-level limit, slot counts, increasing storage, and
   matching-Material costs before enabling construction or upgrades.
-- Base: two initial build slots usable only by Shrines, four sequential Gold-and-Material expansions that
-  permanently grant one slot each, and a maximum of six unlocked slots for the MVP. Keep these
-  values, Gold costs, and fixed mixes of multiple normal Material IDs/quantities in configuration.
+- Base: two initial build slots usable only by Shrines, four sequential Gold-only expansions that
+  permanently grant one slot each, and a maximum of six unlocked slots for the MVP. Keep the
+  slot counts and Gold costs in configuration.
   The included permanent Crafting Station uses no build slot.
 - Crafting Station: default definition, Base placement, and eligible Equipment recipe groups.
   Launch includes one permanent Station per Base with one active job; no build price or Station
@@ -3172,8 +3149,8 @@ Material inputs plus its Gold cost. Each Featured price must exceed that purchas
 cost for the same output quantity, and exceed the output's resale value. Validate these inequalities
 together when changing recipes, buy prices, or sell values; a stock limit is not a substitute for valid prices.
 Check the configured Material allowances and prices make buying missing inputs a usable alternative,
-while preserving the GDD's first-craft route through any one Shrine without Shop purchases.
-Each hourly Material allowance covers one matching set. Rotate one Featured set per player
+while preserving the GDD's first-craft route after purchasing the initial building Materials.
+Each hourly Material allowance covers one Shrine build or one matching set. Rotate one Featured set per player
 through Fire → Water → Earth → Air → Light → Dark over six hours. Verify that offers and stock
 survive server changes. A recipe costs 100 Gold plus 10 matching Materials, giving a total cost of
 200 Gold with purchased inputs. The Featured price is 300 Gold and the resale value is 50 Gold.
@@ -3188,9 +3165,9 @@ space-recovery action. Initial spawn countdowns must allow an uninterrupted conf
 overtime is needed, including the initial 60-second Epic capture. Verify these paths with actual
 launch configuration; valid IDs alone do not make them reachable.
 
-Validate that all six elements' basic level-1 Shrines use the same Gold-only price, including
-rebuilds. Starting Gold must cover one without selling the first capture. Validate Gold-and-Material Base
-build-slot upgrades: two starting slots, one added per purchase, and six unlocked slots at most.
+Verify all six level-1 builds and rebuilds require ten matching normal Materials. Starting
+Gold must buy that quantity from a fresh Shop allowance without selling the first capture.
+Validate two starting slots and one additional slot per Gold purchase, up to six unlocked.
 Validate initial access to one permanent Station outside the Shrine-only build slots. Equipment
 recipes retain their Gold/Material costs. Check the first craft and evolution against the GDD's
 [early progression targets](GDD.md#early-progression-targets) using
@@ -3201,16 +3178,15 @@ no route may require a second element's Material to reach that first craft.
 Baseline timing must work without rare captures. Derive the first
 evolution target from the shared activity XP rate and that Mythling's eligible working time across
 sessions; full-storage and unassigned intervals do not contribute.
-Use the revised Common production baseline when validating this route: five recipe Materials take
-25 minutes of unchanged base-rate work. Distinguish
+At the Common base rate, ten recipe Materials take 50 minutes of eligible work. Distinguish
 time since joining from eligible production time and ingredient readiness from job completion.
 Each initial craft adds 60 seconds after its start. Shop inputs can shorten acquisition time but
 cannot substitute for validating each Shrine's independent route. Keep the roughly 30-minute
 first-evolution work target independent of this lower Material throughput.
 
 Validate all upgrade recipes against the GDD's [upgrade saving targets](GDD.md#upgrade-saving-targets),
-including a first Shrine upgrade taking days. Base and Inventory recipes use equal quantities of
-all six normal Materials; Shrine upgrades retain matching-element inputs. Required inputs must be reachable
+including a first Shrine upgrade taking days. Inventory upgrades use equal quantities of
+all six normal Materials. Shrine upgrades retain matching-element inputs. Required inputs must be reachable
 with pre-purchase Shrine slots, realistic limited Shop stock, and pre-purchase Material capacity.
 Do not use the capacity being purchased to justify fitting its own costs. Pacing calculations must
 account for Materials retained for payment instead of treating them as simultaneous Gold-sale income.
@@ -3232,15 +3208,14 @@ Recheck availability server-side and reject a stale selection without silently r
 Keep the current Max behavior for requests without a quantity.
 Validate the other categories' initial limits, both +12 grants, and
 independent maximums against the GDD's [Inventory limits](GDD.md#inventory-capacity-and-overflow).
-Initialize the four Base expansions at 10,000/50,000/150,000/500,000 Gold plus 50/100/150/200
-of each normal Material respectively. Inventory upgrades use the two per-category prices above.
-At 100 per stack, the four Base expansions occupy 6, 6, 12 and 12 slots. Inventory upgrades
+Initialize Base expansions at 10,000/50,000/150,000/500,000 Gold. Test each unlock without
+any Materials. At 100 per stack, the two Inventory upgrades per category
 occupy 6 and 12 slots before accounting for other holdings and reservations.
 Validate every required Material ID and quantity. An equal
 total quantity of substituted elements is not a valid payment. Purchases do not require owning
 the matching Shrines. Test missing-element acquisition at the existing 10-per-refresh allowance,
 including duplicate-element Base layouts, without scaling Shop stock or requiring dismantling.
-Gold sets most Base/Inventory saving time; missing-element Shop allowances can also constrain it.
+Only Inventory upgrades depend on missing-element Shop allowances.
 Preserve existing paid upgrades through cost changes without retroactive charges.
 
 Luck and Passive Trait acquisition/effect definitions, Consumable definitions, buff-stack rules, and
@@ -3652,8 +3627,8 @@ to resolve it, without a separate rarity roll or saved copy of the static value.
 | Gold | None beyond balance presentation/configuration | Uncapped `currency.gold` balance | None |
 | Inventory capacity | Initial per-tab limits, stack rules, upgrade IDs, slot grants, Gold costs and fixed Material mixes, eligibility | Purchased per-tab upgrade IDs/levels | Derived occupied/available capacity, including job reservations |
 | Shop | Refresh schedule, period/offer revisions, Material references and limits, Featured selection, Equipment references/prices/limits; Inventory-upgrade references | Current period ID and purchased quantities by stable stock key; bounded purchase results in mutation receipts | Current catalogue view, derived personal remaining stock and next refresh time |
-| Base | Build-slot upgrades with Gold costs and fixed Material mixes, slot grants/limits, Shrine eligibility, included Station definition/placement | Purchased build-slot upgrade state, constructed Shrine records, permanent Station record | Spawned Base model references and Shrine-only build-slot occupancy |
-| Shrine | `shrineId`, element, output Material, levels 1–3, storage capacities, 1/2/3 assignment slots, upgrade costs | Instance ID, level, whole stored output, unfinished progress, unresolved batch new work, assigned Mythling IDs by slot | Current production resolution during accrual/collection |
+| Base | Build-slot upgrades with Gold costs, slot grants/limits, Shrine eligibility, included Station definition/placement | Purchased build-slot upgrade state, constructed Shrine records, permanent Station record | Spawned Base model references and Shrine-only build-slot occupancy |
+| Shrine | `shrineId`, element, output Material, `buildMaterialQuantity`, lore, levels 1–3, storage capacities, 1/2/3 assignment slots, upgrade costs | Instance ID, level, whole stored output, unfinished progress, unresolved batch new work, assigned Mythling IDs by slot | Current production resolution during accrual/collection |
 | Production clock | Batch interval and approved accrual rules | One profile-wide `lastAccruedAt`/`nextBatchAt`, plus optional online checkpoint/offline-start bookkeeping initialized by Ready settlement | Active session/transition accounting |
 | Crafting Station | `craftingStationId`, included Base placement, eligible recipes, single-job launch limit | Stable permanent instance ID and definition ID | World presentation and current menu/session references |
 | Recipe and Crafting Job | `recipeId`, fixed inputs, Gold cost, result definition/finish/quantity, duration, unlock requirement | Job ID, recipe/station instance IDs, status, start/completion time, promised result including finish, actual paid costs, output/refund reservations | Completion scheduling while a server is live |
@@ -3733,7 +3708,7 @@ destroying the session-owned `LocalData` cache and its signal.
 Menu shortcuts use `MenuState.Toggle`. The HUD reads the same actions for device-specific
 button hints. A visible prompt sharing the Shop button disables that action until the last
 matching prompt hides. The input context leaves native GUI navigation available.
-Inventory and Shop use Roblox selection links and `GuiButton.Activated` for native
+Inventory, Shop and Manage Base use Roblox selection links and `GuiButton.Activated` for native
 gamepad selection. Each screen handles Back only while it owns the active menu.
 `HotbarController` owns the local slot selection and existing tool handling. Ignore D-pad
 steps during menu transitions, UI navigation and text entry. Selection adds no saved
@@ -3921,11 +3896,11 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Player document | [PlayerDataTemplate](../src/ServerStorage/Databases/PlayerDataTemplate.lua) uses schema 7 with initial Gold, Inventory upgrades, transactions, crafting reservations, and Base ownership; recurring Equipment/loadout defaults are empty. [ProfileSchema](../src/ServerScriptService/Services/DataService/ProfileSchema.lua) stages one-time protected starter grants only for clearly untouched initialization state, preserves established/ambiguous data and chosen empty slots, and retains the existing v4–v6 layout/accounting upgrades. New Crafting Jobs add versioned receipts without reconstructing legacy payment history. | Add remaining atomic feature mutations and replace prototype form consumers separately. Schema preparation awards no work and does not prove durable persistence. The deliberate fresh namespace is not permission to reset subsequent progress, regrant missing items, or invent job payments. |
 | Base foundation | [BaseState](../src/ServerScriptService/Shared/BaseState.lua) derives two initial Shrine-only slots and four configurable one-slot expansions from purchased state. Load initializes one free, unique Station identity; [BaseRuntime](../src/ServerScriptService/Services/BaseService/BaseRuntime.lua) binds it to the existing authored `PB_CraftingStation_Root` model. `base.status`, allowlisted `base.shrines`, and world attributes expose presentation state, not purchase authority; headless crafting validates that saved Station identity. | Add Station interaction separately. Preserve archived stand assignments and earned work during future migrations. |
 | Base expansion and build offers | `BaseService.GetBase` uses private [BaseView](../src/ServerScriptService/Services/BaseService/BaseView.lua) to return detached capacity, owned Shrine summaries, six build offers, and the next expansion quote or explicit maximum state. [BaseRequests](../src/ServerScriptService/Services/BaseService/BaseRequests.lua) admits GetBase/BuildShrine/ExpandBase; [BaseAccess](../src/ServerScriptService/Services/BaseService/BaseAccess.lua) checks fresh actions against the caller's live Base and configured anchor. Owning modules share read-only eligibility and revision-bound payments; ExpandBase preserves layout, accounting, Station identity, and reservations. | The central altar opens **Manage Base**. Verify authorization, sequential purchases, and reconnects with the [Studio checks](../README.md#base-request-and-proximity-review). |
-| Shrine construction | [ShrineConstruction](../src/ServerScriptService/Services/BaseService/ShrineConstruction.lua), exposed through admitted `Network.Base.BuildShrine`, validates the selected slot and authored bindings before spending the configured 100 Gold for a level-1 Shrine. Saved records contain identity, definition, slot, level, and empty `stored`/`progress`/`newWork`/`workerIdsBySlot` fields. Construction leaves the common clock unchanged; projection exposes only identity, definition, slot, and level. | [Base placement](#base-placement) supports Fire. Integrate each remaining elemental template and menu choice before release. Verify that selected and restored slots match. |
+| Shrine construction | [ShrineConstruction](../src/ServerScriptService/Services/BaseService/ShrineConstruction.lua), exposed through admitted `Network.Base.BuildShrine`, validates the selected slot and authored bindings before spending the configured ten matching Materials for a level-1 Shrine. Saved records contain identity, definition, slot, level, and empty `stored`/`progress`/`newWork`/`workerIdsBySlot` fields. Construction leaves the common clock unchanged; projection exposes only identity, definition, slot, and level. | [Base placement](#base-placement) supports Fire. Integrate each remaining elemental template and menu choice before release. Verify that selected and restored slots match. |
 | Profile transactions and durability | [DataService](../src/ServerScriptService/Services/DataService/init.lua) supplies detached, non-yielding `Transact`/`Update` commits and bounded revision-bound receipts. [MutationPreparations](../src/ServerScriptService/Services/DataService/MutationPreparations.lua) resolves registered draft work before an admitted mutation with one shared timestamp and rollback boundary. [ProfileSettlements](../src/ServerScriptService/Services/DataService/ProfileSettlements.lua) runs Ready/Checkpoint/Release hooks before publication or finalization. `SaveNow` checkpoints before requesting ProfileStore's asynchronous save. | Base and loadout changes use transactions. Runtime success, an in-memory checkpoint, or `SaveNow == true` still does not prove durable persistence. Playtest real session/shutdown/save ordering. |
-| Material catalogue | [Materials](../src/ReplicatedStorage/Shared/Configurations/Materials.lua) contains six launch-enabled element-based IDs, configured 10/2-Gold buy/sell prices, and the shared 100-unit stack limit. [Shrines](../src/ReplicatedStorage/Shared/Configurations/Shrines.lua) maps each output to its matching Material. [MaterialCatalogUtil](../src/ServerScriptService/Shared/MaterialCatalogUtil.lua) validates the catalogue before server services start. Prototype Material metadata remains with `launchEnabled = false`; prototype runtime paths are unchanged. | Final display names remain open. The six gemstone icons are shared across the UI. Canonical production, collection, paid upgrades, Material-sale/discard, and crafting commands use these references; integrate Shop separately. Metadata alone adds none of those actions. |
+| Material catalogue | [Materials](../src/ReplicatedStorage/Shared/Configurations/Materials.lua) contains six launch-enabled element-based IDs, configured 10/2-Gold buy/sell prices, and the shared 100-unit stack limit. [Shrines](../src/ReplicatedStorage/Shared/Configurations/Shrines.lua) maps each output to its matching Material. [MaterialCatalogUtil](../src/ServerScriptService/Shared/MaterialCatalogUtil.lua) validates the catalogue before server services start. Prototype Material metadata remains with `launchEnabled = false`; prototype runtime paths are unchanged. | Final display names remain open. The six gemstone icons are shared across the UI. Canonical production, collection, construction, paid upgrades, Material sale/discard, Shop and crafting commands use these references. Metadata alone adds none of those actions. |
 | Material sales and discard | `InventoryService.SellMaterial`/`DiscardMaterial` and their matching admitted Inventory endpoints delegate to private [MaterialDisposalCommand](../src/ServerScriptService/Services/InventoryService/MaterialDisposalCommand.lua). One revision-bound `DataService.Transact` validates the exact owned quantity and configured sale quote, removes only the selected owned amount, and grants sale Gold or zero for discard. Receipts prevent repeated removal/payment, and [GoldCreditUtil](../src/ServerScriptService/Shared/GoldCreditUtil.lua) protects recorded cancellation headroom. | Add player-facing confirmation and verify connected-player dispatch and durable retention separately. Only enabled normal Materials are eligible; valid over-capacity inventories can recover space. The command never consumes reservations or uncollected output; shared preparation may resolve due jobs atomically before it. |
-| Inventory capacity | Server-shared [InventoryCapacity](../src/ServerScriptService/Shared/InventoryCapacity.lua) derives category limits, per-type 100-unit stacks, and active job reservations. `InventoryService.UpgradeCapacity` and its admitted Inventory endpoint delegate to [CapacityUpgradePurchase](../src/ServerScriptService/Services/InventoryService/CapacityUpgradePurchase.lua), atomically purchasing the selected category's next +12 slots with Gold and the fixed six-Material mix. [UpgradePaymentUtil](../src/ServerScriptService/Shared/UpgradePaymentUtil.lua) shares Base/Inventory payment validation, including ingredient capacity before the grant and preserved refunds. | Add player-facing integration and validate connected-player dispatch/durable retention. Crafting consumes the same reservation accounting; capacity purchases themselves do not grant output or spend a reservation. No GUI, schema migration, Shop allowance use, or refresh reset is added. |
+| Inventory capacity | Server-shared [InventoryCapacity](../src/ServerScriptService/Shared/InventoryCapacity.lua) derives category limits, per-type 100-unit stacks, and active job reservations. `InventoryService.UpgradeCapacity` and its admitted Inventory endpoint delegate to [CapacityUpgradePurchase](../src/ServerScriptService/Services/InventoryService/CapacityUpgradePurchase.lua), atomically purchasing the selected category's next +12 slots with Gold and the fixed six-Material mix. [UpgradePaymentUtil](../src/ServerScriptService/Shared/UpgradePaymentUtil.lua) checks Inventory upgrade payments, including ingredient capacity before the grant and preserved refunds. | Add player-facing integration and validate connected-player dispatch/durable retention. Crafting consumes the same reservation accounting; capacity purchases themselves do not grant output or spend a reservation. No GUI, schema migration, Shop allowance use, or refresh reset is added. |
 | Mythling form catalogue | [MythlingForms](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua) defines 18 permanent neutral IDs, six complete launch chains, and explicit Yield, sale, capture, rarity, and evolution metadata. [MythlingCatalogUtil](../src/ServerScriptService/Shared/MythlingCatalogUtil.lua) validates the business catalogue; spawn initialization also compiles its configured 75/20/5 selection pool and validates every form's capture/lifetime policy. Canonical grants, Shrine commands, evolution, and sales consume these IDs. See [spawn selection and lifetime policy](#arena-spawn-selection-and-lifetime-policy). | Finalize creative names/concepts/assets and bind the live canonical pool separately. Validated asset-independent selection and lifetimes do not activate launch models or replace the active Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp templates. No model/radius substitution or menu is supplied; ownership changes remain transactional. |
 | Capture grants | Server-only `InventoryService.SaveWonMythling` retains its loaded Inventory-session gate and delegates to private [CaptureGrant](../src/ServerScriptService/Services/InventoryService/CaptureGrant.lua). It validates supported selection, generated identity/time, and capacity before granting the exact canonical form at level 1, XP 0, and pending XP 0 through `DataService.Update`. No Luck/Trait roll or static metadata is copied into the new record; configured prototype captures remain supported temporarily. | ClaimService supplies contest-level award uniqueness; the grant is not a retryable client endpoint. Canonical model bindings and live spawn selection remain separate work; Salennu identity compatibility is documented above. Validate connected-player capture and durable saves; injected/serialized tests and asynchronous save requests do not establish them. No GUI, remote, or schema migration is added. |
 | Mythling production | [ProductionLedger](../src/ServerScriptService/Shared/ProductionLedger.lua) supports legacy save migration. Canonical [ProfileProduction](../src/ServerScriptService/Services/ProductionService/ProfileProduction.lua) settles Ready/Checkpoint/Release through shared [ShrineAccounting](../src/ServerScriptService/Shared/ShrineAccounting.lua), with [ProfileCheckpoints](../src/ServerScriptService/Services/ProductionService/ProfileCheckpoints.lua) initially scheduling loaded-profile checkpoints every 30 seconds. Server-only `SettleShrines` and atomic assignment/collection/upgrade/dismantling/evolution/sale commands use the same accounting engine in their own transactions. | Integrate remaining features and player-facing views separately. Keep settlement and input changes in one draft. Preserve archived stand records and inactive Luck/Traits. The private clock and pending XP stay out of projection. Mock/serialized tests and asynchronous save requests do not establish live durable persistence; validate join/leave/shutdown and reconnect behavior in play. |
@@ -3933,7 +3908,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Shrine assignment | `BaseService.AssignShrineWorker`/`RemoveShrineWorker` and their admitted Base endpoints delegate to private [ShrineWorkers](../src/ServerScriptService/Services/BaseService/ShrineWorkers.lua). It uses [ShrineAssignments](../src/ServerScriptService/Services/BaseService/ShrineAssignments.lua) and the shared adapter to check fresh world access, settle, and mutate canonical state in one revision-bound transaction. Explicit unassignment, empty matching slots, stable slot identities, expected-worker checks, and duplicate-safe receipts are enforced. | The Fire Shrine’s **Mythlings** tab targets an exact slot and owned copy for assignment and removal. Preserve legacy stand ownership and prevent double production. |
 | Shrine collection | `ProductionService.CollectShrine` and its admitted Production endpoint delegate to private [ShrineCollector](../src/ServerScriptService/Services/ProductionService/ShrineCollector.lua), with a required production Base-access guard and separate configured twelve/four admission budget. [ShrineCollection](../src/ServerScriptService/Services/ProductionService/ShrineCollection.lua) and the shared storage bridge settle work/XP and commit the stored debit with the Inventory grant in one revision-bound transaction. Partial transfers retain excess and unfinished work; receipts prevent replayed grants. | The Fire Shrine’s **Production** tab sends the exact amount selected in **Collect**. Verify partial transfers with crafting reservations. Automatic settlement never requires proximity. |
 | Shrine upgrades | `BaseService.UpgradeShrine` and its admitted Base endpoint delegate to private [ShrineUpgradePurchase](../src/ServerScriptService/Services/BaseService/ShrineUpgradePurchase.lua). It composes fresh access checks, [ShrineUpgrades](../src/ServerScriptService/Services/BaseService/ShrineUpgrades.lua), and the shared sequential-level bridge inside one revision-bound transaction, settling at the old capacity and committing collected Material/Gold payment and exactly the next level together. Real launch metadata owns prices, capacity, slots, and output IDs; quote-bound receipts prevent replayed charges. | Add individual Shrine upgrade previews and actions. Retain assignments, stored output, earned work and XP, and crafting reservations. |
-| Shrine dismantling | `BaseService.DismantleShrine` and its admitted Base endpoint delegate to private [ShrineRemoval](../src/ServerScriptService/Services/BaseService/ShrineRemoval.lua). It composes fresh access checks, [ShrineDismantling](../src/ServerScriptService/Services/BaseService/ShrineDismantling.lua), and the shared removal bridge inside one revision-bound transaction, rejecting workers or settled whole output before removing the selected record. Unfinished work is discarded without erasing owned workers or pending XP; identity/level-bound receipts protect replacements. A fresh success refreshes Base capacity and placement. Replay skips the refresh and profile reread. | Connect dismantling to individual Shrine menus. Remove only the confirmed model. Preserve purchased slots, surviving accounting, Station identity, and crafting reservations. No refund is granted. |
+| Shrine dismantling | `BaseService.DismantleShrine` and its admitted Base endpoint delegate to private [ShrineRemoval](../src/ServerScriptService/Services/BaseService/ShrineRemoval.lua). It composes fresh access checks, [ShrineDismantling](../src/ServerScriptService/Services/BaseService/ShrineDismantling.lua), and the shared removal bridge inside one revision-bound transaction, rejecting stored output on either route and assigned workers on individual Shrine requests. Base requests release workers on success. Unfinished work is discarded without erasing owned workers or pending XP; receipts bind instance, level and optional slot to protect replacements. A fresh success refreshes Base capacity and placement. Replay skips the refresh and profile reread. | Connect dismantling to individual Shrine menus. Remove only the confirmed model. Preserve purchased slots, surviving accounting, Station identity, and crafting reservations. No refund is granted. |
 | Shrine world access | [ShrineAccess](../src/ServerScriptService/Services/BaseService/ShrineAccess.lua) resolves the saved Shrine `buildSlotId` to its own server-owned Base's unique `ShrineSlots/SlotN/ShrinePromptAttachment` binding, requiring an anchored slot part and living character within four studs. All six slots are supported, without prototype/model/client fallbacks. Fresh mutation guards run after receipt/revision admission and shared preparation, before feature clocks/accounting; committed retries skip world checks, preparation, and clocks/accounting. See [Shrine endpoints and world access](#shrine-request-endpoints-and-world-access). | The owner’s **Manage Shrine** prompt uses the permanent [Base slot bindings](#base-placement) for built Fire Shrines. Playtest connected-player access and durable saves separately. |
 | Mythling evolution | `InventoryService.EvolveMythling` and its admitted Inventory endpoint delegate to private [MythlingEvolutionCommand](../src/ServerScriptService/Services/InventoryService/MythlingEvolutionCommand.lua). It composes [MythlingEvolution](../src/ServerScriptService/Services/InventoryService/MythlingEvolution.lua) with the shared form-change bridge and canonical launch links inside one revision-bound `DataService.Transact`. Old-form settlement, eligibility, selected `typeId`, and identity/form/target-bound receipts commit together. Assigned and consecutive eligible evolutions retain work, progression, inactive legacy fields, and batch timing. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. No menu, acquisition grant, schema migration, or automatic lifecycle is added. Prototype capture remains separate. Pending XP stays private. |
 | Mythling sales | `InventoryService.SellMythling` and its admitted Inventory endpoint delegate to private [MythlingSaleCommand](../src/ServerScriptService/Services/InventoryService/MythlingSaleCommand.lua). It composes [MythlingSales](../src/ServerScriptService/Services/InventoryService/MythlingSales.lua) and the shared worker-removal bridge with canonical sale definitions inside one revision-bound `DataService.Transact`. Unassignment and stale form/price checks protect the selected deletion and Gold grant; final-copy sales remain allowed. All earned Shrine work and surviving workers' XP are retained, while the sold instance's pending XP retires. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. The legacy `DeleteMythling` endpoint returns nonmutating `UnsupportedAction` after admission, without unassignment or ownership access; it is not a sale API. Materials and crafting reservations remain unchanged. No menu, acquisition grant, or schema migration is added. |
@@ -3946,7 +3921,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Arena spawning | [MythlingSpawnService](../src/ServerScriptService/Services/MythlingSpawnService/init.lua) compiles detached canonical and prototype pools through [SpawnSelection](../src/ServerScriptService/Services/MythlingSpawnService/SpawnSelection.lua), with weighted rarity and uniform sorted forms. [SpawnLifetimeUtil](../src/ServerScriptService/Services/MythlingSpawnService/SpawnLifetimeUtil.lua) validates both catalogues' defaults/overrides, capture slack, and safe activation deadlines. Live selection draws uniformly from the six verified Common prototypes. The service prefills six before capture, retains each replacement selection across retries with a three-second deadline, and fixes lifetimes at activation; ClaimService owns expiry/overtime. See [policy details](#arena-spawn-selection-and-lifetime-policy). | Author approved model/radius bindings, activate the neutral launch IDs, and verify their configured 75%/20%/5% distribution and equal element chances in play. Deadline and headless selection validation do not establish asset readiness or sufficient map arrival time. Configure the published experience for eight players; the inspected development place still allows 60. Validate full-server refill and boundary clearance before release. |
 | Capture meters | [ClaimService](../src/ServerScriptService/Services/ClaimService/init.lua) retains independent meters with equal-rate decay, finite-height membership, visit tie priority, capacity checks, reset cleanup, and ordered completion/expiry. Full inventories retain occupancy without progress. | Validate multiplayer displacement and tie cases on the authored map alongside the launch roster. Connect the server-only capacity purchase to its player-facing flow and complete the remaining progression loop separately. |
 | Menus and deferred features | [UI screens](../src/StarterPlayer/StarterPlayerScripts/UI/Screens) include `Base` and `Hotbar`. The prototype inventory/data layer includes Consumables. | Follow [UI guidelines](UI_GUIDELINES.md) for Shrine terminology, four persistent Inventory tabs and jobs shown at their station. Only three categories have server capacity limits. Preserve saved prototype data and keep potion samples and Hotbar controls in Studio. |
-| Shop | [ShopService](../src/ServerScriptService/Services/ShopService/init.lua) supplies the Shop's read-only catalogue and upgrade quotes. [ShopRequests](../src/ServerScriptService/Services/ShopService/ShopRequests.lua) checks callers and keeps refreshed quotes separate from recorded purchase results. A shared hourly schedule rotates the Featured set. | Add purchase controls and verify purchase dispatch, live refresh boundaries and durable retention separately. Future tuning must be deployed at a shared period boundary. |
+| Shop | [ShopService](../src/ServerScriptService/Services/ShopService/init.lua) supplies the Shop's read-only catalogue and upgrade quotes. [ShopRequests](../src/ServerScriptService/Services/ShopService/ShopRequests.lua) checks callers and keeps refreshed quotes separate from recorded purchase results. A shared hourly schedule rotates the Featured set. The Material quantity dialog calls `BuyOffer`. | Verify purchase dispatch, refresh boundaries and durable retention. Featured and upgrade controls remain separate work. Future tuning must be deployed at a shared period boundary. |
 | Feature endpoints and transactions | [default.project.json](../default.project.json) exposes typed Shop and Crafting endpoints, eight canonical Base routes including Shrine read/assignment/removal/upgrade/dismantling, separate Production.CollectShrine, six Inventory actions, and retryable Combat EquipEquipment/UnequipEquipment resolved by [RemoteUtil](../src/ServerScriptService/Infrastructure/RemoteUtil.lua). All eight Base routes share twelve/four admission; Production collection has its own twelve/four budget. Adapters admit genuine connected callers before protected work and forward unchanged requests/results to command owners; the retained delete endpoint never mutates. | Supply required authored access bindings and integrate GUI callers separately. Existing server commands and disposable endpoint tests do not by themselves establish positive connected-player dispatch or durable-save guarantees. Preserve bounded results without exposing private receipts, profiles, or extra loadout snapshots. |
 | Authored gameplay assets | [MainServer](../src/ServerScriptService/MainServer.server.lua) requires authored `Workspace.World.Arena.Markers.Bounds`, Base Islands, and model templates that are not supplied by a clean source build. | Use the existing authored development place for gameplay checks. A successful Rojo build verifies source mappings, not asset completeness or playable readiness; see [README](../README.md#getting-started). |
 

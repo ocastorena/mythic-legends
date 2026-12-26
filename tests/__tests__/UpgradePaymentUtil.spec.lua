@@ -8,7 +8,6 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
-local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
 local Inventory = require(ReplicatedStorage.Shared.Configurations.Inventory)
 local UpgradePaymentUtil = require(ServerScriptService.Shared.UpgradePaymentUtil)
 local PlayerDataTemplate = require(ServerStorage.Databases.PlayerDataTemplate)
@@ -35,9 +34,6 @@ describe("UpgradePaymentUtil", function()
 	it(
 		"accepts every configured positive whole cost and rejects malformed cost metadata",
 		function()
-			for _, cost in Bases.buildSlotUpgradeCosts do
-				expect(UpgradePaymentUtil.ValidateCost(cost)).toBe(true)
-			end
 			for _, cost in Inventory.capacityUpgradeCosts do
 				expect(UpgradePaymentUtil.ValidateCost(cost)).toBe(true)
 			end
@@ -65,7 +61,6 @@ describe("UpgradePaymentUtil", function()
 	)
 
 	it("accepts the real six normal Materials in any order, without changing the mix", function()
-		expect(UpgradePaymentUtil.ValidateMaterialMix(Bases.expansionMaterialIds)).toBe(true)
 		expect(UpgradePaymentUtil.ValidateMaterialMix(Inventory.upgradeMaterialIds)).toBe(true)
 		local reversed = {}
 		for index = #Inventory.upgradeMaterialIds, 1, -1 do

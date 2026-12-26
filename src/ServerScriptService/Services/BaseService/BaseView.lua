@@ -9,6 +9,8 @@ local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
 local Shrines = require(ReplicatedStorage.Shared.Configurations.Shrines)
 local BaseState = require(ServerScriptService.Shared.BaseState)
 local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
+local ShrineAccounting = require(ServerScriptService.Shared.ShrineAccounting)
+local ShrineAccrual = require(ServerScriptService.Shared.ShrineAccrual)
 local ShrineConstruction = require(script.Parent.ShrineConstruction)
 local BaseExpansionPurchase = require(script.Parent.BaseExpansionPurchase)
 
@@ -69,15 +71,32 @@ local function project(data: Types.PlayerDoc): (Types.BaseView?, string?)
 		return nil, "InvalidBaseState"
 	end
 	local owned: { Types.BaseShrineView } = {}
+	local snapshot, accountingError = ShrineAccounting.ReadSnapshot(data)
+	if not snapshot then
+		return nil, accountingError
+	end
 	for id, shrine in savedShrines do
 		if not plain(shrine) then
 			return nil, "InvalidBaseState"
+		end
+		local production, problem =
+			ShrineAccrual.ReadProduction(snapshot.state, id, snapshot.metadata)
+		if not production then
+			return nil, problem
+		end
+		local record = snapshot.state.shrines[id]
+		local workerCount = 0
+		for _ in record.workerIdsBySlot do
+			workerCount += 1
 		end
 		table.insert(owned, {
 			id = id,
 			shrineId = shrine.shrineId,
 			buildSlotId = shrine.buildSlotId,
 			level = shrine.level,
+			stored = record.stored,
+			workerCount = workerCount,
+			yieldPerHour = production.yieldPerHour,
 		})
 	end
 	table.sort(owned, function(left: Types.BaseShrineView, right: Types.BaseShrineView)

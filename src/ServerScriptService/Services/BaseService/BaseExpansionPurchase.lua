@@ -1,6 +1,6 @@
 --!strict
 -- ServerScriptService/Services/BaseService/BaseExpansionPurchase
--- Spend a fixed Gold/Material mix and permanently add one empty Shrine build slot atomically.
+-- Spend Gold and permanently add one empty Shrine build slot atomically.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -10,7 +10,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
 local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
 local BaseState = require(ServerScriptService.Shared.BaseState)
-local UpgradePaymentUtil = require(ServerScriptService.Shared.UpgradePaymentUtil)
+local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
 
 export type DataSource = {
 	GetLoadedData: (Player) -> Types.PlayerDoc?,
@@ -30,7 +30,7 @@ local REQUEST_FIELDS = {
 	expectedRevision = true,
 	expectedUpgradeCount = true,
 	expectedGoldCost = true,
-	expectedMaterialQuantity = true,
+	expectedMaterialQuantity = true, -- Replay only, for receipts recorded before Gold-only expansion.
 }
 
 local function whole(value: unknown): boolean
@@ -63,14 +63,14 @@ local function currentRevision(data: Types.PlayerDoc): number
 	return -1
 end
 
-local function parseRequest(value: unknown): Types.ExpandBaseRequest?
+local function parseRequest(value: unknown, revision: number): (Types.ExpandBaseRequest?, number?)
 	if not isPlain(value) then
-		return nil
+		return nil, nil
 	end
 	local fields = value :: { [string]: unknown }
 	for key in fields do
 		if type(key) ~= "string" or not REQUEST_FIELDS[key] then
-			return nil
+			return nil, nil
 		end
 	end
 	if
@@ -78,17 +78,23 @@ local function parseRequest(value: unknown): Types.ExpandBaseRequest?
 		or not whole(fields.expectedRevision)
 		or not whole(fields.expectedUpgradeCount)
 		or not whole(fields.expectedGoldCost)
-		or not whole(fields.expectedMaterialQuantity)
+		or (
+			fields.expectedMaterialQuantity ~= nil
+			and (
+				not whole(fields.expectedMaterialQuantity)
+				or (fields.expectedRevision :: number) >= revision
+			)
+		)
 	then
-		return nil
+		return nil, nil
 	end
 	return {
 		requestId = fields.requestId :: string,
 		expectedRevision = fields.expectedRevision :: number,
 		expectedUpgradeCount = fields.expectedUpgradeCount :: number,
 		expectedGoldCost = fields.expectedGoldCost :: number,
-		expectedMaterialQuantity = fields.expectedMaterialQuantity :: number,
-	}
+	},
+		fields.expectedMaterialQuantity :: number?
 end
 
 local function hasValidConfiguration(): boolean
@@ -97,7 +103,6 @@ local function hasValidConfiguration(): boolean
 		or Bases.initialShrineSlots < 1
 		or not isPlain(Bases.buildSlotGrants)
 		or not isPlain(Bases.buildSlotUpgradeCosts)
-		or not UpgradePaymentUtil.ValidateMaterialMix(Bases.expansionMaterialIds)
 		or #Bases.buildSlotGrants == 0
 		or #Bases.buildSlotUpgradeCosts ~= #Bases.buildSlotGrants
 	then
@@ -119,7 +124,8 @@ local function hasValidConfiguration(): boolean
 			not whole(index)
 			or index < 1
 			or index > #Bases.buildSlotGrants
-			or not UpgradePaymentUtil.ValidateCost(cost)
+			or not whole(cost)
+			or cost <= 0
 		then
 			return false
 		end
@@ -145,6 +151,13 @@ local function readStatus(data: Types.PlayerDoc): (Types.BaseStatus?, string?)
 	if not status then
 		return nil, "InvalidBaseState"
 	end
+	if not isPlain(data.currency) or not whole(data.currency.gold) then
+		return nil, "InvalidCurrency"
+	end
+	local inventoryError = InventoryCapacity.ValidateMaterialState(data)
+	if inventoryError then
+		return nil, inventoryError
+	end
 	return status, nil
 end
 
@@ -166,41 +179,14 @@ function BaseExpansionPurchase.ReadOffer(
 	if not cost then
 		return nil, "InvalidExpansionConfiguration"
 	end
-	local paymentError = UpgradePaymentUtil.CheckPayment(data, cost, Bases.expansionMaterialIds)
-	if
-		paymentError
-		and paymentError ~= "MaterialCapacityTooSmall"
-		and paymentError ~= "InsufficientGold"
-		and paymentError ~= "InsufficientMaterials"
-	then
-		return nil, paymentError
-	end
-	local materials: { { materialId: string, quantity: number, ownedQuantity: number } } = {}
-	for _, materialId in Bases.expansionMaterialIds do
-		local owned = data.materials[materialId]
-		table.insert(materials, {
-			materialId = materialId,
-			quantity = cost.materialQuantity,
-			ownedQuantity = if owned then owned.total else 0,
-		})
-	end
-	table.sort(
-		materials,
-		function(
-			left: { materialId: string, quantity: number, ownedQuantity: number },
-			right: { materialId: string, quantity: number, ownedQuantity: number }
-		)
-			return left.materialId < right.materialId
-		end
-	)
+	local canPurchase = data.currency.gold >= cost
 	return {
 		expectedUpgradeCount = previousCount,
-		goldCost = cost.gold,
-		materialQuantity = cost.materialQuantity,
+		goldCost = cost,
+		ownedGold = data.currency.gold,
 		nextUnlockedSlots = status.unlockedShrineSlots + 1,
-		materials = materials,
-		canPurchase = paymentError == nil,
-		purchaseCode = paymentError,
+		canPurchase = canPurchase,
+		purchaseCode = if canPurchase then nil else "InsufficientGold",
 	},
 		nil
 end
@@ -226,19 +212,25 @@ function BaseExpansionPurchase.new(
 		if not loaded then
 			return { ok = false, code = "DataUnavailable", revision = 0 }
 		end
-		local request = parseRequest(rawRequest)
+		local request, legacyQuantity = parseRequest(rawRequest, currentRevision(loaded))
 		if not request then
 			return { ok = false, code = "InvalidRequest", revision = currentRevision(loaded) }
 		end
 		local count = string.format("%.0f", request.expectedUpgradeCount + 0)
 		local gold = string.format("%.0f", request.expectedGoldCost + 0)
-		local quantity = string.format("%.0f", request.expectedMaterialQuantity + 0)
+		local signature = `count={count};gold={gold}`
+		if legacyQuantity ~= nil then
+			signature ..= `;quantity={string.format("%.0f", legacyQuantity + 0)}`
+		end
 		return DataService.Transact(player, {
 			id = request.requestId,
 			expectedRevision = request.expectedRevision,
 			operation = "Base.Expand",
-			signature = `count={count};gold={gold};quantity={quantity}`,
+			signature = signature,
 		}, function(draft: Types.PlayerDoc): Types.TransactionOutcome
+			if legacyQuantity ~= nil then
+				return { ok = false, code = "InvalidRequest" }
+			end
 			-- Do not let displacement, reset, or missing models rewrite a committed retry.
 			local accessProblem = if checkAccess then checkAccess(player, draft) else nil
 			if accessProblem then
@@ -261,10 +253,7 @@ function BaseExpansionPurchase.new(
 			if not cost then
 				return { ok = false, code = "InvalidExpansionConfiguration" }
 			end
-			if
-				request.expectedGoldCost ~= cost.gold
-				or request.expectedMaterialQuantity ~= cost.materialQuantity
-			then
+			if request.expectedGoldCost ~= cost then
 				return { ok = false, code = "PriceChanged" }
 			end
 			-- A saved expansion must unlock a usable marker on the caller's current island.
@@ -273,11 +262,10 @@ function BaseExpansionPurchase.new(
 			if slotProblem then
 				return { ok = false, code = slotProblem }
 			end
-			local paymentError =
-				UpgradePaymentUtil.PayToDraft(draft, cost, Bases.expansionMaterialIds)
-			if paymentError then
-				return { ok = false, code = paymentError }
+			if draft.currency.gold < cost then
+				return { ok = false, code = "InsufficientGold" }
 			end
+			draft.currency.gold -= cost
 			base.buildSlotUpgrades = nextCount
 			local expanded = BaseState.GetStatus(base)
 			if not expanded or expanded.unlockedShrineSlots ~= nextSlot then
@@ -291,8 +279,7 @@ function BaseExpansionPurchase.new(
 					upgradeCount = nextCount,
 					unlockedShrineSlots = expanded.unlockedShrineSlots,
 					maxShrineSlots = expanded.maxShrineSlots,
-					goldSpent = cost.gold,
-					materialsSpentPerType = cost.materialQuantity,
+					goldSpent = cost,
 				},
 			}
 		end)

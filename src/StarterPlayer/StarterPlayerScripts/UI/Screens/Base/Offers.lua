@@ -12,7 +12,7 @@ export type Option = { offer: Shared.ShrineBuildOffer, available: boolean }
 
 local Offers = {}
 local order: { [string]: number } = {}
-for index, materialId in Bases.expansionMaterialIds do
+for index, materialId in require(Config.UpgradeMaterials) do
 	order[materialId] = index
 end
 

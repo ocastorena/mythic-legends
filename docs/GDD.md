@@ -226,8 +226,8 @@ payout; reconsider a fallback only if the ordinary Arena cannot meet the accepta
 Use these as initial tuning targets for a beginner following the ordinary Common-capture route.
 Times are measured from the first join; aim toward the lower end of the first-capture window.
 Production estimates assume one Common working from minutes 3–5 at its starting base Yield, with
-available storage and no Shop purchases. Validate the route on touch devices, including beginners
-who lose early contests; rare captures must not be required.
+available storage and the first ten building Materials bought in Shop. Validate the route on
+touch devices, including beginners who lose early contests. Keep it achievable with Commons.
 
 | Milestone | Initial planning time since joining |
 | --- | --- |
@@ -244,11 +244,11 @@ evolution provide the initial progression while players save. Additional workers
 evolution can shorten actual production times. Offline working time counts, so these goals can
 span visits; actual collection occurs when the player returns and uses Collect.
 
-The first craft takes **one minute** once started. After spending the starting Gold on a Shrine,
-selling four extra Commons covers the 100 Gold crafting cost. Buying all ten Materials from the
-Shop adds 100 Gold, bringing the total to eight Common sales. Each starting Shrine can produce
-all ten inputs without Shop purchases. Validate actual completion times with level gains,
-evolution, and ordinary return and collection behavior.
+The first craft takes **one minute** once started. After buying the first Shrine's Materials,
+selling four extra Commons covers the 100 Gold crafting cost. The Shrine can produce all ten
+recipe inputs. Buying those inputs after the next Shop refresh costs another 100 Gold, bringing
+the total to eight Common sales. Validate actual completion times with level gains, evolution,
+and ordinary return and collection behavior.
 
 The initial XP curve unlocks the first evolution at **level 6**, after **30 minutes of that
 Mythling's eligible Shrine work**. This can accumulate across sessions, including offline work;
@@ -713,9 +713,11 @@ shorten recovery. Arena entry and Equipment changes preserve action limits.
 - Players may build duplicate-element Shrines within Base build capacity.
 - The Shrine's Proximity Prompt opens assignment, removal, collection, upgrading, and dismantling
   actions.
-- Dismantle an empty Shrine to recover its build slot, with no refund or stored building. Remove
-  assigned Mythlings and collect all completed Materials first. Unfinished production progress is
-  discarded and cannot prevent dismantling.
+- **Manage Base** can dismantle a Shrine and return all its assigned Mythlings to Inventory
+  with their earned XP intact. At an individual Shrine, remove assigned Mythlings first.
+  Both routes require players to collect all completed Materials, including output due at
+  confirmation. Dismantling frees the slot, discards unfinished production and grants no
+  refund or stored building.
 
 | Shrine level | Mythling assignment slots | Initial shared Material capacity |
 | --- | ---: | ---: |
@@ -738,24 +740,25 @@ a fixed 24-hour timer or a crafting wait.
 
 New players have a Base with **one permanent Crafting Station and two empty build slots for Shrines
 only**, no Shrines/Mythlings/Materials, and configured starting Gold. The included Station uses no
-build slot. The Base menu builds Shrines; basic level-1 Shrines for all six elements share the
-**same Gold-only price**, including rebuilding with no owned Shrine or Materials. Shrine upgrades
-use Gold plus that Shrine's matching normal Material. **Base build-slot upgrades cost Gold plus
-fixed equal quantities of all six normal Materials** and add **one permanent Base build slot per
-purchase**, up to **six unlocked slots in the MVP**. Starting with two slots means four expansion
-purchases are available. Unlocked slots persist through Shrine dismantling, character reset, and
-reconnect; dismantling frees space without undoing an expansion.
-The central altar's **Manage Base** prompt lets the owner build Shrines and expand the Base.
+build slot. Building or rebuilding a level-1 Shrine costs **10 matching normal Materials** from
+Inventory. Shrine upgrades use Gold plus that Shrine's matching normal Material. Each Base
+expansion costs **Gold only** and permanently unlocks the next slot, up to **six unlocked slots
+in the MVP**. Unlocked slots persist through Shrine dismantling, character reset and reconnect.
+
+The central altar's **Manage Base** prompt lets the owner build or dismantle Shrines and expand
+the Base. The island map places six numbered slots around the temple.
 Facing the altar from the Arena bridge, slots 1 and 2 are the front pair, 3 and 4 flank the
 temple, and 5 and 6 are the rear pair. Each pair runs left to right. The altar uses no build slot.
-Players may build one Shrine per element or choose duplicates. They select an empty unlocked
-slot before confirming the purchase. A selection that becomes unavailable cancels the purchase
-without spending Gold or substituting another location. Existing Shrines keep their slots across
-expansions, upgrades, reset, and reconnect.
+Players may build one Shrine per element or choose duplicates. Select an empty unlocked slot,
+choose an element in **Build Shrine**, review the owned and required Materials, and confirm.
+Insufficient Materials disable confirmation. A stale selection spends nothing and never moves
+the build to another slot. Existing Shrines keep their slots across expansions, upgrades,
+reset and reconnect.
 
-Starting Gold must cover any one basic level-1 Shrine, so players can retain their first capture and
-build a matching Shrine regardless of element. Ordinary capture sales fund later purchases and
-rebuilds.
+Starting Gold covers ten matching Materials at the Shop, so a new player can keep their first
+capture and build its Shrine. Buy the Materials separately in Shop. Building never buys them
+automatically. With no Shrine or Materials, players can sell extra captures to fund another
+purchase, waiting for the next hourly stock refresh if necessary.
 Verify a complete route through collection, the first Equipment recipe at the included Station, a
 Shrine upgrade, and an evolution. Required inputs must be obtainable before the purchase that needs
 them and fit the available Inventory capacity. Repeat recovery with no Shrine or Materials after
@@ -1002,7 +1005,7 @@ and the Hotbar out of the launch UI.
 - Choose a quantity for stackable sales. Unequip Equipment or unassign Mythlings before selling;
   reservations are not owned items and cannot be sold or spent.
 - A valid sale removes the owned entry/quantity and grants Gold together. The first capture requires
-  no Gold; basic Shrine rebuilds follow the Gold-only rules above.
+  no Gold. Rebuilding a Shrine uses the same Materials as the original build.
 
 ### Initial economy tuning
 
@@ -1017,13 +1020,13 @@ storage, and crafting values. Validate their combined pacing and capture through
 | Sell a Rare Mythling | 100 Gold |
 | Sell an Epic Mythling | 300 Gold |
 | Starting Gold for a new player | 100 Gold |
-| Build or rebuild a basic level-1 Shrine | 100 Gold |
+| Build or rebuild a basic level-1 Shrine | 10 matching normal Materials |
 | Upgrade a Shrine from level 1 to 2 | 1,000 Gold + 400 matching normal Materials |
 | Upgrade a Shrine from level 2 to 3 | 21,000 Gold + 1,000 matching normal Materials |
-| Unlock the third Shrine build slot | 10,000 Gold + 50 of each of the six normal Materials |
-| Unlock the fourth Shrine build slot | 50,000 Gold + 100 of each of the six normal Materials |
-| Unlock the fifth Shrine build slot | 150,000 Gold + 150 of each of the six normal Materials |
-| Unlock the sixth Shrine build slot | 500,000 Gold + 200 of each of the six normal Materials |
+| Unlock the third Shrine build slot | 10,000 Gold |
+| Unlock the fourth Shrine build slot | 50,000 Gold |
+| Unlock the fifth Shrine build slot | 150,000 Gold |
+| Unlock the sixth Shrine build slot | 500,000 Gold |
 | First Inventory-capacity upgrade, per category | 20,000 Gold + 50 of each of the six normal Materials |
 | Final Inventory-capacity upgrade, per category | 300,000 Gold + 200 of each of the six normal Materials |
 | Craft one elemental Sword & Shield | 100 Gold + 10 matching normal Materials |
@@ -1035,9 +1038,9 @@ storage, and crafting values. Validate their combined pacing and capture through
 One recipe or Featured purchase grants a single set. That set sells for 50 Gold regardless of
 how the player acquired it. The originally granted Wooden Sword & Shield remains protected.
 
-Starting Gold covers the first Shrine while the player keeps their first Mythling. With ten
-Materials from the Shrine, four extra Common sales cover the 100 Gold recipe cost. Buying all
-ten inputs and crafting costs 200 Gold in total, or eight Common sales. Buying the finished set
+Starting Gold buys the first Shrine's ten Materials. After construction, four extra Common sales
+cover the 100 Gold recipe cost if the Shrine produces the next ten Materials. Buying all ten
+recipe inputs after restock and crafting costs 200 Gold, or eight Common sales. Buying the finished set
 from Featured costs 300 Gold, or twelve Common sales. Shrine upgrades are separate multi-day
 saving goals. Filling an upgrade's new worker slot requires another retained matching Mythling.
 The upgrade itself does not increase worker production.
@@ -1050,35 +1053,25 @@ purchased independently; paying for one does not upgrade the other two.
 
 ### Upgrade saving targets
 
-All paid launch upgrades require **both Gold and Materials**. Shrine upgrades use their matching
-normal Material. Each Base expansion and Inventory-capacity upgrade has a **fixed recipe containing
-equal quantities of all six elemental normal Materials**, at the amounts in
-[initial economy tuning](#initial-economy-tuning). Players cannot substitute another element or
-choose a payment Material.
+Base expansions cost Gold alone. Shrine upgrades require Gold and their matching normal Material.
+Each Inventory-capacity upgrade requires Gold and fixed equal quantities of all six normal
+Materials. Use the prices in [initial economy tuning](#initial-economy-tuning) with no
+substitutions.
 
-Even the first Shrine upgrade should take days of ordinary saving, with fewer days than later
-upgrades. Subsequent upgrades should represent days or weeks of Gold and Material accumulation.
-These are affordability targets, not added construction timers or minimum account-age gates.
-Keep initial Shrine construction/rebuilding at its Gold-only price, and keep the first Equipment
+Even the first Shrine upgrade should take days of ordinary saving. Subsequent upgrades should
+take days or weeks. These targets add no timers or account-age gates. Keep the first Equipment
 craft and free Mythling evolution accessible under their existing rules.
 
-Gold sets most of the saving time for Base and Inventory upgrades; Shrine upgrades remain the
-large Material-saving purchases. A developed Shrine may quickly produce its share of a Base or
-Inventory recipe. Modest, equal quantities across all six elements let players keep their chosen
-Shrines, including duplicates, and buy missing elements without requiring a particular layout.
-At 10 of each Material per Shop allowance, an unproduced ingredient requires 5/10/15/20 allowances
-for the four Base expansions, and 5/20 for the two Inventory upgrades. Players may buy all missing
-types during the same visits. With one purchase visit per day, those are 5–20 days; visits in
-additional refresh periods shorten the wait. Missed allowances do not accumulate.
+The sixth Base slot takes approximately 14 full daily collections from five level-3 Shrines.
+Selling all 252,000 Materials at 2 Gold each yields 504,000 Gold, enough for the 500,000-Gold
+unlock. This estimate assumes all five Shrines are built and staffed, no prior savings or
+extra capture income, and no other spending. Duplicate-element layouts work equally well.
 
-The sixth Base slot takes approximately 14 full daily collections from five different-element
-level-3 Shrines: 252,000 Materials produced, with 1,000 retained for their recipe shares and the
-other 251,000 sold for 502,000 Gold. That covers the 500,000-Gold upgrade and 2,000 Gold to buy
-200 of the missing element. This reference begins with all five Shrines built and staffed, no
-prior savings or extra capture income, no other spending, and enough Shop visits to buy the
-missing ingredient. It is a saving estimate, not a guaranteed timer. With 100 per stack, the four
-Base recipes occupy 6, 6, 12 and 12 slots. Inventory upgrades require 6 and 12. Each fits the
-starting bag with sufficient unreserved space. The larger recipes can take the entire bag.
+Inventory upgrades require 5 and 20 Shop allowances per missing element at ten units per
+refresh. Players can buy all missing types during the same visits. With one purchase visit
+per day, those are 5 and 20 days. Additional refresh periods shorten the wait, and missed
+allowances do not accumulate. At 100 per stack, the recipes occupy 6 and 12 slots respectively.
+Each fits the starting bag with sufficient unreserved space.
 
 The first Shrine upgrade starts at **1,000 Gold plus 400 matching Materials** for every element.
 With no prior savings or extra capture income, keeping 400 Materials and selling another 500 at
@@ -1264,8 +1257,9 @@ Verify the rules above through these release scenarios. These checks stay in the
 checks belong in Technical Design and README.
 
 1. **New-player progression and recovery:** begin with the included Crafting Station and two empty
-   build slots for Shrines only. Complete a first capture, matching Shrine, collection, Equipment
-   recipe, Shrine upgrade, and evolution. Check actual costs against available capacity, then
+   build slots for Shrines only. Keep a first capture, buy ten matching Materials in Shop for
+   100 Gold and spend them on a matching Shrine. Complete collection, an Equipment recipe,
+   a Shrine upgrade and evolution. Check actual costs against available capacity, then
    recover from ordinary selling/spending and having no Shrine or
    Materials. Verify protected starter gear and enough room for the first craft. Evaluate the
    [early progression targets](#early-progression-targets) for crafting/evolution and the later
@@ -1407,15 +1401,15 @@ checks belong in Technical Design and README.
    Collect online/offline Materials and sell selected whole quantities for the configured Gold
    amount. Verify retries cannot duplicate Gold, stale quantities are rejected, and sales never
    consume Shrine output or release crafting reservations. Discard still grants no Gold.
-   Build in slot 2 while slot 1 is empty. Verify the chosen location after reconnect. Attempt to
-   build in occupied and locked slots and confirm neither spends Gold nor fills slot 1.
-   Verify that only Shrines occupy Base build slots, two built Shrines leave the Station usable,
-   and each expansion spends its Gold and fixed Material mix together to permanently add one slot,
-   from two up to six. At the limit, another purchase must spend no resources or grant capacity.
-   Verify the four prices in [initial economy tuning](#initial-economy-tuning), including equal
-   quantities of all six normal Materials. Repeat with duplicate-element Shrines and Shop-sourced
-   missing ingredients; no expansion may require dismantling a Shrine or owning every producer.
-   Dismantling, reset, reconnect, and later price changes retain purchased slots. The permanent
+   Build in slot 2 while slot 1 is empty. Verify the exact Material debit and chosen location
+   after reconnect. Occupied or locked destinations must consume nothing and leave slot 1 free.
+   Dismantle from the altar with workers assigned. Confirm the workers keep all earned XP and
+   become available in Inventory. Stored or newly completed output blocks removal until collected.
+   Confirm individual Shrine removal still requires empty worker slots.
+   Verify that only Shrines occupy Base build slots and two built Shrines leave the Station usable.
+   Buy slots 3–6 sequentially at the [configured Gold prices](#initial-economy-tuning) with no
+   Materials and duplicate-element Shrines. At the limit, another purchase spends nothing.
+   Dismantling, reset, reconnect and later price changes retain purchased slots. The permanent
    Station cannot be removed.
 7. **Shop:** buy each normal Material without its matching Shrine, and verify all six remain listed
    after stock is exhausted. Restock personal quantities and rotate eligible Featured Equipment on

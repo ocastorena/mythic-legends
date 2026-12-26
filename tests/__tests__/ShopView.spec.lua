@@ -68,3 +68,105 @@ it("cancels obsolete opens and reports a failed read once", function()
 	expect(calls).toBe(1)
 	expect(delivered).toEqual({ "failure" })
 end)
+
+local function materials(period: number): Shared.ShopViewResult
+	local result = quote(period)
+	local view = assert(result.view, "Missing fixture view")
+	view.offers[1] = {
+		offerId = "material:fire_material",
+		offerRevision = "offer-v1",
+		stockKey = "fire_material",
+		kind = "Material",
+		materialId = "fire_material",
+		unitGold = 10,
+		stockLimit = 10,
+		remainingStock = 8,
+		maxPurchasable = 5,
+	}
+	return result
+end
+
+it("submits the displayed Material quote and exact affordable quantity only once", function()
+	local sent: { Shared.BuyShopOfferRequest } = {}
+	local reads = 0
+	local session = ShopView.new(function()
+		reads += 1
+		local result = materials(2)
+		result.revision = 40 + reads
+		return result
+	end, function()
+		return 7201
+	end, function(request)
+		table.insert(sent, request)
+		return { transaction = { ok = true, revision = 42 } }
+	end)
+	local shown: { Shared.ShopOfferView } = {}
+	session.Open(function(view)
+		table.insert(shown, assert(view, "Missing Material view").offers[1])
+	end)
+	task.wait()
+	local first = shown[1]
+	local confirmed = 0
+	local function done(result: Shared.TransactionResult?)
+		if result and result.ok then
+			confirmed += 1
+		end
+	end
+	for _, quantity in { 0, 1.5, 6, 9 } do
+		expect(session.Buy(first, quantity, done)).toBe(false)
+	end
+	expect(session.Buy(table.clone(first), 1, done)).toBe(false)
+	expect(session.Buy(first, 5, done)).toBe(true)
+	expect(session.Buy(first, 5, done)).toBe(false)
+	task.wait()
+	task.wait()
+	expect(session.Buy(first, 5, done)).toBe(false)
+	session.Destroy()
+	expect(confirmed).toBe(1)
+	expect(#shown).toBe(2)
+	expect(#sent).toBe(1)
+	expect(sent[1].expectedRevision).toBe(41)
+	expect(sent[1].periodId).toBe(2)
+	expect(sent[1].offerId).toBe(first.offerId)
+	expect(sent[1].offerRevision).toBe(first.offerRevision)
+	expect(sent[1].quantity).toBe(5)
+end)
+
+it("uses the server's replacement offer without repeating a stale purchase", function()
+	local reads, submitted = 0, 0
+	local now = 1
+	local session = ShopView.new(function()
+		reads += 1
+		return materials(0)
+	end, function()
+		return now
+	end, function()
+		submitted += 1
+		now = 3600
+		return {
+			transaction = { ok = false, revision = 1, code = "OfferExpired" },
+			shop = materials(1),
+		}
+	end)
+	local shown: { Shared.ShopView } = {}
+	session.Open(function(view)
+		assert(view, "Missing replacement view")
+		table.insert(shown, view)
+	end)
+	local code = ""
+	local function done(result: Shared.TransactionResult?)
+		code = if result then result.code or "" else "failed"
+	end
+	task.wait()
+	expect(session.Buy(shown[1].offers[1], 1, done)).toBe(true)
+	task.wait()
+	task.wait()
+	expect(session.Buy(shown[1].offers[1], 1, done)).toBe(false)
+	now = 7200
+	expect(session.Buy(shown[2].offers[1], 1, done)).toBe(false)
+	session.Destroy()
+	expect(code).toBe("OfferExpired")
+	expect(shown[2].periodId).toBe(1)
+	expect(reads).toBe(1)
+	expect(submitted).toBe(1)
+end)

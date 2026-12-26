@@ -8,6 +8,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerTypes = require(ServerScriptService.Shared.Types)
 
 local BaseState = require(ServerScriptService.Shared.BaseState)
+local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
+local Materials = require(ReplicatedStorage.Shared.Configurations.Materials)
 local Shrines = require(ReplicatedStorage.Shared.Configurations.Shrines)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -18,7 +20,9 @@ local ALLOWED_REQUEST_FIELDS: { [string]: boolean } = {
 	requestId = true,
 	expectedRevision = true,
 	shrineId = true,
-	expectedGoldCost = true,
+	expectedMaterialId = true,
+	expectedMaterialQuantity = true,
+	expectedGoldCost = true, -- Replay only, for receipts recorded before Material pricing.
 	buildSlotId = true,
 }
 
@@ -60,14 +64,17 @@ local function currentRevision(data: Types.PlayerDoc): number
 	return -1
 end
 
-local function parseRequest(value: unknown): Types.BuildShrineRequest?
+local function parseRequest(
+	value: unknown,
+	revision: number
+): (Types.BuildShrineRequest?, Types.TransactionRequest?)
 	if type(value) ~= "table" or getmetatable(value) ~= nil then
-		return nil
+		return nil, nil
 	end
 	local fields = value :: { [any]: unknown }
 	for key in fields do
 		if type(key) ~= "string" or not ALLOWED_REQUEST_FIELDS[key] then
-			return nil
+			return nil, nil
 		end
 	end
 	local slot = fields.buildSlotId
@@ -75,18 +82,46 @@ local function parseRequest(value: unknown): Types.BuildShrineRequest?
 		not validId(fields.requestId)
 		or not whole(fields.expectedRevision)
 		or not validId(fields.shrineId)
-		or not whole(fields.expectedGoldCost)
 		or (slot ~= nil and (not whole(slot) or slot == 0))
 	then
-		return nil
+		return nil, nil
+	end
+	-- A legacy quote can match a saved receipt, but can never start a fresh purchase.
+	if fields.expectedGoldCost ~= nil then
+		if
+			not whole(fields.expectedGoldCost)
+			or fields.expectedMaterialId ~= nil
+			or fields.expectedMaterialQuantity ~= nil
+			or (fields.expectedRevision :: number) >= revision
+		then
+			return nil, nil
+		end
+		local shrineId = fields.shrineId :: string
+		local signature =
+			`shrineId={#shrineId}:{shrineId};expectedGoldCost={fields.expectedGoldCost}`
+		if slot ~= nil then
+			signature ..= `;buildSlotId={slot}`
+		end
+		return nil,
+			{
+				id = fields.requestId :: string,
+				expectedRevision = fields.expectedRevision :: number,
+				operation = OPERATION,
+				signature = signature,
+			}
+	end
+	if not validId(fields.expectedMaterialId) or not whole(fields.expectedMaterialQuantity) then
+		return nil, nil
 	end
 	return {
 		requestId = fields.requestId :: string,
 		expectedRevision = fields.expectedRevision :: number,
 		shrineId = fields.shrineId :: string,
-		expectedGoldCost = fields.expectedGoldCost :: number,
+		expectedMaterialId = fields.expectedMaterialId :: string,
+		expectedMaterialQuantity = fields.expectedMaterialQuantity :: number,
 		buildSlotId = slot :: number?,
-	}
+	},
+		nil
 end
 
 local function reject(code: string, revision: number): Types.TransactionResult
@@ -98,11 +133,16 @@ local function getDefinition(shrineId: string): Types.ShrineDef?
 	if not definition then
 		return nil
 	end
-	local cost = definition.buildGoldCost
+	local cost = definition.buildMaterialQuantity
+	local material = Materials[definition.materialId]
 	local initialLevel = definition.initialLevel
 	if
 		not whole(cost)
 		or cost <= 0
+		or not material
+		or not material.launchEnabled
+		or material.category ~= "material"
+		or material.element ~= definition.element
 		or not whole(initialLevel)
 		or initialLevel < 1
 		or not whole(definition.maxLevel)
@@ -137,25 +177,23 @@ end
 
 local function buildEligibility(
 	data: Types.PlayerDoc,
-	cost: number,
+	definition: Types.ShrineDef,
 	requestedSlot: number?
 ): (number?, number?, string?)
+	local materialProblem = InventoryCapacity.ValidateMaterialState(data)
+	if materialProblem then
+		return nil, nil, materialProblem
+	end
+	local owned = data.materials[definition.materialId]
+	local quantity = if owned then owned.total else 0
 	local buildSlotId, slotCode = resolveBuildSlot(data.base, requestedSlot)
 	if not buildSlotId then
-		return nil, nil, slotCode or "InvalidBaseState"
+		return nil, quantity, slotCode or "InvalidBaseState"
 	end
-	local currency: unknown = data.currency
-	if type(currency) ~= "table" then
-		return nil, nil, "InvalidCurrency"
+	if quantity < definition.buildMaterialQuantity then
+		return nil, quantity, "InsufficientMaterials"
 	end
-	local gold = (currency :: { [string]: unknown }).gold
-	if not whole(gold) then
-		return nil, nil, "InvalidCurrency"
-	end
-	if (gold :: number) < cost then
-		return nil, nil, "InsufficientGold"
-	end
-	return buildSlotId, gold :: number, nil
+	return buildSlotId, quantity, nil
 end
 
 function ShrineConstruction.ReadOffer(
@@ -166,13 +204,15 @@ function ShrineConstruction.ReadOffer(
 	if not definition then
 		return nil, "InvalidShrine"
 	end
-	local _, _, problem = buildEligibility(data, definition.buildGoldCost, nil)
-	if problem and problem ~= "BaseFull" and problem ~= "InsufficientGold" then
+	local _, owned, problem = buildEligibility(data, definition, nil)
+	if not owned or (problem and problem ~= "BaseFull" and problem ~= "InsufficientMaterials") then
 		return nil, problem
 	end
 	return {
 		shrineId = shrineId,
-		goldCost = definition.buildGoldCost,
+		materialId = definition.materialId,
+		materialQuantity = definition.buildMaterialQuantity,
+		ownedQuantity = owned,
 		canBuild = problem == nil,
 		buildCode = problem,
 	},
@@ -204,16 +244,22 @@ function ShrineConstruction.new(
 		if not loaded then
 			return reject("DataUnavailable", 0)
 		end
-		local request = parseRequest(rawRequest)
+		local request, legacy = parseRequest(rawRequest, currentRevision(loaded))
+		if legacy then
+			return DataService.Transact(player, legacy, function()
+				return { ok = false, code = "InvalidRequest" }
+			end)
+		end
 		if not request then
 			return reject("InvalidRequest", currentRevision(loaded))
 		end
 
+		local materialId = request.expectedMaterialId
+		local quantity = string.format("%.0f", request.expectedMaterialQuantity + 0)
 		local signature =
-			`shrineId={#request.shrineId}:{request.shrineId};expectedGoldCost={request.expectedGoldCost}`
-		-- Omitted slots must continue matching receipts saved before manual placement.
+			`shrineId={#request.shrineId}:{request.shrineId};material={#materialId}:{materialId};quantity={quantity}`
 		if request.buildSlotId ~= nil then
-			signature ..= `;buildSlotId={request.buildSlotId}`
+			signature ..= `;buildSlotId={string.format("%.0f", request.buildSlotId)}`
 		end
 		return DataService.Transact(player, {
 			id = request.requestId,
@@ -230,15 +276,18 @@ function ShrineConstruction.new(
 			if not definition then
 				return { ok = false, code = "InvalidShrine" }
 			end
-			local cost = definition.buildGoldCost
+			local cost = definition.buildMaterialQuantity
 			local initialLevel = definition.initialLevel
-			if request.expectedGoldCost ~= cost then
+			if materialId ~= definition.materialId then
+				return { ok = false, code = "MaterialChanged" }
+			end
+			if request.expectedMaterialQuantity ~= cost then
 				return { ok = false, code = "PriceChanged" }
 			end
 
-			local buildSlotId, gold, eligibilityError =
-				buildEligibility(draft, cost, request.buildSlotId)
-			if not buildSlotId or gold == nil then
+			local buildSlotId, owned, eligibilityError =
+				buildEligibility(draft, definition, request.buildSlotId)
+			if not buildSlotId or owned == nil then
 				return { ok = false, code = eligibilityError or "InvalidBaseState" }
 			end
 			if checkPlacement then
@@ -275,7 +324,12 @@ function ShrineConstruction.new(
 			if not BaseState.GetStatus(draft.base) then
 				return { ok = false, code = "InvalidBaseState" }
 			end
-			draft.currency.gold = gold - cost
+			-- Only collected Inventory stock can pay. Leave storage and job reservations intact.
+			if owned == cost then
+				draft.materials[materialId] = nil
+			else
+				draft.materials[materialId].total = owned - cost
+			end
 			return {
 				ok = true,
 				values = {
@@ -283,7 +337,8 @@ function ShrineConstruction.new(
 					shrineId = request.shrineId,
 					buildSlotId = buildSlotId,
 					level = initialLevel,
-					goldSpent = cost,
+					materialId = materialId,
+					materialsSpent = cost,
 				},
 			}
 		end)

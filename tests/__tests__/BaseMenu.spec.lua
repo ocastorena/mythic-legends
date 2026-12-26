@@ -18,13 +18,20 @@ local function fixture()
 		},
 		buildSlotUpgradeCount = 0,
 		shrines = {},
-		buildOffers = { { shrineId = "fire_shrine", goldCost = 147, canBuild = true } },
+		buildOffers = {
+			{
+				shrineId = "fire_shrine",
+				materialId = "fire_material",
+				materialQuantity = 14,
+				ownedQuantity = 17,
+				canBuild = true,
+			},
+		},
 		expansion = {
 			expectedUpgradeCount = 0,
 			goldCost = 456,
-			materialQuantity = 17,
+			ownedGold = 500,
 			nextUnlockedSlots = 3,
-			materials = {},
 			canPurchase = true,
 		},
 	}
@@ -32,6 +39,7 @@ local function fixture()
 		view = view,
 		reads = 0,
 		builds = {} :: { Shared.BuildShrineRequest },
+		removals = {} :: { Shared.DismantleShrineRequest },
 		expansions = {} :: { Shared.ExpandBaseRequest },
 		events = {} :: { string },
 		failRead = false,
@@ -60,6 +68,10 @@ local function fixture()
 			end
 			return { ok = state.buildCode == nil, code = state.buildCode, revision = 12 }
 		end,
+		dismantleShrine = function(request)
+			table.insert(state.removals, request)
+			return { ok = true, revision = 12 }
+		end,
 		expandBase = function(request)
 			table.insert(state.expansions, request)
 			return { ok = true, revision = 12 }
@@ -68,9 +80,9 @@ local function fixture()
 	local function open()
 		session.Open(function(data, code)
 			table.insert(state.events, if data then "view" else tostring(code))
-		end, function(result, slot)
+		end, function(result, action, slot)
 			local outcome = if result then result.code or "ok" else "failed"
-			table.insert(state.events, if slot then `{outcome}-{slot}` else outcome)
+			table.insert(state.events, `{action}-{outcome}-{slot}`)
 		end)
 	end
 	return state, session, open
@@ -84,16 +96,27 @@ it("submits one exact build quote and never reuses it after success", function()
 	expect(session.Build("fire_shrine", 2)).toBe(true)
 	expect(session.Build("fire_shrine", 1)).toBe(false)
 	expect(session.Expand()).toBe(false)
+	-- The next read reflects the debit. It must replace the consumed offer.
+	state.view.buildOffers[1] = {
+		shrineId = "fire_shrine",
+		materialId = "fire_material",
+		materialQuantity = 14,
+		ownedQuantity = 3,
+		canBuild = false,
+		buildCode = "InsufficientMaterials",
+	}
+	task.wait()
 	task.wait()
 	expect(session.Build("fire_shrine", 1)).toBe(false)
 	session.Destroy()
-	expect(state.events).toEqual({ "view", "ok-2" })
-	expect(state.reads).toBe(1)
+	expect(state.events).toEqual({ "view", "Build-ok-2", "view" })
+	expect(state.reads).toBe(2)
 	expect(#state.builds).toBe(1)
 	local request = state.builds[1]
 	expect(string.sub(request.requestId, 1, 3)).toBe("11:")
 	expect(request.expectedRevision).toBe(11)
-	expect(request.expectedGoldCost).toBe(147)
+	expect(request.expectedMaterialId).toBe("fire_material")
+	expect(request.expectedMaterialQuantity).toBe(14)
 	expect(request.shrineId).toBe("fire_shrine")
 	expect(request.buildSlotId).toBe(2)
 end)
@@ -109,11 +132,13 @@ it(
 		task.wait()
 		task.wait()
 		local expansion = state.expansions[1]
-		expect(expansion.expectedRevision).toBe(14)
 		expect(string.sub(expansion.requestId, 1, 3)).toBe("14:")
-		expect(expansion.expectedUpgradeCount).toBe(0)
-		expect(expansion.expectedGoldCost).toBe(456)
-		expect(expansion.expectedMaterialQuantity).toBe(17)
+		expect(expansion).toEqual({
+			requestId = expansion.requestId,
+			expectedRevision = 14,
+			expectedUpgradeCount = 0,
+			expectedGoldCost = 456,
+		})
 		state.confirmed = 16
 		expect(session.Build("fire_shrine", 2)).toBe(true)
 		task.wait()
@@ -122,13 +147,24 @@ it(
 		expect(build.expectedRevision).toBe(16)
 		expect(string.sub(build.requestId, 1, 3)).toBe("16:")
 		expect(build.buildSlotId).toBe(2)
-		expect(build.expectedGoldCost).toBe(147)
+		expect(build.expectedMaterialId).toBe("fire_material")
+		expect(build.expectedMaterialQuantity).toBe(14)
 	end
 )
 
 it("blocks unavailable slots, missing and disabled offers, and failed reads", function()
 	local state, session, open = fixture()
-	state.view.shrines = { { id = "a", shrineId = "fire_shrine", buildSlotId = 2, level = 1 } }
+	state.view.shrines = {
+		{
+			id = "a",
+			shrineId = "fire_shrine",
+			buildSlotId = 2,
+			level = 1,
+			stored = 0,
+			workerCount = 0,
+			yieldPerHour = 0,
+		},
+	}
 	state.view.status.usedShrineSlots = 1
 	state.view.expansion = nil
 	open()
@@ -160,14 +196,13 @@ it("refreshes the quote after expansion or lost replies without resubmitting", f
 	expect(expansion.expectedRevision).toBe(11)
 	expect(expansion.expectedUpgradeCount).toBe(0)
 	expect(expansion.expectedGoldCost).toBe(456)
-	expect(expansion.expectedMaterialQuantity).toBe(17)
 	state.failBuild = true
 	state.confirmed = 9
 	expect(session.Build("fire_shrine", 1)).toBe(true)
 	task.wait()
 	task.wait()
 	session.Destroy()
-	expect(state.events).toEqual({ "view", "ok", "view", "failed-1", "view" })
+	expect(state.events).toEqual({ "view", "Unlock-ok-3", "view", "Build-failed-1", "view" })
 	expect(state.builds[1].expectedRevision).toBe(12)
 	expect(#state.builds).toBe(1)
 	expect(#state.expansions).toBe(1)
@@ -201,6 +236,40 @@ it("refreshes occupied slot denials without buying in a different location", fun
 	task.wait()
 	task.wait()
 	session.Destroy()
-	expect(state.events).toEqual({ "view", "BuildSlotOccupied-2", "view" })
+	expect(state.events).toEqual({ "view", "Build-BuildSlotOccupied-2", "view" })
 	expect(#state.builds).toBe(1)
+end)
+
+it("binds dismantling to the occupied slot and refuses stored output", function()
+	local state, session, open = fixture()
+	local owned = {
+		id = "exact_shrine",
+		shrineId = "fire_shrine",
+		buildSlotId = 2,
+		level = 2,
+		stored = 1,
+		workerCount = 2,
+		yieldPerHour = 24,
+	}
+	state.view.shrines = { owned }
+	state.view.status.usedShrineSlots = 1
+	open()
+	task.wait()
+	expect(session.Dismantle(1)).toBe(false)
+	expect(session.Dismantle(2)).toBe(false)
+	owned.stored = 0
+	state.confirmed = 13
+	expect(session.Dismantle(2)).toBe(true)
+	expect(session.Dismantle(2)).toBe(false)
+	expect(session.Expand()).toBe(false)
+	task.wait()
+	task.wait()
+	session.Destroy()
+	expect(#state.removals).toBe(1)
+	local request = state.removals[1]
+	expect(request.expectedRevision).toBe(13)
+	expect(request.shrineInstanceId).toBe("exact_shrine")
+	expect(request.expectedBuildSlotId).toBe(2)
+	expect(request.expectedLevel).toBe(2)
+	expect(state.events).toEqual({ "view", "Dismantle-ok-2", "view" })
 end)

@@ -447,7 +447,8 @@ export type ShrineDef = {
 	displayName: string,
 	element: Element,
 	materialId: string,
-	buildGoldCost: number,
+	buildMaterialQuantity: number,
+	lore: string,
 	initialLevel: number,
 	maxLevel: number,
 	levels: { [number]: ShrineLevelDef },
@@ -477,7 +478,8 @@ export type BuildShrineRequest = {
 	requestId: string,
 	expectedRevision: number,
 	shrineId: string,
-	expectedGoldCost: number,
+	expectedMaterialId: string,
+	expectedMaterialQuantity: number,
 	-- The Base menu selects an exact slot. Older requests omit it for automatic placement.
 	buildSlotId: number?,
 }
@@ -487,7 +489,6 @@ export type ExpandBaseRequest = {
 	expectedRevision: number,
 	expectedUpgradeCount: number,
 	expectedGoldCost: number,
-	expectedMaterialQuantity: number,
 }
 
 export type AssignShrineWorkerRequest = {
@@ -530,6 +531,8 @@ export type DismantleShrineRequest = {
 	expectedRevision: number,
 	shrineInstanceId: string,
 	expectedLevel: number,
+	-- Manage Base binds the exact occupied slot and requires access at the central altar.
+	expectedBuildSlotId: number?,
 }
 
 export type EvolveMythlingRequest = {
@@ -695,19 +698,23 @@ export type BaseShrineView = {
 	shrineId: string,
 	buildSlotId: number,
 	level: number,
+	stored: number,
+	workerCount: number,
+	yieldPerHour: number,
 }
 export type ShrineBuildOffer = {
 	shrineId: string,
-	goldCost: number,
+	materialId: string,
+	materialQuantity: number,
+	ownedQuantity: number,
 	canBuild: boolean,
 	buildCode: string?,
 }
 export type BaseExpansionOffer = {
 	expectedUpgradeCount: number,
 	goldCost: number,
-	materialQuantity: number,
+	ownedGold: number,
 	nextUnlockedSlots: number,
-	materials: { { materialId: string, quantity: number, ownedQuantity: number } },
 	canPurchase: boolean,
 	purchaseCode: string?,
 }

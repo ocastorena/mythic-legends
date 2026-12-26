@@ -475,7 +475,7 @@ function BaseService.Init(context: ServerTypes.Context)
 	})
 	shrineWorkers = ShrineWorkers.new(DataService, nil, checkShrineAccess)
 	shrineUpgradePurchase = ShrineUpgradePurchase.new(DataService, nil, checkShrineAccess)
-	shrineRemoval = ShrineRemoval.new(DataService, nil, checkShrineAccess)
+	shrineRemoval = ShrineRemoval.new(DataService, nil, checkShrineAccess, checkAccess)
 end
 
 function BaseService.Start()

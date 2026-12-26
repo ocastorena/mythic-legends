@@ -38,7 +38,7 @@ function MaterialDetails.Create(page: GuiObject)
 			then view.Primary
 			else view.InfoButton
 		local description = if meta.element and limit
-			then `Collect from a {meta.element} Shrine or buy in the Shop. Used for crafting, Shrine upgrades, Base expansions and Inventory upgrades.`
+			then `Collect from a {meta.element} Shrine or buy in the Shop. Used for crafting, building and upgrading Shrines, and Inventory upgrades.`
 			else meta.description
 		view.Information.Set(id, description, if limit then `{number(limit)} per slot` else nil)
 	end

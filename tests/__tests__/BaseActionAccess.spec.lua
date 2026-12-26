@@ -42,7 +42,8 @@ local function build(revision: number, token: string): Types.BuildShrineRequest
 		requestId = `{revision}:{token}`,
 		expectedRevision = revision,
 		shrineId = "fire_shrine",
-		expectedGoldCost = 100,
+		expectedMaterialId = "fire_material",
+		expectedMaterialQuantity = 10,
 	}
 end
 
@@ -52,7 +53,6 @@ local function expand(revision: number, token: string): Types.ExpandBaseRequest
 		expectedRevision = revision,
 		expectedUpgradeCount = 0,
 		expectedGoldCost = 10_000,
-		expectedMaterialQuantity = 50,
 	}
 end
 
@@ -203,10 +203,12 @@ describe("Base action access boundary", function()
 			end
 			expect(f.state.preparations).toBe(2)
 			expect(f.state.ids).toBe(1)
-			expect(f.data.currency.gold).toBe(989_900)
+			expect(f.data.currency.gold).toBe(990_000)
 			expect(f.data.base.buildSlotUpgrades).toBe(1)
 			for _, materialId in MATERIALS do
-				expect(f.data.materials[materialId].total).toBe(950)
+				expect(f.data.materials[materialId].total).toBe(
+					if materialId == "fire_material" then 990 else 1_000
+				)
 			end
 			local headless = fixture(false)
 			headless.state.accessCode = "OutOfRange"

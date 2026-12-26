@@ -1,6 +1,6 @@
 --!strict
 -- ServerScriptService/Services/BaseService/ShrineRemoval
--- Retry-safe empty-Shrine dismantling; slot release and retained work commit together.
+-- Retry-safe Shrine dismantling. Slot release and retained work commit together.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -29,6 +29,7 @@ local REQUEST_FIELDS = {
 	expectedRevision = true,
 	shrineInstanceId = true,
 	expectedLevel = true,
+	expectedBuildSlotId = true,
 }
 
 local function whole(value: unknown): boolean
@@ -67,12 +68,14 @@ local function parseRequest(value: unknown): Types.DismantleShrineRequest?
 			return nil
 		end
 	end
+	local slot = fields.expectedBuildSlotId
 	if
 		not isId(fields.requestId)
 		or not whole(fields.expectedRevision)
 		or not isId(fields.shrineInstanceId)
 		or not whole(fields.expectedLevel)
 		or (fields.expectedLevel :: number) < 1
+		or (slot ~= nil and (not whole(slot) or slot == 0))
 	then
 		return nil
 	end
@@ -81,13 +84,15 @@ local function parseRequest(value: unknown): Types.DismantleShrineRequest?
 		expectedRevision = fields.expectedRevision :: number,
 		shrineInstanceId = fields.shrineInstanceId :: string,
 		expectedLevel = fields.expectedLevel :: number,
+		expectedBuildSlotId = slot :: number?,
 	}
 end
 
 function ShrineRemoval.new(
 	DataService: DataSource,
 	clock: (() -> number)?,
-	checkAccess: ((Player, Types.PlayerDoc, string) -> string?)?
+	checkShrineAccess: ((Player, Types.PlayerDoc, string) -> string?)?,
+	checkBaseAccess: ((Player, Types.PlayerDoc) -> string?)?
 ): ShrineRemoval
 	assert(
 		type(DataService) == "table"
@@ -113,15 +118,28 @@ function ShrineRemoval.new(
 			return { ok = false, code = "InvalidRequest", revision = currentRevision(loaded) }
 		end
 		local level = string.format("%.0f", request.expectedLevel)
+		local slot = request.expectedBuildSlotId
+		local signature =
+			`shrine={#request.shrineInstanceId}:{request.shrineInstanceId};level={level}`
+		-- Keep existing Shrine receipts replayable and bind Base confirmations to the exact slot.
+		if slot then
+			signature ..= ";buildSlotId=" .. string.format("%.0f", slot)
+		end
 		return DataService.Transact(player, {
 			id = request.requestId,
 			expectedRevision = request.expectedRevision,
 			operation = "Base.DismantleShrine",
-			signature = `shrine={#request.shrineInstanceId}:{request.shrineInstanceId};level={level}`,
+			signature = signature,
 		}, function(draft: Types.PlayerDoc): Types.TransactionOutcome
-			local accessProblem = if checkAccess
-				then checkAccess(player, draft, request.shrineInstanceId)
-				else nil
+			local accessProblem: string? = nil
+			if slot then
+				-- A Base request must pass its own altar check. Never fall back to local access.
+				accessProblem = if checkBaseAccess
+					then checkBaseAccess(player, draft)
+					else "BaseUnavailable"
+			elseif checkShrineAccess then
+				accessProblem = checkShrineAccess(player, draft, request.shrineInstanceId)
+			end
 			if accessProblem then
 				return { ok = false, code = accessProblem }
 			end
@@ -136,6 +154,7 @@ function ShrineRemoval.new(
 						ShrineDismantling.Dismantle(state, draft.base, time, {
 							shrineInstanceId = request.shrineInstanceId,
 							expectedLevel = request.expectedLevel,
+							expectedBuildSlotId = slot,
 						}, metadata, production, progression)
 					removed = result
 					return if result then result.production else nil, removalError

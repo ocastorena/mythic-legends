@@ -29,7 +29,6 @@ local MATERIALS = {
 	"water_material",
 }
 local GOLD = { 10_000, 50_000, 150_000, 500_000 }
-local QUANTITIES = { 50, 100, 150, 200 }
 
 local function copy<T>(value: T): T
 	return (HttpService:JSONDecode(HttpService:JSONEncode(value)) :: unknown) :: T
@@ -119,7 +118,8 @@ local function buildRequest(offer: Types.ShrineBuildOffer): Types.BuildShrineReq
 		requestId = "0:build",
 		expectedRevision = 0,
 		shrineId = offer.shrineId,
-		expectedGoldCost = offer.goldCost,
+		expectedMaterialId = offer.materialId,
+		expectedMaterialQuantity = offer.materialQuantity,
 	}
 end
 
@@ -132,74 +132,66 @@ local function expandRequest(
 		expectedRevision = revision,
 		expectedUpgradeCount = offer.expectedUpgradeCount,
 		expectedGoldCost = offer.goldCost,
-		expectedMaterialQuantity = offer.materialQuantity,
 	}
 end
 
 describe("BaseView", function()
-	it(
-		"returns six sorted exact build quotes and a detached six-Material expansion without writes",
-		function()
-			local f = fixture()
-			local raw = f.data :: any
-			raw.secret, raw.base.secret, raw.base.craftingStation.secret =
-				"profile", "base", "station"
-			local before = copy(f.data)
-			local result = f.api.Get(f.player)
-			local view = assert(result.view, "Expected view")
-			local expansion = assert(view.expansion, "Expected initial expansion")
-			expect(result).toEqual({ ok = true, revision = 0, view = view })
-			expect(view).toEqual({
-				status = {
-					usedShrineSlots = 0,
-					unlockedShrineSlots = 2,
-					maxShrineSlots = 6,
-					craftingStation = {
-						id = "base_station",
-						craftingStationId = "basic_crafting_station",
-					},
+	it("returns six sorted Material quotes and a detached Gold expansion without writes", function()
+		local f = fixture()
+		local raw = f.data :: any
+		raw.secret, raw.base.secret, raw.base.craftingStation.secret = "profile", "base", "station"
+		local before = copy(f.data)
+		local result = f.api.Get(f.player)
+		local view = assert(result.view, "Expected view")
+		local expansion = assert(view.expansion, "Expected initial expansion")
+		expect(result).toEqual({ ok = true, revision = 0, view = view })
+		expect(view).toEqual({
+			status = {
+				usedShrineSlots = 0,
+				unlockedShrineSlots = 2,
+				maxShrineSlots = 6,
+				craftingStation = {
+					id = "base_station",
+					craftingStationId = "basic_crafting_station",
 				},
-				buildSlotUpgradeCount = 0,
-				shrines = {},
-				buildOffers = view.buildOffers,
-				expansion = expansion,
+			},
+			buildSlotUpgradeCount = 0,
+			shrines = {},
+			buildOffers = view.buildOffers,
+			expansion = expansion,
+		})
+		expect(#view.buildOffers).toBe(6)
+		for index, offer in view.buildOffers do
+			expect(offer).toEqual({
+				shrineId = SHRINES[index],
+				materialId = MATERIALS[index],
+				materialQuantity = 10,
+				ownedQuantity = 1_000,
+				canBuild = true,
 			})
-			expect(#view.buildOffers).toBe(6)
-			for index, offer in view.buildOffers do
-				expect(offer).toEqual({ shrineId = SHRINES[index], goldCost = 100, canBuild = true })
-				local other = fixture(copy(f.data))
-				local built = other.build.Build(other.player, buildRequest(offer))
-				expect(built.ok).toBe(true)
-				expect(assert(built.values).buildSlotId).toBe(1)
-				expect(other.state.ids).toBe(1)
-			end
-			expect(expansion).toEqual({
-				expectedUpgradeCount = 0,
-				goldCost = 10_000,
-				materialQuantity = 50,
-				nextUnlockedSlots = 3,
-				materials = expansion.materials,
-				canPurchase = true,
-			})
-			expect(#expansion.materials).toBe(6)
-			for index, ingredient in expansion.materials do
-				expect(ingredient).toEqual({
-					materialId = MATERIALS[index],
-					quantity = 50,
-					ownedQuantity = 1_000,
-				})
-			end
-			expect(f.data).toEqual(before)
-			expect(f.state).toEqual({
-				loaded = true,
-				reads = 1,
-				transactions = 0,
-				ids = 0,
-				loads = 0,
-				saves = 0,
-			})
+			local other = fixture(copy(f.data))
+			local built = other.build.Build(other.player, buildRequest(offer))
+			expect(built.ok).toBe(true)
+			expect(assert(built.values).buildSlotId).toBe(1)
+			expect(other.state.ids).toBe(1)
 		end
-	)
+		expect(expansion).toEqual({
+			expectedUpgradeCount = 0,
+			goldCost = 10_000,
+			ownedGold = 1_000_000,
+			nextUnlockedSlots = 3,
+			canPurchase = true,
+		})
+		expect(f.data).toEqual(before)
+		expect(f.state).toEqual({
+			loaded = true,
+			reads = 1,
+			transactions = 0,
+			ids = 0,
+			loads = 0,
+			saves = 0,
+		})
+	end)
 
 	it(
 		"quotes all four sequential purchases and removes the next offer at the permanent six-slot cap",
@@ -217,17 +209,17 @@ describe("BaseView", function()
 				expect(view.status.usedShrineSlots).toBe(0)
 				expect(offer.expectedUpgradeCount).toBe(count)
 				expect(offer.goldCost).toBe(GOLD[count + 1])
-				expect(offer.materialQuantity).toBe(QUANTITIES[count + 1])
+				expect(offer.ownedGold).toBe(1_000_000 - spent)
 				expect(offer.nextUnlockedSlots).toBe(count + 3)
 				expect(offer.canPurchase).toBe(true)
-				for _, ingredient in offer.materials do
-					expect(ingredient.ownedQuantity).toBe(1_000 - spent)
+				for _, build in view.buildOffers do
+					expect(build.ownedQuantity).toBe(1_000)
 				end
 				expect(f.data).toEqual(before)
 				expect(f.expand.Expand(f.player, expandRequest(offer, result.revision)).ok).toBe(
 					true
 				)
-				spent += QUANTITIES[count + 1]
+				spent += GOLD[count + 1]
 			end
 			local before = copy(f.data)
 			local full = getView(f.api, f.player)
@@ -250,19 +242,45 @@ describe("BaseView", function()
 			local f = fixture()
 			f.data.base.shrines = { alpha = shrine("alpha", 2), zeta = shrine("zeta", 1) }
 			local owned = assert(f.data.base.shrines, "Expected duplicate-element layout")
+			f.data.mythlings.retained_worker = {
+				typeId = "mythling_0001",
+				variantId = "retained_variant",
+				claimedAt = 0,
+				level = 51,
+				xp = 1,
+				pendingXp = 0,
+			}
 			local raw = owned.alpha :: any
 			raw.secret, raw.workerIdsBySlot["1"] = "private-shrine", "retained_worker"
 			local before = copy(f.data)
 			local view = getView(f.api, f.player)
 			expect(view.shrines).toEqual({
-				{ id = "zeta", shrineId = "fire_shrine", buildSlotId = 1, level = 1 },
-				{ id = "alpha", shrineId = "fire_shrine", buildSlotId = 2, level = 1 },
+				{
+					id = "zeta",
+					shrineId = "fire_shrine",
+					buildSlotId = 1,
+					level = 1,
+					stored = 123,
+					workerCount = 0,
+					yieldPerHour = 0,
+				},
+				{
+					id = "alpha",
+					shrineId = "fire_shrine",
+					buildSlotId = 2,
+					level = 1,
+					stored = 123,
+					workerCount = 1,
+					yieldPerHour = 18,
+				},
 			})
 			expect(view.status.usedShrineSlots).toBe(2)
 			for index, offer in view.buildOffers do
 				expect(offer).toEqual({
 					shrineId = SHRINES[index],
-					goldCost = 100,
+					materialId = MATERIALS[index],
+					materialQuantity = 10,
+					ownedQuantity = 1_000,
 					canBuild = false,
 					buildCode = "BaseFull",
 				})
@@ -272,7 +290,7 @@ describe("BaseView", function()
 			end
 			local expansion = assert(view.expansion, "Full occupancy must still permit expansion")
 			expect(expansion.canPurchase).toBe(true)
-			expect(expansion.materialQuantity).toBe(50)
+			expect(expansion.goldCost).toBe(10_000)
 			expect(f.data).toEqual(before)
 			f.data.base.buildSlotUpgrades = 1
 			local expanded = getView(f.api, f.player)
@@ -285,79 +303,45 @@ describe("BaseView", function()
 		end
 	)
 
-	it(
-		"matches mutation eligibility for Gold, collected Materials and pre-upgrade refund capacity",
-		function()
-			local cases: { { code: string, change: (Types.PlayerDoc) -> () } } = {
-				{
-					code = "InsufficientGold",
-					change = function(data)
-						data.currency.gold = 99
-					end,
-				},
-				{
-					code = "InsufficientMaterials",
-					change = function(data)
-						data.materials.earth_material = nil
-						data.base.shrines = { fire = shrine("fire", 1) }
-						local owned = assert(data.base.shrines, "Expected stored output")
-						owned.fire.stored = 300
-						data.craftingJobs = {
-							legacy = {
-								status = "Active",
-								reservations = {
-									equipment = 1,
-									materials = { earth_material = 50 },
-								},
-							},
-						}
-					end,
-				},
-				{
-					code = "MaterialCapacityTooSmall",
-					change = function(data)
-						data.craftingJobs = {
-							legacy = {
-								status = "Active",
-								reservations = {
-									equipment = 1,
-									materials = { fire_material = 12_000 },
-								},
-							},
-						}
-					end,
+	it("matches mutation eligibility for Gold and collected Materials independently", function()
+		for _, enoughGold in { true, false } do
+			local f = fixture()
+			f.data.currency.gold = if enoughGold then 10_000 else 9_999
+			f.data.materials.fire_material = nil
+			f.data.base.shrines = { fire = shrine("fire", 1) }
+			f.data.craftingJobs = {
+				legacy = {
+					status = "Active",
+					reservations = { equipment = 1, materials = { fire_material = 50 } },
 				},
 			}
-			for _, case in cases do
-				local f = fixture()
-				case.change(f.data)
-				local before = copy(f.data)
-				local view = getView(f.api, f.player)
-				local expansion = assert(view.expansion, "Expected rejected quote")
-				expect(expansion.canPurchase).toBe(false)
-				expect(expansion.purchaseCode).toBe(case.code)
-				local other = fixture(copy(f.data))
-				expect(other.expand.Expand(other.player, expandRequest(expansion, 0)).code).toBe(
-					case.code
-				)
-				for _, offer in view.buildOffers do
-					local builder = fixture(copy(f.data))
-					local result = builder.build.Build(builder.player, buildRequest(offer))
-					expect(result.ok).toBe(offer.canBuild)
-					expect(result.code).toBe(offer.buildCode)
+			local before = copy(f.data)
+			local view = getView(f.api, f.player)
+			local expansion = assert(view.expansion, "Expected Gold quote")
+			expect(expansion.canPurchase).toBe(enoughGold)
+			expect(expansion.purchaseCode).toBe(if enoughGold then nil else "InsufficientGold")
+			local other = fixture(copy(f.data))
+			local purchase = other.expand.Expand(other.player, expandRequest(expansion, 0))
+			expect(purchase.ok).toBe(enoughGold)
+			expect(purchase.code).toBe(expansion.purchaseCode)
+			for _, offer in view.buildOffers do
+				-- Neither stored output nor a crafting refund is collected stock.
+				if offer.materialId == "fire_material" then
+					expect(offer.ownedQuantity).toBe(0)
+					expect(offer.canBuild).toBe(false)
+					expect(offer.buildCode).toBe("InsufficientMaterials")
+				else
+					expect(offer.canBuild).toBe(true)
 				end
-				if case.code == "InsufficientMaterials" then
-					for _, ingredient in expansion.materials do
-						if ingredient.materialId == "earth_material" then
-							expect(ingredient.ownedQuantity).toBe(0)
-						end
-					end
-				end
-				expect(f.data).toEqual(before)
-				expect(f.state.transactions + f.state.ids + f.state.loads + f.state.saves).toBe(0)
+				local builder = fixture(copy(f.data))
+				local result = builder.build.Build(builder.player, buildRequest(offer))
+				expect(result.ok).toBe(offer.canBuild)
+				expect(result.code).toBe(offer.buildCode)
 			end
+			expect(f.data).toEqual(before)
+			expect(f.state.transactions + f.state.ids + f.state.loads + f.state.saves).toBe(0)
 		end
-	)
+	end)
 
 	it(
 		"allows retained over-cap holdings while reporting only owned ingredients and preserving reservations",
@@ -374,7 +358,7 @@ describe("BaseView", function()
 			local view = getView(f.api, f.player)
 			local expansion = assert(view.expansion, "Expected retained-holdings quote")
 			expect(expansion.canPurchase).toBe(true)
-			for _, ingredient in expansion.materials do
+			for _, ingredient in view.buildOffers do
 				expect(ingredient.ownedQuantity).toBe(1_000)
 			end
 			expect(f.data).toEqual(before)
@@ -402,13 +386,13 @@ describe("BaseView", function()
 				view.shrines[1].level = 3
 			end)
 			pcall(function()
-				view.buildOffers[1].goldCost = 0
+				view.buildOffers[1].materialQuantity = 0
 			end)
 			pcall(function()
-				expansion.materials[1].ownedQuantity = 0
+				expansion.ownedGold = 0
 			end)
 			pcall(function()
-				expansion.materials[1] = expansion.materials[2]
+				view.buildOffers[1] = view.buildOffers[2]
 			end)
 			expect(f.data).toEqual(before)
 			expect(getView(f.api, f.player)).toEqual(original)
@@ -417,7 +401,7 @@ describe("BaseView", function()
 	)
 
 	it(
-		"keeps due refund reservations in the committed view until authoritative preparation releases them",
+		"ignores refund capacity for a Gold unlock and leaves due-job settlement to authoritative preparation",
 		function()
 			local f = fixture()
 			f.data.craftingJobs = {
@@ -443,13 +427,12 @@ describe("BaseView", function()
 			}
 			local before = copy(f.data)
 			local view = getView(f.api, f.player)
-			local expansion = assert(view.expansion, "Expected conservative quote")
-			expect(expansion.canPurchase).toBe(false)
-			expect(expansion.purchaseCode).toBe("MaterialCapacityTooSmall")
+			local expansion = assert(view.expansion, "Expected Gold quote")
+			expect(expansion.canPurchase).toBe(true)
 			expect(f.data).toEqual(before)
 			expect(f.data.equipment.due_output).toBeNil()
 			expect(f.state.transactions + f.state.ids).toBe(0)
-			-- A mutation may legitimately differ after the shared due-job preparation commits.
+			-- Only the mutation runs shared due-job preparation.
 			local transaction = fixture(copy(f.data), true)
 			expect(transaction.expand.Expand(transaction.player, expandRequest(expansion, 0)).ok).toBe(
 				true
@@ -510,6 +493,14 @@ describe("BaseView", function()
 					change = function(data)
 						data.base.shrines =
 							{ first = shrine("first", 1), second = shrine("second", 1) }
+					end,
+				},
+				{
+					code = "InvalidAssignment",
+					revision = 0,
+					change = function(data)
+						data.base.shrines = { selected = shrine("selected", 1) }
+						data.base.shrines.selected.workerIdsBySlot = { ["1"] = "missing" }
 					end,
 				},
 				{

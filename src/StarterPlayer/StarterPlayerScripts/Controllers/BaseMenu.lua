@@ -14,10 +14,11 @@ type Transport = {
 	getBase: () -> Shared.BaseViewResult,
 	buildShrine: (Shared.BuildShrineRequest) -> Shared.TransactionResult,
 	expandBase: (Shared.ExpandBaseRequest) -> Shared.TransactionResult,
+	dismantleShrine: (Shared.DismantleShrineRequest) -> Shared.TransactionResult,
 }
 type Session = {
 	receive: (Shared.BaseView?, string?) -> (),
-	onResult: (Shared.TransactionResult?, number?) -> (),
+	onResult: (Shared.TransactionResult?, Types.BaseAction, number) -> (),
 	view: Shared.BaseView?,
 	revision: number,
 }
@@ -39,6 +40,9 @@ local networkRequests: Transport = {
 	end,
 	expandBase = function(request)
 		return remote("ExpandBase"):InvokeServer(request)
+	end,
+	dismantleShrine = function(request)
+		return remote("DismantleShrine"):InvokeServer(request)
 	end,
 }
 
@@ -91,7 +95,12 @@ function BaseMenu.new(peek: (string) -> any?, requests: Transport?): Types.BaseM
 		end))
 	end
 
-	local function submit(session: Session, send: () -> Shared.TransactionResult, slot: number?)
+	local function submit(
+		session: Session,
+		send: () -> Shared.TransactionResult,
+		action: Types.BaseAction,
+		slot: number
+	)
 		-- Consume the quote before deferring so a second tap cannot queue another purchase.
 		session.view = nil
 		pending:Add(task.defer(function()
@@ -105,8 +114,8 @@ function BaseMenu.new(peek: (string) -> any?, requests: Transport?): Types.BaseM
 					and type(reply.ok) == "boolean"
 				then reply
 				else nil
-			session.onResult(result, slot)
-			if current == session and (not slot or not result or not result.ok) then
+			session.onResult(result, action, slot)
+			if current == session then
 				load(session)
 			end
 		end))
@@ -148,13 +157,14 @@ function BaseMenu.new(peek: (string) -> any?, requests: Transport?): Types.BaseM
 					local request: Shared.BuildShrineRequest = {
 						requestId = `{expected}:{HttpService:GenerateGUID(false)}`,
 						expectedRevision = expected,
-						expectedGoldCost = offer.goldCost,
+						expectedMaterialId = offer.materialId,
+						expectedMaterialQuantity = offer.materialQuantity,
 						shrineId = shrineId,
 						buildSlotId = slot,
 					}
 					submit(session, function()
 						return transport.buildShrine(request)
-					end, slot)
+					end, "Build", slot)
 					return true
 				end
 			end
@@ -175,12 +185,34 @@ function BaseMenu.new(peek: (string) -> any?, requests: Transport?): Types.BaseM
 				expectedRevision = expected,
 				expectedUpgradeCount = offer.expectedUpgradeCount,
 				expectedGoldCost = offer.goldCost,
-				expectedMaterialQuantity = offer.materialQuantity,
 			}
 			submit(session, function()
 				return transport.expandBase(request)
-			end, nil)
+			end, "Unlock", offer.nextUnlockedSlots)
 			return true
+		end,
+		Dismantle = function(slot)
+			local session = current
+			if not session or not session.view then
+				return false
+			end
+			for _, owned in session.view.shrines do
+				if owned.buildSlotId == slot and owned.stored == 0 then
+					local expected = revision(session)
+					local request: Shared.DismantleShrineRequest = {
+						requestId = `{expected}:{HttpService:GenerateGUID(false)}`,
+						expectedRevision = expected,
+						shrineInstanceId = owned.id,
+						expectedLevel = owned.level,
+						expectedBuildSlotId = slot,
+					}
+					submit(session, function()
+						return transport.dismantleShrine(request)
+					end, "Dismantle", slot)
+					return true
+				end
+			end
+			return false
 		end,
 		Close = close,
 		Destroy = function()

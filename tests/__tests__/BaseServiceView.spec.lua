@@ -99,6 +99,7 @@ local function fixture()
 		shrineWorkerGuard = nil :: ShrineAccessCheck?,
 		shrineUpgradeGuard = nil :: ShrineAccessCheck?,
 		shrineRemovalGuard = nil :: ShrineAccessCheck?,
+		baseRemovalGuard = nil :: AccessCheck?,
 		cleared = {} :: { RemoteFunction },
 	}
 	local root = Instance.new("Folder")
@@ -256,13 +257,15 @@ local function fixture()
 			new = function(
 				dataSource: ShrineRemoval.DataSource,
 				clock: (() -> number)?,
-				checkAccess: ShrineAccessCheck?
+				checkAccess: ShrineAccessCheck?,
+				checkBaseAccess: AccessCheck?
 			): ShrineRemoval.ShrineRemoval
 				expect(dataSource).toBe(source)
 				expect(clock).toBeNil()
 				state.shrineRemovalFactories += 1
 				state.shrineRemovalGuard = checkAccess
-				return ShrineRemoval.new(dataSource, clock, checkAccess)
+				state.baseRemovalGuard = checkBaseAccess
+				return ShrineRemoval.new(dataSource, clock, checkAccess, checkBaseAccess)
 			end,
 		}
 	end)
@@ -403,7 +406,8 @@ describe("BaseService view and purchase admission", function()
 				requestId = "0:build",
 				expectedRevision = 0,
 				shrineId = "fire_shrine",
-				expectedGoldCost = 100,
+				expectedMaterialId = "fire_material",
+				expectedMaterialQuantity = 10,
 			}
 			local function rejected(raw: unknown)
 				local player = raw :: Player
@@ -547,6 +551,7 @@ describe("BaseService view and purchase admission", function()
 				assert(f.state.expandGuard, "[BaseServiceView.spec] Expected expansion guard")
 			expect(buildGuard).toBe(viewGuard)
 			expect(expandGuard).toBe(viewGuard)
+			expect(f.state.baseRemovalGuard).toBe(viewGuard)
 			local placementGuard =
 				assert(f.state.placementGuard, "[BaseServiceView.spec] Expected placement guard")
 			local unbound = ({ UserId = 1001 } :: unknown) :: Player

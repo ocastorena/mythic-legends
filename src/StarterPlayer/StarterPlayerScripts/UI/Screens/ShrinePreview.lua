@@ -12,7 +12,8 @@ local Primitives = require(Ui.Components.Panel.Primitives)
 
 return function(art: ImageLabel, id: string)
 	local assets = ReplicatedStorage.Assets:FindFirstChild("Shrines")
-	local model = assets and assets:FindFirstChild(Bases.shrineTemplates[id])
+	local template = Bases.shrineTemplates[id]
+	local model = assets and template and assets:FindFirstChild(template)
 	local box = Primitives.NewFrame("Model", art)
 	box.AnchorPoint = Vector2.new(0.5, 0.5)
 	box.Position = UDim2.fromScale(0.5, 0.5)
