@@ -3,13 +3,40 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
-local landing = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).landing
+local config = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
+local landing = config.landing
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local LaunchAnimation =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.LaunchAnimation)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 describe("Launch animation", function()
+	it("paces low flinches independently of a missed takeoff or raised floor", function()
+		local seconds = config.launchAnimation.recoilSeconds
+		for _, move in { "Opener", "Sweep" } do
+			local flight = LaunchAnimation.new(Vector3.xAxis * 3, false, move)
+			LaunchAnimation.Advance(flight, seconds * 0.5, -3, 0, 196.2)
+			expect(flight.phase).toBeCloseTo(0.5)
+			LaunchAnimation.Advance(flight, seconds, -30, nil, 196.2)
+			expect(flight.phase).toBe(1)
+			expect(flight.landed).toBe(false)
+			expect(LaunchAnimation.TouchDown(flight, 0, 12, nil)).toBe(true)
+			expect(flight.hardLanding).toBe(true)
+		end
+	end)
+
+	it("releases a settled remote after a missed low arc only with support", function()
+		for _, move in { "Opener", "Sweep", "Finisher" } do
+			local flight = LaunchAnimation.new(Vector3.xAxis * 3, false, move)
+			expect(LaunchAnimation.TouchDown(flight, 0, 1, nil)).toBe(false)
+			LaunchAnimation.Advance(flight, 0.6, 0, 0, 196.2)
+			expect(LaunchAnimation.TouchDown(flight, 0, nil, nil)).toBe(false)
+			expect(LaunchAnimation.TouchDown(flight, 3, 1, nil)).toBe(false)
+			expect(LaunchAnimation.TouchDown(flight, 0, 1, nil)).toBe(move ~= "Finisher")
+			expect(flight.hardLanding).toBe(false)
+		end
+	end)
+
 	it("waits for launch motion when a remote jump arrives first", function()
 		for _, speed in { 28.8, 36, 41.4 } do
 			local flight = LaunchAnimation.new(Vector3.new(0, 0, -speed), false)

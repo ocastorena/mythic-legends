@@ -37,6 +37,7 @@ local LoadoutRequestsConfiguration =
 local LoadoutCommands = require(script.LoadoutCommands)
 local LoadoutUtil = require(script.LoadoutUtil)
 local SwingAuthorization = require(script.SwingAuthorization)
+local KnockbackImmunity = require(script.KnockbackImmunity)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local lifecycle = ServiceLifecycle.new("CombatService")
 local presentation: { Clear: (Model) -> (), Rebuild: (Model) -> () }
@@ -69,7 +70,7 @@ type ImpactReactionType = Types.CombatReactionType
 
 type CombatRuntime = {
 	accounting: CombatState.State,
-	immunityUntil: number,
+	immunity: KnockbackImmunity.Window?,
 	guardShield: LoadoutUtil.Selection?,
 	attacks: SwingAuthorization.Attacks,
 	character: Model?,
@@ -143,7 +144,7 @@ local function getRuntime(player: Player): CombatRuntime
 		accounting = CombatState.New(os.clock(), {
 			rechargeSeconds = Equipment.combat.shieldRechargeSeconds,
 		}),
-		immunityUntil = 0,
+		immunity = nil,
 		guardShield = nil,
 		attacks = { lastSequence = 0 },
 		character = player.Character,
@@ -289,7 +290,13 @@ local function publishRuntime(player: Player, runtime: CombatRuntime, now: numbe
 	end
 	player:SetAttribute("ShieldStrength", state.strength)
 	player:SetAttribute("MaxShieldStrength", state.capacity)
-	player:SetAttribute("KnockbackImmune", now < runtime.immunityUntil)
+	if runtime.immunity and now >= runtime.immunity.expiresAt then
+		runtime.immunity = nil
+		if runtime.character then
+			KnockbackImmunity.Clear(runtime.character)
+		end
+	end
+	player:SetAttribute("KnockbackImmune", runtime.immunity ~= nil)
 end
 
 local function refreshRuntime(player: Player, now: number): CombatRuntime
@@ -552,6 +559,7 @@ local function sendImpact(
 	nextHitId += 1
 	local hitId = nextHitId
 	local reaction: Types.CombatReaction = {
+		move = swing.move,
 		hitId = hitId,
 		character = targetCharacter,
 		launchVelocity = launchVelocity,
@@ -635,7 +643,12 @@ local function applySwordHit(
 	-- or any combat feedback can occur.
 	if pending and pending.request.sequence == sequence then
 		if
-			now >= getRuntime(target).immunityUntil and canReach(profile, attackerRoot, targetRoot)
+			KnockbackImmunity.CanHit(
+				getRuntime(target).immunity,
+				now,
+				attackerCharacter,
+				pending.request.previousSequence
+			) and canReach(profile, attackerRoot, targetRoot)
 		then
 			SwingAuthorization.QueueReport(runtime.attacks, selection, {
 				sequence = sequence,
@@ -665,7 +678,14 @@ local function applySwordHit(
 		return
 	end
 
-	if now < targetRuntime.immunityUntil then
+	if
+		not KnockbackImmunity.CanHit(
+			targetRuntime.immunity,
+			now,
+			attackerCharacter,
+			authorization.previousSequence
+		)
+	then
 		-- Two attackers can report before either sees the replicated deadline.
 		-- Only the losing attacker needs to resolve this otherwise valid contact.
 		reportHit:FireClient(player, attackerCharacter, sequence, targetCharacter)
@@ -718,20 +738,28 @@ local function applySwordHit(
 			selection.item.effectId,
 			false
 		)
-		launchVelocity = direction
-				* getNumber(profile.planarKnockback, 36, 0, 100)
-				* horizontalMultiplier
-			+ Vector3.yAxis * getNumber(profile.verticalKnockback, 48, 0, 100)
+		local reaction = CombatRuntimeConfiguration.swordReaction[authorization.move]
+		local planarSpeed = getNumber(profile.planarKnockback, 36, 0, 100) * reaction.planarScale
+		local lift = getNumber(profile.verticalKnockback, 48, 0, 100) * reaction.liftScale
+		launchVelocity = direction * planarSpeed * horizontalMultiplier + Vector3.yAxis * lift
 		controlSeconds = getNumber(profile.launchControlSeconds, 0.1, 0.05, 0.5)
+			* reaction.controlScale
+		-- Keep the safety timeout for a hit over a ledge or high in a jump.
 		maximumReactionSeconds = getNumber(profile.maximumReactionSeconds, 3.5, 0.1, 10)
 		landingRecoverySeconds = getNumber(profile.landingRecoverySeconds, 0.2, 0, 2)
+			* reaction.recoveryScale
 		airTrailSeconds = getNumber(profile.airTrailSeconds, 3.5, 0, 10)
 	end
 	local immunity = getNumber(Equipment.combat.knockbackImmunitySeconds, 0.65, 0, 5)
-	targetRuntime.immunityUntil = now + immunity
-	-- Give other attackers a deadline so a delayed flag update cannot extend
-	-- local immunity. The server still validates every report against os.clock.
-	targetCharacter:SetAttribute("KnockbackImmuneUntil", workspace:GetServerTimeNow() + immunity)
+	targetRuntime.immunity = KnockbackImmunity.Grant(
+		targetCharacter,
+		attackerCharacter,
+		player.UserId,
+		authorization,
+		blocked,
+		now,
+		immunity
+	)
 	-- The final paid block still slides and grants immunity even though its cost has
 	-- already removed protection. Publishing immediately prevents any extra free block.
 	publishRuntime(target, targetRuntime, now)
@@ -811,10 +839,12 @@ local function clearAffectedCharacter(player: Player, character: Model)
 		CombatState.ClearEffects(runtime.accounting, now)
 		CombatState.ReleaseGuard(runtime.accounting, now, nil, true)
 		SwingAuthorization.Clear(runtime.attacks)
+		runtime.immunity = nil
+		player:SetAttribute("KnockbackImmune", false)
 		restoreMovement(runtime)
 	end
 	clearEffectAttributes(character)
-	character:SetAttribute("KnockbackImmuneUntil", nil)
+	KnockbackImmunity.Clear(character)
 	character:SetAttribute("ShieldGuarding", false)
 	clearShieldBubble(character)
 end
@@ -850,6 +880,7 @@ local function onCharacterAdded(player: Player, character: Model)
 	character:SetAttribute("GuardRejectedSequence", 0)
 	character:SetAttribute("SwingLocked", false)
 	clearEffectAttributes(character)
+	KnockbackImmunity.Clear(character)
 	playerLifetime.characterTrove:Add(function()
 		clearAffectedCharacter(player, character)
 		clearShieldBubble(character)

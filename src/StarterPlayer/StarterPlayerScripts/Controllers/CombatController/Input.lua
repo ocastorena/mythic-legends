@@ -959,7 +959,13 @@ function Input.Start()
 		local gripToHitbox = previousGrip:ToObjectSpace(hitbox.CFrame)
 		local previousPoses = MeleeHitbox.NewPoses()
 		local currentPoses = MeleeHitbox.NewPoses()
-		MeleeHitbox.Capture(previousPoses, character, reported, glanced)
+		MeleeHitbox.Capture(
+			previousPoses,
+			character,
+			reported,
+			glanced,
+			attackRequest.previousSequence
+		)
 
 		local function closeContactWindow()
 			contact:Clean()
@@ -991,7 +997,13 @@ function Input.Start()
 				track:AdjustSpeed(swordSpeed)
 			end
 			local currentGrip = selection.primaryPart.CFrame
-			MeleeHitbox.Capture(currentPoses, character, reported, glanced)
+			MeleeHitbox.Capture(
+				currentPoses,
+				character,
+				reported,
+				glanced,
+				attackRequest.previousSequence
+			)
 			if not markers and currentTime >= startTime then
 				started = true
 			end
@@ -1119,7 +1131,8 @@ function Input.Start()
 			)
 		end
 		-- The owner begins the full reaction only after the paired hold ends.
-		if not HitFreeze.Hold(characterTrove, character, react) then
+		local pause = HitFreeze.Duration(payload.move, blocked)
+		if not HitFreeze.Hold(characterTrove, character, pause, react) then
 			react()
 		end
 	end

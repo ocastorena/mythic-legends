@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local CombatRuntime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local GuardFeedback = require(script.Parent.GuardFeedback)
+local HitFreeze = require(script.Parent.HitFreeze)
 local guard = CombatRuntime.guard
 
 local ImpactBurst = {}
@@ -295,9 +296,9 @@ local function strike(
 			end
 		end
 	end
-	local hold = CombatRuntime.hitStop.durationSeconds / profile.durationSeconds
+	local hold = HitFreeze.Duration(move, false) / profile.durationSeconds
 	return function(t: number)
-		-- Every core holds for the same freeze. Only the visual release varies.
+		-- Release the bright core when the fighters resume moving.
 		local spread = 1 - (1 - math.min(1, t / hold)) ^ 3
 		local drift = math.clamp((t - hold) / (1 - hold), 0, 1)
 		local fade = math.max(0, 1 - (drift / 0.75) ^ 2)
@@ -336,7 +337,7 @@ local function clash(root: Attachment, scale: number, broken: boolean): (number)
 		stroke(151, 3.38, 0.23, if broken then SPARK else STRIKE),
 		stroke(232, 3.97, 0.35, if broken then FRACTURE else STRIKE),
 	}
-	local pause = CombatRuntime.hitStop.durationSeconds
+	local pause = CombatRuntime.hitStop.blockSeconds
 	local finished = false
 	return function(seconds: number)
 		if finished then

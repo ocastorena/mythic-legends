@@ -812,6 +812,7 @@ export type CombatHitReport = {
 export type CombatReactionType = "Launch" | "ShieldSlide"
 
 export type CombatReaction = {
+	move: SwordMove,
 	hitId: number,
 	character: Model,
 	launchVelocity: Vector3,

@@ -360,7 +360,7 @@ for immunity returns `(character, sequence, targetCharacter)` only to the attack
 The optional `contact` is a cosmetic hint containing the contacted part and an offset in
 units of its local half-size. It cannot establish contact, change the target or influence
 any eligibility, guard, immunity or launch calculation.
-`Reaction` includes the target character,
+`Reaction` includes the target character and server-authorized `move`,
 and the receiving client rejects reactions for a replaced character.
 
 `SetShieldGuard` carries `{ action, sequence, character }`. `action` is `Begin`, `Raised`,
@@ -563,7 +563,10 @@ the attacker and expires with the swing. Server distance, line of sight and elig
 still use the state at report receipt.
 
 Each accepted launch or block publishes the target character's `KnockbackImmuneUntil` in
-`Workspace:GetServerTimeNow()` time. Aim skips immune players. The blade still tests their
+`Workspace:GetServerTimeNow()` time. Aim skips immune players. After an unblocked opener
+or sweep the character also publishes `KnockbackFollowUpUserId`, `KnockbackFollowUpSequence`
+and `KnockbackFollowUpAt`. The attacking client may sample the target as eligible at that
+time only when its current cut links to that exact swing. Otherwise it still tests immune
 bodies and active bubbles for a local glance using the same geometry and sight rules. A glance
 plays once per opponent per swing, without a report, contact tap or hit-stop. It leaves the
 target eligible for a later sample after immunity expires. Never interpolate an immune pose
@@ -621,7 +624,7 @@ Before accepting a `HitReport`, the server verifies:
 - Both characters satisfy the Arena-only rule for that weapon.
 - The swing sequence matches the attacker's latest server-authorized activation and this
   target user ID has not already been claimed on that swing.
-- The authorization has not expired and the target is not temporarily knockback-immune.
+- The authorization has not expired and the target is eligible under the immunity rule below.
 - The reported characters are within the weapon's configured reach plus a bounded server-tolerance
   distance.
 
@@ -635,6 +638,20 @@ for a block. It resolves the launch or slide, applies eligible elemental effects
 temporary knockback immunity, relays the reaction to the target client and broadcasts the
 confirmed impact. Each hit, including any Dark restoration, resolves once. The server
 never applies health damage.
+
+`KnockbackImmunity` stores the current target's monotonic deadline. Only an unblocked opener
+or sweep records the attacking character, accepted sequence and a minimum interval of
+`CombatRuntime.swordChain.rehitSeconds` (120 ms). Before immunity expires, only that
+character's immediately linked swing can hit the target after this interval.
+`SwingAuthorization` validates the predecessor and carries it into the accepted swing.
+The server checks immunity both when queuing a report and on activation. Each accepted hit
+replaces the window. A block or finisher clears the exception. Character cleanup and expiry
+remove the window and its replicated hints.
+
+`CombatRuntime.swordReaction` scales the equipped sword's planar speed, lift, initial
+push duration and landing recovery per authorized move. Air and Light still modify only
+horizontal speed. The opener and sweep use low lifts so real support still controls Earth
+and landing input. The finisher uses the full profile. Shield slides use the Shield profile.
 
 The server keeps only a finite, bounded offset on a direct R15 body part of the
 target or its Shield bubble. It checks queued hints again at activation. A body hint is
@@ -781,9 +798,8 @@ connected-player launch behavior still needs multiplayer verification with appro
   restore lost speed or redirect a rebound. Steering stops at ground support or landing braking
   and shares the launch's replacement and cleanup lifetime. Shield slides bypass it entirely.
   No additional input remote, capture rule or server-side hit calculation is involved.
-- Temporary knockback immunity starts after an accepted hit and rejects further accepted weapon
-  knockback hits until its configured duration ends. It does not disable or counteract normal
-  player-body collisions, and those contacts do not grant or refresh immunity.
+- Temporary knockback immunity protects against other attackers and unlinked hits. It
+  leaves player-body collisions unchanged. Those contacts cannot grant or refresh immunity.
 - `ImmunityFeedback` uses the replicated deadline to drive one occluded outline per avatar.
   The outline follows the visible reaction rig, yields to the initial impact flash, then
   returns to the live character if the pose ends first. Late replication never restarts the
@@ -822,7 +838,8 @@ connected-player launch behavior still needs multiplayer verification with appro
   Reduce Motion keeps a short, narrow edge only. Tune the arc in `CombatRuntime.bladeTrail`.
   The trail can play on a miss and never reports contact.
 - On a confirmed hit or block, `HitFreeze` holds each owner's movement and animation for
-  `CombatRuntime.hitStop.durationSeconds` (50 ms). The attacker uses the matching swing's
+  the accepted cut's `pauseSeconds` (2, 3 or 4 frames at 60 Hz) or `hitStop.blockSeconds`
+  (50 ms) on any block. The attacker uses the matching swing's
   `Impact`. The defender uses the matching `Reaction` and starts the full launch or slide
   on release. A trade gives the incoming reaction priority. Other clients hold only the
   displayed pose. Impact sounds, bursts and camera feedback start on confirmation.
@@ -841,7 +858,8 @@ connected-player launch behavior still needs multiplayer verification with appro
   contact onto the visible shell. Missing parts fall back to the torso or guard effect.
   The opener flashes diagonally downward with a compact recoil. The sweep sends parallel
   streaks across the target as the shoulders twist. The finisher opens the chest under
-  a rising fan of sparks. These poses blend into the same flight with unchanged facing.
+  a rising fan of sparks. All three preserve facing. The two short recoils settle
+  feet first without the finisher's full body lean.
   The white core holds through the hit pause. Nearby overlapping hits keep the cut
   with fewer sparks, and unrecognized moves use a radial burst. Tune the release and
   overlap in `CombatRuntime.swordImpact`.
@@ -920,8 +938,10 @@ connected-player launch behavior still needs multiplayer verification with appro
   phase. Launch motion and dust continue during the handoff. The interrupted swing's
   replicated lock and its eventual release cannot cancel the airborne pose.
   [LaunchAnimation](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/LaunchAnimation.lua)
-  waits for vertical motion accompanied by launch control or sufficient speed along the
-  authorized launch direction. This separates a launch from an ordinary jump, even if a
+  times the short recoil from release, since replication can skip a low arc entirely.
+  A settled remote on a supported floor can release its pose without a landing sound.
+  The finisher waits for vertical motion accompanied by launch control or sufficient
+  speed along the authorized launch direction. This separates it from a jump, even if a
   remote update first arrives on descent. During replication gaps the flinch relaxes.
   The pose catches up using projected forward travel without counting time twice.
   [ReactionPose](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/ReactionPose.lua)
@@ -941,7 +961,9 @@ connected-player launch behavior still needs multiplayer verification with appro
   action can interrupt that blend. Low dust puffs alternate behind the boots with
   distance traveled on anchored support. Observers see fewer puffs. Reduce Motion
   softens the recoil and skips the dust. Shield slides never emit a flight trail.
-- A tapered ribbon and distance-spaced smoke follow the observed flight. The smoke
+- The finisher's observed takeoff starts the camera lead, air rush, tapered ribbon and
+  distance-spaced smoke. Ordinary opener and sweep recoils skip these cues and their
+  light landings skip the dust and thud. A hard drop still gets landing feedback. Smoke
   fades when the camera looks along the launch path. The first supported descent or
   matching local landing signal over a fixed floor ends the trail. Hard landings fan
   out along the ground using the last travel heading. Small puffs follow the skid
@@ -957,8 +979,9 @@ connected-player launch behavior still needs multiplayer verification with appro
   uses vertical speed and gravity to predict up to 160 ms of descent. A fixed floor within
   that range opens a local input window. Only observed support after simulation starts
   recovery. The pre-brake descent speed distinguishes hard impacts from short drops.
-  Small rebounds against the same floor keep the timer running. A 120 ms settling interval
-  fits inside the hard landing's 200 ms recovery. Short drops initially recover in 100 ms.
+  Small rebounds against the same floor keep the timer running. Hard landings require
+  at least 120 ms of settling. On level ground the opener and sweep have 30 and 40 ms of
+  recovery. A finisher recovers in 200 ms on a hard landing or 100 ms on a short drop.
   Recheck support before standing the avatar upright and returning held movement to the
   Humanoid. Loss of support, replacement and timeout discard buffered intent. Never move the
   character onto a lower floor. `CombatRuntime.landing` owns the thresholds and input window.

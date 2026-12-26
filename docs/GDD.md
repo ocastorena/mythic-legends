@@ -462,8 +462,8 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
 - Left mouse down, a right-trigger press or a short mobile playfield tap starts one swing.
   Holding the trigger does not repeat attacks. Touch input waits for lift to distinguish
   a tap from a camera drag. Long presses, pinches, drags and taps on UI controls do not attack.
-- All three sword attacks play at 1.5× speed. Guard recovery and the 50 ms impact
-  pause are independent of playback speed.
+- All three sword attacks play at 1.5× speed. Guard recovery and impact pauses are
+  independent of playback speed.
 - The opener draws quickly and cuts diagonally down toward the shield side.
   On both mobile and desktop, the upper body can turn
   slightly toward a nearby opponent in clear view ahead, even if they are guarding.
@@ -472,7 +472,10 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
 - A second press reverses into a roughly 140° horizontal sweep from the shield side
   to the sword side. A third press cuts diagonally upward from there.
   Players can turn between cuts and continue after a miss
-  or block. Each swing resolves independently against normal immunity.
+  or block. Each cut needs fresh blade contact. The opener knocks the defender back a
+  short step, the sweep gives a stronger stagger, and the rising finisher delivers the
+  full launch. The defender can move or raise a Shield between cuts once recovered.
+  At the edge of reach the attacker may need to step forward to keep connecting.
 - Queue one new press at a time. Each follow-up can start 0.33 to 1.20 seconds after the
   previous cut starts. Misses can blend into the next cut once the blade clears its
   arc. Hits and blocks finish their animation and hit-stop first. Guard, Arena exit or
@@ -493,8 +496,11 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   resolve independently. A Shield protects its wearer. Solid scenery still blocks the sword.
   Merely approaching another player without swinging cannot produce a hit.
 - Attacks produce immediate local swing and contact feedback. A confirmed hit applies one knockback
-  reaction and temporary knockback immunity, with no health damage. Immunity prevents further
-  accepted weapon-knockback hits for its configured duration; normal body collisions still apply.
+  reaction and temporary knockback immunity, with no health damage. During the initial
+  0.65-second immunity, only the same attacker's very next linked cut can connect, and
+  only after 0.12 seconds from an unblocked opener or sweep. A missed link cannot be
+  skipped. Blocks and finishers protect against all sword hits for the full interval.
+  Normal body collisions still apply.
 - A launched player keeps the direction they faced at impact through the landing skid.
   The body leans with the hit and recovers feet first. Steering changes only the flight
   path. Normal turning resumes with movement control.
@@ -510,8 +516,10 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   The input window opens about 0.16 seconds before touchdown and stays open through
   the landing. Earlier taps during flight are ignored. A new launch or loss of
   ground support cancels the previous landing input.
-- Short drops have a light landing and 0.10 seconds of recovery. Hard landings have a
-  deeper crouch, more dust, a stronger thud and 0.20 seconds of recovery including the skid.
+- On level ground the opener and sweep recover in 0.03 and 0.04 seconds after the
+  defender touches down. A hard fall from a ledge needs at least 0.12 seconds to settle.
+  The finisher retains 0.10 seconds of recovery on a short drop and 0.20 seconds on a
+  hard landing, with a deeper crouch, more dust and a stronger thud through the skid.
   Held movement resumes through the standard controls when recovery ends, subject to guard
   and elemental restrictions. The usual cooldown and guard rules still apply.
   Normal jumps and blocked Shield slides skip this launch recovery.
@@ -519,10 +527,12 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   character. It pulses gently and fades as protection ends. Reduce Motion keeps the outline
   steady before the fade. A blade crossing an immune opponent shows two pale streaks to the
   attacker, without a hit pause, impact sound, or loss of a Shield charge.
-- Every confirmed hit or Shield block freezes both fighters' movement and pose for 50 ms.
-  Impact feedback starts immediately. The normal launch or slide starts after the freeze.
-  A crowded swing can pause the attacker twice with a moving frame between pauses. Each
-  defender gets the full 50 ms. Misses and immunity glances never freeze either player.
+- Confirmed hits freeze both fighters' movement and pose for about 33 ms on the opener,
+  50 ms on the sweep and 67 ms on the finisher. Shield blocks always pause for 50 ms.
+  Impact feedback starts immediately. Movement from the hit starts after the freeze.
+  A crowded swing can pause the attacker twice with a moving frame between pauses.
+  Each defender gets the full pause for their contact. Misses and immunity glances never
+  freeze either player.
   Guard, Shield recovery, immunity and cooldown clocks continue throughout.
 - Cosmetic effects never change capture progress, hit eligibility, immunity, or rewards.
 

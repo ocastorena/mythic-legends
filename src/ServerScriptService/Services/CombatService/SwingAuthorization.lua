@@ -12,6 +12,7 @@ local SwingAuthorization = {}
 
 export type Swing = {
 	sequence: number,
+	previousSequence: number?,
 	move: Types.SwordMove,
 	selection: LoadoutUtil.Selection,
 	expiresAt: number,
@@ -142,6 +143,7 @@ function SwingAuthorization.TryStart(
 		return false
 	end
 	local swing = SwingAuthorization.new(request.sequence, selection, now + reportLifetime)
+	swing.previousSequence = request.previousSequence
 	swing.move = move
 	if swing.move == "Opener" or swing.move == "Sweep" then
 		swing.openedAt = now

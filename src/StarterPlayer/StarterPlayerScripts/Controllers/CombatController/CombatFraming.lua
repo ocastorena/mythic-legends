@@ -32,7 +32,7 @@ function CombatFraming.Contact(state: State, opponent: Model, blocked: boolean, 
 	local hold = if blocked then tuning.blockHoldSeconds else tuning.hitHoldSeconds
 	if
 		state.opponent
-		and state.age < runtime.hitStop.durationSeconds
+		and state.age < tuning.contactGroupSeconds
 		and not defending
 		and (state.defending or hold <= state.hold)
 	then

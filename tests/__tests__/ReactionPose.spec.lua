@@ -42,35 +42,38 @@ describe("Launch reaction", function()
 		local down, across, up = recoil("Opener"), recoil("Sweep"), recoil("Finisher")
 		expect(down.LookVector.Y < across.LookVector.Y and up.LookVector.Y > 0).toBe(true)
 		expect(down.UpVector.X > 0 and across.UpVector.X < 0).toBe(true)
-		expect(recoil(nil)).toBe(down)
-		expect(recoil("invalid")).toBe(down)
+		expect(recoil(nil)).toBe(up)
+		expect(recoil("invalid")).toBe(up)
 	end)
 
-	it("keeps the head facing forward as each recoil joins the same throw", function()
-		local common = ReactionPose.Airborne(0.23)
-		for _, move in moves do
-			for _, phase in { 0.06, 0.13, 0.20, 0.22999 } do
-				local first, thrown, blend, bank = ReactionPose.Airborne(phase, move)
-				local _, _, expectedBlend, expectedBank = ReactionPose.Airborne(phase)
-				expect(bank).toBe(expectedBank)
-				expect(blend).toBe(expectedBlend)
-				expect(thrown).toBe(common)
-				local waist = first.Waist:Lerp(thrown.Waist, blend)
-				local neck = first.Neck:Lerp(thrown.Neck, blend)
-				for i = 0, 7 do
-					local axis = CFrame.Angles(0, i * math.pi / 4, 0).RightVector
-					local lean = ReactionPose.Lean(CFrame.identity, axis, bank)
-					expect((lean * waist * neck).LookVector.Z < 0).toBe(true)
-				end
+	it("keeps the first two recoils compact and levels both boots before landing", function()
+		local _, _, _, opener = ReactionPose.Airborne(0.25, "Opener")
+		local _, _, _, sweep = ReactionPose.Airborne(0.25, "Sweep")
+		expect(opener > 0 and opener < sweep and sweep < 20).toBe(true)
+		local shortCuts: { SharedTypes.SwordMove } = { "Opener", "Sweep" }
+		for _, move in shortCuts do
+			local _, plant, finish, bank = ReactionPose.Airborne(1, move)
+			expect(finish).toBe(1)
+			expect(bank).toBe(0)
+			for _, side in { "Left", "Right" } do
+				local boot = plant[side .. "Hip"] * plant[side .. "Knee"] * plant[side .. "Ankle"]
+				expect(boot.UpVector.Y).toBeCloseTo(1, 5)
+			end
+			local lastBlend, lastBank = 0, 20
+			for _, phase in { 0.25, 0.4, 0.65, 0.9, 1 } do
+				local _, target, blend, lean = ReactionPose.Airborne(phase, move)
+				expect(target).toBe(plant)
+				expect(blend >= lastBlend and lean <= lastBank and lean >= 0).toBe(true)
+				lastBlend, lastBank = blend, lean
 			end
 		end
 	end)
 
-	it("opens sharply, holds the thrown silhouette and reaches before touchdown", function()
-		local _, _, _, start = ReactionPose.Airborne(0)
-		local _, _, _, release = ReactionPose.Airborne(0.23)
-		local _, _, _, apex = ReactionPose.Airborne(0.55)
-		local _, reach, blend, landing = ReactionPose.Airborne(1)
+	it("opens sharply on the finisher and reaches before touchdown", function()
+		local _, _, _, start = ReactionPose.Airborne(0, "Finisher")
+		local _, _, _, release = ReactionPose.Airborne(0.23, "Finisher")
+		local _, _, _, apex = ReactionPose.Airborne(0.55, "Finisher")
+		local _, reach, blend, landing = ReactionPose.Airborne(1, "Finisher")
 		expect(start).toBe(0)
 		expect(release > 45 and apex >= release and apex < 90).toBe(true)
 		expect(landing < release and blend == 1).toBe(true)
@@ -79,8 +82,8 @@ describe("Launch reaction", function()
 
 	it("connects the torso, boots and blade across the airborne keys", function()
 		for _, phase in { 0.23, 0.70 } do
-			local _, before, t, bank = ReactionPose.Airborne(phase - 0.00001)
-			local after, _, u, nextBank = ReactionPose.Airborne(phase)
+			local _, before, t, bank = ReactionPose.Airborne(phase - 0.00001, "Finisher")
+			local after, _, u, nextBank = ReactionPose.Airborne(phase, "Finisher")
 			expect(t).toBeCloseTo(1, 4)
 			expect(u).toBeCloseTo(0, 4)
 			expect(bank).toBeCloseTo(nextBank, 4)
@@ -96,15 +99,17 @@ describe("Launch reaction", function()
 		for i = 0, 7 do
 			local push = CFrame.Angles(0, i * math.pi / 4, 0) * facing.LookVector
 			local axis = -push:Cross(Vector3.yAxis)
-			for _, phase in { 0, 0.23, 0.56, 0.70, 0.85, 1 } do
-				local first, second, t, bank = ReactionPose.Airborne(phase)
-				local pose = ReactionPose.Lean(facing, axis, bank)
-				local flat = pose.LookVector * Vector3.new(1, 0, 1)
-				expect(flat.Unit:Dot(facing.LookVector)).toBeCloseTo(1, 5)
-				expect(pose.UpVector:Dot(push)).toBeCloseTo(math.sin(math.rad(bank)), 5)
-				local waist = first.Waist:Lerp(second.Waist, t)
-				local neck = first.Neck:Lerp(second.Neck, t)
-				expect((pose * waist * neck).LookVector:Dot(facing.LookVector) > 0).toBe(true)
+			for _, move in moves do
+				for _, phase in { 0, 0.06, 0.13, 0.2, 0.23, 0.56, 0.70, 0.85, 1 } do
+					local first, second, t, bank = ReactionPose.Airborne(phase, move)
+					local pose = ReactionPose.Lean(facing, axis, bank)
+					local flat = pose.LookVector * Vector3.new(1, 0, 1)
+					expect(flat.Unit:Dot(facing.LookVector)).toBeCloseTo(1, 5)
+					expect(pose.UpVector:Dot(push)).toBeCloseTo(math.sin(math.rad(bank)), 5)
+					local waist = first.Waist:Lerp(second.Waist, t)
+					local neck = first.Neck:Lerp(second.Neck, t)
+					expect((pose * waist * neck).LookVector:Dot(facing.LookVector) > 0).toBe(true)
+				end
 			end
 			local landed = ReactionPose.Lean(facing, axis, 0)
 			expect(landed.LookVector:Dot(facing.LookVector)).toBeCloseTo(1, 5)

@@ -336,7 +336,10 @@ function Knockback.Apply(
 			if not tookOff then
 				tookOff = velocity.Y >= TAKEOFF_SPEED or not hasGroundSupport(state, params)
 			end
-			if tookOff and not vectorForce.Parent then
+			-- A low recoil can be pinned under a ceiling or cross the entire
+			-- takeoff between samples. Once the pulse has ended, let observed
+			-- support start recovery even if we never saw upward velocity.
+			if not vectorForce.Parent then
 				local floor = fixedFloor(state, params, 0)
 				-- During a skid the root can change vertical direction
 				-- several times against the same floor. Only loss of support

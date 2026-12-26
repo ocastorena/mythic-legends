@@ -199,7 +199,8 @@ a Shield press must show the pending ring. An early release sends no guard reque
 through recovery must replace a queued swipe with one confirmed guard and lower on release.
 The counterattack trial taps during a voluntary Shield release. Expect one swing after
 the Shield finishes lowering and one confirmed hit from 4.5 studs.
-The steering trial drags the defender's thumbstick after a confirmed launch. The server
+For steering and landing, the attacker turns away for two misses and turns back for a
+confirmed finisher. The steering trial drags the defender's thumbstick after launch. The server
 must observe sideways travel with forward momentum while the defender is still airborne.
 The chain trial places the target 3.6 studs to the left and 2.6 studs ahead. A second tap
 75 ms after the first release must queue a horizontal swipe. The opener must miss and the
@@ -225,12 +226,15 @@ Wait for cleanup before saving. If Studio was interrupted, check for that script
 Run [StudioSwordMoves.lua](tools/StudioSwordMoves.lua) in the Edit mode Command Bar with
 the same landscape phone and network settings. Two clients check playback on all three
 cuts, including the opener's faster draw, and verify the Shield animation speeds.
-Turn after earlier cuts miss to isolate the sweep and finisher. Expect one reaction
-per hit, the same launch velocity for each cut and one charge per Shield block.
+Turn after earlier cuts miss to isolate the sweep and finisher. The next trial faces a
+stationary defender at four studs throughout the chain. Expect three distinct confirmed
+hits, two short recoils followed by a full launch, and no Shield charge spent. The runner
+checks the velocity and recovery of each cut. Each Shield block costs one charge.
 Jump facing away from a defender at 4 studs and attack, both as an opener and as a
 linked sweep. The jump must keep its normal arc. Landing must cause no contact report,
 impact, reaction, pause or Shield cost.
-Both owners must pause for the same 50 ms, allowing for frame timing. The trial measures
+Both owners must pause for about 33/50/67 ms across the three unblocked cuts and 50 ms
+for a block, allowing for frame timing. The trial measures
 root and hand drift, checks that launch or slide begins after release, and rejects pauses
 on a miss.
 Set `gamepadTrial` to `true` in the Command Bar copy to exercise the controller attack and

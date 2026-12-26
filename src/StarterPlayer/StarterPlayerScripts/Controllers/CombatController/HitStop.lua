@@ -23,14 +23,16 @@ function HitStop.Bind(
 )
 	local scope = owner:Extend()
 	local confirmed: { [number]: boolean } = {}
-	local count, played = 0, 0
+	-- A single arc can connect with a body and a Shield on different frames.
+	local pauses: { number } = {}
+	local played = 0
 	local resumePosition: number? = nil
 	local speed = track.Speed
 	local waitUntil: number? = nil
 	local resolved = false
 	local listenUntil = recoveryEnd + tuning.maxWaitSeconds
 
-	scope:Connect(PresentationBus.GetEvent(), function(action, character, swing, userId)
+	scope:Connect(PresentationBus.GetEvent(), function(action, character, swing, userId, detail)
 		if
 			(action ~= "SwingImpact" and action ~= "ImmuneContact")
 			or swing ~= sequence
@@ -41,8 +43,12 @@ function HitStop.Bind(
 		if character and reported[userId] == character then
 			confirmed[userId] = true
 			resolved = true
-			if action == "SwingImpact" and count < tuning.maxPauses then
-				count += 1
+			if
+				action == "SwingImpact"
+				and type(detail) == "number"
+				and #pauses < tuning.maxPauses
+			then
+				table.insert(pauses, detail)
 			end
 		end
 	end)
@@ -59,7 +65,7 @@ function HitStop.Bind(
 		end
 		if HitFreeze.Receiving(attacker) or Knockback.Phase(attacker) then
 			-- In a trade the incoming hit already froze us. Never brake its launch.
-			played = count
+			played = #pauses
 			return
 		end
 		if HitFreeze.Active(attacker) then
@@ -69,10 +75,10 @@ function HitStop.Bind(
 		-- resumes blade sampling at its held position. Leave one moving frame
 		-- between confirmations that arrived together.
 		if
-			played < count
+			played < #pauses
 			and (not track.IsPlaying or (track.TimePosition ~= resumePosition and track.Speed > 0))
 		then
-			if HitFreeze.Hold(scope, attacker, nil) then
+			if HitFreeze.Hold(scope, attacker, pauses[played + 1], nil) then
 				played += 1
 				resumePosition = track.TimePosition
 				return

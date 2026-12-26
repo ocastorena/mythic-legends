@@ -211,7 +211,7 @@ function VFX.Start()
 		if slide then
 			-- Hold the guard through hit stop even if the last charge has
 			-- already started the live avatar's lowering animation.
-			local resumeAt = os.clock() + CombatRuntime.hitStop.durationSeconds
+			local resumeAt = os.clock() + CombatRuntime.hitStop.blockSeconds
 			local origin = root.Position
 			local scuff = LaunchDust.StartSlide(
 				lifetime,
@@ -254,6 +254,7 @@ function VFX.Start()
 			return
 		end
 		local flight = LaunchAnimation.new(planar, Motion.IsReduced(), move)
+		local short = flight.move ~= "Finisher"
 		ReactionPose.Bind(scope, character, humanoid, root, nil, false, flight)
 		local elapsed = 0
 		local previous = root.Position
@@ -295,12 +296,12 @@ function VFX.Start()
 
 			local velocity = root.AssemblyLinearVelocity
 			local step = dt
-			if not localTarget then
+			if not localTarget and not short then
 				step, velocity =
 					LaunchAnimation.ObserveStep(flight, dt, root.Position - previous, velocity)
 				previous = root.Position
 			end
-			if not trail and state.hardLanding == nil then
+			if not short and not trail and state.hardLanding == nil then
 				if not LaunchAnimation.HasLift(flight, velocity, humanoid.PlatformStand) then
 					if elapsed > timing.takeoffTimeoutSeconds then
 						finish()
@@ -318,6 +319,7 @@ function VFX.Start()
 			local floor: RaycastResult? = nil
 			if
 				velocity.Y < 0
+				or (short and elapsed >= timing.recoilSeconds)
 				or flight.descentSpeed > 2
 				or state.hardLanding ~= nil
 				or landedAt
@@ -374,7 +376,7 @@ function VFX.Start()
 				if stopTrail then
 					stopTrail()
 				end
-				if not supported then
+				if not supported or (short and not flight.hardLanding) then
 					return
 				end
 				skid = LaunchDust.Land(
@@ -454,6 +456,7 @@ function VFX.Start()
 			then Players:GetPlayerByUserId(payload.attackerUserId)
 			else nil
 		local blocked = payload.blocked == true
+		local pause = HitFreeze.Duration(payload.move, blocked)
 		-- Resolve once in this viewer's pose. Do not drag the burst or sound
 		-- along with the limb when the defender launches.
 		local contact = SwordContact.Validate(character, payload.contact, blocked)
@@ -466,7 +469,7 @@ function VFX.Start()
 				character,
 				payload.sequence,
 				payload.targetUserId,
-				blocked
+				pause
 			)
 		end
 		local diameter = payload.exhaustedBubbleSize
@@ -506,10 +509,10 @@ function VFX.Start()
 		-- Owners pause their own physics. Show the held pose on other clients
 		-- immediately, without waiting for a round trip of movement replication.
 		if target ~= localPlayer then
-			HitFreeze.Pose(lifetime, character)
+			HitFreeze.Pose(lifetime, character, pause)
 		end
 		if attacker and attacker ~= localPlayer and attacker.Character then
-			HitFreeze.Pose(lifetime, attacker.Character)
+			HitFreeze.Pose(lifetime, attacker.Character, pause)
 		end
 		local duration = payload.airTrailSeconds
 		if slide then
@@ -524,7 +527,7 @@ function VFX.Start()
 				payload.move
 			)
 		elseif type(duration) == "number" then
-			schedule(CombatRuntime.hitStop.durationSeconds, function()
+			schedule(pause, function()
 				if target and target.Character == character and lastHits[character] == hitId then
 					startReaction(
 						character,

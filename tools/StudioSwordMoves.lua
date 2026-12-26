@@ -188,12 +188,14 @@ local function watchFreeze()
 				channel:FireServer("Error", "Reaction did not follow a freeze release")
 				return
 			end
-			local position = body.Position
+			-- A setup hit can end in less than half a stud. Check actual
+			-- horizontal travel before the next pause can move the body.
+			local z = body.Position.Z
 			local deadline = os.clock() + 0.5
 			repeat
 				step:Wait()
-			until (body.Position - position).Magnitude > 0.5 or os.clock() > deadline
-			if (body.Position - position).Magnitude > 0.5 then
+			until z - body.Position.Z > 0.06 or not child.Parent or os.clock() > deadline
+			if z - body.Position.Z > 0.06 then
 				channel:FireServer("Moved", child.Name)
 			end
 		end
@@ -262,19 +264,24 @@ local function attack(target: Player, move: string, offset: Vector3, jumping: bo
 	end
 	if jumping then
 		jumpAttack(character, body)
-	elseif move == "Finisher" then
-		-- Face away through both contact windows. Only the third cut can connect.
+	elseif move == "Finisher" or move == "Combo" then
+		-- The combo stays facing the same defender through all three cuts.
 		pressAttack()
 		task.wait(0.075)
 		pressAttack()
 		settled(function()
 			return #moves >= 2
 		end, "No accepted sweep")
-		-- Queue the finisher before turning so the tap duration cannot delay it.
+		-- Queue the finisher before any turn so the tap duration cannot delay it.
 		pressAttack()
-		local sweepEnd = runtime.swordChain.sweepEndSeconds / runtime.swordPlaybackSpeed
-		task.wait(math.max(0, playback[2].startedAt + sweepEnd + 0.02 - os.clock()))
-		body.CFrame = CFrame.new(body.Position)
+		if move == "Finisher" then
+			local sweepEnd = runtime.swordChain.sweepEndSeconds / runtime.swordPlaybackSpeed
+			task.wait(math.max(0, playback[2].startedAt + sweepEnd + 0.02 - os.clock()))
+			body.CFrame = CFrame.new(body.Position)
+		end
+		settled(function()
+			return #moves >= 3
+		end, "No accepted finisher")
 	else
 		pressAttack()
 	end
@@ -282,7 +289,7 @@ local function attack(target: Player, move: string, offset: Vector3, jumping: bo
 	task.wait(1.45)
 	verifyPlayback()
 	local cadence = ""
-	if move == "Finisher" then
+	if move == "Finisher" or move == "Combo" then
 		for i = 2, 3 do
 			local interval = playback[i].startedAt - playback[i - 1].startedAt
 			cadence ..= string.format("  %.0f ms", interval * 1000)
@@ -367,7 +374,7 @@ local function run()
 	local hits, reactions = {}, {}
 	local freezes: { [Player]: number } = {}
 	type Release = { seconds: number, frames: number, drift: number, handDrift: number }
-	local releases: { [Player]: Release } = {}
+	local releases: { [Player]: { Release } } = {}
 	local movement: { string } = {}
 	channel.OnServerEvent:Connect(function(player, event, value, last, intervals)
 		if event == "Error" then
@@ -385,7 +392,8 @@ local function run()
 		elseif event == "Freeze" then
 			freezes[player] = (freezes[player] or 0) + 1
 		elseif event == "Release" then
-			releases[player] = value
+			releases[player] = releases[player] or {}
+			table.insert(releases[player], value)
 		elseif event == "Moved" and player == ready[2] then
 			table.insert(movement, value)
 		end
@@ -425,8 +433,12 @@ local function run()
 	end)
 
 	local results = { string.format("Attacker ping %.0f ms", attacker:GetNetworkPing() * 1000) }
-	local seconds = require(storage.Shared.Configurations.CombatRuntime).hitStop.durationSeconds
-	assert(seconds == 0.05, "Expected a shared 50 ms freeze")
+	local runtime = require(storage.Shared.Configurations.CombatRuntime)
+	local sword = require(storage.Shared.Configurations.Equipment).profiles.wooden_sword
+	local lift = assert(sword.verticalKnockback, "Missing sword lift")
+	local planar = assert(sword.planarKnockback, "Missing sword knockback")
+	local control = assert(sword.launchControlSeconds, "Missing sword launch duration")
+	local recovery = assert(sword.landingRecoverySeconds, "Missing sword landing duration")
 	type Trial = {
 		move: string,
 		distance: number,
@@ -439,6 +451,7 @@ local function run()
 		{ move = "Opener", distance = 4, away = false, hits = 1 },
 		{ move = "Sweep", distance = 4, away = true, hits = 1 },
 		{ move = "Finisher", distance = 4, away = true, hits = 1 },
+		{ move = "Combo", distance = 4, away = false, hits = 3 },
 		-- Leave room for the forward hand. This checks a clear miss, not maximum reach.
 		{ move = "Opener", distance = 10, away = false, hits = 0 },
 		-- A nearby fighter behind the attacker must be safe on landing, even under guard.
@@ -484,7 +497,7 @@ local function run()
 			task.wait()
 			assert(not failure, failure or "")
 		until accepted ~= nil
-		local expected = if trial.move == "Finisher" then "Opener/Sweep/Finisher"
+		local expected = if trial.move == "Finisher" or trial.move == "Combo" then "Opener/Sweep/Finisher"
 			elseif trial.move == "Sweep" then "Opener/Sweep" else "Opener"
 		local summary = string.format(
 			"%s at %.1f (%s)  %d starts  %d reports  %d impacts  %d reactions  %d charges",
@@ -498,26 +511,17 @@ local function run()
 			strength(defender)
 		)
 		table.insert(results, summary .. cadence)
-		assert(accepted == expected and #starts == #string.split(expected, "/"), summary)
+		local order = string.split(expected, "/")
+		assert(accepted == expected and #starts == #order, summary)
 		assert(starts[#starts].sequence == sequence, summary)
 		for i = 2, #starts do
 			assert(starts[i].previousSequence == starts[i - 1].sequence, summary)
 		end
-		assert(#hits == trial.hits and #reactions == trial.hits, summary)
+		assert(#reports == trial.hits and #hits == trial.hits and #reactions == trial.hits, summary)
 		for _, player in { attacker, defender } do
 			local role = if player == attacker then "Attacker" else "Defender"
 			assert((freezes[player] or 0) == trial.hits, role .. " freeze count. " .. summary)
-			if trial.hits == 1 then
-				local pause = assert(releases[player], role .. " still frozen. " .. summary)
-				local measured = string.format(
-					"%s %.1f ms, %d frames, root %.3f, hand %.3f",
-					role, pause.seconds * 1000, pause.frames, pause.drift, pause.handDrift
-				)
-				-- Simulated clients can cross the deadline between frames.
-				assert(pause.seconds >= seconds - 0.01 and pause.seconds < seconds + 0.06, measured)
-				assert(pause.frames >= 1 and pause.drift < 0.1 and pause.handDrift < 0.1, measured)
-				results[#results] ..= string.format("  %s %.1f ms (%d frames)", role, pause.seconds * 1000, pause.frames)
-			end
+			assert(#(releases[player] or {}) == trial.hits, role .. " still frozen. " .. summary)
 		end
 		assert(#movement == trial.hits, "Post-freeze movement count. " .. summary)
 		if trial.guard then
@@ -525,27 +529,49 @@ local function run()
 			blocks += trial.hits
 		end
 		assert(strength(attacker) == 3 and strength(defender) == 3 - blocks, summary)
-		assert(#reports == trial.hits, summary)
-		if trial.hits == 1 then
-			local hit, reaction = hits[1], reactions[1]
+		for i, hit in hits do
+			-- Isolated hits always come from the last input. In the combo
+			-- each input must earn its own report, reaction and pair of pauses.
+			local cut = #starts - trial.hits + i
+			local move, reaction = hit.move, reactions[i]
+			assert(move == order[cut] and reaction.move == move, summary)
+			local tuning = runtime.swordReaction[move]
 			local blocked = trial.guard == true
-			assert(reports[1].sequence == sequence and hit.move == trial.move, summary)
-			assert(movement[1] == (if blocked then "ShieldGroundSlide" else "CombatLaunchForce"), summary)
+			assert(reports[i].sequence == starts[cut].sequence, summary)
+			assert(movement[i] == (if blocked then "ShieldGroundSlide" else "CombatLaunchForce"), summary)
 			assert(
-				hit.sequence == sequence and hit.hitId == reaction.hitId
+				hit.sequence == reports[i].sequence and hit.hitId == reaction.hitId
+					and (i == 1 or hit.hitId > hits[i - 1].hitId)
 					and hit.targetUserId == defender.UserId and hit.targetCharacter == character
 					and reaction.character == character and hit.blocked == blocked,
 				summary
 			)
 			local velocity = if blocked then Vector3.new(0, 0, -(28 + 4 * blocks))
-				else Vector3.new(0, 48, -36)
+				else Vector3.new(0, lift * tuning.liftScale, -planar * tuning.planarScale)
+			if not blocked then
+				assert(math.abs(reaction.controlSeconds - control * tuning.controlScale) < 0.001, summary)
+				assert(math.abs(reaction.landingRecoverySeconds - recovery * tuning.recoveryScale) < 0.001, summary)
+			end
 			assert(
 				reaction.reactionType == (if blocked then "ShieldSlide" else "Launch")
 					and (reaction.launchVelocity - velocity).Magnitude < 0.15
 					and reaction.launchVelocity == hit.launchVelocity,
 				summary .. "  Unexpected velocity " .. tostring(reaction.launchVelocity)
 			)
-			results[#results] ..= "  " .. reaction.reactionType .. " " .. tostring(hit.launchVelocity)
+			results[#results] ..= "  " .. move .. " " .. reaction.reactionType .. " " .. tostring(hit.launchVelocity)
+			local seconds = if blocked then runtime.hitStop.blockSeconds else tuning.pauseSeconds
+			for _, player in { attacker, defender } do
+				local role = if player == attacker then "Attacker" else "Defender"
+				local pause = releases[player][i]
+				local measured = string.format(
+					"%s %s %.1f ms (expected %.1f), %d frames, root %.3f, hand %.3f",
+					role, move, pause.seconds * 1000, seconds * 1000, pause.frames, pause.drift, pause.handDrift
+				)
+				-- Simulated clients can cross the deadline between frames.
+				assert(pause.seconds >= seconds - 0.01 and pause.seconds < seconds + 0.06, measured)
+				assert(pause.frames >= 1 and pause.drift < 0.1 and pause.handDrift < 0.1, measured)
+				results[#results] ..= string.format("  %s %.1f ms (%d frames)", role, pause.seconds * 1000, pause.frames)
+			end
 		end
 	end
 	return table.concat(results, "\n")

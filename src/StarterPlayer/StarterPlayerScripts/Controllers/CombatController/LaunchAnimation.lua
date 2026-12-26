@@ -27,7 +27,7 @@ export type Flight = {
 
 function LaunchAnimation.new(planar: Vector3, reduced: boolean, move: unknown?): Flight
 	return {
-		move = if move == "Sweep" or move == "Finisher" then move else "Opener",
+		move = if move == "Opener" or move == "Sweep" then move else "Finisher",
 		axis = -planar.Unit:Cross(Vector3.yAxis),
 		planar = planar,
 		airTime = 0,
@@ -90,6 +90,12 @@ function LaunchAnimation.Advance(
 	-- The controller brakes before impact. The contact frame alone looks
 	-- like a short drop even after a full-speed launch.
 	flight.descentSpeed = math.max(flight.descentSpeed, -verticalSpeed)
+	-- A short flinch starts on release. Remote interpolation can skip its
+	-- entire lift, so don't estimate its progress from walking distance.
+	if flight.move ~= "Finisher" then
+		flight.phase = math.min(1, flight.airTime / timing.recoilSeconds)
+		return
+	end
 	local phase = flight.airTime / timing.turnSeconds
 	-- Unfold sooner over a raised floor. Never unwind if the floor drops away.
 	if clearance and verticalSpeed < 0 and gravity > 0 then
@@ -112,10 +118,18 @@ function LaunchAnimation.TouchDown(
 	if flight.landed then
 		return false
 	end
-	if
-		confirmedHard == nil and (floorY == nil or flight.descentSpeed <= 2 or verticalSpeed > 2)
-	then
-		return false
+	if confirmedHard == nil then
+		if floorY == nil or verticalSpeed > 2 then
+			return false
+		end
+		-- Replication can skip the entire low arc. Once the flinch has
+		-- played, a stationary defender on a floor can release the pose.
+		local settled = flight.move ~= "Finisher"
+			and flight.phase == 1
+			and math.abs(verticalSpeed) <= 2
+		if flight.descentSpeed <= 2 and not settled then
+			return false
+		end
 	end
 	flight.landed = true
 	flight.hardLanding = if confirmedHard ~= nil

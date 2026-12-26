@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local CombatAudio =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.CombatAudio)
+local HitFreeze = require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.HitFreeze)
 local config = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 local SharedTypes = require(ReplicatedStorage.Shared.Types)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
@@ -50,16 +51,29 @@ describe("Combat audio", function()
 	end)
 
 	it("strikes immediately and lets the finisher ring and shards follow hit stop", function()
-		local cues = config.impactAudio
-		for _, layers in { cues.finisherHit, cues.exhausted } do
+		for _, blocked in { false, true } do
+			local seconds = HitFreeze.Duration("Finisher", blocked)
+			local layers = if blocked
+				then config.impactAudio.exhausted
+				else config.impactAudio.finisherHit
 			expect(layers[1].delaySeconds or 0).toBe(0)
 			local accent = false
 			for _, layer in layers do
-				if layer.delaySeconds == config.hitStop.durationSeconds then
+				if layer.delaySeconds == seconds then
 					accent = true
 				end
 			end
 			expect(accent).toBe(true)
+		end
+	end)
+
+	it("builds hit-stop across the chain while keeping every block equally short", function()
+		local previous = 0
+		for _, move in moves do
+			local seconds = HitFreeze.Duration(move, false)
+			expect(seconds > previous and seconds < config.swordChain.rehitSeconds).toBe(true)
+			expect(HitFreeze.Duration(move, true)).toBe(config.hitStop.blockSeconds)
+			previous = seconds
 		end
 	end)
 

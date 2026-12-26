@@ -61,7 +61,7 @@ SWEEP.RightHip = rot(17, -15, 21)
 SWEEP.RightKnee = rot(-39, 0, 0)
 
 -- The rising finish lifts the chest and opens both arms while the boots
--- lag below the hips. All three reactions flow into the same throw.
+-- lag below the hips.
 local FINISHER = table.clone(RECOIL)
 FINISHER.Waist = rot(14, 8, -8)
 FINISHER.Neck = rot(5, -7, 4)
@@ -73,7 +73,24 @@ FINISHER.LeftHip = rot(8, 5, -14)
 FINISHER.LeftKnee = rot(-32, 0, 0)
 FINISHER.RightHip = rot(-24, -8, 12)
 
-local RECOIL_BY_MOVE = { Opener = RECOIL, Sweep = SWEEP, Finisher = FINISHER }
+-- Regain balance over a leading shield-side foot. Counter the shin at each
+-- ankle so both soles are level before the short recoil reaches the floor.
+local BALANCE: Key = {
+	Root = CFrame.identity,
+	Waist = rot(-13, -8, -3),
+	Neck = rot(7, 7, 3),
+	LeftShoulder = rot(38, 2, -24),
+	RightShoulder = rot(-25, -12, 34),
+	LeftElbow = rot(46, 0, 0),
+	RightElbow = rot(49, 0, 0),
+	RightWrist = rot(6, -18, -14),
+	LeftHip = rot(0, 10, -14) * rot(31, 0, 0),
+	RightHip = rot(0, -18, 14) * rot(4, 0, 0),
+	LeftKnee = rot(-35, 0, 0),
+	RightKnee = rot(-35, 0, 0),
+	LeftAnkle = rot(4, 0, 14),
+	RightAnkle = rot(31, 0, -14),
+}
 
 local THROWN: Key = {
 	Waist = rot(10, -14, 12),
@@ -149,16 +166,24 @@ local function ease(t: number): number
 	return a * a * (3 - 2 * a)
 end
 
--- Pose and bank share one observation. The chest snaps open on release,
--- hangs through the apex, then rolls toward a split, feet-first catch.
+-- Pose and bank share one observation. Keep the first two cuts readable
+-- through the lift, then bring the feet under the hips before touchdown.
 function ReactionPose.Airborne(
 	phase: number,
-	move: SharedTypes.SwordMove?
+	move: SharedTypes.SwordMove
 ): (Key, Key, number, number)
+	if move ~= "Finisher" then
+		local settle = ease((phase - 0.25) / 0.75)
+		local lean = ease(phase / 0.25) * (1 - settle)
+		if move == "Sweep" then
+			return SWEEP, BALANCE, settle, 16 * lean
+		end
+		return RECOIL, BALANCE, settle, 9 * lean
+	end
+	-- Only the finisher opens into a full throw and split, feet-first catch.
 	if phase < 0.23 then
-		local recoil = RECOIL_BY_MOVE[move or "Opener"]
 		local snap = ease((phase - 0.085) / 0.145)
-		return recoil, THROWN, snap, 57 * ease(phase / 0.23)
+		return FINISHER, THROWN, snap, 57 * ease(phase / 0.23)
 	elseif phase < 0.70 then
 		local fold = ease((phase - 0.34) / 0.36)
 		return THROWN, TUCK, fold, 57 + 13 * ease((phase - 0.23) / 0.47)
@@ -319,6 +344,7 @@ function ReactionPose.Bind(
 	local elapsed = 0
 	local touchdown: number? = nil
 	local rising: number? = nil
+	local riseSeconds = timing.riseSeconds
 
 	local upright = LaunchMotion.Facing(root.CFrame)
 	local compression = 0
@@ -364,14 +390,28 @@ function ReactionPose.Bind(
 					stop()
 					return
 				end
-				first, second = contactPose, LAND
-				blend, weight, compression = ReactionPose.LandingWeights(flight.hardLanding, age)
+				first = contactPose
+				if flight.move ~= "Finisher" and not flight.hardLanding then
+					-- Finish a shortened reach from the displayed pose. The boots
+					-- already meet the floor on a normal low hit, so skip the skid.
+					second = BALANCE
+					riseSeconds = timing.compressSeconds
+					local recovery = defaults.landingRecoverySeconds
+						* runtime.swordReaction[flight.move].recoveryScale
+					blend = if recovery > 0 then ease(age / recovery) else 1
+					weight = 1
+					compression = 0.12 * blend
+				else
+					second = LAND
+					blend, weight, compression =
+						ReactionPose.LandingWeights(flight.hardLanding, age)
+				end
 				bank = contactBank * (1 - blend)
 				if not rising and ((ready and blend == 1) or age > 0.75) then
 					rising = elapsed
 				end
 				if rising then
-					local remaining = 1 - ease((elapsed - rising) / timing.riseSeconds)
+					local remaining = 1 - ease((elapsed - rising) / riseSeconds)
 					weight *= remaining
 					compression *= remaining
 				end
@@ -459,13 +499,13 @@ function ReactionPose.Bind(
 				position = Vector3.new(position.X, y, position.Z)
 			end
 			if rising then
-				local release = ease((elapsed - rising) / timing.riseSeconds)
+				local release = ease((elapsed - rising) / riseSeconds)
 				rotation = rotation:Lerp(root.CFrame.Rotation, release)
 				position = position:Lerp(root.Position, release)
 			end
 		end
 		rig.root.CFrame = CFrame.new(position) * rotation
-		if rising and elapsed - rising >= timing.riseSeconds then
+		if rising and elapsed - rising >= riseSeconds then
 			stop()
 		end
 	end)

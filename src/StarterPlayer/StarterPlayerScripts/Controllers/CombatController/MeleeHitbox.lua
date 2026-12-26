@@ -49,13 +49,27 @@ function MeleeHitbox.IsCloser(candidate: Contact, best: Contact?): boolean
 	return candidate.userId < best.userId
 end
 
-local function isImmune(character: Model, serverTime: number): boolean
+function MeleeHitbox.IsEligible(
+	character: Model,
+	serverTime: number,
+	attackerUserId: number?,
+	previousSequence: number?
+): boolean
+	if character:GetAttribute("CombatReady") ~= true then
+		return false
+	end
 	local deadline = character:GetAttribute("KnockbackImmuneUntil")
-	return type(deadline) == "number" and serverTime < deadline
-end
-
-function MeleeHitbox.IsEligible(character: Model, serverTime: number): boolean
-	return character:GetAttribute("CombatReady") == true and not isImmune(character, serverTime)
+	if type(deadline) ~= "number" or serverTime >= deadline then
+		return true
+	end
+	-- Only a linked blade sample has a predecessor. Opener aim never uses this hint.
+	local readyAt = character:GetAttribute("KnockbackFollowUpAt")
+	return previousSequence ~= nil
+		and attackerUserId ~= nil
+		and character:GetAttribute("KnockbackFollowUpUserId") == attackerUserId
+		and character:GetAttribute("KnockbackFollowUpSequence") == previousSequence
+		and type(readyAt) == "number"
+		and serverTime >= readyAt
 end
 
 function MeleeHitbox.NewPoses(): Poses
@@ -84,7 +98,8 @@ function MeleeHitbox.Capture(
 	poses: Poses,
 	character: Model,
 	reported: { [number]: Model },
-	glanced: { [Model]: boolean }
+	glanced: { [Model]: boolean },
+	previousSequence: number?
 )
 	poses.origin = character:GetPivot().Position
 	table.clear(poses.parts)
@@ -102,7 +117,14 @@ function MeleeHitbox.Capture(
 		then
 			continue
 		end
-		if isImmune(model, serverTime) then
+		if
+			not MeleeHitbox.IsEligible(
+				model,
+				serverTime,
+				Players.LocalPlayer.UserId,
+				previousSequence
+			)
+		then
 			if glanced[model] then
 				continue
 			end

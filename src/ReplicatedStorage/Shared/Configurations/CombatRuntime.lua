@@ -5,7 +5,40 @@
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 local SharedTypes = require(script.Parent.Parent.Types)
 local SWORD_PLAYBACK_SPEED = 1.5
-local HIT_STOP_SECONDS = 0.05
+local BLOCK_PAUSE_SECONDS = 0.05
+
+-- Scale the equipped sword's launch. The two short lifts keep real floor
+-- contact, while the last cut uses the weapon's full displacement.
+type SwordReaction = {
+	read planarScale: number,
+	read liftScale: number,
+	read controlScale: number,
+	read recoveryScale: number,
+	read pauseSeconds: number,
+}
+local swordReaction: { [SharedTypes.SwordMove]: SwordReaction } = {
+	Opener = {
+		planarScale = 0.07,
+		liftScale = 0.15,
+		controlScale = 0.8,
+		recoveryScale = 0.15,
+		pauseSeconds = 2 / 60,
+	},
+	Sweep = {
+		planarScale = 0.10,
+		liftScale = 0.19,
+		controlScale = 0.8,
+		recoveryScale = 0.2,
+		pauseSeconds = 3 / 60,
+	},
+	Finisher = {
+		planarScale = 1,
+		liftScale = 1,
+		controlScale = 1,
+		recoveryScale = 1,
+		pauseSeconds = 4 / 60,
+	},
+}
 
 export type ContactCue = "hit" | "sweepHit" | "finisherHit" | "block" | "exhausted"
 export type CameraKick = ContactCue | "land"
@@ -80,7 +113,7 @@ local impactAudio: { [ImpactCue]: { AudioLayer } } = {
 	finisherHit = {
 		layer(nil, 0.218, 0.57, 0.41, 0.98),
 		layer(PUNCH, 0.016, 0.36, 0.47, 0.85),
-		layer(RING, 0.029, 0.47, 0.26, 1.72, HIT_STOP_SECONDS),
+		layer(RING, 0.029, 0.47, 0.26, 1.72, swordReaction.Finisher.pauseSeconds),
 	},
 	block = {
 		layer(CLANG, 0, 0.36, 0.25, 1.55),
@@ -89,7 +122,7 @@ local impactAudio: { [ImpactCue]: { AudioLayer } } = {
 	},
 	exhausted = {
 		layer(CLANG, 0, 0.41, 0.30, 0.9),
-		layer(SHATTER, 0.167, 0.744, 0.61, 1.35, HIT_STOP_SECONDS),
+		layer(SHATTER, 0.167, 0.744, 0.61, 1.35, BLOCK_PAUSE_SECONDS),
 		layer(PUNCH, 0.016, 0.277, 0.34, 0.82),
 	},
 	-- Magic Zoom Up and Body Fall Thud 1
@@ -130,6 +163,8 @@ return FreezeUtil.DeepFreeze({
 	-- Each follow-up requires a new press after the preceding swing starts.
 	swordChain = {
 		followUpSeconds = 0.33,
+		-- Prevent a delayed report and the next cut from landing together.
+		rehitSeconds = 0.12,
 		expiresSeconds = 1.2,
 		-- Early requests still wait for the full interval before acceptance.
 		earlyArrivalSeconds = 0.15,
@@ -143,7 +178,8 @@ return FreezeUtil.DeepFreeze({
 	},
 	-- Keep nearby fights readable without masking the local player's swing.
 	observerImpact = { volumeScale = 0.35, burstScale = 0.6 },
-	-- The strike opens during the shared pause. These are visual lifetimes only.
+	swordReaction = swordReaction,
+	-- The strike opens during the move's pause. These are visual lifetimes only.
 	swordImpact = {
 		Opener = {
 			reachStuds = 3.6,
@@ -186,6 +222,7 @@ return FreezeUtil.DeepFreeze({
 	launchAnimation = {
 		takeoffTimeoutSeconds = 2,
 		turnSeconds = 0.54,
+		recoilSeconds = 0.15,
 		lookAheadStuds = 18,
 		compressSeconds = 0.075,
 		riseSeconds = 0.18,
@@ -193,7 +230,7 @@ return FreezeUtil.DeepFreeze({
 	-- Both owners pause equally on hits and blocks. Further targets still
 	-- receive their own pause after the attacker's stutter budget is spent.
 	hitStop = {
-		durationSeconds = HIT_STOP_SECONDS,
+		blockSeconds = BLOCK_PAUSE_SECONDS,
 		maxPauses = 2,
 		followThroughSpeed = 0.4,
 		maxWaitSeconds = 0.22,
@@ -219,6 +256,7 @@ return FreezeUtil.DeepFreeze({
 		},
 		framing = {
 			hitHoldSeconds = 1.05,
+			contactGroupSeconds = 0.05,
 			blockHoldSeconds = 0.42,
 			returnSeconds = 0.48,
 			responseSeconds = 0.075,

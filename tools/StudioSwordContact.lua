@@ -14,6 +14,10 @@ local storage = game:GetService("ReplicatedStorage")
 local combat = storage:WaitForChild("Network"):WaitForChild("Combat")
 local step = game:GetService("RunService").PostSimulation
 
+local function needsFinisher(motion: string): boolean
+	return motion == "Steer" or motion:sub(1, 4) == "Land"
+end
+
 local function root(player: Player): BasePart?
 	local model = player.Character
 	local part = model and model:FindFirstChild("HumanoidRootPart")
@@ -283,6 +287,7 @@ local function swing(target: Player, offset: Vector3, motion: string, expectedHi
 	end
 
 	local hits = 0
+	local confirmedMove: string? = nil
 	local observed = false
 	local defender = assert(target.Character, "Missing target character")
 	local rim = defender:FindFirstChild("KnockbackImmunity")
@@ -305,6 +310,7 @@ local function swing(target: Player, offset: Vector3, motion: string, expectedHi
 			and not info.blocked
 		then
 			hits += 1
+			confirmedMove = info.move
 		end
 	end)
 	local touch = (input:CreateVirtualInput() :: unknown) :: TouchInput
@@ -317,7 +323,20 @@ local function swing(target: Player, offset: Vector3, motion: string, expectedHi
 		touch:SendTouch(1, Enum.UserInputState.End, point)
 		return os.clock()
 	end
-	if motion == "Counter" then
+	if needsFinisher(motion) then
+		-- Keep the defender still through two misses. Only the full launch
+		-- should trigger steering, the descent input or the raised floor test.
+		local body = assert(root(player), "Missing attacker")
+		local facing = body.CFrame.Rotation
+		local duration = assert(sword.swingDurationSeconds, "Missing swing duration")
+		body.CFrame *= CFrame.Angles(0, math.pi, 0)
+		for _ = 1, 2 do
+			tap()
+			task.wait(duration)
+		end
+		body.CFrame = CFrame.new(body.Position) * facing
+		tap()
+	elseif motion == "Counter" then
 		local button = player.PlayerGui.CombatActionGui.CombatActions.SecondaryShieldButton
 		local center = button.AbsolutePosition + button.AbsoluteSize / 2
 		local character = assert(player.Character, "Missing guard character")
@@ -415,6 +434,9 @@ local function swing(target: Player, offset: Vector3, motion: string, expectedHi
 	monitor:Disconnect()
 	firstTouch:Disconnect()
 	assert(touched, "No touch delivered. Select a phone in the device simulator")
+	if needsFinisher(motion) then
+		assert(hits == 1 and confirmedMove == "Finisher", "Expected only the finisher to connect")
+	end
 	assert(observed == (hits > 0), "Immunity outline did not match confirmed hits")
 	assert(not rim.Enabled, "Immunity outline remained after recovery")
 	return hits
@@ -500,6 +522,7 @@ local function run()
 	local opener: number? = nil
 	local openerYaw = 0
 	local followUp: number? = nil
+	local finisher: number? = nil
 	local reportedSequence: number? = nil
 	local start = combat:WaitForChild("StartAttack") :: RemoteEvent
 	local report = combat:WaitForChild("ReportHit") :: RemoteEvent
@@ -514,8 +537,10 @@ local function run()
 			if starts == 1 then
 				opener = request.sequence
 				openerYaw = request.aimYaw or 0
-			elseif opener and request.previousSequence == opener then
+			elseif starts == 2 and opener and request.previousSequence == opener then
 				followUp = request.sequence
+			elseif starts == 3 and followUp and request.previousSequence == followUp then
+				finisher = request.sequence
 			end
 		else
 			defenderSwings += 1
@@ -603,7 +628,7 @@ local function run()
 		starts, reports, feedback, shooter = 0, 0, nil, attacker
 		defenderSwings, defenderGuards, landingResult = 0, 0, nil
 		guardStarts = 0
-		opener, followUp, reportedSequence = nil, nil, nil
+		opener, followUp, finisher, reportedSequence = nil, nil, nil, nil
 		local character = assert(attacker.Character, "Attacker left the trial")
 		local accepted = false
 		local lock = character:GetAttributeChangedSignal("SwingLocked"):Connect(function()
@@ -613,7 +638,7 @@ local function run()
 		end)
 		local steered = false
 		local defender = assert(root(target), "Missing defender root")
-		if trial.motion == "Steer" or landingTrial then
+		if needsFinisher(trial.motion) then
 			channel:FireClient(target, nil, Vector3.zero, trial.motion)
 		end
 		channel:FireClient(attacker, target, offset, trial.motion, trial.hits)
@@ -631,6 +656,7 @@ local function run()
 		local expectedStarts = if trial.motion == "Drag"
 			then 0
 			elseif trial.motion == "Chain" then 2
+			elseif needsFinisher(trial.motion) then 3
 			else 1
 		local summary = string.format(
 			"%d %s %.1f studs  Starts %d  Reports %d  Hits %d",
@@ -651,7 +677,9 @@ local function run()
 		assert(defenderSwings == (if landingAttack then 1 else 0), "Unexpected defender swing count")
 		local landingGuard = trial.motion == "LandGuard" or trial.motion == "LandPriority"
 		assert(defenderGuards == (if landingGuard then 1 else 0), "Unexpected defender guard count")
-		if trial.motion == "Chain" then
+		if needsFinisher(trial.motion) then
+			assert(finisher and reportedSequence == finisher, "Missing linked finisher report")
+		elseif trial.motion == "Chain" then
 			assert(openerYaw == 0, "Wide target pulled the opener outside its aim cone")
 			assert(
 				followUp and reportedSequence == followUp,

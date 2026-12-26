@@ -7,12 +7,18 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
-local duration =
-	require(ReplicatedStorage.Shared.Configurations.CombatRuntime).hitStop.durationSeconds
+local runtime = require(ReplicatedStorage.Shared.Configurations.CombatRuntime)
 
 local HitFreeze = {}
 type Hold = { character: Model, receiving: boolean, cancel: () -> () }
 local current: Hold? = nil
+
+function HitFreeze.Duration(move: unknown, blocked: boolean): number
+	if not blocked and (move == "Opener" or move == "Sweep" or move == "Finisher") then
+		return runtime.swordReaction[move].pauseSeconds
+	end
+	return runtime.hitStop.blockSeconds
+end
 
 function HitFreeze.Active(character: Model): boolean
 	return current ~= nil and current.character == character
@@ -45,13 +51,13 @@ end
 
 -- Choose the nearest frame boundary. Otherwise a 49.9 ms sample can hold
 -- for a fourth frame at 60 Hz. Limit rounding on slower devices.
-local function releaseDue(deadline: number, dt: number): boolean
+local function releaseDue(deadline: number, dt: number, duration: number): boolean
 	return deadline - os.clock() <= math.min(dt * 0.5, duration / 8)
 end
 
 -- Hold the last displayed pose, including procedural joints and locomotion.
 -- Never pause a remote Animator or apply a constraint to somebody else's root.
-function HitFreeze.Pose(owner: Trove.Trove, character: Model)
+function HitFreeze.Pose(owner: Trove.Trove, character: Model, duration: number)
 	local scope = owner:Extend()
 	local pose: { [Motor6D | AnimationConstraint]: CFrame } = {}
 	for _, joint in character:GetDescendants() do
@@ -61,7 +67,7 @@ function HitFreeze.Pose(owner: Trove.Trove, character: Model)
 	end
 	local deadline = os.clock() + duration
 	scope:Connect(RunService.PreSimulation, function(dt: number)
-		if releaseDue(deadline, dt) or not character:IsDescendantOf(workspace) then
+		if releaseDue(deadline, dt, duration) or not character:IsDescendantOf(workspace) then
 			owner:Remove(scope)
 			return
 		end
@@ -75,7 +81,12 @@ end
 
 -- A received reaction takes priority over a simultaneous swing confirmation.
 -- The callback runs only on normal release, never on death, teardown or replacement.
-function HitFreeze.Hold(owner: Trove.Trove, character: Model, onRelease: (() -> ())?): boolean
+function HitFreeze.Hold(
+	owner: Trove.Trove,
+	character: Model,
+	duration: number,
+	onRelease: (() -> ())?
+): boolean
 	local previous = current
 	if previous then
 		if not onRelease then
@@ -123,7 +134,7 @@ function HitFreeze.Hold(owner: Trove.Trove, character: Model, onRelease: (() -> 
 	rotation.MaxTorque = math.huge
 	rotation.Parent = root
 	pauseAnimation(scope, humanoid)
-	HitFreeze.Pose(scope, character)
+	HitFreeze.Pose(scope, character, duration)
 	scope:Add(function()
 		if current ~= hold then
 			return
@@ -152,7 +163,7 @@ function HitFreeze.Hold(owner: Trove.Trove, character: Model, onRelease: (() -> 
 			or character ~= Players.LocalPlayer.Character
 		then
 			cancel()
-		elseif releaseDue(deadline, dt) then
+		elseif releaseDue(deadline, dt, duration) then
 			cancel()
 			if onRelease then
 				onRelease()

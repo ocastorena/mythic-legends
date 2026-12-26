@@ -7,8 +7,11 @@ local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatState = require(ServerScriptService.Services.CombatService.CombatState)
+local KnockbackImmunity = require(ServerScriptService.Services.CombatService.KnockbackImmunity)
 local SwingAuthorization = require(ServerScriptService.Services.CombatService.SwingAuthorization)
 local chain = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).swordChain
+local immunity =
+	require(ReplicatedStorage.Shared.Configurations.Equipment).combat.knockbackImmunitySeconds
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 describe("SwingAuthorization", function()
@@ -60,6 +63,95 @@ describe("SwingAuthorization", function()
 		end)
 		JestGlobals.afterEach(function()
 			character:Destroy()
+		end)
+
+		describe("same-target follow-ups", function()
+			local target: Model
+			local canHit = KnockbackImmunity.CanHit
+			local function grant(now: number, blocked: boolean): KnockbackImmunity.Window
+				return KnockbackImmunity.Grant(
+					target,
+					character,
+					17,
+					currentSwing(),
+					blocked,
+					now,
+					immunity
+				)
+			end
+			local function expectNoFollowUp()
+				expect(target:GetAttribute("KnockbackFollowUpUserId")).toBeNil()
+				expect(target:GetAttribute("KnockbackFollowUpSequence")).toBeNil()
+				expect(target:GetAttribute("KnockbackFollowUpAt")).toBeNil()
+			end
+
+			JestGlobals.beforeEach(function()
+				target = Instance.new("Model")
+				target.Parent = character
+			end)
+
+			it("admits three distinct contacts and protects the full launch", function()
+				local window: KnockbackImmunity.Window? = nil
+				local prior: number? = nil
+				for index, sequence in { 3, 7, 11 } do
+					local now = (index - 1) * ready
+					expect(attack(now, sequence, prior)).toBe(true)
+					local swing = currentSwing()
+					expect(claim(swing, sequence, equipped, 42, now)).toBe(true)
+					expect(canHit(window, now, character, swing.previousSequence)).toBe(true)
+					window = grant(now, false)
+					expect(claim(swing, sequence, equipped, 42, now)).toBe(false)
+					expect(canHit(window, now + ready, character, sequence)).toBe(index < 3)
+					prior = sequence
+				end
+				expectNoFollowUp()
+				expect(canHit(window, ready * 2 + immunity, character, nil)).toBe(true)
+			end)
+
+			it(
+				"protects against compressed contacts, new swings and different characters",
+				function()
+					local other = Instance.new("Model")
+					other.Parent = character
+					expect(attack(0, 1)).toBe(true)
+					local window = grant(0, false)
+					expect(target:GetAttribute("KnockbackFollowUpUserId")).toBe(17)
+					expect(target:GetAttribute("KnockbackFollowUpSequence")).toBe(1)
+					local readyAt = target:GetAttribute("KnockbackFollowUpAt")
+					local expiresAt = target:GetAttribute("KnockbackImmuneUntil")
+					assert(
+						type(readyAt) == "number" and type(expiresAt) == "number",
+						"Expected both follow-up and immunity deadlines"
+					)
+					expect(expiresAt - readyAt).toBeCloseTo(immunity - chain.rehitSeconds, 5)
+					expect(canHit(window, chain.rehitSeconds - 0.001, character, 1)).toBe(false)
+					expect(canHit(window, chain.rehitSeconds, character, 1)).toBe(true)
+					expect(canHit(window, ready, character, nil)).toBe(false)
+					expect(canHit(window, ready, character, 2)).toBe(false)
+					expect(canHit(window, immunity - 0.001, other, 1)).toBe(false)
+					expect(canHit(window, immunity, other, nil)).toBe(true)
+					KnockbackImmunity.Clear(target)
+					expectNoFollowUp()
+					expect(target:GetAttribute("KnockbackImmuneUntil")).toBeNil()
+				end
+			)
+
+			it("checks a queued cut again on activation and closes the link on block", function()
+				expect(attack(0, 1)).toBe(true)
+				local first = grant(0, false)
+				local early = ready - 0.05
+				expect(attack(early, 2, 1)).toBe(false)
+				local queued = assert(attacks.pending, "Expected a queued follow-up").request
+				expect(canHit(first, early, character, queued.previousSequence)).toBe(true)
+				SwingAuthorization.Advance(attacks, ready)
+				expect(attack(ready, queued.sequence, queued.previousSequence)).toBe(true)
+				expect(canHit(first, ready, character, currentSwing().previousSequence)).toBe(true)
+				local blocked = grant(ready, true)
+				expectNoFollowUp()
+				expect(canHit(blocked, ready * 2, character, 1)).toBe(false)
+				expect(canHit(blocked, ready * 2, character, 2)).toBe(false)
+				expect(canHit(blocked, ready + immunity, character, nil)).toBe(true)
+			end)
 		end)
 
 		it("chains after misses and requires normal recovery after the third cut", function()
