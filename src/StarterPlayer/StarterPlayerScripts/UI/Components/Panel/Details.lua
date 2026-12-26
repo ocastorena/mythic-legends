@@ -157,17 +157,13 @@ function Details.CreateDetails(config: DetailsConfig): Details
 	local elementIcon = Instance.new("ImageLabel")
 	elementIcon.Name = "ElementIcon"
 	elementIcon.Size = UDim2.fromOffset(24, 24)
-	elementIcon.BackgroundColor3 = accent
+	elementIcon.BackgroundColor3 = Theme.surface.scrim.color
 	elementIcon.BackgroundTransparency = 0
 	elementIcon.BorderSizePixel = 0
-	-- The design draws a dark glyph on a bright disc. This game's icons are full-colour
-	-- artwork rather than glyphs, so they are left untinted; the disc behind still carries
-	-- the identity colour the design asks the element mark to communicate.
 	elementIcon.ScaleType = Enum.ScaleType.Fit
 	elementIcon.LayoutOrder = 1
 	elementIcon.Parent = nameRow
-	Theme.Pill(elementIcon)
-	Theme.Padding(elementIcon, 5, 5, 5, 5)
+	Theme.Corner(elementIcon, 4)
 
 	local nameLabel = newLabel("NameLabel", nameRow)
 	nameLabel.Size = UDim2.new(1, -31, 1, 0)

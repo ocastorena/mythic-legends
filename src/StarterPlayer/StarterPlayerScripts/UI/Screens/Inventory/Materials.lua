@@ -11,10 +11,10 @@ local ButtonUtil = require(Ui.ButtonUtil)
 local CardList = require(Ui.Components.CardList)
 local Panel = require(Ui.Components.Panel)
 local Theme = require(Ui.Theme)
+local ElementIcon = require(Ui.Components.ElementIcon)
 local Gallery = require(script.Parent.Gallery)
 local OverflowMenu = require(script.Parent.OverflowMenu)
 local StackGallery = require(script.Parent.StackGallery)
-local Art = require(script.Parent.MaterialArt)
 local Details = require(script.Parent.MaterialDetails)
 local Quantity = require(script.Parent.MaterialQuantity)
 local MaterialStacks = require(script.Parent.MaterialStacks)
@@ -46,17 +46,15 @@ function Materials.Create(
 		decorate = function(card, _key, entry: MaterialStacks.Stack)
 			local meta = Definitions[entry.id]
 			local preview = card:FindFirstChild("2dPreview") :: ImageLabel
-			preview.Size = UDim2.fromScale(0.8, 0.78)
-			preview.Position = UDim2.fromScale(0.5, 0.46)
-			Art.Render(preview, meta.element, meta.thumbnail)
+			preview.Size = UDim2.fromScale(0.68, 0.65)
+			preview.Position = UDim2.fromScale(0.5, 0.41)
+			preview.Image = meta.thumbnail
+			if meta.element then
+				ElementIcon.Fallback(preview, meta.element, meta.element)
+			end
 			local badge = card:FindFirstChild("QuantityLabel") :: TextLabel
 			badge.Text = `×{Details.Number(entry.amount)}`
-			card:SetAttribute(
-				"RingColor",
-				if meta.element
-					then Theme.ElementColor(meta.element)
-					else Color3.fromHex(meta.guiColor)
-			)
+			card:SetAttribute("RingColor", Color3.fromHex(meta.guiColor))
 			Gallery.Highlight(card, false)
 		end,
 		onSelect = function(_key, entry)

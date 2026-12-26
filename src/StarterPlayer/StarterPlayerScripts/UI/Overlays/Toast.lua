@@ -6,6 +6,7 @@ local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
+local ElementIcon = require(script.Parent.Parent.Components.ElementIcon)
 local Motion = require(script.Parent.Parent.Motion)
 local MythlingThumbnailUtil = require(script.Parent.Parent.MythlingThumbnailUtil)
 local Theme = require(script.Parent.Parent:WaitForChild("Theme"))
@@ -23,6 +24,16 @@ local function Toast(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 	local portrait: ImageLabel
 	local rim: UIStroke
 	local stats: TextLabel
+	local element = scope:New("TextLabel")({
+		Name = "CaptureElement",
+		BackgroundTransparency = 1,
+		FontFace = Theme.font.extraBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextSize = 14,
+		Size = UDim2.fromOffset(70, 19),
+		Visible = false,
+	}) :: TextLabel
+	local setElement = ElementIcon.Bind(element)
 	local scale: UIScale
 	local showingWin = false
 	local generation = 0
@@ -67,10 +78,14 @@ local function Toast(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 		frame.Position = if notice and notice.kind == "Capacity"
 			then UDim2.new(0.5, 0, 1, -48)
 			else UDim2.new(0.5, 0, 0, if notice then 2 else 12)
+		element.Visible = false
 		if notice and notice.kind == "Winner" then
 			showingWin = true
 			duration = WIN_SECONDS
-			frame.Size = UDim2.fromOffset(254, 58)
+			local extra = if notice.element then 74 else 0
+			frame.Size = UDim2.fromOffset(254 + extra, 58)
+			setElement(notice.element, notice.element or "")
+			element.Visible = notice.element ~= nil
 			frame.BackgroundTransparency = 0.07
 			rim.Color = Theme.RarityColor(notice.rarity)
 			portrait.Visible = MythlingThumbnailUtil.Render(portrait, notice.thumbnail)
@@ -79,8 +94,9 @@ local function Toast(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 			label.Size = UDim2.new(1, -inset - 16, 0, 24)
 			label.TextXAlignment = Enum.TextXAlignment.Left
 			label.TextColor3 = Theme.accent.gold
-			stats.Position = UDim2.fromOffset(inset, 30)
-			stats.Size = UDim2.new(1, -inset - 16, 0, 19)
+			element.Position = UDim2.fromOffset(inset, 30)
+			stats.Position = UDim2.fromOffset(inset + extra, 30)
+			stats.Size = UDim2.new(1, -inset - extra - 16, 0, 19)
 			stats.Text = notice.stats
 		else
 			if notice then
@@ -182,6 +198,7 @@ local function Toast(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 		[scope.Children] = {
 			scale :: Instance,
 			portrait,
+			element,
 			stats,
 			label,
 			scope:New("UICorner")({ CornerRadius = UDim.new(1, 0) }),

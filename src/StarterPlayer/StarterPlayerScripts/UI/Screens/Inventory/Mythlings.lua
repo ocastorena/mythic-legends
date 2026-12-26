@@ -12,6 +12,7 @@ local Art = require(Config.Mythlings)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
+local ElementIcon = require(Ui.Components.ElementIcon)
 local Panel = require(Ui.Components.Panel)
 local ButtonUtil = require(Ui.ButtonUtil)
 local CardList = require(Ui.Components.CardList)
@@ -94,11 +95,17 @@ function Mythlings.Create(
 			card:SetAttribute("Rarity", rarity)
 			Panel.SetCellRing(card, rarity, false)
 			local preview = card:FindFirstChild("2dPreview") :: ImageLabel
+			if form then
+				preview.Size = UDim2.fromScale(0.84, 0.84)
+				preview.Position = UDim2.fromScale(0.55, 0.53)
+				ElementIcon.Badge(card, form.element)
+			end
 			if not Thumbnail.Render(preview, Details.Image(entry)) then
 				local fallback = Details.Label(card, "Form", 14, Theme.RarityColor(rarity))
-				fallback.Text = if form then `{form.element}\n{rarity}` else "Mythling"
+				fallback.Text = if form then form.element else "Mythling"
 				fallback.TextXAlignment = Enum.TextXAlignment.Center
-				fallback.Size = UDim2.new(1, 0, 1, -16)
+				fallback.Position = UDim2.fromOffset(0, 31)
+				fallback.Size = UDim2.new(1, 0, 1, -55)
 			end
 			local level = card:FindFirstChild("LevelBadge") :: TextLabel
 			level.Text = if entry.level then `Lv {entry.level}` else ""

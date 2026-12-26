@@ -400,7 +400,8 @@ serialized-state tests.
 
 The six normal Materials now have stable element-based IDs and matching Shrine output references;
 see the [catalogue contract](docs/TECHNICAL_DESIGN.md#launch-material-catalogue). Display names such as
-`Fire Material` are temporary and thumbnails are empty until the final names/icons are chosen.
+`Fire Material` are temporary. Each launch thumbnail uses the corresponding approved gemstone in
+[ElementVisuals](src/ReplicatedStorage/Shared/Configurations/ElementVisuals.lua).
 Each launch Material is configured to buy for 10 Gold, sell for 2 Gold, and stack to the shared
 100-unit limit. Metadata alone adds no purchase or sale action; the server-only Material
 sale/discard and Shop commands below consume these shared definitions.

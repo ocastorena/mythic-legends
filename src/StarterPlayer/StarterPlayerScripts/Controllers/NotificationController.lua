@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(script.Parent.Parent.Types)
 local Mythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
+local Forms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ToastBus =
 	require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("State"):WaitForChild("ToastBus"))
@@ -33,6 +34,7 @@ local function showCapture(result: CaptureResult)
 	end
 	if result.winnerUserId == Players.LocalPlayer.UserId then
 		local variant = result.variantId and form.variants[result.variantId]
+		local definition = Forms[result.typeId]
 		local stats = form.rarity
 		if type(result.level) == "number" and type(result.xp) == "number" then
 			stats = `{stats}  ·  Level {result.level}  ·  {result.xp} XP`
@@ -42,6 +44,7 @@ local function showCapture(result: CaptureResult)
 			message = `You caught {form.displayName}!`,
 			thumbnail = if variant then variant.thumbnail else nil,
 			rarity = form.rarity,
+			element = if definition then definition.element else nil,
 			stats = stats,
 		})
 	elseif result.winnerName then

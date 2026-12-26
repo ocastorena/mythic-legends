@@ -293,7 +293,7 @@ local function Stand(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenG
 		details.Art.Image = ""
 		details.RarityLabel.Text = ""
 		details.ElementIcon.Image = ""
-		details.ElementIcon.BackgroundColor3 = Theme.accent.gold
+		details.ElementIcon.Visible = false
 		for _, stat in ipairs(details.Stats) do
 			stat.Value.Text = "—"
 			stat.Label.Text = ""
@@ -364,13 +364,14 @@ local function Stand(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenG
 		local metadata = MythlingsMeta[data.typeId]
 		local materialId = metadata.production.materialId
 		local materialMeta = MaterialsMeta[materialId]
-		local tint = Color3.fromHex(materialMeta.guiColor)
+		local visual = Theme.Element(materialMeta.element)
+		local tint = if visual then visual.tint else Color3.fromHex(materialMeta.guiColor)
 
 		details.NameLabel.Text = metadata.displayName
 		details.Art.Image = metadata.variants[data.variantId].thumbnail
 		Panel.SetHeroRarity(details, metadata.rarity)
 		details.ElementIcon.Image = materialMeta.thumbnail
-		details.ElementIcon.BackgroundColor3 = tint
+		details.ElementIcon.Visible = materialMeta.thumbnail ~= ""
 
 		local status = productionStatus
 		details.Stats[1].Value.Text = if status then `{status.rate}/min` else "—"
@@ -501,7 +502,9 @@ local function Stand(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenG
 
 			loreModal.TitleLabel.Text = metadata.displayName
 			loreModal.IconDisc.Image = metadata.variants[data.variantId].thumbnail
-			loreModal.IconDisc.BackgroundColor3 = Color3.fromHex(materialMeta.guiColor)
+			loreModal.IconDisc.BackgroundColor3 = if materialMeta.element
+				then Theme.surface.cell.color
+				else Color3.fromHex(materialMeta.guiColor)
 			if loreModal.SubtitleLabel then
 				loreModal.SubtitleLabel.Text =
 					`{Theme.Tier(metadata.rarity)} · {materialMeta.displayName}`

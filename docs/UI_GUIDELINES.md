@@ -336,6 +336,17 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   acknowledge input immediately, but menus cannot present unconfirmed purchases or rewards as owned.
   Responsive combat presentation follows the exception in Technical Design.
 
+## Element artwork
+
+- Use the six full-color gemstone images and palettes in
+  [ElementVisuals](../src/ReplicatedStorage/Shared/Configurations/ElementVisuals.lua).
+  They match the design system 1.1 masters. Air uses white and silver. Keep the square canvas,
+  original orientation, transparent openings and white image tint. Avoid circular frames.
+- Use Core for accents, Shadow and Depth for shaded surfaces, Edge for lit edges and Tint
+  for element names on a dark field. Keep names readable while artwork loads.
+- Preserve portraits and gear previews. Show the gem beside the name or in a clear corner.
+  Keep rarity, selection, equipped status and category actions distinct. Starter gear has no gem.
+
 ## Category color and actions
 
 - Follow owned cards with one faint, non-interactive outline per free slot in Mythlings,

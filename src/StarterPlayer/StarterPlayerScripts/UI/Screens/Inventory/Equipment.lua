@@ -10,6 +10,7 @@ local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
+local ElementIcon = require(Ui.Components.ElementIcon)
 local Panel = require(Ui.Components.Panel)
 local hookClick = require(Ui.ButtonUtil).HookClick
 local Details = require(script.Parent.EquipmentDetails)
@@ -29,7 +30,14 @@ local function cardView(template: ImageButton, id: string, item: Item, equipped:
 	local preview = card:FindFirstChild("2dPreview") :: ImageLabel
 	Details.Art(preview, item)
 	local badge = card:FindFirstChild("Badge") :: TextLabel
-	badge.Text = if Details.IsStarter(item) then "Starter" else item.element or ""
+	if item.element then
+		badge.BackgroundColor3 = Theme.surface.scrim.color
+		badge.BackgroundTransparency = 0
+		local setElement = ElementIcon.Bind(badge)
+		setElement(item.element, item.element)
+	else
+		badge.Text = if Details.IsStarter(item) then "Starter" else ""
+	end
 	badge.Visible = badge.Text ~= ""
 	if equipped then
 		local check = label(card, "Equipped", "✓", 16, Theme.ink.onGreen)

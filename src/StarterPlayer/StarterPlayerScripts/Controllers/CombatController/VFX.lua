@@ -279,10 +279,13 @@ function VFX.Start()
 
 			local velocity = root.AssemblyLinearVelocity
 			local step = dt
+			-- Keep the last observed point while waiting for takeoff. The first
+			-- replicated step may already cover several smoke intervals.
+			local from = previous
+			previous = root.Position
 			if not localTarget and not short then
 				step, velocity =
-					LaunchAnimation.ObserveStep(flight, dt, root.Position - previous, velocity)
-				previous = root.Position
+					LaunchAnimation.ObserveStep(flight, dt, root.Position - from, velocity)
 			end
 			if not short and not trail and state.hardLanding == nil then
 				if not LaunchAnimation.HasLift(flight, velocity, humanoid.PlatformStand) then
@@ -292,7 +295,7 @@ function VFX.Start()
 					return
 				end
 				trail, stopTrail =
-					LaunchDust.Start(scope, root.Position, planar.Unit, involved, flight.reduced)
+					LaunchDust.Start(scope, from, planar.Unit, involved, flight.reduced)
 				play(scope, "launch", root, involved, hitId, nil)
 				if participant and participant == localPlayer.Character then
 					cameraCue("launch", planar.Unit, localTarget)

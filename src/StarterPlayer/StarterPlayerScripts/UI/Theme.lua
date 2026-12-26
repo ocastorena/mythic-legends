@@ -4,7 +4,9 @@
 -- Surface tokens pair color with transparency. Typography uses em multiples of a device root.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ElementVisuals = require(ReplicatedStorage.Shared.Configurations.ElementVisuals)
 local FreezeUtil = require(ReplicatedStorage.Shared.FreezeUtil)
+local Types = require(ReplicatedStorage.Shared.Types)
 local Theme = {}
 
 export type Surface = { color: Color3, transparency: number }
@@ -126,15 +128,6 @@ Theme.primordialCycle = {
 	hex("5cb8ff"),
 }
 
-Theme.element = {
-	Fire = hex("ff7a3c"),
-	Water = hex("4aa3ff"),
-	Earth = hex("8bce5a"),
-	Air = hex("b6e3ea"),
-	Light = hex("ffe07a"),
-	Dark = hex("9d6bd6"),
-}
-
 --- Rarity ring colour, falling back to Fabled for anything unrecognised. Takes either a
 --- design tier ("Divine") or a metadata rarity ("Legendary").
 function Theme.RarityColor(rarity: string?): Color3
@@ -146,10 +139,28 @@ function Theme.IsPrismatic(rarity: string?): boolean
 	return Theme.Tier(rarity) == "Primordial"
 end
 
---- Element tint, falling back to gold for anything unrecognised.
-function Theme.ElementColor(element: string?): Color3
-	local colors: { [string]: Color3 } = Theme.element
-	return if element then colors[element] or Theme.accent.gold else Theme.accent.gold
+function Theme.Element(element: Types.Element?): ElementVisuals.Visual?
+	return if element then ElementVisuals[element] else nil
+end
+
+function Theme.ElementColor(element: Types.Element?): Color3
+	local visual = Theme.Element(element)
+	return if visual then visual.core else Theme.accent.gold
+end
+
+-- Keep the label side of the hero on Night, even for white Air and bright Light.
+function Theme.ElementGradient(element: Types.Element?, fallback: Color3): ColorSequence
+	local night = Theme.surface.scrim.color
+	local visual = Theme.Element(element)
+	if not visual then
+		return ColorSequence.new(night, night:Lerp(fallback, 0.32))
+	end
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, night),
+		ColorSequenceKeypoint.new(0.4, night),
+		ColorSequenceKeypoint.new(0.78, night:Lerp(visual.shadow, 0.42)),
+		ColorSequenceKeypoint.new(1, night:Lerp(visual.depth, 0.55)),
+	})
 end
 
 --------------------------------------------------------------------------------

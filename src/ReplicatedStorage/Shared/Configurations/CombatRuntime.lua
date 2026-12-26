@@ -237,6 +237,15 @@ return FreezeUtil.DeepFreeze({
 		fadeSeconds = 0.17,
 		reducedFadeSeconds = 0.085,
 	},
+	-- Measure the wake along the observed flight, independent of the launch force.
+	launchSmoke = {
+		denseStuds = 6,
+		thinStuds = 23,
+		startSpacingStuds = 0.92,
+		endSpacingStuds = 1.96,
+		streakStuds = 16,
+		lifetimeSeconds = 0.46,
+	},
 	-- The pose follows replicated flight. These times never delay the actual hit.
 	launchAnimation = {
 		takeoffTimeoutSeconds = 2,

@@ -10,6 +10,7 @@ local Starter = require(Config.PlayerData)
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Ui = script.Parent.Parent.Parent
 local Theme = require(Ui.Theme)
+local ElementIcon = require(Ui.Components.ElementIcon)
 local Gallery = require(script.Parent.Gallery)
 local InfoToggle = require(script.Parent.InfoToggle)
 local Panel = require(Ui.Components.Panel)
@@ -55,7 +56,8 @@ local function symbol(art: GuiObject, item: Item)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.Position = UDim2.fromScale(0.5, 0.5)
 	Instance.new("UIAspectRatioConstraint").Parent = icon
-	local tint = Theme.ElementColor(item.element)
+	local visual = Theme.Element(item.element)
+	local tint = if visual then visual.core else Theme.accent.gold
 	local function part(x: number, y: number, w: number, h: number, angle: number, color: Color3)
 		local piece = frame("Facet", icon)
 		piece.BackgroundTransparency = 0
@@ -65,11 +67,12 @@ local function symbol(art: GuiObject, item: Item)
 		piece.Position = UDim2.fromScale(x, y)
 		piece.Rotation = angle
 	end
-	local shine = tint:Lerp(Color3.new(1, 1, 1), 0.55)
+	local shine = if visual then visual.edge else tint:Lerp(Color3.new(1, 1, 1), 0.55)
+	local shade = if visual then visual.depth else tint
 	if item.profile.kind == "Shield" then
 		part(0.5, 0.5, 0.52, 0.52, 45, shine)
 		part(0.5, 0.34, 0.74, 0.34, 0, shine)
-		part(0.5, 0.47, 0.42, 0.42, 45, tint)
+		part(0.5, 0.47, 0.42, 0.42, 45, shade)
 		part(0.5, 0.36, 0.59, 0.25, 0, tint)
 		part(0.5, 0.45, 0.18, 0.18, 45, shine)
 	else
@@ -77,7 +80,7 @@ local function symbol(art: GuiObject, item: Item)
 		part(0.5, 0.8, 0.08, 0.36, 0, light)
 		part(0.5, 0.13, 0.15, 0.15, 45, shine)
 		part(0.5, 0.4, 0.21, 0.55, 0, shine)
-		part(0.55, 0.4, 0.1, 0.55, 0, tint)
+		part(0.55, 0.4, 0.1, 0.55, 0, shade)
 		part(0.5, 0.7, 0.52, 0.09, 0, tint)
 		part(0.5, 0.95, 0.12, 0.12, 45, tint)
 	end
@@ -181,6 +184,7 @@ function Details.Create(parent: GuiObject)
 	title.FontFace = Theme.font.heavy
 	title.TextWrapped = true
 	local element = label(hero, "Element", "", 17, nil)
+	local setElement = ElementIcon.Bind(element)
 	local rarity = label(hero, "Rarity", "", 15, nil)
 	local info = Details.Button(hero, "InfoButton", "i")
 	info.Size = UDim2.fromOffset(44, 44)
@@ -292,9 +296,7 @@ function Details.Create(parent: GuiObject)
 	local function show(instanceId: string, item: Item, isEquipped: boolean)
 		current = item
 		equipped = isEquipped
-		local tint = if item.element then Theme.ElementColor(item.element) else blue
-		local base = Color3.fromHex("161d2c")
-		gradient.Color = ColorSequence.new(base, base:Lerp(tint, 0.49))
+		gradient.Color = Theme.ElementGradient(item.element, blue)
 		if art then
 			art:Destroy()
 		end
@@ -302,10 +304,7 @@ function Details.Create(parent: GuiObject)
 		art = preview
 		title.Text = item.displayName
 		local starter = Details.IsStarter(item)
-		element.Text = if starter then "Protected" else item.element or "No element"
-		element.TextColor3 = if starter
-			then Theme.accent.gold
-			else tint:Lerp(Color3.new(1, 1, 1), 0.38)
+		setElement(item.element, if starter then "Protected" else item.element or "No element")
 		rarity.Text = item.rarity
 		rarity.TextColor3 = Theme.RarityColor(item.rarity)
 		local capacity = assert(shield.shieldCapacity, "Missing shieldCapacity")

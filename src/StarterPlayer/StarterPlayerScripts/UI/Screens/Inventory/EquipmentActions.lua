@@ -102,14 +102,13 @@ function Actions.Create(
 		GuiService.SelectedObject = cancel
 	end
 	local function openSale(gear: Shared.ResolvedEquipment)
-		local tint = if gear.element
-			then Theme.ElementColor(gear.element)
-			else Theme.tabIcon.equipment
+		local visual = Theme.Element(gear.element)
 		subtitle.Text =
 			`{gear.rarity}  •  {gear.profile.equipmentType}  •  {gear.element or "No element"}`
-		subtitle.TextColor3 = tint
-		modal.IconDisc.BackgroundColor3 = tint
-		modal.IconDisc.Image = gear.thumbnail
+		subtitle.TextColor3 = if visual then visual.tint else Theme.tabIcon.equipment
+		modal.IconDisc.BackgroundTransparency = 1
+		Theme.Corner(modal.IconDisc, 0)
+		modal.IconDisc.Image = if visual then visual.image else gear.thumbnail
 		local selectedControl = GuiService.SelectedObject
 		modal:Open()
 		if selectedControl then

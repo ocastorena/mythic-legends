@@ -14,7 +14,6 @@ local Toast = require(Ui.State.ToastBus)
 local Gallery = require(script.Parent.Gallery)
 local Controls = require(script.Parent.EquipmentDetails)
 local number = require(script.Parent.MaterialDetails).Number
-local Art = require(script.Parent.MaterialArt)
 
 local MaterialQuantity = {}
 type Quote = { id: string, owned: number, price: number?, revision: number, source: GuiButton }
@@ -53,7 +52,8 @@ function MaterialQuantity.Create(
 	scale.Parent = card
 
 	local icon = Instance.new("ImageLabel")
-	icon.Name = "CrystalPreview"
+	icon.Name = "MaterialPreview"
+	icon.ScaleType = Enum.ScaleType.Fit
 	icon.BackgroundTransparency = 1
 	icon.Position = UDim2.fromOffset(16, 14)
 	icon.Size = UDim2.fromOffset(50, 50)
@@ -241,7 +241,9 @@ function MaterialQuantity.Create(
 			revision = revision,
 			source = source,
 		}
-		Art.Render(icon, meta.element, meta.thumbnail)
+		local visual = Theme.Element(meta.element)
+		icon.Image = meta.thumbnail
+		title.TextColor3 = if visual then visual.tint else Theme.textColors.strong
 		title.Text = `{if sale then "Sell" else "Discard"} {meta.displayName}`
 		owned.Text = `{number(entry.total)} owned`
 		field.Text = "1"

@@ -14,6 +14,7 @@ local Toast = require(Ui.State.ToastBus)
 local MenuState = require(Ui.State.MenuState)
 local Gallery = require(script.Parent.Gallery)
 local Theme = require(Ui.Theme)
+local ElementIcon = require(Ui.Components.ElementIcon)
 local Panel = require(Ui.Components.Panel)
 local ConfirmationLayout = require(script.Parent.ConfirmationLayout)
 local Details = require(script.Parent.MythlingDetails)
@@ -41,6 +42,7 @@ function Actions.Create(
 	local confirm = assert(modal.ConfirmButton, "Missing ConfirmButton")
 	local cancel = assert(modal.CancelButton, "Missing CancelButton")
 	local subtitle = assert(modal.SubtitleLabel, "Missing SubtitleLabel")
+	local setSubtitle = ElementIcon.Bind(subtitle)
 	local body = assert(modal.BodyLabel, "Missing BodyLabel")
 	modal.Card.SelectionGroup = true
 	confirm.NextSelectionLeft = cancel
@@ -96,10 +98,13 @@ function Actions.Create(
 		quote = nil
 		modal.TitleLabel.Text = name
 		modal.IconDisc.Image = Details.Image(entry) or ""
-		modal.IconDisc.BackgroundColor3 = Theme.ElementColor(form and form.element)
-		subtitle.Text = if form
-			then `{form.element}  •  {form.rarity}  •  Level {level}`
-			else (meta and meta.rarity or "")
+		modal.IconDisc.BackgroundColor3 = Theme.surface.cell.color
+		setSubtitle(
+			if form then form.element else nil,
+			if form
+				then `{form.element}  •  {form.rarity}  •  Level {level}`
+				else (meta and meta.rarity or "")
+		)
 		body.Text = if meta then meta.description else ""
 		confirm.Visible = false
 		cancel.Text = "Close"
@@ -130,8 +135,10 @@ function Actions.Create(
 				local target = form.evolution.targetFormId
 				local nextForm = Forms[target]
 				modal.TitleLabel.Text = `Evolve {name}?`
-				subtitle.Text =
+				setSubtitle(
+					nextForm.element,
 					`{Details.Name(target)}  •  {nextForm.rarity}  •  Level {form.evolution.requiredLevel} required`
+				)
 				body.Text = `Yield   {Details.Rate(entry.typeId, level)} → {Details.Rate(
 					target,
 					level

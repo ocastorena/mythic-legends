@@ -9,10 +9,10 @@ local Effects = require(ReplicatedStorage.Shared.Configurations.ElementalSwordEf
 local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local Inventory = script.Parent.Parent.Inventory
 local EquipmentDetails = require(Inventory.EquipmentDetails)
-local MaterialArt = require(Inventory.MaterialArt)
 local number = require(Inventory.MaterialDetails).Number
 local Ui = script.Parent.Parent.Parent
 local Theme = require(Ui.Theme)
+local ElementIcon = require(Ui.Components.ElementIcon)
 local Primitives = require(Ui.Components.Panel.Primitives)
 local Types = require(Ui.Parent.Types)
 
@@ -25,6 +25,9 @@ export type Entry = {
 	price: string,
 	detail: string,
 	color: Color3,
+	element: Shared.Element?,
+	equipment: boolean?,
+	upgrade: Shared.ShopUpgradeView?,
 	art: (ImageLabel) -> (),
 }
 
@@ -48,15 +51,6 @@ local categories = {
 
 local function upgradeEntry(quote: Shared.ShopUpgradeView): Entry
 	local category = categories[quote.category]
-	local costs = {}
-	for index, cost in quote.materials do
-		local meta = Materials[cost.materialId]
-		local gap = if index == 1 then "" elseif (index - 1) % 3 == 0 then "\n" else "      "
-		table.insert(
-			costs,
-			`{gap}{meta.element} {number(cost.ownedQuantity)}/{number(cost.quantity)}`
-		)
-	end
 	local nextCapacity = quote.nextCapacity
 	return {
 		id = quote.category,
@@ -66,8 +60,9 @@ local function upgradeEntry(quote: Shared.ShopUpgradeView): Entry
 			else `{quote.capacity} slots`,
 		price = if quote.goldCost then `{number(quote.goldCost)} Gold` else "Maximum capacity",
 		detail = if nextCapacity
-			then "Materials owned / required\n" .. table.concat(costs)
+			then "Materials owned / required"
 			else "All available slots unlocked.",
+		upgrade = if nextCapacity then quote else nil,
 		color = category.color,
 		art = function(image)
 			image.Image = category.icon
@@ -101,9 +96,10 @@ function Offers.List(tab: string, view: Shared.ShopView, data: Types.LocalDataAp
 				caption = stock,
 				price = price .. " each",
 				detail = `{meta.description}\nYou own {number(quantity)}.`,
-				color = Theme.ElementColor(meta.element),
+				color = Color3.fromHex(meta.guiColor),
+				element = meta.element,
 				art = function(image: ImageLabel)
-					MaterialArt.Render(image, meta.element, meta.thumbnail)
+					image.Image = meta.thumbnail
 				end,
 			})
 		elseif tab == "Featured" and offer.definitionId then
@@ -125,6 +121,8 @@ function Offers.List(tab: string, view: Shared.ShopView, data: Types.LocalDataAp
 					then stats .. "\n" .. EquipmentDetails.EffectText(effect)
 					else stats,
 				color = Theme.ElementColor(item.element),
+				element = item.element,
+				equipment = true,
 				art = function(image: ImageLabel)
 					EquipmentDetails.Art(image, item)
 				end,
@@ -155,12 +153,52 @@ local function line(
 	return label
 end
 
+-- Keep each server-quoted quantity beside its name, including when the icon is loading.
+local function drawCosts(parent: Frame, title: string, quote: Shared.ShopUpgradeView)
+	local costs = quote.materials
+	line(parent, "Description", title, 0.64, 0.1, 15, Theme.textColors.body)
+	local rows = math.max(1, math.ceil(#costs / 3))
+	for index, cost in costs do
+		local meta = Materials[cost.materialId]
+		local visual = Theme.Element(meta.element)
+		local row = Primitives.NewFrame("Cost", parent)
+		row.Position =
+			UDim2.fromScale((index - 1) % 3 / 3, 0.75 + math.floor((index - 1) / 3) * 0.25 / rows)
+		row.Size = UDim2.new(1 / 3, -4, 0.25 / rows, 0)
+		local icon = ElementIcon.Create(row)
+		icon.Size = UDim2.new(0, 20, 1, -2)
+		ElementIcon.Set(icon, meta.element)
+		local text = `{meta.element or meta.displayName} {number(cost.ownedQuantity)}/{number(
+			cost.quantity
+		)}`
+		local label = line(
+			row,
+			"Amount",
+			text,
+			0,
+			1,
+			16,
+			if visual then visual.tint else Theme.textColors.body
+		)
+		label.Position = UDim2.fromOffset(25, 0)
+		label.Size = UDim2.new(1, -25, 1, 0)
+	end
+end
+
 -- Share the offer identity, art and price between the card and its inspection view.
 function Offers.Draw(parent: GuiObject, entry: Entry, large: boolean, preview: boolean)
 	Theme.Paint(parent, Theme.surface.cell)
 	Theme.Corner(parent, Theme.radius.cell)
 	local gradient = Instance.new("UIGradient")
-	gradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.64, 0.69, 0.8))
+	local visual = Theme.Element(entry.element)
+	if visual then
+		parent.BackgroundColor3 = Theme.textColors.strong
+		parent.BackgroundTransparency = 0
+		gradient.Color = Theme.ElementGradient(entry.element, entry.color)
+		gradient.Rotation = 180
+	else
+		gradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.64, 0.69, 0.8))
+	end
 	gradient.Parent = parent
 	local art = Instance.new("ImageLabel")
 	art.Name = "Art"
@@ -175,9 +213,33 @@ function Offers.Draw(parent: GuiObject, entry: Entry, large: boolean, preview: b
 	local labels = Primitives.NewFrame("Labels", parent)
 	labels.Position = UDim2.fromScale(0.34, 0.08)
 	labels.Size = UDim2.fromScale(0.61, 0.84)
-	local color = entry.color:Lerp(Theme.textColors.strong, 0.36)
-	line(labels, "Title", entry.title, 0, 0.25, if large then 28 else 19, Theme.textColors.strong)
-	line(labels, "Availability", entry.caption, 0.25, 0.2, if large then 19 else 15, color)
+	local color = if visual then visual.tint else entry.color:Lerp(Theme.textColors.strong, 0.36)
+	line(
+		labels,
+		"Title",
+		entry.title,
+		0,
+		0.25,
+		if large then 28 else 19,
+		if visual and not entry.equipment then color else Theme.textColors.strong
+	)
+	local caption = line(
+		labels,
+		"Availability",
+		entry.caption,
+		0.25,
+		0.2,
+		if large then 19 else 15,
+		if entry.equipment or not visual then color else Theme.textColors.body
+	)
+	if entry.equipment and visual then
+		local icon = ElementIcon.Create(labels)
+		icon.Position = UDim2.fromScale(0, 0.25)
+		icon.Size = UDim2.new(0, 24, 0.2, 0)
+		ElementIcon.Set(icon, entry.element)
+		caption.Position = UDim2.new(0, 30, 0.25, 0)
+		caption.Size = UDim2.new(1, -30, 0.2, 0)
+	end
 	line(
 		labels,
 		"Price",
@@ -187,7 +249,9 @@ function Offers.Draw(parent: GuiObject, entry: Entry, large: boolean, preview: b
 		if large then 22 else 16,
 		Theme.accent.gold
 	)
-	if preview then
+	if preview and entry.upgrade then
+		drawCosts(labels, entry.detail, entry.upgrade)
+	elseif preview then
 		line(labels, "Description", entry.detail, 0.68, 0.32, 17, Theme.textColors.body).FontFace =
 			Theme.font.bold
 	elseif large then

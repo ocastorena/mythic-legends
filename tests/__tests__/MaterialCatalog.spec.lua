@@ -7,6 +7,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local FreezeUtil = require(ReplicatedStorage.Shared.FreezeUtil)
+local Visuals = require(ReplicatedStorage.Shared.Configurations.ElementVisuals)
 local Inventory = require(ReplicatedStorage.Shared.Configurations.Inventory)
 local Materials = require(ReplicatedStorage.Shared.Configurations.Materials)
 local Mythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
@@ -91,12 +92,25 @@ describe("Material catalogue", function()
 		end
 	)
 
-	it("uses explicitly provisional display names without borrowing prototype icons", function()
+	it("uses a distinct matching gemstone for each element and preserves prototype art", function()
+		local seen: { [string]: boolean } = {}
+		for _, definition in Materials do
+			if not definition.launchEnabled then
+				seen[definition.thumbnail] = true
+			end
+		end
 		for _, element in ELEMENTS do
 			local definition = Materials[`{string.lower(element)}_material`]
+			local visual = Visuals[assert(definition.element, "Missing Material element")]
 			expect(definition.displayName).toBe(`{element} Material`)
-			expect(definition.thumbnail).toBe("")
+			expect(definition.thumbnail).toBe(visual.image)
+			expect(string.match(visual.image, "^rbxassetid://[1-9]%d*$")).toBe(visual.image)
+			expect(seen[visual.image]).toBeNil()
+			seen[visual.image] = true
+			expect(Color3.fromHex(definition.guiColor)).toBe(visual.core)
+			expect(table.isfrozen(visual)).toBe(true)
 		end
+		expect(Visuals.Air.core).toBe(Color3.new(1, 1, 1))
 	end)
 
 	it("freezes the real catalogue and every output definition", function()

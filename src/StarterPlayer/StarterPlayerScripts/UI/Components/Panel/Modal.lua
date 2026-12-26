@@ -97,7 +97,6 @@ function Modal.CreateModal(config: ModalConfig): Modal
 	disc.BackgroundColor3 = accent
 	disc.BackgroundTransparency = 0
 	disc.BorderSizePixel = 0
-	-- Untinted for the same reason as the details pane's element disc.
 	disc.ScaleType = Enum.ScaleType.Fit
 	disc.LayoutOrder = 1
 	disc.Parent = identity

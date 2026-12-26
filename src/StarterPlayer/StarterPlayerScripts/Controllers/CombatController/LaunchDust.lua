@@ -5,14 +5,17 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local smoke = require(ReplicatedStorage.Shared.Configurations.CombatRuntime).launchSmoke
 local LaunchDust = {}
+local CORAL = Color3.fromRGB(255, 119, 149)
+local BLUSH = Color3.fromRGB(255, 220, 228)
 local WHITE = Color3.fromRGB(255, 255, 255)
 local ICE = Color3.fromRGB(180, 223, 255)
 local SKY = Color3.fromRGB(115, 184, 255)
 local CIRCLE = "rbxasset://textures/smallWhiteCircle.png"
 local MIST = "rbxasset://textures/particles/smoke_main.dds"
 local MAX_STEP_STUDS = 10
-local SMOKE_SECONDS = 0.41
+local SMOKE_SECONDS = smoke.lifetimeSeconds
 local DUST_SECONDS = 0.38
 local TAPER = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 0.16),
@@ -22,6 +25,19 @@ local TAPER = NumberSequence.new({
 local FADE = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 0.9),
 	NumberSequenceKeypoint.new(0.28, 0.24),
+	NumberSequenceKeypoint.new(1, 1),
+})
+local STREAK_FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.47),
+	NumberSequenceKeypoint.new(0.21, 0.04),
+	NumberSequenceKeypoint.new(0.67, 0.31),
+	NumberSequenceKeypoint.new(1, 1),
+})
+local PLUME_FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.68),
+	NumberSequenceKeypoint.new(0.14, 0.19),
+	NumberSequenceKeypoint.new(0.46, 0.4),
+	NumberSequenceKeypoint.new(0.82, 0.91),
 	NumberSequenceKeypoint.new(1, 1),
 })
 local CLOUD_FADE = NumberSequence.new({
@@ -99,23 +115,85 @@ local function cloud(
 	return emitter
 end
 
-local function ribbon(root: Attachment, side: Vector3, involved: boolean): Trail
-	local width = if involved then 0.59 else 0.32
+local function smooth(t: number): number
+	local x = math.clamp(t, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+
+local function thinning(distance: number): number
+	return smooth((distance - smoke.denseStuds) / (smoke.thinStuds - smoke.denseStuds))
+end
+
+-- Stamp world-space trails along the same curve as the smoke. Moving both
+-- ends together keeps each stroke narrow through a turn or a change of slope.
+type Ribbon = { trail: Trail, a: Attachment, b: Attachment, offset: number, width: number }
+
+local function ribbon(root: Attachment, involved: boolean, offset: number, color: Color3): Ribbon
+	local streak = offset ~= 0
+	local a = anchor(root, "Left", Vector3.zero)
+	local b = anchor(root, "Right", Vector3.zero)
 	local trail = Instance.new("Trail")
-	trail.Name = "LaunchRibbon"
-	trail.Attachment0 = anchor(root, "Left", side * width)
-	trail.Attachment1 = anchor(root, "Right", -side * width)
-	trail.Enabled = visible(root.WorldPosition)
+	trail.Name = if streak then "LaunchStreak" else "LaunchRibbon"
+	trail.Attachment0 = a
+	trail.Attachment1 = b
+	trail.Enabled = false
 	trail.FaceCamera = true
 	trail.MinLength = 0.08
-	trail.Lifetime = if involved then 0.13 else 0.085
+	trail.Lifetime = if streak
+		then (if offset > 0 then 0.125 else 0.096)
+		elseif involved then 0.16
+		else 0.085
 	trail.WidthScale = TAPER
-	trail.Color = ColorSequence.new(WHITE, ICE)
-	trail.Transparency = FADE
-	trail.LightEmission = 0.28
+	trail.Color = ColorSequence.new(WHITE, color)
+	trail.Transparency = if streak then STREAK_FADE else FADE
+	trail.LightEmission = if streak then 0.45 else 0.16
 	trail.LightInfluence = 0
 	trail.Parent = root
-	return trail
+	local width = if streak then 0.15 elseif involved then 0.55 else 0.25
+	return { trail = trail, a = a, b = b, offset = offset, width = width }
+end
+
+local function drawRibbon(
+	band: Ribbon,
+	side: Vector3,
+	flight: Vector3,
+	distance: number,
+	fade: number
+)
+	local offset = band.offset
+	local streak = offset ~= 0
+	local normal = side:Cross(flight)
+	local strength = if streak
+		then 1 - smooth((distance / smoke.streakStuds - 0.45) / 0.55)
+		else 1 - 0.89 * thinning(distance)
+	local lag = if offset < 0 then 2.5 else 1.78
+	local center = normal * offset - flight * math.min(distance, lag)
+	local span = side * (band.width * strength)
+	band.a.Position = center + span
+	band.b.Position = center - span
+	-- Dissolve the center line with the last wisps before boot contact.
+	band.trail.LocalTransparencyModifier = 1 - (1 - fade) * strength
+	band.trail.Enabled = strength > 0 and (not streak or distance >= lag)
+end
+
+-- Keep the plume legible from the side and the fighter legible down the
+-- flight path. Use the actual eye ray so this works off-center and in reverse.
+function LaunchDust.ViewFade(toEye: Vector3, flight: Vector3, heading: Vector3): number
+	if toEye.Magnitude < 0.001 then
+		return 1
+	end
+	local ray = toEye.Unit
+	local alignment = math.max(math.abs(ray:Dot(flight)), math.abs(ray:Dot(heading)))
+	return 0.94 * smooth((alignment - 0.52) / 0.44)
+end
+
+-- Interleave tight pairs and gaps, then separate the puffs as the initial
+-- burst dissipates. This sequence advances by path length, never frame count.
+function LaunchDust.Spacing(distance: number, index: number, involved: boolean): number
+	local gap = smoke.startSpacingStuds
+		+ (smoke.endSpacingStuds - smoke.startSpacingStuds) * thinning(distance)
+	local variation = 1 + 0.19 * math.sin(index * 2.4)
+	return gap * variation * (if involved then 1 else 1.65)
 end
 
 -- Place puffs by distance, even when a low frame rate skips several intervals.
@@ -123,7 +201,7 @@ end
 function LaunchDust.Sample(
 	from: Vector3,
 	to: Vector3,
-	spacing: number,
+	spacing: number | (() -> number),
 	remainder: number,
 	emit: (Vector3, Vector3) -> ()
 ): number
@@ -135,12 +213,15 @@ function LaunchDust.Sample(
 		return remainder
 	end
 	local flight = delta.Unit
-	local total = remainder + distance
-	local count = math.floor(total / spacing)
-	for i = 1, count do
-		emit(from + flight * (i * spacing - remainder), flight)
+	local offset = -remainder
+	while true do
+		local nextGap = if type(spacing) == "number" then spacing else spacing()
+		if not (nextGap > 0) or offset + nextGap > distance then
+			return distance - offset
+		end
+		offset += nextGap
+		emit(from + flight * offset, flight)
 	end
-	return total - count * spacing
 end
 
 function LaunchDust.Start(
@@ -155,53 +236,88 @@ function LaunchDust.Start(
 	end
 	local scope = owner:Extend()
 	local root = scope:Add(anchor(workspace.Terrain, "LaunchSmoke", origin))
-	local side = direction:Cross(Vector3.yAxis)
-	local trail = ribbon(root, side, involved)
-	local spacing = if involved then 1.45 else 2.1
-	local scale = if involved then 1 else 0.74
+	local ribbons = { ribbon(root, involved, 0, ICE) }
+	if involved then
+		table.insert(ribbons, ribbon(root, true, 1.92, CORAL))
+		table.insert(ribbons, ribbon(root, true, -1.76, SKY))
+	end
+	local scale = if involved then 1 else 0.72
 	local center = anchor(root, "Cloud", Vector3.zero)
 	local crest = anchor(root, "Crest", Vector3.zero)
 	local body =
-		cloud(center, "Billow", 1.5 * scale, SMOKE_SECONDS, ColorSequence.new(ICE, SKY), false)
-	local cap =
-		cloud(crest, "Foam", 1.26 * scale, SMOKE_SECONDS, ColorSequence.new(WHITE, ICE), false)
-	local haze = if involved
-		then cloud(center, "Mist", 2.6, SMOKE_SECONDS, ColorSequence.new(WHITE, ICE), true)
+		cloud(center, "Billow", 2.62 * scale, SMOKE_SECONDS, ColorSequence.new(BLUSH, CORAL), true)
+	local cap = cloud(
+		crest,
+		"Foam",
+		1.95 * scale,
+		SMOKE_SECONDS * 0.87,
+		ColorSequence.new(WHITE, BLUSH),
+		true
+	)
+	local roll = if involved
+		then cloud(
+			center,
+			"Roll",
+			0.77,
+			SMOKE_SECONDS * 0.74,
+			ColorSequence.new(WHITE, BLUSH),
+			false
+		)
 		else nil
 	local spray = if involved
-		then cloud(crest, "Wisp", 0.53, SMOKE_SECONDS * 0.84, ColorSequence.new(WHITE), false)
+		then cloud(crest, "Wisp", 0.42, SMOKE_SECONDS * 0.86, ColorSequence.new(WHITE, ICE), false)
 		else nil
 	body.ZOffset = -0.3
 	body.EmissionDirection = Enum.NormalId.Bottom
-	body.Speed = NumberRange.new(0.25, 1.45)
+	body.Speed = NumberRange.new(0.28, 1.3)
+	body.Transparency = PLUME_FADE
 	cap.ZOffset = -0.12
+	cap.LightEmission = 0.3
+	cap.Transparency = CLOUD_FADE
+	if roll then
+		roll.Squash = NumberSequence.new(-0.35, 0.16)
+		roll.Rotation = NumberRange.new(-90, 90)
+	end
+	cap.Speed = NumberRange.new(0.5, 1.85)
 	if spray then
-		spray.Speed = NumberRange.new(2, 7.8)
+		spray.Speed = NumberRange.new(1.5, 5.6)
 		spray.SpreadAngle = Vector2.new(105, 105)
 	end
 
 	local previous = origin
-	local remainder = 0
-	local index = 0
+	local side = direction:Cross(Vector3.yAxis)
+	local remainder, distance, index = 0, 0, 0
 	local stopped = false
+	local gap = LaunchDust.Spacing(distance, index, involved)
+	local function spacing(): number
+		return gap
+	end
 	local function emit(position: Vector3, flight: Vector3)
+		distance += gap
 		index += 1
+		gap = LaunchDust.Spacing(distance, index, involved)
+		local thin = thinning(distance)
 		local curl = math.sin(index * 2.4)
 		local across = side:Cross(flight)
-		local p = position - flight * 1.55 + across * (0.35 * curl)
-		center.WorldPosition = p - Vector3.yAxis * 0.13
-		crest.WorldPosition = p + Vector3.yAxis * 0.25 + side * (0.31 * curl) - flight * 0.27
-		body:Emit(1)
-		cap:Emit(1)
-		if haze and spray then
-			haze:Emit(1)
-			-- Let a few small wisps peel away from either edge of the plume.
-			if index % 3 == 0 then
-				crest.WorldPosition = p + across * (if index % 2 == 0 then 0.81 else -0.81)
-				spray:Emit(3)
-			else
-				spray:Emit(1)
+		local p = position - flight * math.min(distance, 1.8)
+		local drift = across * (0.24 * curl) + side * (0.24 * math.cos(index * 1.7))
+		center.WorldPosition = p + drift - Vector3.yAxis * 0.19
+		crest.WorldPosition = p - drift + Vector3.yAxis * 0.19 - flight * 0.25
+		-- A shaded base and a smaller white roll overlap at takeoff. Separate
+		-- them at the apex and leave only loose wisps before the landing dust.
+		if thin < 0.95 or index % 2 == 0 then
+			body:Emit(1)
+		end
+		if thin < 0.89 then
+			cap:Emit(1)
+		end
+		if roll and spray then
+			if thin < 0.72 or (thin < 0.96 and index % 2 == 1) then
+				center.WorldPosition = p + drift + across * (curl * 0.26) - flight * 0.72
+				roll:Emit(1)
 			end
+			crest.WorldPosition = p + across * (1.02 * curl) - flight * 0.64
+			spray:Emit(if thin < 0.5 and index % 3 == 1 then 3 else 1)
 		end
 	end
 
@@ -212,32 +328,39 @@ function LaunchDust.Start(
 		local delta = position - previous
 		root.WorldPosition = position
 		if delta.Magnitude > MAX_STEP_STUDS or not visible(position) then
-			trail.Enabled = false
-			trail:Clear()
+			for _, band in ribbons do
+				band.trail.Enabled = false
+				band.trail:Clear()
+			end
 			remainder = 0
 		elseif delta.Magnitude > 0.001 then
-			-- From the attacker's camera, several layers of smoke can overlap
-			-- the defender. Fade the entire column when looking along it.
 			local camera = workspace.CurrentCamera
-			local alignment = if camera then camera.CFrame.LookVector:Dot(heading) else 0
-			local fade = math.clamp((alignment - 0.47) / 0.42, 0, 1) * 0.88
+			local flight = delta.Unit
+			local fade = if camera
+				then LaunchDust.ViewFade(camera.CFrame.Position - position, flight, heading)
+				else 0
 			body.LocalTransparencyModifier = fade
 			cap.LocalTransparencyModifier = fade
-			trail.LocalTransparencyModifier = fade
-			if haze and spray then
-				haze.LocalTransparencyModifier = fade
+			if roll and spray then
+				roll.LocalTransparencyModifier = fade
 				spray.LocalTransparencyModifier = fade
 			end
-			side = heading:Cross(Vector3.yAxis)
-			trail.Enabled = true
+			if heading.Magnitude > 0.001 then
+				side = heading:Cross(Vector3.yAxis)
+			end
 			remainder = LaunchDust.Sample(previous, position, spacing, remainder, emit)
+			for _, band in ribbons do
+				drawRibbon(band, side, flight, distance + remainder, fade)
+			end
 		end
 		previous = position
 	end
 	local function stop()
 		if not stopped then
 			stopped = true
-			trail.Enabled = false
+			for _, band in ribbons do
+				band.trail.Enabled = false
+			end
 			retire(owner, scope, SMOKE_SECONDS)
 		end
 	end

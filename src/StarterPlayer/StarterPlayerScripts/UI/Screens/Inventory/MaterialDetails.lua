@@ -5,7 +5,6 @@ local Shared = require(game:GetService("ReplicatedStorage").Shared.Types)
 local Ui = script.Parent.Parent.Parent
 local Theme = require(Ui.Theme)
 local createDetails = require(script.Parent.StackDetails)
-local Art = require(script.Parent.MaterialArt)
 local amber = Theme.tabIcon.materials
 local MaterialDetails = {}
 
@@ -19,18 +18,13 @@ function MaterialDetails.Create(page: GuiObject)
 	local view =
 		createDetails(page, "MaterialInfo", amber, "Sell", "Owned", "Sell Price", "Slots Used")
 	view.Primary:SetAttribute("ServerAction", "SellMaterial")
-	local current: string? = nil
 	local function show(id: string, meta: Shared.MaterialDef, total: number)
-		local tint = Theme.ElementColor(meta.element)
-		local base = Color3.fromHex("161d2c")
-		view.Gradient.Color = ColorSequence.new(base, base:Lerp(tint, 0.49))
+		local visual = Theme.Element(meta.element)
+		view.Gradient.Color = Theme.ElementGradient(meta.element, Color3.fromHex(meta.guiColor))
 		view.Title.Text = meta.displayName
 		view.Subtitle.Text = meta.element or ""
-		view.Subtitle.TextColor3 = tint:Lerp(Color3.new(1, 1, 1), 0.38)
-		if current ~= id then
-			Art.Render(view.Art, meta.element, meta.thumbnail)
-			current = id
-		end
+		view.Subtitle.TextColor3 = if visual then visual.tint else Theme.textColors.body
+		view.Art.Image = meta.thumbnail
 		local limit = meta.stackLimit
 		local unit = meta.sellGold
 		local usable = meta.launchEnabled and total > 0

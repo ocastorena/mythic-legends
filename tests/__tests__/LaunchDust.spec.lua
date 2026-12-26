@@ -29,6 +29,60 @@ describe("Launch smoke", function()
 		end
 	end)
 
+	it("keeps the same clusters and gaps at different frame rates and thins on descent", function()
+		local function collect(steps: number, involved: boolean): { number }
+			local points: { number } = {}
+			local remainder, traveled = 0, 0
+			local function spacing(): number
+				return LaunchDust.Spacing(traveled, #points, involved)
+			end
+			local function emit(position: Vector3, _flight: Vector3)
+				traveled += spacing()
+				table.insert(points, position.Z)
+			end
+			local previous = Vector3.zero
+			for i = 1, steps do
+				local nextPoint = Vector3.zAxis * (30 * i / steps)
+				remainder = LaunchDust.Sample(previous, nextPoint, spacing, remainder, emit)
+				remainder = LaunchDust.Sample(nextPoint, nextPoint, spacing, remainder, emit)
+				previous = nextPoint
+			end
+			expect(traveled + remainder).toBeCloseTo(30, 4)
+			return points
+		end
+		local dense = collect(144, true)
+		local sparse = collect(4, true)
+		expect(#sparse).toBe(#dense)
+		for i, x in dense do
+			expect(sparse[i]).toBeCloseTo(x, 4)
+		end
+		local startCount, endCount = 0, 0
+		for _, x in dense do
+			if x <= 8 then
+				startCount += 1
+			elseif x >= 22 then
+				endCount += 1
+			end
+		end
+		expect(startCount).toBeGreaterThan(endCount)
+		expect(math.abs((dense[3] - dense[2]) - (dense[2] - dense[1]))).toBeGreaterThan(0.1)
+		expect(#collect(30, false)).toBeLessThan(#dense)
+	end)
+
+	it("clears the view from either end of a steered launch without dimming a side view", function()
+		local heading = Vector3.new(3, 0, 4).Unit
+		local flight = (heading + Vector3.yAxis).Unit
+		local side = heading:Cross(Vector3.yAxis)
+		for _, sign in { -1, 1 } do
+			expect(LaunchDust.ViewFade(flight * 14 * sign, flight, heading)).toBeGreaterThan(0.9)
+			expect(LaunchDust.ViewFade(heading * 10 * sign, flight, heading)).toBeGreaterThan(0.9)
+			expect(LaunchDust.ViewFade(side * 10 * sign, flight, heading)).toBe(0)
+		end
+		local diagonal = LaunchDust.ViewFade(heading + side, flight, heading)
+		expect(diagonal > 0 and diagonal < 0.9).toBe(true)
+		expect(LaunchDust.ViewFade(Vector3.zero, flight, heading)).toBe(1)
+	end)
+
 	it("turns along the observed arc and discards gaps after a position correction", function()
 		local points: { Vector3 } = {}
 		local function emit(position: Vector3, _direction: Vector3)

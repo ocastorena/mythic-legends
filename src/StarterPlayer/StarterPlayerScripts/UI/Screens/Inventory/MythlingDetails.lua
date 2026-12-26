@@ -9,6 +9,7 @@ local Art = require(Config.Mythlings)
 local Progression = require(Config.MythlingProgression)
 local Ui = script.Parent.Parent.Parent
 local Theme = require(Ui.Theme)
+local ElementIcon = require(Ui.Components.ElementIcon)
 local Gallery = require(script.Parent.Gallery)
 local InfoToggle = require(script.Parent.InfoToggle)
 local Panel = require(Ui.Components.Panel)
@@ -81,6 +82,7 @@ function Details.Create(parent: GuiObject)
 	local title = Details.Label(hero, "NameLabel", 24, nil)
 	title.FontFace = Theme.font.heavy
 	local element = Details.Label(hero, "Element", 17, nil)
+	local setElement = ElementIcon.Bind(element)
 	local rarity = Details.Label(hero, "Rarity", 15, nil)
 	local info = Details.Button(hero, "InfoButton", "i")
 	info.Size = UDim2.fromOffset(44, 44)
@@ -149,12 +151,10 @@ function Details.Create(parent: GuiObject)
 	local function show(instanceId: string, entry: Types.MythlingEntry, slot: number?)
 		local id = entry.typeId
 		local form, metadata = Forms[id], Art[id]
-		local tint = Theme.ElementColor(if form then form.element else nil)
-		local base = Color3.fromHex("161d2c")
-		gradient.Color = ColorSequence.new(base, base:Lerp(tint, 0.49))
+		local affinity = if form then form.element else nil
+		gradient.Color = Theme.ElementGradient(affinity, gold)
 		title.Text = Details.Name(id)
-		element.Text = if form then form.element else ""
-		element.TextColor3 = tint:Lerp(Color3.new(1, 1, 1), 0.38)
+		setElement(affinity, affinity or "")
 		rarity.Text = if form then form.rarity elseif metadata then metadata.rarity else ""
 		rarity.TextColor3 = Theme.RarityColor(rarity.Text)
 		Thumbnail.Render(art, Details.Image(entry))
