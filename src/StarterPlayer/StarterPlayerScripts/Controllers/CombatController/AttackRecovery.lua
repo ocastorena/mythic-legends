@@ -7,6 +7,11 @@ local tuning =
 
 local AttackRecovery = {}
 
+-- A queued opener has the same two available follow-ups as a playing opener.
+function AttackRecovery.CanQueueCut(move: "Opener" | "Sweep", queuedCuts: number): boolean
+	return queuedCuts < (if move == "Opener" then 2 else 1)
+end
+
 -- Keep an accepted tap through the matching voluntary release. A slow round
 -- trip can outlast the normal input buffer even when the player tapped on time.
 function AttackRecovery.QueueDeadline(now: number, loweringUntil: number?): number

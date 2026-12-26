@@ -64,12 +64,14 @@ local function gamepadBinding(name: string, key: Enum.KeyCode): InputBinding
 	return binding
 end
 
-local function pressAttack()
+-- Record the input edge that attacks, before the trigger hold or on touch lift.
+local function pressAttack(): number
 	if trigger then
+		local pressed = os.clock()
 		trigger:Fire(true)
 		task.wait(0.075)
 		trigger:Fire(false)
-		return
+		return pressed
 	end
 	local camera = assert(workspace.CurrentCamera, "Missing playfield camera")
 	local point = camera.ViewportSize * Vector2.new(0.6, 0.4)
@@ -77,6 +79,7 @@ local function pressAttack()
 	finger:SendTouch(1, Enum.UserInputState.Begin, point)
 	task.wait(0.045)
 	finger:SendTouch(1, Enum.UserInputState.End, point)
+	return os.clock()
 end
 
 -- Relay both ends of the same confirmed impact. Neither client fabricates hit reports.
@@ -265,16 +268,24 @@ local function attack(target: Player, move: string, offset: Vector3, jumping: bo
 	if jumping then
 		jumpAttack(character, body)
 	elseif move == "Finisher" or move == "Combo" then
-		-- The combo stays facing the same defender through all three cuts.
-		pressAttack()
-		task.wait(0.075)
-		pressAttack()
-		settled(function()
-			return #moves >= 2
-		end, "No accepted sweep")
-		-- Queue the finisher before any turn so the tap duration cannot delay it.
-		pressAttack()
-		if move == "Finisher" then
+		if move == "Combo" then
+			-- Space taps 125 ms apart, counting the duration of each press.
+			local first = os.clock()
+			local last = pressAttack()
+			for i = 1, 2 do
+				task.wait(math.max(0, first + i * 0.125 - os.clock()))
+				last = pressAttack()
+			end
+			assert(not playback[2] or last < playback[2].startedAt, "Third tap missed the opener")
+		else
+			pressAttack()
+			task.wait(0.075)
+			pressAttack()
+			settled(function()
+				return #moves >= 2
+			end, "No accepted sweep")
+			-- Queue the finisher before any turn so the tap duration cannot delay it.
+			pressAttack()
 			local sweepEnd = runtime.swordChain.sweepEndSeconds / runtime.swordPlaybackSpeed
 			task.wait(math.max(0, playback[2].startedAt + sweepEnd + 0.02 - os.clock()))
 			body.CFrame = CFrame.new(body.Position)

@@ -12,6 +12,14 @@ local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGloba
 local recovery = CombatRuntime.attackRecovery
 
 describe("Sword attack recovery", function()
+	it("reserves one tap for each remaining cut and never queues a fourth", function()
+		expect(AttackRecovery.CanQueueCut("Opener", 0)).toBe(true)
+		expect(AttackRecovery.CanQueueCut("Opener", 1)).toBe(true)
+		expect(AttackRecovery.CanQueueCut("Opener", 2)).toBe(false)
+		expect(AttackRecovery.CanQueueCut("Sweep", 0)).toBe(true)
+		expect(AttackRecovery.CanQueueCut("Sweep", 1)).toBe(false)
+	end)
+
 	it("holds landing taps for recovery without skipping or waiting out a full cooldown", function()
 		expect(AttackRecovery.Decide(0, 0, false, nil, true)).toBe("Queue")
 		expect(AttackRecovery.Decide(0, 0, false, nil, false)).toBeNil()

@@ -99,7 +99,9 @@ function Input.Start()
 	local queuedOpener: {
 		selection: EquipmentSelection.Selection,
 		expiresAt: number,
-	}? = nil
+		queuedCuts: number,
+	}? =
+		nil
 	local releasedGuardAt: number? = nil
 	local link: {
 		sequence: number,
@@ -108,7 +110,7 @@ function Input.Start()
 		accepted: boolean,
 		canBlendOut: boolean,
 		move: "Opener" | "Sweep",
-		buffered: boolean,
+		queuedCuts: number,
 	}? =
 		nil
 	local isGuardRequested = false
@@ -243,10 +245,15 @@ function Input.Start()
 		return track
 	end
 
-	local function clearActiveAttack()
+	-- Forget unsent cuts without interrupting the active swing or its contacts.
+	local function discardSwordInput()
 		link = nil
 		queuedOpener = nil
 		releasedGuardAt = nil
+	end
+
+	local function clearActiveAttack()
+		discardSwordInput()
 		attackToken += 1
 		activeAttackSelection = nil
 		activeAttackTrove:Clean()
@@ -308,17 +315,6 @@ function Input.Start()
 	local function clearGuardIntent()
 		pendingGuard = nil
 		table.clear(guardHolds)
-	end
-
-	local function discardBufferedInput()
-		-- A new hit or lost landing invalidates intent, not an already accepted
-		-- attack, its contacts or the normal cooldown.
-		link = nil
-		queuedOpener = nil
-		releasedGuardAt = nil
-		if pendingGuard then
-			clearGuardIntent()
-		end
 	end
 
 	local function endGuard(character: Model?, shouldPlayLower: boolean)
@@ -488,15 +484,20 @@ function Input.Start()
 		end
 	end
 
+	local function inReaction(character: Model): boolean
+		return HitFreeze.Receiving(character) or Knockback.Phase(character) ~= nil
+	end
+
+	local function guardWindowOpen(character: Model): boolean
+		return GuardBuffer.InWindow(os.clock(), attackLockedUntil, inReaction(character))
+	end
+
 	local function readyShield(character: Model): EquipmentSelection.Selection?
 		if
 			character:GetAttribute("CombatReady") ~= true
-			or HitFreeze.Receiving(character)
-			or Knockback.Phase(character) == "Flight"
 			or GuiService.MenuIsOpen
 			or UserInputService:GetFocusedTextBox()
 			or ModalState.AnyOpen()
-			or not GuardBuffer.InWindow(os.clock(), attackLockedUntil)
 		then
 			return nil
 		end
@@ -623,13 +624,10 @@ function Input.Start()
 			return
 		end
 		local selection = readyShield(character)
-		if not selection then
+		if not selection or not guardWindowOpen(character) then
 			return
 		end
-		-- Drop only an unsent follow-up. Keep the accepted swing, contacts and recovery intact.
-		link = nil
-		queuedOpener = nil
-		releasedGuardAt = nil
+		discardSwordInput()
 		guardHolds[source] = input
 		if hasRecovered(character) then
 			beginGuard(character, selection)
@@ -655,7 +653,14 @@ function Input.Start()
 		if not pending then
 			return
 		end
-		if not GuardBuffer.CanWait(pending, os.clock(), readyShield(character)) then
+		if
+			not GuardBuffer.CanWait(
+				pending,
+				os.clock(),
+				readyShield(character),
+				inReaction(character)
+			)
+		then
 			clearGuardIntent()
 		elseif hasRecovered(character) then
 			beginGuard(character, pending.selection)
@@ -726,36 +731,40 @@ function Input.Start()
 		return EquipmentSelection.Resolve(character, "Right")
 	end
 
+	-- Touch probes this on both edges. Only a completed press reserves a cut.
 	local function getReadyWeapon(
-		character: Model,
-		buffered: boolean
+		character: Model
 	): (EquipmentSelection.Selection?, ("Start" | "Queue" | "Follow")?)
-		if queuedOpener then
-			return nil, nil
-		end
 		local selection = readyWeapon(character)
 		if not selection then
 			return nil, nil
 		end
 		local now = os.clock()
+		local queued = queuedOpener
+		if queued then
+			if
+				now < queued.expiresAt
+				and AttackRecovery.CanQueueCut("Opener", queued.queuedCuts)
+				and EquipmentSelection.Same(queued.selection, selection)
+			then
+				return selection, "Queue"
+			end
+			return nil, nil
+		end
 		local prior = link
 		if prior and now > prior.startedAt + chain.expiresSeconds then
 			link = nil
 			prior = nil
 		end
 		if prior then
-			if prior.buffered ~= buffered or not isFullyLowered(character) then
-				return nil, nil
-			end
-			if not EquipmentSelection.Same(prior.selection, selection) then
-				link = nil
+			if
+				not isFullyLowered(character)
+				or not AttackRecovery.CanQueueCut(prior.move, prior.queuedCuts)
+				or not EquipmentSelection.Same(prior.selection, selection)
+			then
 				return nil, nil
 			end
 			return selection, "Follow"
-		end
-		-- An expired follow-up can never become a fresh attack.
-		if buffered then
-			return nil, nil
 		end
 		local decision = AttackRecovery.Decide(
 			now,
@@ -767,40 +776,12 @@ function Input.Start()
 		return if decision then selection else nil, decision
 	end
 
-	local function attack(character: Model, buffered: boolean)
-		local selection, action = getReadyWeapon(character, buffered)
-		if not selection then
-			-- A queued cut cannot wait for guard to end.
-			if buffered then
-				link = nil
-			end
-			return
-		end
-		if action == "Queue" then
-			local lowering = releasedGuardAt ~= nil and not isFullyLowered(character)
-			queuedOpener = {
-				selection = selection,
-				expiresAt = AttackRecovery.QueueDeadline(
-					os.clock(),
-					if lowering then waitForLowerUntil else nil
-				),
-			}
-			return
-		end
+	local function startCut(
+		character: Model,
+		selection: EquipmentSelection.Selection,
+		queuedCuts: number
+	)
 		local prior = link
-		if
-			prior
-			and (
-				not prior.accepted
-				or os.clock() < prior.startedAt + chain.followUpSeconds
-				or HitFreeze.Active(character)
-				or (not prior.canBlendOut and activeAttackTrack and activeAttackTrack.IsPlaying)
-			)
-		then
-			-- Keep one press per link while the previous swing finishes.
-			prior.buffered = true
-			return
-		end
 		local move: SharedTypes.SwordMove = if not prior
 			then "Opener"
 			elseif prior.move == "Opener" then "Sweep"
@@ -825,7 +806,7 @@ function Input.Start()
 				startedAt = now,
 				accepted = false,
 				canBlendOut = false,
-				buffered = false,
+				queuedCuts = queuedCuts,
 			}
 		end
 
@@ -1052,6 +1033,65 @@ function Input.Start()
 		end)
 	end
 
+	local function tryFollowUp(character: Model)
+		local prior = link
+		if not prior then
+			return
+		end
+		local now = os.clock()
+		if now > prior.startedAt + chain.expiresSeconds then
+			link = nil
+			return
+		end
+		if
+			prior.queuedCuts == 0
+			or not prior.accepted
+			or now < prior.startedAt + chain.followUpSeconds
+			or HitFreeze.Active(character)
+			or (not prior.canBlendOut and activeAttackTrack and activeAttackTrack.IsPlaying)
+		then
+			return
+		end
+		local selection = readyWeapon(character)
+		if
+			not selection
+			or not isFullyLowered(character)
+			or not EquipmentSelection.Same(prior.selection, selection)
+		then
+			link = nil
+			return
+		end
+		-- Consume only this cut. The next one needs its own acknowledgement and contact window.
+		startCut(character, selection, prior.queuedCuts - 1)
+	end
+
+	local function pressAttack(character: Model)
+		local selection, action = getReadyWeapon(character)
+		if not selection then
+			return
+		end
+		local queued = queuedOpener
+		local prior = link
+		if queued then
+			queued.queuedCuts += 1
+		elseif prior then
+			prior.queuedCuts += 1
+			tryFollowUp(character)
+		elseif action == "Queue" then
+			local lowering = releasedGuardAt ~= nil and not isFullyLowered(character)
+			queuedOpener = {
+				selection = selection,
+				queuedCuts = 0,
+				expiresAt = AttackRecovery.QueueDeadline(
+					os.clock(),
+					if lowering then waitForLowerUntil else nil
+				),
+			}
+		else
+			startCut(character, selection, 0)
+		end
+	end
+
 	local function numberOr(value: unknown, fallback: number): number
 		return if type(value) == "number" or type(value) == "string"
 			then tonumber(value) or fallback
@@ -1090,7 +1130,7 @@ function Input.Start()
 		Knockback.Clear(character)
 		ShieldSlide.Clear(character)
 		if not blocked then
-			discardBufferedInput()
+			discardSwordInput()
 		end
 		local function react()
 			if payload.hitId ~= lastReactionId or getCharacter() ~= character then
@@ -1124,7 +1164,12 @@ function Input.Start()
 					Equipment.presentationDefaults.landingRecoverySeconds
 				),
 				canInfluence,
-				discardBufferedInput,
+				function(reason)
+					discardSwordInput()
+					if reason == "Timeout" and pendingGuard then
+						clearGuardIntent()
+					end
+				end,
 				function(hard: boolean)
 					PresentationBus.Fire("Landed", character, nil, payload.hitId, hard)
 				end
@@ -1211,9 +1256,8 @@ function Input.Start()
 			elseif
 				mounted
 				and mounted.character == character
-				and Knockback.Phase(character) ~= "Flight"
 				and strength >= 1
-				and GuardBuffer.InWindow(os.clock(), attackLockedUntil)
+				and guardWindowOpen(character)
 			then
 				state = "Ready"
 			end
@@ -1225,11 +1269,11 @@ function Input.Start()
 
 	AttackTap.Bind(lifecycleTrove, function()
 		local character = getCharacter()
-		return character ~= nil and getReadyWeapon(character, false) ~= nil
+		return character ~= nil and getReadyWeapon(character) ~= nil
 	end, function()
 		local character = getCharacter()
 		if character then
-			attack(character, false)
+			pressAttack(character)
 		end
 	end)
 
@@ -1250,7 +1294,7 @@ function Input.Start()
 				return
 			end
 			if input.UserInputType == Enum.UserInputType.MouseButton1 then
-				attack(character, false)
+				pressAttack(character)
 			elseif isDesktopGuard(input) then
 				pressGuard(character, input)
 			end
@@ -1263,7 +1307,7 @@ function Input.Start()
 	Gamepad.Bind(lifecycleTrove, function()
 		local character = getCharacter()
 		if character then
-			attack(character, false)
+			pressAttack(character)
 		end
 	end, function()
 		local character = getCharacter()
@@ -1274,7 +1318,7 @@ function Input.Start()
 		releaseGuard("Gamepad", cancelled)
 	end)
 	local function cancelActions()
-		discardBufferedInput()
+		discardSwordInput()
 		endGuard(getCharacter(), true)
 	end
 	lifecycleTrove:Connect(UserInputService.WindowFocusReleased, cancelActions)
@@ -1395,19 +1439,10 @@ function Input.Start()
 				then
 					queuedOpener = nil
 				elseif now >= nextAttackAt and hasRecovered(character) then
-					queuedOpener = nil
-					attack(character, false)
+					startCut(character, weapon, queued.queuedCuts)
 				end
 			end
-			local prior = link
-			if prior then
-				local now = os.clock()
-				if now > prior.startedAt + chain.expiresSeconds then
-					link = nil
-				elseif prior.buffered and now >= prior.startedAt + chain.followUpSeconds then
-					attack(character, true)
-				end
-			end
+			tryFollowUp(character)
 			local attackSelection = activeAttackSelection or (link and link.selection)
 			if
 				attackSelection

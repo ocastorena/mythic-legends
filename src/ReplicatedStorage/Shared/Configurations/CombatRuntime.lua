@@ -160,7 +160,7 @@ return FreezeUtil.DeepFreeze({
 		maxLeadStuds = 4,
 		observerMaxAgeSeconds = 0.5,
 	},
-	-- Each follow-up requires a new press after the preceding swing starts.
+	-- Each follow-up requires a distinct press. Early taps never shorten the interval.
 	swordChain = {
 		followUpSeconds = 0.33,
 		-- Prevent a delayed report and the next cut from landing together.

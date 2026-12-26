@@ -476,8 +476,10 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   short step, the sweep gives a stronger stagger, and the rising finisher delivers the
   full launch. The defender can move or raise a Shield between cuts once recovered.
   At the edge of reach the attacker may need to step forward to keep connecting.
-- Queue one new press at a time. Each follow-up can start 0.33 to 1.20 seconds after the
-  previous cut starts. Misses can blend into the next cut once the blade clears its
+- Three quick presses queue all three cuts, even if the opener is still waiting to start.
+  Each cut needs a separate press. Extra presses cannot carry into another chain.
+  Each follow-up can start 0.33 to 1.20 seconds after the previous cut starts.
+  Misses can blend into the next cut once the blade clears its
   arc. Hits and blocks finish their animation and hit-stop first. Guard, Arena exit or
   Equipment changes end the chain. After the third cut, the normal one-second cooldown applies.
 - During a normal jump, attack to start or continue the same three-cut sequence.
@@ -510,12 +512,13 @@ scan. Capture, Shield strength, eligibility, possessions, and rewards remain ser
   keeps the current flight heading. Holding directly toward or away
   from the attacker cannot brake or boost the launch. Steering preserves lift and horizontal
   speed, ends before landing recovery, and never applies to Shield slides.
-- After a weapon launch, tap the playfield or click as the ground approaches to attack
-  on recovery. Hold Shield instead to start raising it on recovery. A fresh hold takes
-  priority over a queued attack. Releasing before recovery cancels that hold.
-  The input window opens about 0.16 seconds before touchdown and stays open through
-  the landing. Earlier taps during flight are ignored. A new launch or loss of
-  ground support cancels the previous landing input.
+- Hold Shield at any point during incoming hit-stop, flight or landing to start raising
+  it as soon as control returns and action locks clear. Keep holding through another
+  hit to guard after the latest recovery. Releasing early cancels the hold. Protection
+  still begins only after the Shield finishes rising.
+- To attack on recovery, tap the playfield or click about 0.16 seconds before touchdown
+  or during the landing. Earlier attack taps during flight are ignored. A Shield hold,
+  a new launch or loss of ground support cancels queued attacks.
 - On level ground the opener and sweep recover in 0.03 and 0.04 seconds after the
   defender touches down. A hard fall from a ledge needs at least 0.12 seconds to settle.
   The finisher retains 0.10 seconds of recovery on a short drop and 0.20 seconds on a
@@ -638,10 +641,10 @@ validation. The initial values do not establish that the six effects are equally
 - Guard requires an [equipped Sword & Shield](#equipment-compatibility).
 - Hold to raise; release to lower. Guard cannot start during a swing; attacks cannot start during
   raising, holding, or lowering, even after protection has ended.
-- Holding Shield during the final 0.4 seconds of a sword action cancels any queued
-  follow-up. Finish the current swing before raising. A fresh hold while lowering also waits
-  for that transition to finish. Releasing early cancels the hold without restoring the
-  follow-up. A guard break requires a fresh press.
+- Holding Shield during the final 0.4 seconds of a sword action cancels all queued
+  cuts. Finish the current swing before raising. A fresh hold while lowering also waits
+  for that transition to finish. Releasing early cancels the hold without restoring
+  the cuts. A guard break requires a fresh press.
 - Guard needs one complete Shield charge. Holding guard alone never spends strength.
   Raising, guarding and lowering pause recovery and preserve any partial charge.
 - Each accepted block uses one charge. An eligible Shield absorbs hits from any direction,

@@ -379,9 +379,11 @@ press and release thresholds in `CombatRuntime.gamepad` allow one action per pul
 for the controller lifetime across input modes. Disconnect cancels the gamepad hold and
 clears latched trigger states. Touch and desktop holds keep their own release events.
 
-During the final `CombatRuntime.guard.bufferSeconds` of a swing or while lowering, keep
-one eligible hold locally for at most `bufferTimeoutSeconds`. Cancel an unsent follow-up
-immediately. Wait for the local swing lock, playing track, matching server deadline
+Accept a Shield hold during the final `CombatRuntime.guard.bufferSeconds` of a swing,
+during lowering or throughout an incoming hit reaction. Cancel all unsent cuts immediately.
+While reacting, keep the hold through hit-stop, flight and landing. The reaction safety
+timeout applies during flight. Outside a reaction, bound the wait for action locks by
+`bufferTimeoutSeconds`. Wait for the local swing lock, playing track, matching server deadline
 (falling back to `SwingLocked`), and full lowering. Recheck the exact mounted Shield
 and at least one complete charge before sending one `Begin`. Losing focus, opening a menu, leaving the Arena,
 changing Equipment or releasing the last input clears the queue. An unstarted hold sends
@@ -502,9 +504,12 @@ selected again. Preserve existing Shield strength and timing rules.
    chooses one upper-body yaw. Among eligible opponents in reach and in the forward
    cone with clear sight, prefer the most centered, including guarding players.
    Limit relative lateral lead and rotation using `CombatRuntime.swordOpener`.
-   A new press can queue the reverse horizontal sweep after the opener and then a rising diagonal
-   cut, even on a miss. A voluntary jump preserves the same sequence and buffered input.
-   Wait for the previous cut's server acknowledgement and minimum link interval.
+   Each distinct press reserves one cut. A queued or playing opener can store two more
+   presses for the reverse sweep and rising finisher. A sweep can store just the finisher.
+   Extra presses cannot extend the opener deadline or spill into the next chain.
+   A voluntary jump preserves the same sequence and buffered input.
+   Consume one press per start, waiting each time for the previous cut's server
+   acknowledgement and minimum link interval.
    After the last blade sample, a cut with no contact reports can blend into the next
    move. Otherwise wait for the track and hit-stop to finish. Recheck eligibility
    before sending the linked request with `previousSequence`.
@@ -983,10 +988,12 @@ connected-player launch behavior still needs multiplayer verification with appro
   at least 120 ms of settling. On level ground the opener and sweep have 30 and 40 ms of
   recovery. A finisher recovers in 200 ms on a hard landing or 100 ms on a short drop.
   Recheck support before standing the avatar upright and returning held movement to the
-  Humanoid. Loss of support, replacement and timeout discard buffered intent. Never move the
-  character onto a lower floor. `CombatRuntime.landing` owns the thresholds and input window.
-- During launch the local controller defers one fresh opener or a held guard until recovery
-  finishes. Recheck mounted Equipment, action locks and Arena membership. Check available
+  Humanoid. Loss of support and replacement clear queued cuts while preserving a valid
+  Shield hold. A reaction timeout clears both. Never move the character onto a lower floor.
+  `CombatRuntime.landing` owns the thresholds and the late attack window.
+- Accept a held Shield from incoming hit-stop onward. Defer attacks pressed within the
+  landing window and held guard until recovery finishes. Recheck mounted Equipment,
+  action locks and Arena membership. Check available
   charges only for guard. A held Shield takes priority over a queued opener. Releasing
   before recovery sends no guard request. A queued input neither spends a charge nor grants
   protection. Preserve any accepted swing and its contact window. Server validation, ordinary

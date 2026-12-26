@@ -59,6 +59,13 @@ describe("Shield input buffer", function()
 		expect(GuardBuffer.InWindow(unlockAt, unlockAt)).toBe(true)
 	end)
 
+	it("accepts a hold during an incoming hit even before the swing window opens", function()
+		local early = 10 - guard.bufferSeconds - 0.1
+		expect(GuardBuffer.InWindow(early, 10, false)).toBe(false)
+		expect(GuardBuffer.InWindow(early, 10, true)).toBe(true)
+		expect(GuardBuffer.Recovered(10 - early, false, false, nil)).toBe(false)
+	end)
+
 	it("waits for both the local swing lock and the playing animation", function()
 		expect(GuardBuffer.Recovered(0.01, false, false, 0)).toBe(false)
 		expect(GuardBuffer.Recovered(0, true, false, 0)).toBe(false)
@@ -78,6 +85,25 @@ describe("Shield input buffer", function()
 		local timeout = 5 + guard.bufferTimeoutSeconds
 		expect(GuardBuffer.CanWait(pending, timeout - 0.001, selection)).toBe(true)
 		expect(GuardBuffer.CanWait(pending, timeout, selection)).toBe(false)
+	end)
+
+	it("preserves the hold through repeated launches and bounds the wait after recovery", function()
+		local selection = shield()
+		local pending = GuardBuffer.Queue(selection, 0)
+		local recovery = 2 * guard.bufferTimeoutSeconds
+		expect(GuardBuffer.CanWait(pending, 0.01, selection, true)).toBe(true)
+		expect(GuardBuffer.CanWait(pending, recovery, selection, true)).toBe(true)
+		expect(GuardBuffer.CanWait(pending, recovery + 0.1, selection, false)).toBe(true)
+		local deadline = recovery + 0.1 + guard.bufferTimeoutSeconds
+		expect(GuardBuffer.CanWait(pending, deadline - 0.001, selection, false)).toBe(true)
+		expect(GuardBuffer.CanWait(pending, deadline, selection, false)).toBe(false)
+	end)
+
+	it("checks the mounted Shield throughout flight", function()
+		local selection = shield()
+		local pending = GuardBuffer.Queue(selection, 0)
+		expect(GuardBuffer.CanWait(pending, 0, nil, true)).toBe(false)
+		expect(GuardBuffer.CanWait(pending, 0, shield(), true)).toBe(false)
 	end)
 
 	it("drops the press when the shield disappears, changes copy or is remounted", function()

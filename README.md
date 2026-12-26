@@ -207,11 +207,13 @@ The chain trial places the target 3.6 studs to the left and 2.6 studs ahead. A s
 swipe must hit once.
 Run the script again with `landingsOnly` set to `true` in the Command Bar copy. This runs
 the six launch recovery trials separately to fit Studio's multiplayer timeout.
-A late tap while steering
-must start one swing and resume walking. A held Shield must raise once. A canceled Shield
-and an early tap during ascent must produce no action. A Shield hold after a late tap must
-replace the attack. The last trial uses a raised platform to test a short descent. The runner
-checks local animation timing, server requests, accepted actions, landing severity and movement.
+A late tap while steering must start one swing and resume walking. The runner reports
+whether it held the thumbstick or a movement key, which it uses on test clients without
+touch controls. Holding Shield from ascent must start one raise on recovery. Releasing
+it in flight and tapping attack during ascent must each produce no action. A Shield hold
+after a late tap must replace the attack. The last trial uses a raised platform to test
+a short descent. The runner checks local animation timing, server requests, accepted
+actions, landing severity and movement.
 It reports measured ping and the time between touchdown, recovery and the next action.
 
 The runner also checks that the defender's immunity outline appears on confirmed hits,
@@ -227,8 +229,9 @@ Run [StudioSwordMoves.lua](tools/StudioSwordMoves.lua) in the Edit mode Command 
 the same landscape phone and network settings. Two clients check playback on all three
 cuts, including the opener's faster draw, and verify the Shield animation speeds.
 Turn after earlier cuts miss to isolate the sweep and finisher. The next trial faces a
-stationary defender at four studs throughout the chain. Expect three distinct confirmed
-hits, two short recoils followed by a full launch, and no Shield charge spent. The runner
+stationary defender at four studs and sends three presses 125 ms apart, all before
+the sweep starts. Expect three distinct confirmed hits, two short recoils followed by a
+full launch, and no Shield charge spent. The runner
 checks the velocity and recovery of each cut. Each Shield block costs one charge.
 Jump facing away from a defender at 4 studs and attack, both as an opener and as a
 linked sweep. The jump must keep its normal arc. Landing must cause no contact report,

@@ -24,7 +24,7 @@ type ReactionState = {
 	facing: CFrame,
 	tasks: Trove.Trove,
 	recovery: LandingRecovery.State,
-	cancelInput: () -> (),
+	cancelInput: ("Interrupted" | "Timeout") -> (),
 }
 
 local activeStates: { [Model]: ReactionState } = {}
@@ -90,7 +90,7 @@ local function fixedFloor(
 	return nil
 end
 
-local function recover(state: ReactionState, shouldSettle: boolean)
+local function recover(state: ReactionState, outcome: "Landed" | "Interrupted" | "Timeout")
 	if state.isCleaned then
 		return
 	end
@@ -100,15 +100,15 @@ local function recover(state: ReactionState, shouldSettle: boolean)
 	if activeStates[state.character] == state then
 		activeStates[state.character] = nil
 	end
-	if not shouldSettle then
-		state.cancelInput()
+	if outcome ~= "Landed" then
+		state.cancelInput(outcome)
 	end
 	if not (state.root.Parent and state.humanoid.Parent and state.humanoid.Health > 0) then
 		return
 	end
 	state.root.AssemblyAngularVelocity = Vector3.zero
 	local grounded = false
-	if shouldSettle then
+	if outcome == "Landed" then
 		-- The skid can carry a player off a ledge during recovery. Never snap
 		-- to a lower floor, the top of a nearby player, or an overhead obstacle.
 		local floor = fixedFloor(state, groundParams(state.character, state.root), 0)
@@ -148,7 +148,7 @@ function Knockback.Apply(
 	maximumReactionSeconds: number,
 	landingRecoverySeconds: number,
 	canInfluence: (Model) -> boolean,
-	cancelInput: () -> (),
+	cancelInput: ("Interrupted" | "Timeout") -> (),
 	onLanded: (boolean) -> ()
 ): boolean
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -162,7 +162,7 @@ function Knockback.Apply(
 
 	local previous = activeStates[character]
 	if previous then
-		recover(previous, false)
+		recover(previous, "Interrupted")
 	end
 	local state: ReactionState = {
 		character = character,
@@ -369,19 +369,19 @@ function Knockback.Apply(
 					supported
 				)
 				if wasLanding and recovery.phase == "Flight" then
-					cancelInput()
+					cancelInput("Interrupted")
 				end
 				if supported and not notified then
 					notified = true
 					onLanded(recovery.hard)
 				end
 				if done and velocity.Y <= TAKEOFF_SPEED then
-					recover(state, true)
+					recover(state, "Landed")
 					return
 				end
 			end
 			if os.clock() - startedAt >= math.max(0.1, maximumReactionSeconds) then
-				recover(state, false)
+				recover(state, "Timeout")
 				return
 			end
 		end
@@ -392,7 +392,7 @@ end
 function Knockback.Clear(character: Model)
 	local state = activeStates[character]
 	if state then
-		recover(state, false)
+		recover(state, "Interrupted")
 	end
 end
 

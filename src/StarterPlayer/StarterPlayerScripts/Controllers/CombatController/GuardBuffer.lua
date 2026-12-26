@@ -16,11 +16,11 @@ end
 
 export type Pending = {
 	selection: EquipmentSelection.Selection,
-	expiresAt: number,
+	expiresAt: number?,
 }
 
-function GuardBuffer.InWindow(now: number, attackLockedUntil: number): boolean
-	return now >= attackLockedUntil - guard.bufferSeconds
+function GuardBuffer.InWindow(now: number, attackLockedUntil: number, reacting: boolean?): boolean
+	return reacting == true or now >= attackLockedUntil - guard.bufferSeconds
 end
 
 function GuardBuffer.Queue(selection: EquipmentSelection.Selection, now: number): Pending
@@ -30,11 +30,21 @@ end
 function GuardBuffer.CanWait(
 	pending: Pending,
 	now: number,
-	current: EquipmentSelection.Selection?
+	current: EquipmentSelection.Selection?,
+	reacting: boolean?
 ): boolean
-	return now < pending.expiresAt
-		and current ~= nil
-		and EquipmentSelection.Same(pending.selection, current)
+	if not current or not EquipmentSelection.Same(pending.selection, current) then
+		return false
+	end
+	-- Flight has its own safety timeout. Start the ordinary lock/replication
+	-- deadline only when control returns, even after a second launch.
+	if reacting then
+		pending.expiresAt = nil
+		return true
+	end
+	local deadline = pending.expiresAt or now + guard.bufferTimeoutSeconds
+	pending.expiresAt = deadline
+	return now < deadline
 end
 
 -- Use the matching accepted swing's server deadline when available. The replicated

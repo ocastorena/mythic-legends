@@ -72,6 +72,7 @@ local sword = require(storage.Shared.Configurations.Equipment).profiles.wooden_s
 type TouchInput = {
 	ScreenInsets: Enum.ScreenInsets,
 	SendTouch: (TouchInput, number, Enum.UserInputState, Vector2) -> (),
+	SendKey: (TouchInput, boolean, Enum.KeyCode) -> (),
 }
 
 -- Measure local controls on the defender. Server receipt time includes network
@@ -116,13 +117,21 @@ local function landing(motion: string): string
 
 	local stick = camera.ViewportSize * Vector2.new(0.16, 0.68)
 	local drag = stick + Vector2.new(72, 0)
-	if expectsAttack then
+	-- Multiplayer test clients may accept virtual taps without spawning a thumbstick.
+	-- In that case a second playfield finger would correctly cancel the attack tap.
+	local keyboard = expectsAttack
+		and not input.TouchEnabled
+		and not player.PlayerGui:FindFirstChild("TouchGui")
+	if keyboard then
+		touch:SendKey(true, Enum.KeyCode.D)
+	elseif expectsAttack then
 		touch:SendTouch(3, Enum.UserInputState.Begin, stick)
 		step:Wait()
 		touch:SendTouch(3, Enum.UserInputState.Change, drag)
 	end
 	-- Wait for the actual arc. A fixed time after the attack would drift with ping.
-	local early = motion == "LandEarly"
+	-- Start both Shield holds on ascent, well before the late attack window.
+	local early = motion == "LandEarly" or motion == "LandGuard" or motion == "LandCancel"
 	repeat
 		step:Wait()
 		assert(humanoid.PlatformStand and os.clock() < timeout, "Missed the launch input window")
@@ -131,7 +140,7 @@ local function landing(motion: string): string
 	local requestTime = os.clock()
 	local expectsGuard = motion == "LandGuard" or motion == "LandPriority"
 	local center = button.AbsolutePosition + button.AbsoluteSize / 2
-	if early or expectsAttack or motion == "LandPriority" then
+	if motion == "LandEarly" or expectsAttack or motion == "LandPriority" then
 		local point = camera.ViewportSize * Vector2.new(0.6, 0.4)
 		touch:SendTouch(1, Enum.UserInputState.Begin, point)
 		task.wait(0.04)
@@ -162,7 +171,9 @@ local function landing(motion: string): string
 			end
 		end
 	until restored > 0 and os.clock() - restored > (if expectsGuard then 1.6 else 0.85)
-	if expectsAttack then
+	if keyboard then
+		touch:SendKey(false, Enum.KeyCode.D)
+	elseif expectsAttack then
 		touch:SendTouch(3, Enum.UserInputState.End, drag)
 	elseif expectsGuard then
 		assert(character:GetAttribute("ShieldGuarding") == true, "Held Shield lowered before release")
@@ -189,8 +200,12 @@ local function landing(motion: string): string
 	assert(not expected or animated - restored < 0.15, summary .. " (late action)")
 	assert(swung == expectsAttack and protected == expectsGuard, summary .. " (server action)")
 	if expectsAttack then
-		assert(walked > 0 and walked - restored < 0.35, "Held thumbstick did not restore movement")
-		summary ..= string.format("  Walking %+.0f ms", (walked - restored) * 1000)
+		assert(walked > 0 and walked - restored < 0.35, "Held direction did not restore movement")
+		summary ..= string.format(
+			"  Walking (%s) %+.0f ms",
+			if keyboard then "key" else "stick",
+			(walked - restored) * 1000
+		)
 	end
 	assert(settled(function()
 		return character:GetAttribute("GuardPhase") == "Lowered" and not button.Pending.Visible
