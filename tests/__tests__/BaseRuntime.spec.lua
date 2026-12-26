@@ -6,7 +6,9 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
 local BaseRuntime = require(ServerScriptService.Services.BaseService.BaseRuntime)
+local ShrinePlacement = require(ServerScriptService.Services.BaseService.ShrinePlacement)
 
 local afterEach = JestGlobals.afterEach
 local describe = JestGlobals.describe
@@ -23,6 +25,7 @@ type Fixture = {
 	arena: BasePart,
 	baseIslands: Folder,
 	basesFolder: Folder,
+	shrineAssets: Folder,
 }
 
 local function track<T>(instance: T): T
@@ -79,19 +82,19 @@ local function createTemplate(stationKind: "Model" | "Folder" | "Missing"): Mode
 	spawn.Anchored = true
 	spawn.Parent = template
 
-	local stands = Instance.new("Folder")
-	stands.Name = "Stands"
-	stands.Parent = template
-	for standId = 1, 4 do
-		local stand = Instance.new("Part")
-		stand.Name = `LegacyStand{standId}`
-		stand:SetAttribute("Id", standId)
-		stand.Parent = stands
-		if standId == 1 then
-			local prompt = Instance.new("ProximityPrompt")
-			prompt.Name = "Prompt"
-			prompt.Parent = stand
-		end
+	local markers = Instance.new("Folder")
+	markers.Name = "ShrineSlots"
+	markers.Parent = template
+	for id = 1, 6 do
+		local marker = Instance.new("Part")
+		marker.Name = `Slot{id}`
+		marker.Anchored = true
+		marker.Transparency = 1
+		marker.CFrame = CFrame.lookAt(Vector3.new(id * 3, -1, -12), Vector3.new(0, -1, 0))
+		marker.Parent = markers
+		local anchor = Instance.new("Attachment")
+		anchor.Name = "ShrinePromptAttachment"
+		anchor.Parent = marker
 	end
 
 	if stationKind ~= "Missing" then
@@ -132,11 +135,22 @@ local function createFixture(stationKind: "Model" | "Folder" | "Missing"): Fixtu
 	local basesFolder = track(Instance.new("Folder"))
 	basesFolder.Name = "Bases"
 
+	local shrineAssets = track(Instance.new("Folder"))
+	local template = Instance.new("Model")
+	template.Name = "FireShrineLevel1"
+	template.Parent = shrineAssets
+	local fire = Instance.new("Part")
+	fire.Name = "Fire"
+	fire.Anchored = true
+	fire.Parent = template
+	Instance.new("ParticleEmitter").Parent = fire
+
 	return {
 		template = createTemplate(stationKind),
 		arena = arena,
 		baseIslands = baseIslands,
 		basesFolder = basesFolder,
+		shrineAssets = shrineAssets,
 	}
 end
 
@@ -154,8 +168,16 @@ local function spawn(
 		baseRecord,
 		fixture.arena,
 		fixture.baseIslands,
-		fixture.basesFolder
+		fixture.basesFolder,
+		fixture.shrineAssets
 	)
+end
+
+local function getSlot(base: Model, id: number): BasePart
+	local folder = assert(base:FindFirstChild("ShrineSlots"), "Expected ShrineSlots folder")
+	local slot = folder:FindFirstChild(`Slot{id}`)
+	assert(slot and slot:IsA("BasePart"), "Expected a permanent Shrine marker")
+	return slot
 end
 
 local function getStation(base: Model): Model
@@ -187,7 +209,7 @@ describe("BaseRuntime", function()
 		record.shrines = {
 			built = { id = "built", shrineId = "fire_shrine", buildSlotId = 1, level = 1 },
 		}
-		expect(BaseRuntime.RefreshCapacity(base, record)).toBe(true)
+		expect(BaseRuntime.RefreshCapacity(base, record, fixture.shrineAssets)).toBe(true)
 		expect(base:GetAttribute("UsedShrineSlots")).toBe(1)
 		expect(base:GetAttribute("UnlockedShrineSlots")).toBe(2)
 		expect(getStation(base):GetAttribute("StationInstanceId")).toBe("station_123")
@@ -196,29 +218,136 @@ describe("BaseRuntime", function()
 		expect(base:GetAttribute("UsedShrineSlots")).toBe(1)
 	end)
 
-	it("stamps identities without counting legacy stands or the permanent Station", function()
-		local fixture = createFixture("Model")
-		local player = fakePlayer(42)
-		local slots: Slots = {}
+	it(
+		"shows the two starting pads, restores a selected slot, and keeps its effects on upgrade",
+		function()
+			local fixture = createFixture("Model")
+			local slots: Slots = {}
+			local player = fakePlayer(45)
+			local record = savedBase()
+			local saved = { id = "saved", shrineId = "fire_shrine", buildSlotId = 2, level = 1 }
+			record.shrines = { saved = saved }
+			expect((spawn(player, slots, fixture, record))).toBe(true)
+			local base = slots[1].base
+			local first, selected = getSlot(base, 1), getSlot(base, 2)
+			expect(first:FindFirstChild("Foundation") ~= nil).toBe(true)
+			expect(first:FindFirstChild("Shrine")).toBeNil()
+			expect(getSlot(base, 3):FindFirstChild("Foundation")).toBeNil()
+			local model = selected:FindFirstChild("Shrine")
+			assert(model and model:IsA("Model"), "Expected the restored Fire Shrine")
+			local offset = selected.CFrame:ToObjectSpace(model:GetPivot())
+			expect(
+				(offset.Position - Vector3.yAxis * Bases.foundationHeightStuds).Magnitude < 0.001
+			).toBe(true)
+			expect(offset.LookVector.Z < -0.999).toBe(true)
+			expect(model:FindFirstChildWhichIsA("ParticleEmitter", true) ~= nil).toBe(true)
+			expect(selected:GetAttribute("ShrineInstanceId")).toBe("saved")
+			expect(selected:GetAttribute("ShrineDefinitionId")).toBe("fire_shrine")
+			saved.level = 2
+			record.buildSlotUpgrades = 1
+			expect(BaseRuntime.RefreshCapacity(base, record, fixture.shrineAssets)).toBe(true)
+			expect(selected:FindFirstChild("Shrine")).toBe(model)
+			expect(selected:GetAttribute("ShrineLevel")).toBe(2)
+			expect(getSlot(base, 3):FindFirstChild("Foundation") ~= nil).toBe(true)
+			expect(getSlot(base, 4):FindFirstChild("Foundation")).toBeNil()
+			expect((BaseRuntime.RemoveBaseFor(player, slots))).toBe(true)
+			expect(model.Parent).toBeNil()
+			expect((spawn(player, slots, fixture, record))).toBe(true)
+			local restored = getSlot(slots[1].base, 2)
+			expect(restored:GetAttribute("ShrineLevel")).toBe(2)
+			expect(restored:FindFirstChild("Shrine") ~= nil).toBe(true)
+		end
+	)
 
-		local spawned, spawnError = spawn(player, slots, fixture, savedBase())
+	it(
+		"refreshes duplicate and unrendered Shrines without replacing anchors or other copies",
+		function()
+			local f = createFixture("Model")
+			local slots: Slots = {}
+			local record = savedBase()
+			record.buildSlotUpgrades = 4
+			expect((spawn(fakePlayer(14), slots, f, record))).toBe(true)
+			local base = slots[1].base
+			local first, last = getSlot(base, 1), getSlot(base, 6)
+			local anchor = assert(
+				first:FindFirstChild("ShrinePromptAttachment"),
+				"Expected permanent prompt anchor"
+			)
+			local shrines: { [string]: Types.ShrineRecord } = {
+				a = { id = "a", shrineId = "fire_shrine", buildSlotId = 1, level = 1 },
+				b = { id = "b", shrineId = "fire_shrine", buildSlotId = 6, level = 3 },
+				c = { id = "c", shrineId = "earth_shrine", buildSlotId = 4, level = 1 },
+			}
+			record.shrines = shrines
+			expect(BaseRuntime.RefreshCapacity(base, record, f.shrineAssets)).toBe(true)
+			local original = assert(first:FindFirstChild("Shrine"), "Expected first Fire Shrine")
+			local other = assert(last:FindFirstChild("Shrine"), "Expected second Fire Shrine")
+			expect(getSlot(base, 4):GetAttribute("ShrineInstanceId")).toBe("c")
+			expect(getSlot(base, 4):FindFirstChild("Shrine")).toBeNil()
+			shrines.a = nil
+			expect(BaseRuntime.RefreshCapacity(base, record, f.shrineAssets)).toBe(true)
+			expect(original.Parent).toBeNil()
+			expect(first:GetAttribute("ShrineInstanceId")).toBeNil()
+			expect(first:FindFirstChild("Foundation") ~= nil).toBe(true)
+			expect(first:FindFirstChild("ShrinePromptAttachment")).toBe(anchor)
+			expect(last:FindFirstChild("Shrine")).toBe(other)
+			expect(base:GetAttribute("UsedShrineSlots")).toBe(2)
+			expect(base:GetAttribute("UnlockedShrineSlots")).toBe(6)
+		end
+	)
 
-		expect(spawned).toBe(true)
-		expect(spawnError).toBeNil()
-		local base = slots[1].base
-		expect(base.Parent).toBe(fixture.basesFolder)
-		expect(base:GetAttribute("UsedShrineSlots")).toBe(0)
-		expect(base:GetAttribute("UnlockedShrineSlots")).toBe(2)
-		expect(base:GetAttribute("MaxShrineSlots")).toBe(6)
-
-		local station = getStation(base)
-		expect(station:GetAttribute("StationInstanceId")).toBe("station_123")
-		expect(station:GetAttribute("StationDefinitionId")).toBe(STATION_DEFINITION_ID)
-		expect(station:GetAttribute("OwnerId")).toBe(player.UserId)
-
-		local prompt = base:FindFirstChild("Prompt", true)
-		expect(prompt and prompt:GetAttribute("OwnerId")).toBe(player.UserId)
+	it("requires usable art and an anchored, unambiguous destination for construction", function()
+		local f = createFixture("Model")
+		local slot = getSlot(f.template, 2)
+		local function ready(): boolean
+			return ShrinePlacement.CanBuild(f.template, f.shrineAssets, "fire_shrine", 2)
+		end
+		expect(ready()).toBe(true)
+		expect(ShrinePlacement.CanBuild(f.template, nil, "fire_shrine", 2)).toBe(false)
+		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "earth_shrine", 2)).toBe(false)
+		slot.Anchored = false
+		expect(ready()).toBe(false)
+		slot.Anchored = true
+		local duplicate = slot:Clone()
+		duplicate.Parent = slot.Parent
+		expect(ready()).toBe(false)
+		duplicate:Destroy()
+		local art =
+			assert(f.shrineAssets:FindFirstChild("FireShrineLevel1"), "Expected Fire template")
+		art.Archivable = false
+		expect(ready()).toBe(false)
+		art.Archivable = true
+		expect(ready()).toBe(true)
+		assert(slot:FindFirstChild("ShrinePromptAttachment"), "Missing slot anchor"):Destroy()
+		expect(ready()).toBe(false)
 	end)
+
+	it(
+		"spawns without prototype stands and counts only built Shrines despite legacy save records",
+		function()
+			local fixture = createFixture("Model")
+			local player = fakePlayer(42)
+			local slots: Slots = {}
+
+			local spawned, spawnError = spawn(player, slots, fixture, savedBase())
+
+			expect(spawned).toBe(true)
+			expect(spawnError).toBeNil()
+			local base = slots[1].base
+			expect(base.Parent).toBe(fixture.basesFolder)
+			expect(base:GetAttribute("UsedShrineSlots")).toBe(0)
+			expect(base:GetAttribute("UnlockedShrineSlots")).toBe(2)
+			expect(base:GetAttribute("MaxShrineSlots")).toBe(6)
+
+			local station = getStation(base)
+			expect(station:GetAttribute("StationInstanceId")).toBe("station_123")
+			expect(station:GetAttribute("StationDefinitionId")).toBe(STATION_DEFINITION_ID)
+			expect(station:GetAttribute("OwnerId")).toBe(player.UserId)
+
+			expect(base:FindFirstChild("Stands")).toBeNil()
+			expect(getSlot(base, 1):FindFirstChild("Foundation")).never.toBeNil()
+		end
+	)
 
 	it("keeps the saved Station identity after removing and respawning the runtime Base", function()
 		local fixture = createFixture("Model")

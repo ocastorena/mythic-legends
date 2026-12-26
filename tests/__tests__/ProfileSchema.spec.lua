@@ -745,10 +745,16 @@ describe("MVP ProfileSchema", function()
 	end)
 
 	it(
-		"projects only allowlisted detached Shrine state and preserves the legacy stand view",
+		"projects detached Shrine state and keeps archived stand output private and intact",
 		function()
 			local data = initializedData(5)
-			data.base.stands["1"] = {}
+			local legacy: { production: Types.StandProduction? } = {
+				production = {
+					lastAccruedAt = 300,
+					materials = { crystal = { stored = 8, progress = 0.5 } },
+				},
+			}
+			data.base.stands["1"] = legacy
 			local raw = snapshot(data)
 			raw.base.shrines = {
 				kept = {
@@ -769,7 +775,8 @@ describe("MVP ProfileSchema", function()
 					craftingStationId = "basic_crafting_station",
 				},
 			})
-			expect(projection.base.stands).toEqual(data.base.stands)
+			expect(projection.base.stands).toBeNil()
+			expect(data.base.stands["1"]).toEqual(legacy)
 			expect(projection.base.shrines).toEqual({
 				kept = { id = "kept", shrineId = "dark_shrine", buildSlotId = 1, level = 1 },
 			})

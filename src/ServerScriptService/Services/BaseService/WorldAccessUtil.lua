@@ -2,9 +2,11 @@
 -- ServerScriptService/Services/BaseService/WorldAccessUtil
 -- Shared Base-feature world checks; only server-owned slots and explicit anchors grant access.
 
-local BaseRuntime = require(script.Parent.BaseRuntime)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ShrineInteractions = require(ReplicatedStorage.Shared.Configurations.ShrineInteractions)
 
 local WorldAccessUtil = {}
+export type Slots = { [number]: { userId: number, base: Model } }
 
 function WorldAccessUtil.FindUniqueChild(parent: Instance, name: string): Instance?
 	local found: Instance? = nil
@@ -19,11 +21,7 @@ function WorldAccessUtil.FindUniqueChild(parent: Instance, name: string): Instan
 	return found
 end
 
-function WorldAccessUtil.GetOwnedBase(
-	userId: number,
-	slots: BaseRuntime.Slots,
-	basesFolder: Folder
-): Model?
+function WorldAccessUtil.GetOwnedBase(userId: number, slots: Slots, basesFolder: Folder): Model?
 	local base: Model? = nil
 	for _, slot in slots do
 		if slot.userId == userId then
@@ -37,6 +35,24 @@ function WorldAccessUtil.GetOwnedBase(
 		return nil
 	end
 	return base
+end
+
+-- Construction, display, and local Shrine actions share one permanent world binding.
+function WorldAccessUtil.ResolveShrineSlot(base: Model, slotId: number): (BasePart?, Attachment?)
+	local folder = WorldAccessUtil.FindUniqueChild(base, ShrineInteractions.slotsFolderName)
+	if not folder or not folder:IsA("Folder") then
+		return nil, nil
+	end
+	local name = ShrineInteractions.slotNamePrefix .. tostring(slotId)
+	local slot = WorldAccessUtil.FindUniqueChild(folder, name)
+	if not slot or not slot:IsA("BasePart") or not slot.Anchored then
+		return nil, nil
+	end
+	local anchor = WorldAccessUtil.FindUniqueChild(slot, ShrineInteractions.promptAttachmentName)
+	if not anchor or not anchor:IsA("Attachment") then
+		return nil, nil
+	end
+	return slot, anchor
 end
 
 function WorldAccessUtil.ResolveAnchor(root: Instance, path: { string }): Instance?

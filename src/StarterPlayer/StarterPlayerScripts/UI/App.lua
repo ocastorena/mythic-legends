@@ -9,16 +9,16 @@ local Hotbar = require(script.Parent:WaitForChild("Screens"):WaitForChild("Hotba
 local CombatActions = require(script.Parent:WaitForChild("Screens"):WaitForChild("CombatActions"))
 local Inventory = require(script.Parent:WaitForChild("Screens"):WaitForChild("Inventory"))
 local Shop = require(script.Parent:WaitForChild("Screens"):WaitForChild("Shop"))
-local Stand = require(script.Parent:WaitForChild("Screens"):WaitForChild("Stand"))
+local Base = require(script.Parent.Screens.Base)
 local ModalBackdrop = require(script.Parent:WaitForChild("Overlays"):WaitForChild("ModalBackdrop"))
 local Toast = require(script.Parent:WaitForChild("Overlays"):WaitForChild("Toast"))
 
 export type Props = {
+	baseMenu: Types.BaseMenuSession,
 	shortcuts: Types.HudShortcuts,
 	shopView: Types.ShopViewSession,
 	localData: Types.LocalDataApi,
 	inventoryController: Types.InventoryControllerApi,
-	standController: Types.StandControllerApi,
 	hotbarController: Types.HotbarControllerApi,
 	combatController: Types.CombatControllerApi,
 }
@@ -28,11 +28,11 @@ local function App(scope: Fusion.Scope<typeof(Fusion)>, props: Props): { ScreenG
 	local toast = Toast(scope)
 	local inventory = Inventory(scope, props)
 	local shop = Shop(scope, props)
-	local stand = Stand(scope, props)
+	local base = Base(scope, props)
 	local hotbar = Hotbar(scope, props)
 	local combatActions = CombatActions(scope, props)
 	local hud = HUD(scope, props)
-	return { modalBackdrop, toast, inventory, shop, stand, hotbar, combatActions, hud }
+	return { modalBackdrop, toast, inventory, shop, base, hotbar, combatActions, hud }
 end
 
 return App

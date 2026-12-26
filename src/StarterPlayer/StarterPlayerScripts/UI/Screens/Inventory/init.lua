@@ -40,7 +40,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local ViewportUtil = require(Ui.ViewportUtil)
 	local Panel = require(Ui:WaitForChild("Components"):WaitForChild("Panel"))
 
-	local INVENTORY_CONTENT_SCALE = 1.15
+	local Sizing = require(Ui.Components.Panel.Sizing)
 
 	local inventoryGui = scope:New("ScreenGui")({
 		Name = "InventoryGui",
@@ -53,39 +53,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 
 	local input = game:GetService("UserInputService")
 	local guiService = game:GetService("GuiService")
-	local function inventoryContentScale(viewport: Vector2): number
-		if Theme.IsPhone(viewport) or viewport.Y < 650 then
-			return 1
-		end
-		if
-			guiService:IsTenFootInterface()
-			or input.PreferredInput == Enum.PreferredInput.Gamepad
-		then
-			return math.clamp(
-				math.min(viewport.X / 1170, viewport.Y / 655),
-				INVENTORY_CONTENT_SCALE,
-				1.65
-			)
-		end
-		return INVENTORY_CONTENT_SCALE
-	end
-
-	local function inventoryPanelSize(viewport: Vector2): UDim2
-		if Theme.IsPhone(viewport) then
-			return Theme.PanelSize(viewport)
-		end
-
-		-- UIScale enlarges the complete composition. Give the card its logical dimensions
-		-- here so its rendered footprint still lands at the intended responsive target.
-		local scale = inventoryContentScale(viewport)
-		local width = math.min(math.floor(viewport.X * 0.9), 1240 * scale / INVENTORY_CONTENT_SCALE)
-		local height = math.min(
-			600 * scale / INVENTORY_CONTENT_SCALE,
-			Theme.UsableHeight(viewport)
-				- (Theme.metric.hotbarSlot + Theme.platform.topbarEdgePadding + 12)
-		)
-		return UDim2.fromOffset(math.floor(width / scale), math.floor(height / scale))
-	end
 
 	--------------------------------------------------------------------------------
 	-- Shell
@@ -117,7 +84,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 				color = Theme.tabIcon.materials,
 			},
 		},
-		size = inventoryPanelSize,
+		size = Sizing.PanelSize,
 		-- The HUD coin pill stays visible
 		-- above open panels, so there is no duplicate currency display here.
 		accent = Theme.accent.gold,
@@ -131,7 +98,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	panel.Card.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 	local inventoryScale = Instance.new("UIScale")
 	inventoryScale.Name = "ResponsiveContentScale"
-	inventoryScale.Scale = inventoryContentScale(
+	inventoryScale.Scale = Sizing.ContentScale(
 		workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 	)
 	inventoryScale.Parent = panel.Card
@@ -166,7 +133,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			local side = if Theme.IsPhone(viewport) then PhoneLayout.sideMargin else UDim.new()
 			margins.PaddingLeft = side
 			margins.PaddingRight = side
-			inventoryScale.Scale = inventoryContentScale(viewport)
+			inventoryScale.Scale = Sizing.ContentScale(viewport)
 			layoutHeader()
 		end)
 	)
@@ -202,8 +169,8 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			then workspace.CurrentCamera.ViewportSize
 			else Vector2.new(1280, 720)
 		layoutHeader()
-		inventoryScale.Scale = inventoryContentScale(viewport)
-		panel.Card.Size = inventoryPanelSize(viewport)
+		inventoryScale.Scale = Sizing.ContentScale(viewport)
+		panel.Card.Size = Sizing.PanelSize(viewport)
 	end
 	table.insert(
 		scope,

@@ -40,18 +40,7 @@ function ShrineAccess.Check(
 	if not base then
 		return "ShrineUnavailable"
 	end
-	local shrineSlots = WorldAccessUtil.FindUniqueChild(base, ShrineInteractions.slotsFolderName)
-	if not shrineSlots or not shrineSlots:IsA("Folder") then
-		return "ShrineUnavailable"
-	end
-	local slot = WorldAccessUtil.FindUniqueChild(
-		shrineSlots,
-		ShrineInteractions.slotNamePrefix .. tostring(shrine.buildSlotId)
-	)
-	if not slot or not slot:IsA("BasePart") or not slot.Anchored then
-		return "ShrineUnavailable"
-	end
-	local anchor = WorldAccessUtil.FindUniqueChild(slot, ShrineInteractions.promptAttachmentName)
+	local _, anchor = WorldAccessUtil.ResolveShrineSlot(base, shrine.buildSlotId)
 	return WorldAccessUtil.CheckNearAnchor(
 		character,
 		anchor,

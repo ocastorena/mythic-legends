@@ -18,7 +18,6 @@ local CONTROLLER_ORDER = {
 	"CombatController",
 	"HotbarController",
 	"InventoryController",
-	"StandController",
 }
 
 type ControllerEntry = { name: string, controller: Types.Controller }

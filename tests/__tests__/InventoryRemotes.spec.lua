@@ -37,7 +37,6 @@ local function fixture()
 	local state = {
 		reads = 0,
 		removes = 0,
-		unassigns = 0,
 		admissions = 0,
 		clears = 0,
 		factories = 0,
@@ -125,12 +124,6 @@ local function fixture()
 						return nil
 					end,
 				},
-				BaseService = {
-					RemoveMythlingFromStand = function()
-						state.unassigns += 1
-						return true
-					end,
-				},
 			},
 			-- Callback slots are doubles so binding/removal is observable without reading write-only
 			-- engine callbacks; production class validation remains RemoteUtil.Resolve's responsibility.
@@ -192,7 +185,7 @@ describe("InventoryRemotes", function()
 				expect(remote.OnServerInvoke).toBeNil()
 			end
 			expect(f.state.clears).toBe(1)
-			expect(f.state.reads + f.state.removes + f.state.unassigns).toBe(0)
+			expect(f.state.reads + f.state.removes).toBe(0)
 			expect(function()
 				f.api.Start()
 			end).toThrow()
@@ -227,9 +220,7 @@ describe("InventoryRemotes", function()
 					})
 				end
 				expect(f.state.calls).toEqual({})
-				expect(f.state.admissions + f.state.reads + f.state.removes + f.state.unassigns).toBe(
-					0
-				)
+				expect(f.state.admissions + f.state.reads + f.state.removes).toBe(0)
 			end
 			unavailable()
 			f.api.Start()

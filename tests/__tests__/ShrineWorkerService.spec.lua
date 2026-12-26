@@ -6,7 +6,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
-local Mythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local describe = JestGlobals.describe
@@ -91,10 +90,6 @@ describe("BaseService Shrine command gates", function()
 		template.Parent = root
 		local arena = Instance.new("Part")
 		arena.Parent = root
-		local place = Instance.new("RemoteFunction")
-		place.Parent = root
-		local removeRemote = Instance.new("RemoteFunction")
-		removeRemote.Parent = root
 		local getBase = Instance.new("RemoteFunction")
 		getBase.Parent = root
 		local buildShrine = Instance.new("RemoteFunction")
@@ -120,14 +115,10 @@ describe("BaseService Shrine command gates", function()
 				Arena = arena,
 				BaseIslands = root,
 				Bases = root,
-				MythlingAssets = root,
 				BaseAssets = root,
 			},
-			Configurations = { Mythlings = Mythlings },
 			Remotes = {
 				Base = {
-					PlaceMythling = place,
-					RemoveMythling = removeRemote,
 					GetBase = getBase,
 					BuildShrine = buildShrine,
 					ExpandBase = expandBase,
@@ -152,8 +143,6 @@ describe("BaseService Shrine command gates", function()
 						return { ok = false, code = "UnexpectedTransaction", revision = 0 }
 					end,
 				},
-				InventoryService = {},
-				ProductionService = {},
 			},
 		})
 		table.insert(cleanup, function()

@@ -745,9 +745,13 @@ fixed equal quantities of all six normal Materials** and add **one permanent Bas
 purchase**, up to **six unlocked slots in the MVP**. Starting with two slots means four expansion
 purchases are available. Unlocked slots persist through Shrine dismantling, character reset, and
 reconnect; dismantling frees space without undoing an expansion.
-Players may use the six slots for one Shrine per element or choose duplicate-element Shrines.
-Construction automatically uses the lowest-numbered empty unlocked build slot. Existing Shrines
-retain their assigned slots; this logical placement does not depend on prototype model geometry.
+The central altar's **Manage Base** prompt lets the owner build Shrines and expand the Base.
+Facing the altar from the Arena bridge, slots 1 and 2 are the front pair, 3 and 4 flank the
+temple, and 5 and 6 are the rear pair. Each pair runs left to right. The altar uses no build slot.
+Players may build one Shrine per element or choose duplicates. They select an empty unlocked
+slot before confirming the purchase. A selection that becomes unavailable cancels the purchase
+without spending Gold or substituting another location. Existing Shrines keep their slots across
+expansions, upgrades, reset, and reconnect.
 
 Starting Gold must cover any one basic level-1 Shrine, so players can retain their first capture and
 build a matching Shrine regardless of element. Ordinary capture sales fund later purchases and
@@ -1403,6 +1407,8 @@ checks belong in Technical Design and README.
    Collect online/offline Materials and sell selected whole quantities for the configured Gold
    amount. Verify retries cannot duplicate Gold, stale quantities are rejected, and sales never
    consume Shrine output or release crafting reservations. Discard still grants no Gold.
+   Build in slot 2 while slot 1 is empty. Verify the chosen location after reconnect. Attempt to
+   build in occupied and locked slots and confirm neither spends Gold nor fills slot 1.
    Verify that only Shrines occupy Base build slots, two built Shrines leave the Station usable,
    and each expansion spends its Gold and fixed Material mix together to permanently add one slot,
    from two up to six. At the limit, another purchase must spend no resources or grant capacity.

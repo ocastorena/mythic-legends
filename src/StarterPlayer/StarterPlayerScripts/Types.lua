@@ -5,8 +5,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SharedTypes = require(ReplicatedStorage.Shared.Types)
 
-export type ProductionStatus = SharedTypes.ProductionStatus
-export type ProductionCollection = SharedTypes.ProductionCollection
 export type LocalDataApi = {
 	OnStateChanged: RBXScriptSignal,
 	Peek: (string) -> any?,
@@ -36,33 +34,20 @@ export type InventoryControllerApi = {
 		onResult: (boolean, string) -> ()
 	) -> InventoryEquipmentSession,
 }
-export type StandSessionProps = {
-	onPending: (boolean) -> (),
-	onStatus: (ProductionStatus?) -> (),
-	onAssigned: (string?) -> (),
-	onCollection: (ProductionCollection?) -> (),
-}
-export type StandSession = {
-	Open: (number) -> (),
-	Close: () -> (),
-	Refresh: () -> (),
-	Collect: () -> (),
-	Assign: (string, string?) -> (),
-	Remove: (string) -> (),
-	Destroy: () -> (),
-}
-export type StandControllerApi = {
-	OnStandRequested: RBXScriptSignal,
-	GetProductionStatus: (number) -> ProductionStatus?,
-	Collect: (number) -> ProductionCollection?,
-	Place: (number, string) -> boolean,
-	Remove: (number, string) -> boolean,
-	BindSession: (StandSessionProps) -> StandSession,
-}
 export type HudShortcuts = { inventory: InputAction, shop: InputAction }
 export type ShopViewSession = {
 	Open: ((SharedTypes.ShopView?) -> ()) -> (),
 	Close: () -> (),
+}
+export type BaseMenuSession = {
+	Open: (
+		receive: (SharedTypes.BaseView?, string?) -> (),
+		onResult: (SharedTypes.TransactionResult?, number?) -> ()
+	) -> (),
+	Build: (shrineId: string, slot: number) -> boolean,
+	Expand: () -> boolean,
+	Close: () -> (),
+	Destroy: () -> (),
 }
 export type HotbarSlotView = {
 	button: ImageButton,

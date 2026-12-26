@@ -1,7 +1,6 @@
 --!strict
 -- ServerScriptService/Shared/ProductionLedger
--- Earned work stays at its producing stand, separated by Material ID. This bridges the
--- prototype's single-worker stands until the full Shrine/batch/XP system is implemented.
+-- Legacy profile migrations retain work by original stand and Material ID.
 
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 export type State = Types.StandProduction

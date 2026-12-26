@@ -9,7 +9,7 @@ local Gallery = require(script.Parent.Gallery)
 
 local Header = {}
 
-function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
+function Header.Bind(panel: Panel.Panel, scale: UIScale, reservedRight: number?): () -> ()
 	local actions = panel.Header:WaitForChild("Actions") :: Frame
 	local tabs = panel.Header:WaitForChild("Tabs") :: Frame
 	local row = assert(tabs:FindFirstChildOfClass("UIListLayout"))
@@ -32,11 +32,12 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
 			- Theme.metric.headerPadLeft
 			- Theme.metric.headerPadRight
 		-- Preserve centered tabs where possible. Shift them before shrinking labels.
-		panel.TitleLabel.Visible = not phone or width >= 680
+		panel.TitleLabel.Visible = (not phone or width >= 680)
+			and (not reservedRight or width >= 520)
 		local left = if panel.TitleLabel.Visible
 			then math.max(98, panel.TitleLabel.AbsoluteSize.X / scale.Scale) + 16
 			else 0
-		local available = math.max(0, width - left)
+		local available = math.max(0, width - left - (reservedRight or 0))
 		local gap = if available >= 500 then Theme.metric.tabGap else 4
 		row.Padding = UDim.new(0, gap)
 		local tabWidth = math.clamp(
@@ -45,7 +46,8 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
 			Theme.metric.tabWidth
 		)
 		local span = tabWidth * count + gap * (count - 1)
-		local start = math.max(left, (width - span) / 2)
+		local start =
+			math.max(left, math.min((width - span) / 2, width - (reservedRight or 0) - span))
 		tabs.Position = UDim2.new(0, math.floor(start + span / 2), 0.5, 0)
 		for _, tab in panel.Tabs do
 			tab.Size = UDim2.fromOffset(tabWidth, if phone then 44 else Theme.metric.tabHeight)
@@ -57,7 +59,7 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
 		end
 		hints.Visible = not phone
 			and Gallery.Gamepad()
-			and width - start - span >= hints.Size.X.Offset + 10
+			and width - start - span >= hints.Size.X.Offset + 10 + (reservedRight or 0)
 	end
 	panel.Card:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	panel.TitleLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)

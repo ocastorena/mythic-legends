@@ -176,13 +176,10 @@ function Details.Create(parent: GuiObject)
 		level.Text = if entry.level then `Level {current}` else "Legacy"
 		xp.Text = if capped then "Max level" elseif entry.xp then `{earned} / {needed} XP` else ""
 		fill.Size = UDim2.fromScale(if capped then 1 else math.clamp(earned / needed, 0, 1), 1)
-		rate.Text = if form and not entry.legacyPrototype
-			then Details.Rate(id, current)
-			elseif metadata then `{metadata.production.materialsPerMinute}/min`
-			else "—"
+		rate.Text = if form and not entry.legacyPrototype then Details.Rate(id, current) else "—"
 		shrine.Text = if slot
 			then `Slot {slot}`
-			elseif entry.standId then `Stand {entry.standId}`
+			elseif entry.standId ~= nil then "Retired"
 			else "Unassigned"
 		local eligible = evolution ~= nil and current >= evolution.requiredLevel
 		evolve.Visible = evolution ~= nil

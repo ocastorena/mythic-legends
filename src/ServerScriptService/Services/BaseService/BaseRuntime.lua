@@ -6,23 +6,35 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local BaseState = require(ServerScriptService.Shared.BaseState)
 local CraftingStations = require(ReplicatedStorage.Shared.Configurations.CraftingStations)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ShrinePlacement = require(script.Parent.ShrinePlacement)
+local WorldAccessUtil = require(script.Parent.WorldAccessUtil)
 
 local BaseRuntime = {}
-export type Slots = { [number]: { userId: number, base: Model } }
+export type Slots = WorldAccessUtil.Slots
 
-local function applyCapacity(model: Model, status: Types.BaseStatus)
+local function applyBase(
+	model: Model,
+	baseRecord: Types.BaseRecord,
+	status: Types.BaseStatus,
+	shrineAssets: Folder?
+)
 	model:SetAttribute("UsedShrineSlots", status.usedShrineSlots)
 	model:SetAttribute("UnlockedShrineSlots", status.unlockedShrineSlots)
 	model:SetAttribute("MaxShrineSlots", status.maxShrineSlots)
+	ShrinePlacement.Refresh(model, baseRecord, status, shrineAssets)
 end
 
 -- Presentation only: purchases always validate the saved Base, never these attributes.
-function BaseRuntime.RefreshCapacity(model: Model, baseRecord: Types.BaseRecord): boolean
+function BaseRuntime.RefreshCapacity(
+	model: Model,
+	baseRecord: Types.BaseRecord,
+	shrineAssets: Folder?
+): boolean
 	local status = BaseState.GetStatus(baseRecord)
 	if not status then
 		return false
 	end
-	applyCapacity(model, status)
+	applyBase(model, baseRecord, status, shrineAssets)
 	return true
 end
 
@@ -124,7 +136,8 @@ function BaseRuntime.SpawnBaseFor(
 	baseRecord: Types.BaseRecord,
 	arena: BasePart,
 	baseIslands: Folder,
-	basesFolder: Folder
+	basesFolder: Folder,
+	shrineAssets: Folder?
 ): (boolean, string?)
 	-- check if player already has a base
 	local userId = player.UserId
@@ -164,11 +177,10 @@ function BaseRuntime.SpawnBaseFor(
 	local sign = model:FindFirstChild("NameSign")
 	local surface = sign and sign:FindFirstChild("SurfaceGui")
 	local label = surface and surface:FindFirstChild("Name")
-	local stands = model:FindFirstChild("Stands")
 	local station = model:FindFirstChild(stationDefinition.modelName)
-	if not label or not label:IsA("TextLabel") or not stands then
+	if not label or not label:IsA("TextLabel") then
 		model:Destroy()
-		return false, "Base template is missing its name label or Stands"
+		return false, "Base template is missing its name label"
 	end
 	if not station or not station:IsA("Model") then
 		model:Destroy()
@@ -176,18 +188,12 @@ function BaseRuntime.SpawnBaseFor(
 			`Base template is missing Crafting Station model {stationDefinition.modelName}`
 	end
 	label.Text = player.DisplayName
-	applyCapacity(model, status)
 	station:SetAttribute("StationInstanceId", status.craftingStation.id)
 	station:SetAttribute("StationDefinitionId", status.craftingStation.craftingStationId)
 	station:SetAttribute("OwnerId", userId)
 
-	for _, prompt in stands:GetDescendants() do
-		if prompt:IsA("ProximityPrompt") then
-			prompt:SetAttribute("OwnerId", userId)
-		end
-	end
-
 	model:PivotTo(position)
+	applyBase(model, baseRecord, status, shrineAssets)
 	model.Parent = basesFolder
 	-- update slots
 	slots[slotIndex] = { userId = userId, base = model }

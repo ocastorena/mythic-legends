@@ -1,6 +1,6 @@
 --!strict
 -- ReplicatedStorage/Shared/Configurations/ProductionRequests
--- Canonical Shrine collection has a separate budget from retained prototype stand requests.
+-- Shrine collection has its own budget, independent of Base requests.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 

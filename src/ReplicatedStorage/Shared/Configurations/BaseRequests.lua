@@ -1,6 +1,6 @@
 --!strict
 -- ReplicatedStorage/Shared/Configurations/BaseRequests
--- Shared admission for canonical Base/Shrine views and actions; legacy stand routes stay separate.
+-- Shared admission for Base and Shrine views and actions.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 

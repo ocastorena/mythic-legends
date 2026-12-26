@@ -19,11 +19,10 @@ it("binds the menu and slot shortcuts without consuming menu navigation or jump"
 	local keys: { [string]: Enum.KeyCode } = {
 		Inventory = Enum.KeyCode.ButtonY,
 		Shop = Enum.KeyCode.ButtonX,
-		Back = Enum.KeyCode.ButtonB,
 		PreviousSlot = Enum.KeyCode.DPadLeft,
 		NextSlot = Enum.KeyCode.DPadRight,
 	}
-	expect(#context:GetChildren()).toBe(5)
+	expect(#context:GetChildren()).toBe(4)
 	for name, key in keys do
 		local action = context:FindFirstChild(name) :: InputAction
 		expect(action.Type).toBe(Enum.InputActionType.Bool)

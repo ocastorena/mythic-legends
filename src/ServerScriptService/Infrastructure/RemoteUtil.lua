@@ -57,8 +57,6 @@ function RemoteUtil.Resolve(replicatedStorage: ReplicatedStorage): Network
 			CancelJob = request(crafting, "CancelJob"),
 		},
 		Production = {
-			GetStatus = request(production, "GetStatus"),
-			Collect = request(production, "Collect"),
 			CollectShrine = request(production, "CollectShrine"),
 		},
 		Base = {
@@ -70,8 +68,6 @@ function RemoteUtil.Resolve(replicatedStorage: ReplicatedStorage): Network
 			RemoveShrineWorker = request(base, "RemoveShrineWorker"),
 			UpgradeShrine = request(base, "UpgradeShrine"),
 			DismantleShrine = request(base, "DismantleShrine"),
-			PlaceMythling = request(base, "PlaceMythling"),
-			RemoveMythling = request(base, "RemoveMythling"),
 		},
 		Combat = {
 			StartAttack = event(combat, "StartAttack"),

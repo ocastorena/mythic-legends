@@ -39,9 +39,6 @@ export type DataApi = {
 	SaveNow: (Player) -> boolean,
 }
 export type ProductionApi = {
-	GetProduction: (Player, number) -> SharedTypes.ProductionStatus?,
-	CollectProduction: (Player, number) -> (boolean, string?, SharedTypes.ProductionCollection?),
-	SettleProduction: (Player, number) -> (boolean, string?),
 	SettleShrines: (Player) -> SharedTypes.TransactionResult,
 	CollectShrine: (Player, SharedTypes.CollectShrineRequest) -> SharedTypes.TransactionResult,
 }
@@ -58,7 +55,6 @@ export type InventoryApi = {
 	GetMythlingCapacity: (Player) -> SharedTypes.InventoryCapacity?,
 	SaveWonMythling: (Player, { typeId: string, variantId: string }) -> string?,
 	GetMythling: (Player, string) -> SharedTypes.MythlingEntry?,
-	MarkDirty: (Player) -> boolean,
 	AddMaterial: (Player, string, number) -> boolean,
 }
 export type BaseApi = {
@@ -79,8 +75,6 @@ export type BaseApi = {
 		SharedTypes.RemoveShrineWorkerRequest
 	) -> SharedTypes.TransactionResult,
 	GetSpawnPoint: (Player) -> BasePart?,
-	HasStand: (Player, number) -> boolean,
-	RemoveMythlingFromStand: (Player, string) -> boolean,
 }
 export type SpawnEntry = {
 	id: string,

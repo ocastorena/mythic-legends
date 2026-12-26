@@ -80,7 +80,6 @@ local services: ServerTypes.Services = {
 		GetMythlingCapacity = InventoryService.GetMythlingCapacity,
 		SaveWonMythling = InventoryService.SaveWonMythling,
 		GetMythling = InventoryService.GetMythling,
-		MarkDirty = InventoryService.MarkDirty,
 		AddMaterial = InventoryService.AddMaterial,
 	},
 	CraftingService = {
@@ -97,9 +96,6 @@ local services: ServerTypes.Services = {
 		UnequipEquipment = CombatService.UnequipEquipment,
 	},
 	ProductionService = {
-		GetProduction = ProductionService.GetProduction,
-		CollectProduction = ProductionService.CollectProduction,
-		SettleProduction = ProductionService.SettleProduction,
 		SettleShrines = ProductionService.SettleShrines,
 		CollectShrine = ProductionService.CollectShrine,
 	},
@@ -115,8 +111,6 @@ local services: ServerTypes.Services = {
 		AssignShrineWorker = BaseService.AssignShrineWorker,
 		RemoveShrineWorker = BaseService.RemoveShrineWorker,
 		GetSpawnPoint = BaseService.GetSpawnPoint,
-		HasStand = BaseService.HasStand,
-		RemoveMythlingFromStand = BaseService.RemoveMythlingFromStand,
 	},
 	MythlingSpawnService = {
 		GetActiveMythlings = MythlingSpawnService.GetActiveMythlings,

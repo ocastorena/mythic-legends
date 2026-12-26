@@ -143,13 +143,14 @@ describe("Projection.Build", function()
 			projection.currency.gold = 999
 			projection.materials.fire.total = 999
 			projection.equipment.starter_wooden_sword.definitionId = "tampered"
-			projection.base.stands.fake = {}
+			expect(projection.base.stands).toBeNil()
+			projection.base.shrines.fake = {}
 			expect(data.currency.gold).toBe(100)
 			expect(data.materials.fire.total).toBe(5)
 			expect(data.equipment.starter_wooden_sword.definitionId).toBe(
 				Configuration.starterEquipmentId
 			)
-			expect(data.base.stands.fake).toBeNil()
+			expect(assert(data.base.shrines).fake).toBeNil()
 
 			data.currency.gold = 125
 			data.materials.fire.total = 8

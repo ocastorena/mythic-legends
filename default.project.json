@@ -81,8 +81,6 @@
         },
         "Production": {
           "$className": "Folder",
-          "GetStatus": { "$className": "RemoteFunction" },
-          "Collect": { "$className": "RemoteFunction" },
           "CollectShrine": { "$className": "RemoteFunction" }
         },
         "Base": {
@@ -94,9 +92,7 @@
           "AssignShrineWorker": { "$className": "RemoteFunction" },
           "RemoveShrineWorker": { "$className": "RemoteFunction" },
           "UpgradeShrine": { "$className": "RemoteFunction" },
-          "DismantleShrine": { "$className": "RemoteFunction" },
-          "PlaceMythling": { "$className": "RemoteFunction" },
-          "RemoveMythling": { "$className": "RemoteFunction" }
+          "DismantleShrine": { "$className": "RemoteFunction" }
         },
         "Combat": {
           "$className": "Folder",

@@ -9,7 +9,6 @@ local ServerStorage = game:GetService("ServerStorage")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ServerTypes = require(ServerScriptService.Shared.Types)
-local Mythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
 local ProfileSchema = require(ServerScriptService.Services.DataService.ProfileSchema)
 local Transactions = require(ServerScriptService.Services.DataService.Transactions)
 local ShrineProduction = require(ServerScriptService.Services.ProductionService.ShrineProduction)
@@ -168,13 +167,9 @@ local function serviceFixture()
 		accessBase = nil :: Types.BaseRecord?,
 		accessShrine = nil :: string?,
 	}
-	local remotes = {} :: { RemoteFunction }
-	for _, name in { "GetStatus", "Collect", "CollectShrine" } do
-		local remote = Instance.new("RemoteFunction")
-		remote.Name = name
-		remote.Parent = root
-		table.insert(remotes, remote)
-	end
+	local collectShrine = Instance.new("RemoteFunction")
+	collectShrine.Name = "CollectShrine"
+	collectShrine.Parent = root
 	jest.mock(collectorModule, function()
 		return {
 			new = function(
@@ -201,12 +196,8 @@ local function serviceFixture()
 	jest.mock(limiterModule, function()
 		return {
 			new = function(burst: number, refill: number)
-				if burst == 8 then
-					expect(refill).toBe(3)
-				else
-					expect(burst).toBe(RequestConfiguration.requestBurst)
-					expect(refill).toBe(RequestConfiguration.requestRefillPerSecond)
-				end
+				expect(burst).toBe(RequestConfiguration.requestBurst)
+				expect(refill).toBe(RequestConfiguration.requestRefillPerSecond)
 				local real = RateLimiter.new(burst, refill)
 				return {
 					Allow = function(_self: unknown, player: Player): boolean
@@ -263,9 +254,6 @@ local function serviceFixture()
 					end,
 				},
 				BaseService = {
-					HasStand = function(): boolean
-						return false
-					end,
 					CheckShrineAccess = function(
 						player: Player,
 						base: Types.BaseRecord,
@@ -278,14 +266,7 @@ local function serviceFixture()
 					end,
 				},
 			},
-			Configurations = { Mythlings = Mythlings },
-			Remotes = {
-				Production = {
-					GetStatus = remotes[1],
-					Collect = remotes[2],
-					CollectShrine = remotes[3],
-				},
-			},
+			Remotes = { Production = { CollectShrine = collectShrine } },
 		} :: unknown
 	) :: ServerTypes.Context
 	return {
@@ -293,7 +274,7 @@ local function serviceFixture()
 		context = context,
 		state = state,
 		observed = observed,
-		remotes = remotes,
+		collectShrine = collectShrine,
 		root = root,
 	}
 end
@@ -474,7 +455,7 @@ end)
 
 describe("ProductionService Shrine command gates", function()
 	it(
-		"rejects impostors before admission and clears both independent budgets and every handler",
+		"rejects impostors before admission and clears the Shrine budget and handler once",
 		function()
 			local f = serviceFixture()
 			local retained: ProductionRequests.Requests? = nil
@@ -512,8 +493,8 @@ describe("ProductionService Shrine command gates", function()
 			f.api.Stop()
 			f.api.Stop()
 			unavailable()
-			expect(f.observed.cleared).toEqual(f.remotes)
-			expect(f.state.clears).toEqual({ 8, RequestConfiguration.requestBurst })
+			expect(f.observed.cleared).toEqual({ f.collectShrine })
+			expect(f.state.clears).toEqual({ RequestConfiguration.requestBurst })
 			expect(f.state.registrations).toBe(1)
 		end
 	)
@@ -541,11 +522,7 @@ describe("ProductionService Shrine command gates", function()
 		function()
 			local f = serviceFixture()
 			local context = (f.context :: unknown) :: { Services: { [string]: unknown } }
-			context.Services.BaseService = {
-				HasStand = function(): boolean
-					return false
-				end,
-			}
+			context.Services.BaseService = {}
 			expect(function()
 				f.api.Init(f.context)
 			end).toThrow()
@@ -577,10 +554,6 @@ describe("ProductionService Shrine command gates", function()
 			shrineInstanceId = "first",
 			expectedMaterialId = "fire_material",
 		}
-		local getStatus = Instance.new("RemoteFunction")
-		getStatus.Parent = root
-		local collect = Instance.new("RemoteFunction")
-		collect.Parent = root
 		local collectShrine = Instance.new("RemoteFunction")
 		collectShrine.Parent = root
 		local function expectUnavailable(value: unknown)
@@ -625,22 +598,12 @@ describe("ProductionService Shrine command gates", function()
 					end,
 				},
 				BaseService = {
-					HasStand = function(): boolean
-						return false
-					end,
 					CheckShrineAccess = function(): string?
 						error("Impostor must not reach Shrine access")
 					end,
 				},
 			},
-			Configurations = { Mythlings = Mythlings },
-			Remotes = {
-				Production = {
-					GetStatus = getStatus,
-					Collect = collect,
-					CollectShrine = collectShrine,
-				},
-			},
+			Remotes = { Production = { CollectShrine = collectShrine } },
 		})
 		table.insert(stopServices, function()
 			service.Stop()

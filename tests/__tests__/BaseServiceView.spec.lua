@@ -11,7 +11,6 @@ local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ServerTypes = require(ServerScriptService.Shared.Types)
 local Trove = require(ReplicatedStorage.Packages.Trove)
-local Mythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
 local RequestConfiguration = require(ReplicatedStorage.Shared.Configurations.BaseRequests)
 local BaseView = require(ServerScriptService.Services.BaseService.BaseView)
 local BaseRequests = require(ServerScriptService.Services.BaseService.BaseRequests)
@@ -50,6 +49,7 @@ local limiterModule = ServerScriptService.Infrastructure.RateLimiter
 local cleanup: { () -> () } = {}
 type AccessCheck = (Player, Types.PlayerDoc) -> string?
 type ShrineAccessCheck = (Player, Types.PlayerDoc, string) -> string?
+type PlacementCheck = (Player, string, number) -> string?
 
 type Service = {
 	Init: (ServerTypes.Context) -> (),
@@ -81,10 +81,8 @@ local function fixture()
 		shrineWorkerFactories = 0,
 		shrineUpgradeFactories = 0,
 		shrineRemovalFactories = 0,
-		canonicalLimiterFactories = 0,
-		legacyLimiterFactories = 0,
-		canonicalLimiterClears = 0,
-		legacyLimiterClears = 0,
+		limiterFactories = 0,
+		limiterClears = 0,
 		observations = 0,
 		observationCleanups = 0,
 		loaded = nil :: Types.PlayerDoc?,
@@ -94,6 +92,7 @@ local function fixture()
 		requestDependencies = nil :: BaseRequests.Dependencies?,
 		viewGuard = nil :: AccessCheck?,
 		buildGuard = nil :: AccessCheck?,
+		placementGuard = nil :: PlacementCheck?,
 		expandGuard = nil :: AccessCheck?,
 		shrineViewGuard = nil :: ShrineAccessCheck?,
 		shrineWorkerGuard = nil :: ShrineAccessCheck?,
@@ -107,8 +106,6 @@ local function fixture()
 	template.Parent = root
 	local arena = Instance.new("Part")
 	arena.Parent = root
-	local place, remove = Instance.new("RemoteFunction"), Instance.new("RemoteFunction")
-	place.Parent, remove.Parent = root, root
 	local get, build, expand =
 		Instance.new("RemoteFunction"),
 		Instance.new("RemoteFunction"),
@@ -170,12 +167,14 @@ local function fixture()
 			new = function(
 				dataSource: ShrineConstruction.DataSource,
 				makeId: (() -> string)?,
-				checkAccess: AccessCheck?
+				checkAccess: AccessCheck?,
+				checkPlacement: PlacementCheck?
 			): ShrineConstruction.ShrineConstruction
 				expect(dataSource).toBe(source)
 				expect(makeId).toBeNil()
 				state.buildGuard = checkAccess
-				return ShrineConstruction.new(dataSource, makeId, checkAccess)
+				state.placementGuard = checkPlacement
+				return ShrineConstruction.new(dataSource, makeId, checkAccess, checkPlacement)
 			end,
 		}
 	end)
@@ -283,15 +282,9 @@ local function fixture()
 	jest.mock(limiterModule, function()
 		return {
 			new = function(burst: number, refill: number)
-				local isCanonical = burst == RequestConfiguration.requestBurst
-				if isCanonical then
-					expect(refill).toBe(RequestConfiguration.requestRefillPerSecond)
-					state.canonicalLimiterFactories += 1
-				else
-					expect(burst).toBe(6)
-					expect(refill).toBe(2)
-					state.legacyLimiterFactories += 1
-				end
+				expect(burst).toBe(RequestConfiguration.requestBurst)
+				expect(refill).toBe(RequestConfiguration.requestRefillPerSecond)
+				state.limiterFactories += 1
 				local real = RateLimiter.new(burst, refill)
 				return {
 					Allow = function(_self: unknown, player: Player): boolean
@@ -302,11 +295,7 @@ local function fixture()
 						real:Forget(player)
 					end,
 					Clear = function()
-						if isCanonical then
-							state.canonicalLimiterClears += 1
-						else
-							state.legacyLimiterClears += 1
-						end
+						state.limiterClears += 1
 						real:Clear()
 					end,
 				}
@@ -346,14 +335,10 @@ local function fixture()
 				Arena = arena,
 				BaseIslands = root,
 				Bases = root,
-				MythlingAssets = root,
 				BaseAssets = root,
 			},
-			Configurations = { Mythlings = Mythlings },
 			Remotes = {
 				Base = {
-					PlaceMythling = place,
-					RemoveMythling = remove,
 					GetBase = get,
 					BuildShrine = build,
 					ExpandBase = expand,
@@ -364,7 +349,7 @@ local function fixture()
 					DismantleShrine = shrineDismantle,
 				},
 			},
-			Services = { DataService = source, InventoryService = {}, ProductionService = {} },
+			Services = { DataService = source },
 		} :: unknown
 	) :: ServerTypes.Context
 	return {
@@ -373,8 +358,6 @@ local function fixture()
 		state = state,
 		root = root,
 		remotes = {
-			place,
-			remove,
 			get,
 			build,
 			expand,
@@ -492,8 +475,7 @@ describe("BaseService view and purchase admission", function()
 			f.api.Init(f.context)
 			expect(f.state.factories).toBe(1)
 			expect(f.state.requestFactories).toBe(1)
-			expect(f.state.canonicalLimiterFactories).toBe(1)
-			expect(f.state.legacyLimiterFactories).toBe(1)
+			expect(f.state.limiterFactories).toBe(1)
 			expect(f.state.reader).never.toBeNil()
 			expect(f.state.shrineReader).never.toBeNil()
 			expect(f.state.shrineViewFactories).toBe(1)
@@ -507,8 +489,7 @@ describe("BaseService view and purchase admission", function()
 			f.api.Stop()
 			expect(f.state.observationCleanups).toBe(1)
 			expect(f.state.cleared).toEqual(f.remotes)
-			expect(f.state.canonicalLimiterClears).toBe(1)
-			expect(f.state.legacyLimiterClears).toBe(1)
+			expect(f.state.limiterClears).toBe(1)
 			expect(f.state.viewCalls + f.state.reads + f.state.loads + f.state.transactions).toBe(0)
 			expect(function()
 				f.api.Start()
@@ -563,6 +544,10 @@ describe("BaseService view and purchase admission", function()
 				assert(f.state.expandGuard, "[BaseServiceView.spec] Expected expansion guard")
 			expect(buildGuard).toBe(viewGuard)
 			expect(expandGuard).toBe(viewGuard)
+			local placementGuard =
+				assert(f.state.placementGuard, "[BaseServiceView.spec] Expected placement guard")
+			local unbound = ({ UserId = 1001 } :: unknown) :: Player
+			expect(placementGuard(unbound, "fire_shrine", 2)).toBe("ShrineUnavailable")
 			local data: Types.PlayerDoc =
 				HttpService:JSONDecode(HttpService:JSONEncode(PlayerDataTemplate))
 			assert(ProfileSchema.Prepare(data, function()

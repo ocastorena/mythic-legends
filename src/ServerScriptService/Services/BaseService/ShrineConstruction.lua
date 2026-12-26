@@ -19,6 +19,7 @@ local ALLOWED_REQUEST_FIELDS: { [string]: boolean } = {
 	expectedRevision = true,
 	shrineId = true,
 	expectedGoldCost = true,
+	buildSlotId = true,
 }
 
 export type DataSource = {
@@ -69,11 +70,13 @@ local function parseRequest(value: unknown): Types.BuildShrineRequest?
 			return nil
 		end
 	end
+	local slot = fields.buildSlotId
 	if
 		not validId(fields.requestId)
 		or not whole(fields.expectedRevision)
 		or not validId(fields.shrineId)
 		or not whole(fields.expectedGoldCost)
+		or (slot ~= nil and (not whole(slot) or slot == 0))
 	then
 		return nil
 	end
@@ -82,6 +85,7 @@ local function parseRequest(value: unknown): Types.BuildShrineRequest?
 		expectedRevision = fields.expectedRevision :: number,
 		shrineId = fields.shrineId :: string,
 		expectedGoldCost = fields.expectedGoldCost :: number,
+		buildSlotId = slot :: number?,
 	}
 end
 
@@ -109,8 +113,34 @@ local function getDefinition(shrineId: string): Types.ShrineDef?
 	return definition
 end
 
-local function buildEligibility(data: Types.PlayerDoc, cost: number): (number?, number?, string?)
-	local buildSlotId, slotCode = BaseState.GetLowestFreeShrineSlot(data.base)
+local function resolveBuildSlot(base: Types.BaseRecord, requestedSlot: number?): (number?, string?)
+	if requestedSlot == nil then
+		return BaseState.GetLowestFreeShrineSlot(base)
+	end
+	local status = BaseState.GetStatus(base)
+	if not status or not base.shrines then
+		return nil, "InvalidBaseState"
+	end
+	if requestedSlot > status.maxShrineSlots then
+		return nil, "InvalidRequest"
+	end
+	if requestedSlot > status.unlockedShrineSlots then
+		return nil, "BuildSlotLocked"
+	end
+	for _, shrine in base.shrines do
+		if shrine.buildSlotId == requestedSlot then
+			return nil, "BuildSlotOccupied"
+		end
+	end
+	return requestedSlot, nil
+end
+
+local function buildEligibility(
+	data: Types.PlayerDoc,
+	cost: number,
+	requestedSlot: number?
+): (number?, number?, string?)
+	local buildSlotId, slotCode = resolveBuildSlot(data.base, requestedSlot)
 	if not buildSlotId then
 		return nil, nil, slotCode or "InvalidBaseState"
 	end
@@ -136,7 +166,7 @@ function ShrineConstruction.ReadOffer(
 	if not definition then
 		return nil, "InvalidShrine"
 	end
-	local _, _, problem = buildEligibility(data, definition.buildGoldCost)
+	local _, _, problem = buildEligibility(data, definition.buildGoldCost, nil)
 	if problem and problem ~= "BaseFull" and problem ~= "InsufficientGold" then
 		return nil, problem
 	end
@@ -152,7 +182,8 @@ end
 function ShrineConstruction.new(
 	DataService: DataSource,
 	makeId: (() -> string)?,
-	checkAccess: ((Player, Types.PlayerDoc) -> string?)?
+	checkAccess: ((Player, Types.PlayerDoc) -> string?)?,
+	checkPlacement: ((Player, string, number) -> string?)?
 ): ShrineConstruction
 	assert(type(DataService) == "table", "[BaseService.ShrineConstruction] DataService required")
 	assert(
@@ -180,6 +211,10 @@ function ShrineConstruction.new(
 
 		local signature =
 			`shrineId={#request.shrineId}:{request.shrineId};expectedGoldCost={request.expectedGoldCost}`
+		-- Omitted slots must continue matching receipts saved before manual placement.
+		if request.buildSlotId ~= nil then
+			signature ..= `;buildSlotId={request.buildSlotId}`
+		end
 		return DataService.Transact(player, {
 			id = request.requestId,
 			expectedRevision = request.expectedRevision,
@@ -201,9 +236,16 @@ function ShrineConstruction.new(
 				return { ok = false, code = "PriceChanged" }
 			end
 
-			local buildSlotId, gold, eligibilityError = buildEligibility(draft, cost)
+			local buildSlotId, gold, eligibilityError =
+				buildEligibility(draft, cost, request.buildSlotId)
 			if not buildSlotId or gold == nil then
 				return { ok = false, code = eligibilityError or "InvalidBaseState" }
+			end
+			if checkPlacement then
+				local problem = checkPlacement(player, request.shrineId, buildSlotId)
+				if problem then
+					return { ok = false, code = problem }
+				end
 			end
 
 			local shrines = draft.base.shrines

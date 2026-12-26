@@ -108,7 +108,7 @@ local function validateInventory(data: Types.PlayerDoc): string?
 end
 
 local function validateDefinition(params: Params): string?
-	-- Only the authenticated active-pool wrapper marks retained stand production.
+	-- Only the authenticated active-pool wrapper marks a prototype copy.
 	-- A direct canonical grant keeps its Shrine/progression semantics even for the same ID.
 	local prototype = PrototypeMythlings[params.typeId]
 	if params.legacyPrototype == true then

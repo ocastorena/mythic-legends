@@ -61,10 +61,14 @@ unless a feature-specific design explicitly overrides these conventions.
   and it continues to use one Equipment slot. Keep future storage features out of launch menus.
 - Crafting Station menus show recipes and one active Equipment job. Jobs are not a separate
   Inventory tab. Waiting queues and station upgrades arrive in future updates.
-- The Base menu builds only Shrines and shows Gold plus fixed Material-mix costs for additional build slots. Count
-  only constructed Shrines in the build-space display: a fresh Base shows **0 / 2** used even with
-  its included Crafting Station. Keep this distinct from a Shrine's Mythling assignment slots.
-- Each expansion preview shows **+1 Shrine slot**, its Gold and required Material amounts, and the resulting unlocked
+- The central altar opens **Manage Base** for the owner. Match Inventory and Shop's panel, tabs,
+  typography, selection feedback, and action buttons. On **Shrines**, show **0 / 2** built on a
+  fresh Base. Count only constructed Shrines. Keep build slots distinct from Mythling assignments.
+- Identify each [build location](GDD.md#shrine-rules) by number and position relative to the Arena
+  bridge. Distinguish open, locked, and occupied locations. Selecting an open slot previews the
+  choice. Show the Shrine name, level, worker capacity, storage, and Gold cost before purchase.
+  If the slot or price changes, refresh the offer and require another confirmation.
+- **Expand** shows **+1 Shrine slot**, its Gold and required Material amounts, and the resulting unlocked
   capacity, up to **6 slots**. Keep used/unlocked capacity separate from this maximum. Once all six
   are unlocked, show **Maximum build slots unlocked** with no further purchase action or price.
   Dismantling reduces occupied slots without reducing the displayed unlocked capacity.

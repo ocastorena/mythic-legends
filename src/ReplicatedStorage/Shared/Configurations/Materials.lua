@@ -81,8 +81,7 @@ local Materials: { [string]: Types.MaterialDef } = {
 		buyGold = 10,
 		sellGold = 2,
 	},
-	-- Retained prototype identities are not aliases for elemental Materials. The existing
-	-- prototype production path still resolves them until its separate replacement increment.
+	-- Preserve prototype identities for Inventory and historical save migration.
 	essence = {
 		launchEnabled = false,
 		displayName = "Essence",
@@ -97,7 +96,7 @@ local Materials: { [string]: Types.MaterialDef } = {
 		category = "material",
 		guiColor = "9B6BFF",
 		thumbnail = "rbxassetid://97907732163601",
-		description = "A luminous material produced by Sparcub on a production stand.",
+		description = "A luminous crystal once produced by Sparcub.",
 	},
 	shadow_dust = {
 		launchEnabled = false,

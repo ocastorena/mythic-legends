@@ -41,12 +41,6 @@ function HudGamepad.Bind(owner: Trove.Trove, cycle: (number) -> ()): Types.HudSh
 	local shop = bind("Shop", SHOP_KEY, function()
 		MenuState.Toggle("Shop")
 	end)
-	bind("Back", Enum.KeyCode.ButtonB, function()
-		-- Inventory and Shop each dismiss their innermost view first.
-		if MenuState.GetActiveName() == "Stand" then
-			MenuState.Close("Stand")
-		end
-	end)
 
 	-- Hide the Shop hint while a visible world prompt owns the same button.
 	local prompts: { [ProximityPrompt]: boolean } = {}

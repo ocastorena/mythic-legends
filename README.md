@@ -53,11 +53,11 @@ of model `82412616144668` requires the local setup below. Rojo preserves the aut
 
 - Use the anchored, noncolliding `Plipole_Skin` as PrimaryPart. Set its PivotOffset to a
   translation by the Root bone position, scale the model to `1 / 0.28` and face local −Z.
-- Move the SurfaceAppearance into `Variants.regular`. The Arena and stand each clone it onto the mesh.
+- Move the SurfaceAppearance into `Variants.regular`. The Arena clones it onto the mesh.
 - Under `Animations`, bind Idle, Walking (Travel) and Happy using the IDs in
   `Configurations.Mythlings.mythling_0004.variants.regular.assetIds`. Set the Walking attribute
   `StudsPerSecond` to `0.8125 / 0.28` and Happy attribute `DurationSeconds` to `1.5`.
-- Check that an Arena capture frees the ring before Happy and Walking, then check Idle on a stand.
+- Check Idle in the Arena and confirm that a capture frees the ring before Happy and Walking.
 
 ## Verification
 
@@ -334,7 +334,7 @@ The catalogue keeps form IDs distinct from display names and owned-instance IDs.
 `MythlingCatalogUtil.ValidateLaunch` validates this separate catalogue before server services start.
 Run the static suite and runtime tests above for catalogue and invalid-fixture checks. After syncing,
 a fresh Studio session should draw from Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp.
-Archived Axolotl and Satyr retain Inventory definitions but lack stand models. Active prototype captures carry
+Archived Axolotl and Satyr retain Inventory definitions. Active prototype captures carry
 `legacyPrototype = true` while canonical entries remain separate. The definitions are not exposed
 through the service context. Metadata validation alone does
 not activate them in the Arena or menus. Canonical capture grants, Shrine commands, evolution, and
@@ -377,8 +377,8 @@ and inactive legacy records remain unchanged.
 
 The private closed selection is `{ typeId, variantId, legacyPrototype? }`; the optional boolean
 provenance is trusted server input. Canonical grants omit it and accept only the retained `"regular"`
-sentinel. The active prototype wrapper sets it for both shared IDs, preserving stand behavior
-without changing direct canonical grants. The grant validates supported
+sentinel. The active prototype wrapper sets it to keep prototype captures separate from canonical
+Shrine workers. The grant validates supported
 form/variant IDs, current-schema owned state, owned-instance identity, server time, and available
 Mythling capacity. Ownership creation and the repeated capacity check share one `DataService.Update`
 transaction. ClaimService owns the non-yielding contest resolution
@@ -408,9 +408,8 @@ sale/discard and Shop commands below consume these shared definitions.
 
 `MaterialCatalogUtil.Validate` checks the real catalogue before server services start. Run the static
 suite and runtime tests above; catalogue tests include invalid element coverage, output references,
-prices, and stack limits. Then sync and start a fresh Studio play session to check normal startup and
-the existing prototype capture/stand-production/collection flow. The retained prototype Materials
-are marked `launchEnabled = false`, but this flag does not disable or rewrite those existing paths.
+prices, and stack limits. Then sync and start a fresh Studio play session to check normal startup
+and capture. Retained prototype Materials have `launchEnabled = false` for save compatibility.
 Catalogue validation adds no save-schema change, UI, Shop, or crafting integration.
 
 ### Launch Equipment catalogue review
@@ -481,34 +480,35 @@ Development uses the intentionally separate `MythicLegends_MVP_v1` data namespac
 change the configured store once to `MythicLegends_v1`, leaving both earlier stores untouched.
 Do not make that switch during ordinary development. After launch, reconnects and future updates
 keep `MythicLegends_v1` and use forward-only schema migrations rather than another reset. Current
-fresh development profiles start with 100 Gold and the protected wooden pair. Prototype stand
-assignment and menus remain until their separate replacement tasks.
+fresh development profiles start with 100 Gold and the protected wooden pair. Existing profiles
+retain their retired stand assignments and production ledgers. The game leaves these records
+inactive and does not convert them to Shrine workers or Materials.
 
 The runtime suite covers transaction rollback, duplicate/stale requests, bounded receipts, session
 loss, client-safe projection, category capacities, active reservations, and partial collection.
-After syncing source, turn off StudioSampleData and check for 100 Gold, both wooden items, normal
-capture/stand assignment, and repeated collection without duplicate Materials. Near capacity, only
-what fits transfers and remaining output stays in the stand. No new Shop/crafting/upgrade actions
-are added in this increment. Mock tests do not establish live durable-save behaviour.
+After syncing source, turn off StudioSampleData and check a fresh profile for 100 Gold, both
+wooden items, normal capture, and two available Shrine slots. Use the
+[Base interaction checks](#base-request-and-proximity-review) for the first build. Mock tests
+do not establish live durable-save behaviour.
 
 ### Base foundation review
 
 The Base foundation keeps the same configured data namespace and adds Base state to schema-4 profiles
 without resetting Gold, Inventory, purchased upgrades, active-job bookkeeping, receipts, or legacy
-stand production.
-A Base starts with two Shrine-only slots and one free permanent Crafting Station, whose unique saved
-identity is reused on rebuild/reconnect. The Station and legacy stands do not occupy Shrine slots.
+stand records. A Base starts with two Shrine-only slots and one free permanent Crafting Station.
+The Station keeps its identity across rebuilds and reconnects and occupies no Shrine slot.
 Capacity derives from the purchased expansion count and configuration (maximum six); it is not saved
-as a copied limit. The expansion and crafting commands and admitted endpoints are described below;
-authored interaction anchors and GUI integration remain separate work. Existing stand gameplay remains available.
+as a copied limit. The [Base interaction checks](#base-request-and-proximity-review) cover
+construction and expansion.
 
 After syncing source and starting a fresh play session, inspect the player's runtime Base attributes:
 `UsedShrineSlots = 0`, `UnlockedShrineSlots = 2`, `MaxShrineSlots = 6`. The existing
 `PB_CraftingStation_Root` should have `OwnerId`, `StationInstanceId`, and
-`StationDefinitionId = basic_crafting_station`. Reset should retain that identity and leave normal
-stand assignment/collection intact. There is intentionally no new Station prompt or menu. Automated
-tests cover schema additions, identity reuse after serialization, derived capacity, safe runtime
-allocation failure, and Base reconstruction; they do not establish live save durability.
+`StationDefinitionId = basic_crafting_station`. Reset should retain that identity. Check that
+the Base contains six `ShrineSlots` markers and no `Stands` folder or legacy prompts.
+The Station has no prompt or menu yet. Automated tests cover schema additions, identity reuse
+after serialization, derived capacity, safe allocation failure, and Base reconstruction.
+Durability still requires a live save test.
 
 ### Base management read view review
 
@@ -526,27 +526,39 @@ normal settlement releases its reservation; mutations always revalidate after pr
 Run the verification commands above for all six build choices, every sequential expansion and cap,
 same-snapshot quote/action parity, reservation pressure, retained over-capacity holdings, strict
 state validation, projection isolation, and service admission. See the
-[read-view contract](docs/TECHNICAL_DESIGN.md#base-management-read-view). The transport and proximity
-boundary are below; no GUI or world placement is added.
+[read-view contract](docs/TECHNICAL_DESIGN.md#base-management-read-view). The six catalogue
+quotes are independent of which Shrine models are currently available in the authored place.
 
 ### Base request and proximity review
 
 `Network.Base.GetBase`, `BuildShrine`, and `ExpandBase` forward the existing service requests and
 results. Together with the five Shrine routes below, all eight canonical Base routes share a
-configured twelve-token burst/four-per-second budget, separate from the unchanged legacy stand
-routes. Admission precedes loaded-profile and world access. Fresh Base-management actions
+configured twelve-token burst/four-per-second budget. Admission precedes loaded-profile and
+world access. Fresh Base-management actions
 require the caller's current living character within four studs of their own server-owned Base's
-explicit `NameSign/BasePromptAttachment` binding. No client position, OwnerId attribute, model
-pivot, or menu-open flag grants access. The separate GUI work owns movement locking.
+explicit `Collision/CentralAltar/BasePromptAttachment` binding. No client position, OwnerId
+attribute, model pivot, or menu-open flag grants access.
 
 Read access precedes projection; mutation access is inside the transaction after receipt/revision
 admission. Exact retries return their recorded result after reset, relocation, or Base removal,
 without refreshing world attributes. Fresh denied actions roll back payment and preparation together.
 
-Run the verification commands above for dispatch, shared admission, cleanup, distance and ownership
-boundaries, replay, and rollback. Studio inspection confirmed the NameSign but no Base prompt anchor;
-placement stays with the asset/UI work and these routes fail closed until it is supplied. Disposable
-tests do not prove live connected-player interaction or durable saves. See the
+Use the [authored Base and Fire Shrine templates](docs/TECHNICAL_DESIGN.md#base-placement)
+in the development place. Run the verification commands above, then playtest on a disposable
+profile with a second player.
+
+1. Approach the front of your central altar and open **Manage Base**. Check that the panel matches
+   Inventory and Shop, movement locks while open, and the other player cannot manage your Base.
+2. On **Shrines**, choose slot 2 while slot 1 is empty. Close the menu without building.
+   Confirm the starting 100 Gold and both empty slots remain.
+3. Reopen and build a Fire Shrine in slot 2. Confirm one charge, one model on the right as seen
+   from the bridge, and one of two slots used. Reset and rejoin to check the same saved position.
+4. On **Expand**, check the six required Materials and Gold. With enough funds, unlock slot 3
+   and verify the Fire Shrine stays in slot 2. Continue to six and check the maximum state.
+5. Repeat selection and dismissal on a landscape phone and with a controller. Check locked
+   and occupied slots, range loss, stale offers, and repeated requests for unintended charges.
+
+Disposable tests do not prove durable saves. See the
 [endpoint contract](docs/TECHNICAL_DESIGN.md#base-request-endpoints-and-world-access).
 
 ### Atomic Base-expansion review
@@ -578,8 +590,7 @@ derived Base status, and the runtime Base's capacity attributes refresh after a 
 Run the static suite and runtime tests above, then verify connected-player dispatch and saved
 purchase retention through reset/rejoin in a suitable playtest. Tests cover sequential purchases,
 fixed-mix affordability, stale/replayed requests, capacity limits, and preservation of unrelated
-state; they do not prove durable saves. This command adds no GUI, model placement, or schema
-migration; the admitted Base endpoint above uses it. See the
+state. See the
 [command contract](docs/TECHNICAL_DESIGN.md#atomic-base-expansion-command).
 
 ### Atomic Inventory-capacity upgrade review
@@ -620,14 +631,15 @@ adds no GUI, remote, timer, Shop refresh, model, or schema migration. See the
 
 ### Shrine-construction logic review
 
-`BaseService.BuildShrine(player, request)` is the atomic command behind the admitted Base endpoint;
-there is no new menu or Shrine model spawn. It supports Fire, Water, Earth, Air, Light, and Dark definitions in
-`Shared.Configurations.Shrines`. Each costs 100 configured Gold, starts at level 1, and takes the
-lowest-numbered empty unlocked Shrine slot. Duplicate elements are allowed. Neither Materials nor
-an owned Mythling are required. The prototype Shrine asset does not define this behavior.
+`BaseService.BuildShrine(player, request)` uses the six elemental definitions in
+`Shared.Configurations.Shrines`. Each costs 100 configured Gold and starts at level 1. Duplicate
+elements are allowed. Neither Materials nor an owned Mythling are required. The first playable
+build choice in **Manage Base** is Fire Shrine.
 
-Requests contain `requestId` (`<expectedRevision>:<unique token>`), `expectedRevision`, `shrineId`,
-and `expectedGoldCost`. Reuse the original request to retry. Success returns `shrineInstanceId`,
+The menu sends `requestId` (`<expectedRevision>:<unique token>`), `expectedRevision`, `shrineId`,
+`expectedGoldCost`, and the selected numeric `buildSlotId`. Only older callers that omit the slot
+use automatic lowest-free placement. An unavailable selection never redirects to another slot.
+Reuse the original request to retry. Success returns `shrineInstanceId`,
 `shrineId`, `buildSlotId`, `level`, and `goldSpent` in the transaction's `values`; the normal state
 projection carries the confirmed Gold, owned Shrines, and capacity. A stale price is rejected,
 never silently charged. Persisted receipts prevent repeat charges even after reconnect.
@@ -637,11 +649,9 @@ earned state. Existing valid slots and levels are retained; incomplete older rec
 deterministic lowest-free slots and level 1. Corrupt or conflicting ownership is rejected rather
 than erased or remapped.
 The automated suite exercises all six elements, duplicate and stale requests, full capacity,
-insufficient Gold, rollback, automatic gap filling, projection privacy, and serialized reconnects.
-The commands below add settlement, assignments, collection, upgrades, and dismantling. Canonical
-Shrine production also has the automatic profile lifecycle described below; UI integration remains
-separate work.
-These checks establish in-session atomicity and serialized-state behavior, not live save durability.
+insufficient Gold, rollback, explicit placement, automatic gap filling, projection privacy, and
+serialized reconnects. Individual Shrine management remains separate from Base construction.
+Use a live playtest to verify save durability.
 
 ### Shrine-accounting save foundation review
 
@@ -654,7 +664,7 @@ shifting the shared clock. No production or XP is awarded by these additions.
 Run the static suite and runtime tests above. Schema tests cover additive v4–v6 upgrades, repeated
 preparation, serialized-state retention, invalid/partial accounting rejection, and projection
 privacy; construction tests check empty fields and unchanged clock timing. Existing valid state,
-identities, unrelated fields, and prototype stand behavior must survive. Schema preparation itself
+identities, unrelated fields, and legacy stand records must survive. Schema preparation itself
 awards no work or XP; the commands and automatic lifecycle below perform settlement separately.
 Existing DataService saves own the new fields; tests and ordinary Studio mocks do not prove live
 durable persistence. See the
@@ -684,7 +694,7 @@ These tests do not establish live durable persistence.
 result, with `values.settledAt` on success. It uses the player's already-loaded profile and reads
 server time inside its transaction; callers cannot provide elapsed time, metadata, or a ledger.
 The service must be running and the player connected. The command itself starts no timer or save
-checkpoint and adds no remote, menu, or changes to the existing stand paths. Automatic profile
+checkpoint and adds no remote or menu. Automatic profile
 settlement uses the separate lifecycle hook below, not this connected-player command.
 
 Run the static suite and runtime tests above. Controlled DataSource tests cover transaction results
@@ -723,7 +733,7 @@ asynchronous save; this is not a durable acknowledgement. Final-save fallback an
 behavior follow the [lifecycle contract](docs/TECHNICAL_DESIGN.md#automatic-shrine-production-lifecycle).
 Actual join/leave/shutdown ordering and durable persistence still need live playtests outside the
 default ephemeral Studio mock. No GUI, remotes, capture grants, schema bump, or prototype-production
-migration are included; existing stand accrual remains separate.
+migration are included.
 
 ### Shrine-accounting logic review
 
@@ -738,7 +748,7 @@ Tests use synthetic Mythlings and Materials, leaving the unfinished roster and p
 untouched. They exercise whole output, retained partial work, worker changes, chronological XP and
 levels, full/empty pauses, offline equivalence, and repeated-time safety. Long offline intervals skip
 identical batches up to the next level/storage event rather than iterating every elapsed second.
-The current live stand-production path remains unchanged. Server-only settlement, assignment,
+Server-only settlement, assignment,
 collection, Shrine upgrades, dismantling, evolution, and sales use the engine through the shared adapter.
 The profile lifecycle above uses the same engine. Migration of retained prototype work and final
 content remain separate tasks; pure tests do not prove live persistence.
@@ -763,7 +773,7 @@ all six elements with synthetic content; there are no new catalogue entries, men
 The ledger uses `workerIdsBySlot` with string slot keys instead of its former dense array. That
 earlier test-ledger shape was never persisted, so no player-data migration is needed. The atomic
 commands below now derive this view from canonical owned state and commit through the existing
-transaction and duplicate-request protection. Prototype stand assignment remains separate.
+transaction and duplicate-request protection.
 
 ### Shrine management read view review
 
@@ -782,17 +792,17 @@ collection space after the preview. Private ledgers, inactive Luck/Traits, and r
 
 Run the verification commands above for all elements/levels, offer/action parity at the same cursor,
 capacity pressure, malformed state, detached/frozen reads, and no unintended settlement. The endpoint
-below adds no authored Shrine placement or menu; connected-player interactions and durable saves
-still need separate verification. See the [read-view contract](docs/TECHNICAL_DESIGN.md#shrine-management-read-view).
+below serves individual Shrine management separately from Base construction. See the
+[read-view contract](docs/TECHNICAL_DESIGN.md#shrine-management-read-view).
 
 ### Shrine request and proximity review
 
 `Network.Base.GetShrine`, `AssignShrineWorker`, `RemoveShrineWorker`, `UpgradeShrine`, and
 `DismantleShrine` share the existing canonical Base twelve-token/four-per-second budget.
-`Network.Production.CollectShrine` has its own configured twelve-token/four-per-second budget;
-legacy Base and Production request budgets are unchanged. All routes require a running service
-and genuine connected Player before rate admission, loaded-profile access, or world checks, and
-forward the original request and domain result without an adapter-level world precheck.
+`Network.Production.CollectShrine` has its own configured twelve-token/four-per-second budget.
+All routes require a running service and a connected Player before rate admission, profile access,
+or world checks. They forward the original request and domain result without checking proximity
+in the adapter.
 
 The saved Shrine's `buildSlotId` selects a permanent server-owned Base anchor:
 `ShrineSlots` Folder → anchored `SlotN` BasePart → direct `ShrinePromptAttachment` Attachment.
@@ -810,10 +820,8 @@ settlement remain independent of proximity. See the
 [endpoint contract](docs/TECHNICAL_DESIGN.md#shrine-request-endpoints-and-world-access).
 
 Run the verification commands above for admission, cleanup, exact slot/distance resolution,
-transaction replay and rollback, and retained automatic settlement. The inspected Studio template
-currently lacks `ShrineSlots`; this step authors no anchors, Shrine assets, prompts, or GUI. Positive
-connected-player interaction and durable-save verification remain separate checks. Menu movement
-locking belongs to the separate GUI work.
+transaction replay and rollback, and retained automatic settlement. Individual Shrine menus,
+connected-player interaction, and durable-save verification remain separate work.
 
 ### Atomic Shrine-assignment command review
 
@@ -879,7 +887,7 @@ Run the static suite and runtime tests above. Transaction fixtures cover receipt
 selections, profile isolation, rollback, reservations, partial transfers, and retained work. Actual
 connected/disconnected-player dispatch and durable saves still need a playtest. The endpoint adds no
 menu, model, automatic production loop, acquisition grant, profile auto-load, save request,
-or schema migration; prototype stand collection is unchanged. See the
+or schema migration. See the
 [command contract](docs/TECHNICAL_DESIGN.md#atomic-shrine-collection-command).
 
 ### Shrine-upgrade logic review
@@ -924,8 +932,7 @@ Receipt replay never resamples time or charges twice.
 Run the static suite and runtime tests above. Transaction fixtures cover next-level purchases,
 stale quotes, receipt safety, rollback, reservation protection, and retained work. Actual connected/
 disconnected-player dispatch and durable saves still need a playtest. The endpoint adds no menu,
-model, automatic production lifecycle, profile auto-load, save request, or schema migration;
-prototype stand paths remain unchanged. See the
+model, automatic production lifecycle, profile auto-load, save request, or schema migration. See the
 [command contract](docs/TECHNICAL_DESIGN.md#atomic-shrine-upgrade-command).
 
 ### Shrine-dismantling logic review
@@ -938,8 +945,8 @@ unassignment; collect that output before dismantling.
 
 Success removes only the selected Shrine from the returned accounting ledger and built-Shrine map.
 Its unfinished progress and unresolved work are discarded; owned Mythlings and their earned/pending
-XP remain. Purchased build slots, other Shrine positions, the permanent Station, and prototype stands
-are untouched. The existing lowest-free-slot rule can reuse the freed slot. There is no Gold or
+XP remain. Purchased build slots, other Shrine positions, the permanent Station, and legacy stand
+records are untouched. Players can reuse the freed slot for a new Shrine. There is no Gold or
 Material refund, stored building, automatic unassignment, or automatic collection.
 
 Tests cover all six elements and levels, purchased-slot retention, stale/replaced instances, mismatched
@@ -968,9 +975,8 @@ Failed removal rolls back gameplay changes, including staged accounting, though 
 record a rejection receipt and revision. Identity/level-bound receipts prevent replayed removal
 from affecting a replacement in the freed slot; replay does not resample time. Transaction fixtures
 cover empty/occupied/storage gates, stale selections, receipts, rollback, and retained state.
-Actual connected/disconnected-player dispatch and durable saves still need a playtest. The endpoint
-adds no menu, model deletion, automatic lifecycle, profile auto-load, explicit save request, or
-schema migration. See the
+Actual connected/disconnected-player dispatch and durable saves still need a playtest. Check that
+the model disappears only on confirmed removal and a retry leaves any replacement intact. See the
 [command contract](docs/TECHNICAL_DESIGN.md#atomic-shrine-dismantling-command).
 
 ### Mythling-evolution logic review
@@ -1070,7 +1076,7 @@ settling again, or paying twice. Run the static suite and runtime tests above fo
 stale selections, assignment gates, replay, rollback, and retained-state checks. Actual connected/
 disconnected-player dispatch and durable saves still need a playtest. There is no new remote, menu,
 capture grant, schema migration, production timer, profile auto-load, or explicit save request.
-Prototype capture/stand paths remain unchanged. See the
+See the
 [command contract](docs/TECHNICAL_DESIGN.md#atomic-mythling-sale-command).
 
 ### Atomic Material-sale and discard review
@@ -1131,8 +1137,7 @@ using one timestamp and detached draft. Due resolution and the requested action 
 an action rejection rolls both back. Receipt replays and stale requests skip preparation. Crafting
 also resolves on Ready/Checkpoint/Release, before exposure/finalization, and a configurable
 one-second scheduler requests resolution only for already-loaded profiles with due jobs. These
-hooks remain usable after CraftingService stops. Direct prototype Base `MarkDirty` writers are not
-covered by preparation or rollback.
+hooks remain usable after CraftingService stops.
 
 Run the verification commands above for receipt replay/conflicts, exact-deadline cancellation,
 reserved space, safe Gold refunds, recipe edits, serialized continuation, malformed state, ID

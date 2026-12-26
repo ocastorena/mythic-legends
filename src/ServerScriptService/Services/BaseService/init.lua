@@ -15,7 +15,6 @@ local RateLimiter = require(infrastructure:WaitForChild("RateLimiter"))
 local log = LogUtil.For("BaseService")
 
 -- Module dependencies
-local StandPlacement = require(script.StandPlacement)
 local BaseRuntime = require(script.BaseRuntime)
 local BaseAccess = require(script.BaseAccess)
 local BaseRequests = require(script.BaseRequests)
@@ -23,6 +22,8 @@ local CraftingAccess = require(script.CraftingAccess)
 local BaseView = require(script.BaseView)
 local ShrineView = require(script.ShrineView)
 local ShrineAccess = require(script.ShrineAccess)
+local ShrinePlacement = require(script.ShrinePlacement)
+local WorldAccessUtil = require(script.WorldAccessUtil)
 local ShrineConstruction = require(script.ShrineConstruction)
 local BaseExpansionPurchase = require(script.BaseExpansionPurchase)
 local ShrineWorkers = require(script.ShrineWorkers)
@@ -49,10 +50,6 @@ local arena: BasePart
 local baseIslands: Folder
 local basesFolder: Folder
 local baseModel: Model?
-local mythlingAssets: Folder
-local placeMythlingRemote: RemoteFunction
-local removeMythlingRemote: RemoteFunction
-local MythlingsMeta: { [string]: Types.MythlingDef }
 local DataService: ServerTypes.DataApi
 local shrineConstruction: ShrineConstruction.ShrineConstruction?
 local baseView: BaseView.BaseView?
@@ -61,9 +58,6 @@ local baseExpansion: BaseExpansionPurchase.BaseExpansionPurchase?
 local shrineWorkers: ShrineWorkers.ShrineWorkers?
 local shrineUpgradePurchase: ShrineUpgradePurchase.ShrineUpgradePurchase?
 local shrineRemoval: ShrineRemoval.ShrineRemoval?
-local InventoryService: ServerTypes.InventoryApi
-local ProductionService: ServerTypes.ProductionApi
-local placementLimiter = RateLimiter.new(6, 2)
 local requestLimiter: RateLimiter.RateLimiter?
 local requests: BaseRequests.Requests?
 local getBaseRemote: RemoteFunction?
@@ -83,10 +77,6 @@ local function resolveAssets()
 	arena = serviceContext.Instances.Arena
 	baseIslands = serviceContext.Instances.BaseIslands
 	basesFolder = serviceContext.Instances.Bases
-	mythlingAssets = serviceContext.Instances.MythlingAssets
-	MythlingsMeta = serviceContext.Configurations.Mythlings
-	placeMythlingRemote = serviceContext.Remotes.Base.PlaceMythling
-	removeMythlingRemote = serviceContext.Remotes.Base.RemoveMythling
 	getBaseRemote = serviceContext.Remotes.Base.GetBase
 	buildShrineRemote = serviceContext.Remotes.Base.BuildShrine
 	expandBaseRemote = serviceContext.Remotes.Base.ExpandBase
@@ -96,8 +86,6 @@ local function resolveAssets()
 	upgradeShrineRemote = serviceContext.Remotes.Base.UpgradeShrine
 	dismantleShrineRemote = serviceContext.Remotes.Base.DismantleShrine
 	DataService = serviceContext.Services.DataService
-	InventoryService = serviceContext.Services.InventoryService
-	ProductionService = serviceContext.Services.ProductionService
 
 	local root = serviceContext.Instances.BaseAssets
 	local template = root:FindFirstChild("BaseLevel1")
@@ -137,6 +125,20 @@ local function checkAccess(player: Player, data: Types.PlayerDoc): string?
 		return "DataUnavailable"
 	end
 	return BaseAccess.Check(player.UserId, player.Character, data.base, slots, basesFolder)
+end
+
+local function getShrineAssets(): Folder?
+	local root = serviceContext.Instances.BaseAssets.Parent
+	local assets = root and WorldAccessUtil.FindUniqueChild(root, "Shrines")
+	return if assets and assets:IsA("Folder") then assets else nil
+end
+
+local function checkPlacement(player: Player, shrineId: string, slotId: number): string?
+	local base = WorldAccessUtil.GetOwnedBase(player.UserId, slots, basesFolder)
+	if not base or not ShrinePlacement.CanBuild(base, getShrineAssets(), shrineId, slotId) then
+		return "ShrineUnavailable"
+	end
+	return nil
 end
 
 function BaseService.GetBase(player: Player): Types.BaseViewResult
@@ -207,7 +209,18 @@ function BaseService.CheckCraftingAccess(
 	)
 end
 
--- Fresh purchases update the existing Base projection; replay performs no presentation work.
+-- Replayed receipts must never redraw a past purchase over the current Base.
+local function refreshBase(player: Player, result: Types.TransactionResult): Types.TransactionResult
+	if result.ok and not result.replayed then
+		local base = getPlayerBase(player)
+		local data = DataService.GetLoadedData(player)
+		if base and base.Parent == basesFolder and data then
+			BaseRuntime.RefreshCapacity(base, data.base, getShrineAssets())
+		end
+	end
+	return result
+end
+
 function BaseService.BuildShrine(
 	player: Player,
 	request: Types.BuildShrineRequest
@@ -216,15 +229,7 @@ function BaseService.BuildShrine(
 	if not construction or not available(player) then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	local result = construction.Build(player, request)
-	if result.ok and not result.replayed then
-		local base = getPlayerBase(player)
-		local data = DataService.GetLoadedData(player)
-		if base and base.Parent == basesFolder and data then
-			BaseRuntime.RefreshCapacity(base, data.base)
-		end
-	end
-	return result
+	return refreshBase(player, construction.Build(player, request))
 end
 
 function BaseService.ExpandBase(
@@ -241,15 +246,7 @@ function BaseService.ExpandBase(
 	then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	local result = expansion.Expand(player, request)
-	if result.ok and not result.replayed then
-		local base = getPlayerBase(player)
-		local data = DataService.GetLoadedData(player)
-		if base and base.Parent == basesFolder and data then
-			BaseRuntime.RefreshCapacity(base, data.base)
-		end
-	end
-	return result
+	return refreshBase(player, expansion.Expand(player, request))
 end
 
 local function getShrineWorkers(player: Player): ShrineWorkers.ShrineWorkers?
@@ -301,7 +298,7 @@ function BaseService.UpgradeShrine(
 	then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	return purchase.Upgrade(player, request)
+	return refreshBase(player, purchase.Upgrade(player, request))
 end
 
 function BaseService.DismantleShrine(
@@ -318,15 +315,7 @@ function BaseService.DismantleShrine(
 	then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	local result = removal.Dismantle(player, request)
-	if result.ok and not result.replayed then
-		local base = getPlayerBase(player)
-		local data = DataService.GetLoadedData(player)
-		if base and base.Parent == basesFolder and data then
-			BaseRuntime.RefreshCapacity(base, data.base)
-		end
-	end
-	return result
+	return refreshBase(player, removal.Dismantle(player, request))
 end
 
 local function bindCharacterSpawn(
@@ -396,7 +385,8 @@ local function handlePlayerAdded(player: Player, isCurrent: () -> boolean)
 		data.base,
 		arena,
 		baseIslands,
-		basesFolder
+		basesFolder,
+		getShrineAssets()
 	)
 	if not result then
 		log.warn(message)
@@ -408,144 +398,6 @@ local function handlePlayerAdded(player: Player, isCurrent: () -> boolean)
 	end
 
 	bindCharacterSpawn(player, base, playerTrove, isCurrent)
-
-	StandPlacement.LoadMythlingsOnStands(data.mythlings, base, mythlingAssets, MythlingsMeta)
-end
-
-function BaseService.HasStand(player: Player, standId: number): boolean
-	return StandPlacement.HasStand(getPlayerBase(player), standId)
-end
-
-type PlacementRequest = { standId: number, mythlingId: string }
-type PlacementResult = { ok: boolean, code: string? }
-local function parseRequest(payload: unknown): PlacementRequest?
-	if type(payload) ~= "table" then
-		return nil
-	end
-	local fields = payload :: { [string]: unknown }
-	local standId, mythlingId = fields.standId, fields.mythlingId
-	if
-		type(standId) ~= "number"
-		or standId % 1 ~= 0
-		or standId < 0
-		or standId > 128
-		or type(mythlingId) ~= "string"
-		or #mythlingId == 0
-		or #mythlingId > 128
-	then
-		return nil
-	end
-	return { standId = standId, mythlingId = mythlingId }
-end
-
-local function handlePlaceMythling(player: Player, payload: unknown): PlacementResult
-	if not placementLimiter:Allow(player) then
-		return { ok = false, code = "RateLimited" }
-	end
-	local request = parseRequest(payload)
-	if not request then
-		return { ok = false, code = "InvalidRequest" }
-	end
-	local standId = request.standId
-	local mythlingId = request.mythlingId
-	local data = DataService.GetLoadedData(player)
-	if not lifecycle:IsRunning() or not data then
-		return { ok = false, code = "DataUnavailable" }
-	end
-	local mythlingSection = data.mythlings
-	local mythlingEntry = mythlingSection[mythlingId]
-	if not mythlingEntry then
-		return { ok = false, code = "NotOwned" }
-	end
-	local base = getPlayerBase(player)
-	if not base then
-		return { ok = false, code = "BaseUnavailable" }
-	end
-	local mythlingMeta = MythlingsMeta[mythlingEntry.typeId]
-	-- Settle the old occupant/empty interval before changing the assignment. A failed
-	-- placement may checkpoint work, but cannot erase it or backfill empty time.
-	local settled, settleCode = ProductionService.SettleProduction(player, standId)
-	if not settled then
-		return { ok = false, code = settleCode or "ProductionUnavailable" }
-	end
-	local result = StandPlacement.SetMythlingOnStand(
-		mythlingEntry,
-		base,
-		standId,
-		mythlingAssets,
-		mythlingMeta
-	)
-	if not result then
-		return { ok = false, code = "PlacementRejected" }
-	end
-	InventoryService.MarkDirty(player)
-	return { ok = true }
-end
-
-local function handleRemoveMythling(player: Player, payload: unknown): PlacementResult
-	if not placementLimiter:Allow(player) then
-		return { ok = false, code = "RateLimited" }
-	end
-	local request = parseRequest(payload)
-	if not request then
-		return { ok = false, code = "InvalidRequest" }
-	end
-	local mythlingId = request.mythlingId
-	local data = DataService.GetLoadedData(player)
-	if not lifecycle:IsRunning() or not data then
-		return { ok = false, code = "DataUnavailable" }
-	end
-	local mythlingSection = data.mythlings
-	local mythlingEntry = mythlingSection[mythlingId]
-	if not mythlingEntry then
-		return { ok = false, code = "NotOwned" }
-	end
-	if mythlingEntry.standId ~= request.standId then
-		return { ok = false, code = "StandMismatch" }
-	end
-	local base = getPlayerBase(player)
-	if not base then
-		return { ok = false, code = "BaseUnavailable" }
-	end
-	local settled, settleCode = ProductionService.SettleProduction(player, request.standId)
-	if not settled then
-		return { ok = false, code = settleCode or "ProductionUnavailable" }
-	end
-	local result, message = StandPlacement.RemoveMythlingFromStand(mythlingEntry, base)
-	if result then
-		InventoryService.MarkDirty(player)
-	else
-		log.warn(message)
-		return { ok = false, code = "RemovalRejected" }
-	end
-	return { ok = true }
-end
-
-function BaseService.RemoveMythlingFromStand(player: Player, mythlingId: string): boolean
-	local data = DataService.GetLoadedData(player)
-	if not lifecycle:IsRunning() or not data then
-		return false
-	end
-	local mythlingEntry = data.mythlings[mythlingId]
-	if not mythlingEntry then
-		return false
-	end
-	if mythlingEntry.standId == nil then
-		return true
-	end
-	local base = getPlayerBase(player)
-	if not base then
-		return false
-	end
-	if not ProductionService.SettleProduction(player, mythlingEntry.standId) then
-		return false
-	end
-	local removed = StandPlacement.RemoveMythlingFromStand(mythlingEntry, base)
-	if not removed then
-		return false
-	end
-	InventoryService.MarkDirty(player)
-	return true
 end
 
 local function handlePlayerRemoving(player: Player)
@@ -555,7 +407,6 @@ local function handlePlayerRemoving(player: Player)
 		lifecycle.trove:Remove(owner)
 	end
 	BaseRuntime.RemoveBaseFor(player, slots)
-	placementLimiter:Forget(player)
 	if requestLimiter then
 		requestLimiter:Forget(player)
 	end
@@ -579,7 +430,7 @@ function BaseService.Init(context: ServerTypes.Context)
 	)
 	local limiter = RateLimiter.new(burst, refill)
 	requestLimiter = limiter
-	shrineConstruction = ShrineConstruction.new(DataService, nil, checkAccess)
+	shrineConstruction = ShrineConstruction.new(DataService, nil, checkAccess, checkPlacement)
 	baseView = BaseView.new(DataService, checkAccess)
 	shrineView = ShrineView.new(DataService, checkShrineAccess)
 	baseExpansion = BaseExpansionPurchase.new(DataService, checkAccess)
@@ -648,16 +499,12 @@ function BaseService.Start()
 	shrineDismantle.OnServerInvoke = handler.DismantleShrine
 	PlayerUtil.OnPlayer(handlePlayerAdded, lifecycle.trove)
 	lifecycle.trove:Connect(Players.PlayerRemoving, handlePlayerRemoving)
-	placeMythlingRemote.OnServerInvoke = handlePlaceMythling
-	removeMythlingRemote.OnServerInvoke = handleRemoveMythling
 end
 
 function BaseService.Stop()
 	if not lifecycle:Stop() then
 		return
 	end
-	RemoteUtil.ClearServerHandler(placeMythlingRemote)
-	RemoteUtil.ClearServerHandler(removeMythlingRemote)
 	if getBaseRemote then
 		RemoteUtil.ClearServerHandler(getBaseRemote)
 	end
@@ -689,7 +536,6 @@ function BaseService.Stop()
 		slot.base:Destroy()
 		slots[index] = nil
 	end
-	placementLimiter:Clear()
 	if requestLimiter then
 		requestLimiter:Clear()
 	end

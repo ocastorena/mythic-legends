@@ -24,16 +24,19 @@ local function fixture()
 	bases.Parent = container
 	local base = Instance.new("Model")
 	base.Parent = bases
-	local sign = Instance.new("Part")
-	sign.Name = "NameSign"
-	sign.Anchored = true
-	sign.CanCollide = false
-	sign.Position = Vector3.new(0, 200, 0)
-	sign.Parent = base
+	local collision = Instance.new("Folder")
+	collision.Name = "Collision"
+	collision.Parent = base
+	local altar = Instance.new("Part")
+	altar.Name = "CentralAltar"
+	altar.Anchored = true
+	altar.CanCollide = false
+	altar.Position = Vector3.new(0, 200, 0)
+	altar.Parent = collision
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "BasePromptAttachment"
 	anchor.Position = Vector3.new(1, 0, 0)
-	anchor.Parent = sign
+	anchor.Parent = altar
 	local character = Instance.new("Model")
 	character.Parent = container
 	local root = Instance.new("Part")
@@ -56,7 +59,8 @@ local function fixture()
 		container = container,
 		bases = bases,
 		base = base,
-		sign = sign,
+		altar = altar,
+		collision = collision,
 		anchor = anchor,
 		character = character,
 		root = root,
@@ -79,7 +83,11 @@ end)
 describe("Base access", function()
 	it("uses the configured Attachment and inclusive horizontal and vertical distance", function()
 		local f = fixture()
-		expect(Bases.interactionAnchorPath).toEqual({ "NameSign", "BasePromptAttachment" })
+		expect(Bases.interactionAnchorPath).toEqual({
+			"Collision",
+			"CentralAltar",
+			"BasePromptAttachment",
+		})
 		expect(table.isfrozen(Bases.interactionAnchorPath)).toBe(true)
 		local limit = Bases.interactionDistanceStuds
 		for _, axis in { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis } do
@@ -99,7 +107,7 @@ describe("Base access", function()
 		local f = fixture()
 		f.base.Name = "not_an_owner_id"
 		f.base:SetAttribute("OwnerId", 999)
-		f.sign:SetAttribute("OwnerId", 999)
+		f.altar:SetAttribute("OwnerId", 999)
 		f.anchor:SetAttribute("OwnerId", 999)
 		expect(f.check()).toBeNil()
 		f.slots[1].userId = 1002
@@ -110,8 +118,8 @@ describe("Base access", function()
 		local other = f.base:Clone()
 		other.Parent = f.bases
 		f.slots[2] = { userId = 1001, base = other }
-		local otherSign = other:FindFirstChild("NameSign") :: BasePart
-		otherSign.Position += Vector3.new(100, 0, 0)
+		local otherAltar = other:FindFirstChild("CentralAltar", true) :: BasePart
+		otherAltar.Position += Vector3.new(100, 0, 0)
 		expect(f.check()).toBe("OutOfRange")
 		f.slots[1].userId = 1001
 		expect(f.check()).toBe("BaseUnavailable")
@@ -136,30 +144,34 @@ describe("Base access", function()
 		f.anchor.Name = "BasePromptAttachment"
 		f.anchor.Parent = f.root
 		expect(f.check()).toBe("BaseUnavailable")
-		f.anchor.Parent = f.sign
-		f.sign.Name = "RenamedSign"
+		f.anchor.Parent = f.altar
+		f.altar.Name = "RenamedAltar"
 		expect(f.check()).toBe("BaseUnavailable")
 	end)
 
 	it("rejects duplicate path segments, wrong classes, and non-Part anchor parents", function()
 		local f = fixture()
-		local duplicateSign = f.sign:Clone()
-		duplicateSign.Parent = f.base
+		local duplicateFolder = f.collision:Clone()
+		duplicateFolder.Parent = f.base
 		expect(f.check()).toBe("BaseUnavailable")
-		duplicateSign:Destroy()
+		duplicateFolder:Destroy()
+		local duplicateAltar = f.altar:Clone()
+		duplicateAltar.Parent = f.collision
+		expect(f.check()).toBe("BaseUnavailable")
+		duplicateAltar:Destroy()
 		local duplicateAnchor = f.anchor:Clone()
-		duplicateAnchor.Parent = f.sign
+		duplicateAnchor.Parent = f.altar
 		expect(f.check()).toBe("BaseUnavailable")
 		duplicateAnchor:Destroy()
 		f.anchor:Destroy()
 		local wrong = Instance.new("Folder")
 		wrong.Name = "BasePromptAttachment"
-		wrong.Parent = f.sign
+		wrong.Parent = f.altar
 		expect(f.check()).toBe("BaseUnavailable")
-		f.sign:Destroy()
+		f.altar:Destroy()
 		local folder = Instance.new("Folder")
-		folder.Name = "NameSign"
-		folder.Parent = f.base
+		folder.Name = "CentralAltar"
+		folder.Parent = f.collision
 		local detached = Instance.new("Attachment")
 		detached.Name = "BasePromptAttachment"
 		detached.Parent = folder
@@ -195,7 +207,7 @@ describe("Base access", function()
 		replacementRoot.Position = f.anchor.WorldPosition + Vector3.new(100, 0, 0)
 		expect(BaseAccess.Check(1001, replacement, f.saved, f.slots, f.bases)).toBe("OutOfRange")
 		expect(f.check()).toBeNil()
-		f.sign.Position += Vector3.new(100, 0, 0)
+		f.altar.Position += Vector3.new(100, 0, 0)
 		expect(BaseAccess.Check(1001, replacement, f.saved, f.slots, f.bases)).toBeNil()
 		expect(f.check()).toBe("OutOfRange")
 	end)

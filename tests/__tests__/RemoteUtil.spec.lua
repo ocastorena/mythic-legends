@@ -26,13 +26,9 @@ local DECLARATIONS: { [string]: { [string]: string } } = {
 		CancelJob = "RemoteFunction",
 	},
 	Production = {
-		GetStatus = "RemoteFunction",
-		Collect = "RemoteFunction",
 		CollectShrine = "RemoteFunction",
 	},
 	Base = {
-		PlaceMythling = "RemoteFunction",
-		RemoveMythling = "RemoteFunction",
 		GetBase = "RemoteFunction",
 		BuildShrine = "RemoteFunction",
 		ExpandBase = "RemoteFunction",

@@ -61,13 +61,15 @@ local function buildRequest(
 	revision: number,
 	token: string,
 	shrineId: string,
-	expectedGoldCost: number?
+	expectedGoldCost: number?,
+	buildSlotId: number?
 ): Types.BuildShrineRequest
 	return {
 		requestId = `{revision}:{token}`,
 		expectedRevision = revision,
 		shrineId = shrineId,
 		expectedGoldCost = if expectedGoldCost == nil then 100 else expectedGoldCost,
+		buildSlotId = buildSlotId,
 	}
 end
 
@@ -171,7 +173,7 @@ describe("ShrineConstruction", function()
 		end
 	)
 
-	it("requires exactly the four public request fields before starting a transaction", function()
+	it("requires the four quote fields and rejects unknown fields before transacting", function()
 		local requiredFields = { "requestId", "expectedRevision", "shrineId", "expectedGoldCost" }
 		for index, field in requiredFields do
 			local f = fixture()
@@ -196,6 +198,102 @@ describe("ShrineConstruction", function()
 			revision = 0,
 		})
 		expect(f.state.data).toEqual(before)
+	end)
+
+	it("rejects malformed slot choices without starting a transaction", function()
+		local f = fixture()
+		local before = copy(f.state.data)
+		for index, invalid in { "2", false, {}, 0, -1, 1.5, 0 / 0, math.huge, 2 ^ 53 } do
+			local raw: any = buildRequest(0, `malformed-{index}`, "fire_shrine")
+			raw.buildSlotId = invalid
+			expect(f.api.Build(f.player, raw)).toEqual({
+				ok = false,
+				code = "InvalidRequest",
+				revision = 0,
+			})
+		end
+		expect(f.state.data).toEqual(before)
+		expect(f.state.generated).toBe(0)
+	end)
+
+	it("keeps slot two on a fresh Base and binds that choice to the saved receipt", function()
+		local f = fixture(freshData(200), { "chosen" })
+		local request = buildRequest(0, "chosen", "fire_shrine", 100, 2)
+		local result = f.api.Build(f.player, request)
+		expect(result.ok).toBe(true)
+		local values = assert(result.values, "[ShrineConstruction.spec] Expected build values")
+		local shrines =
+			assert(f.state.data.base.shrines, "[ShrineConstruction.spec] Expected Shrines")
+		expect(values.buildSlotId).toBe(2)
+		expect(shrines.chosen.buildSlotId).toBe(2)
+
+		local restored = fixture(copy(f.state.data))
+		local replay = restored.api.Build(restored.player, request)
+		expect(replay.replayed).toBe(true)
+		expect(replay.values).toEqual(result.values)
+		local other = buildRequest(0, "chosen", "fire_shrine", 100, 1)
+		expect(restored.api.Build(restored.player, other).code).toBe("RequestConflict")
+		local automatic = buildRequest(0, "chosen", "fire_shrine")
+		expect(restored.api.Build(restored.player, automatic).code).toBe("RequestConflict")
+		expect(restored.state.generated).toBe(0)
+		expect(restored.state.data.currency.gold).toBe(100)
+		expect(shrineCount(restored.state.data)).toBe(1)
+	end)
+
+	it("never substitutes another slot when a chosen slot is unavailable", function()
+		local f = fixture(freshData(300))
+		local first = buildRequest(0, "first", "fire_shrine", 100, 2)
+		expect(f.api.Build(f.player, first).ok).toBe(true)
+		local before = gameplaySnapshot(f.state.data)
+		local stale = buildRequest(0, "stale", "fire_shrine", 100, 2)
+		expect(f.api.Build(f.player, stale).code).toBe("StaleRevision")
+		local occupied = buildRequest(1, "occupied", "fire_shrine", 100, 2)
+		expect(f.api.Build(f.player, occupied).code).toBe("BuildSlotOccupied")
+		local locked = buildRequest(2, "locked", "fire_shrine", 100, 3)
+		expect(f.api.Build(f.player, locked).code).toBe("BuildSlotLocked")
+		local invalid = buildRequest(3, "invalid", "fire_shrine", 100, 7)
+		expect(f.api.Build(f.player, invalid).code).toBe("InvalidRequest")
+		expect(f.state.generated).toBe(1)
+		expect(gameplaySnapshot(f.state.data)).toEqual(before)
+	end)
+
+	it("allows the last unlocked slot after every expansion even with earlier gaps", function()
+		for upgrades = 1, 4 do
+			local data = freshData(100)
+			data.base.buildSlotUpgrades = upgrades
+			local f = fixture(data, { "expanded" })
+			local slot = 2 + upgrades
+			local request = buildRequest(0, "expanded", "fire_shrine", 100, slot)
+			expect(f.api.Build(f.player, request).ok).toBe(true)
+			local shrines = assert(data.base.shrines, "[ShrineConstruction.spec] Expected Shrines")
+			expect(shrines.expanded.buildSlotId).toBe(slot)
+			expect(data.currency.gold).toBe(0)
+		end
+	end)
+
+	it("checks the chosen world location before spending and skips it on replay", function()
+		local f = fixture()
+		local before = gameplaySnapshot(f.state.data)
+		local checks = 0
+		local api = ShrineConstruction.new(
+			f.dataSource,
+			function(): string
+				error("unavailable locations cannot allocate an ID")
+			end,
+			nil,
+			function(player, shrineId, slot)
+				checks += 1
+				expect(player).toBe(f.player)
+				expect(shrineId).toBe("fire_shrine")
+				expect(slot).toBe(2)
+				return "ShrineUnavailable"
+			end
+		)
+		local request = buildRequest(0, "unavailable", "fire_shrine", 100, 2)
+		expect(api.Build(f.player, request).code).toBe("ShrineUnavailable")
+		expect(api.Build(f.player, request).replayed).toBe(true)
+		expect(checks).toBe(1)
+		expect(gameplaySnapshot(f.state.data)).toEqual(before)
 	end)
 
 	it("allows duplicate elements and enforces the canonical two starting slots", function()

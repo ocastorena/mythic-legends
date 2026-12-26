@@ -69,7 +69,7 @@ export type MythlingEntry = {
 	-- Private earned batch credit; optional only for retained prototypes, never a copied rate.
 	pendingXp: number?,
 	standId: number?,
-	-- Legacy v2 cursor, consumed by the v3 migration. New work belongs to the stand.
+	-- Legacy v2 cursor consumed by the v3 migration.
 	lastCollectionAt: number?,
 }
 
@@ -477,6 +477,8 @@ export type BuildShrineRequest = {
 	expectedRevision: number,
 	shrineId: string,
 	expectedGoldCost: number,
+	-- The Base menu selects an exact slot. Older requests omit it for automatic placement.
+	buildSlotId: number?,
 }
 
 export type ExpandBaseRequest = {
@@ -670,7 +672,7 @@ export type BuyShopOfferResult = {
 }
 
 export type BaseRecord = {
-	-- Transitional prototype ledger, independent of the new Shrine build slots.
+	-- Archived prototype ledger, independent of Shrine build slots.
 	stands: { [string]: { production: StandProduction? } },
 	-- Optional only at the load boundary and in retained prototype fixtures.
 	buildSlotUpgrades: number?,
@@ -755,25 +757,9 @@ export type StatePacket = {
 	full: boolean?,
 }
 
-export type ProductionStatus = {
-	production: number,
-	rate: number,
-	capacity: number,
-	progress: number,
-	materials: { [string]: { stored: number, progress: number } },
-	active: boolean,
-	sampledAt: number,
-}
-
 export type StandProduction = {
 	lastAccruedAt: number,
 	materials: { [string]: { stored: number, progress: number } },
-}
-
-export type ProductionCollection = {
-	collected: number,
-	remaining: number,
-	materials: { [string]: number },
 }
 
 export type CombatGuardRequest = {
@@ -848,10 +834,8 @@ export type Network = {
 	},
 	Shop: { GetShop: RemoteFunction, BuyOffer: RemoteFunction },
 	Crafting: { GetStation: RemoteFunction, StartJob: RemoteFunction, CancelJob: RemoteFunction },
-	Production: { GetStatus: RemoteFunction, Collect: RemoteFunction, CollectShrine: RemoteFunction },
+	Production: { CollectShrine: RemoteFunction },
 	Base: {
-		PlaceMythling: RemoteFunction,
-		RemoveMythling: RemoteFunction,
 		GetBase: RemoteFunction,
 		BuildShrine: RemoteFunction,
 		ExpandBase: RemoteFunction,

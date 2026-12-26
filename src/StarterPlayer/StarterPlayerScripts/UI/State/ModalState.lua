@@ -2,17 +2,6 @@
 -- StarterPlayer/StarterPlayerScripts/UI/State/ModalState
 -- Single owner of modal state and the input guard. UI/Overlays/ModalBackdrop observes it.
 --
--- The Inventory and Stand views each used to hold their own reference to the
--- shared ModalBackdropGui ScreenGui and each connected its own handler to
--- ModalBackdropGui:GetPropertyChangedSignal("Enabled") -- two handlers doing identical work on
--- one signal. Because the guard keyed off the backdrop's Enabled property rather than off
--- how many panels were open, this sequence unguarded input with a panel still up:
---
---   1. open Inventory        -> ModalBackdropGui.Enabled = true, guard on
---   2. open a Stand          -> ModalBackdropGui already enabled, so no signal fires
---   3. close the Stand       -> ModalBackdropGui.Enabled = false, guard OFF
---      ...while the Inventory is still on screen.
---
 -- Panels now declare themselves open or closed by name and never touch the backdrop.
 
 local InputGuard = require(script.Parent.Parent.InputGuard)

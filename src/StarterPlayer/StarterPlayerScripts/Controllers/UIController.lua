@@ -9,9 +9,10 @@ local Types = require(script.Parent.Parent.Types)
 local LocalData = require(script.Parent.Parent:WaitForChild("State"):WaitForChild("LocalData"))
 local App = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("App"))
 local HudGamepad = require(script.Parent.HudGamepad)
+local BaseMenu = require(script.Parent.BaseMenu)
+local BasePrompt = require(script.Parent.BasePrompt)
 local ShopView = require(script.Parent.ShopView)
 local InventoryController = require(script.Parent:WaitForChild("InventoryController"))
-local StandController = require(script.Parent:WaitForChild("StandController"))
 local HotbarController = require(script.Parent:WaitForChild("HotbarController"))
 local CombatController = require(script.Parent:WaitForChild("CombatController"))
 
@@ -94,15 +95,20 @@ function UIController.Start()
 		uiScope = scope
 		local shopView = ShopView.new()
 		lifetime:Add(shopView.Destroy)
+		local baseMenu = BaseMenu.new(LocalData.Peek)
+		lifetime:Add(function()
+			baseMenu.Destroy()
+		end)
 		App(scope, {
+			baseMenu = baseMenu,
 			shortcuts = HudGamepad.Bind(lifetime, HotbarController.Cycle),
 			shopView = shopView,
 			localData = (context :: Types.ClientContext).LocalData,
 			inventoryController = InventoryController,
-			standController = StandController,
 			hotbarController = HotbarController,
 			combatController = CombatController,
 		})
+		BasePrompt.Bind(lifetime)
 	end
 	lifetime:Connect(updateState.OnClientEvent, function(packet)
 		local ok, reason = LocalData.IngestPayload(packet)

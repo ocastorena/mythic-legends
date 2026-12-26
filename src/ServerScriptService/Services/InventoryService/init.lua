@@ -218,10 +218,4 @@ function InventoryService.AddMaterial(player: Player, materialId: string, amount
 	return Materials.Add(player, materialId, amount)
 end
 
--- Production and base placement can mutate an owned Mythling entry directly. Keep their
--- persistence signal at the InventoryService boundary instead of exposing DataService.
-function InventoryService.MarkDirty(player: Player): boolean
-	return DataService.MarkDirty(player)
-end
-
 return InventoryService

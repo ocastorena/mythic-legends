@@ -68,8 +68,6 @@ function Projection.Build(data: Types.PlayerDoc): { [string]: any }
 		mythlings = mythlings,
 		mythlingShrineSlots = mythlingShrineSlots,
 		base = {
-			-- Preserve the existing stand view without exposing future private Base ledgers.
-			stands = data.base.stands,
 			status = BaseState.GetStatus(data.base),
 			shrines = shrines,
 		},

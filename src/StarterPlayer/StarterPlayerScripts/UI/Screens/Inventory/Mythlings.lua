@@ -111,7 +111,7 @@ function Mythlings.Create(
 			level.Text = if entry.level then `Lv {entry.level}` else ""
 			level.Visible = entry.level ~= nil
 			local assigned = card:FindFirstChild("EquippedCheck") :: TextLabel
-			assigned.Visible = slots[id] ~= nil or entry.standId ~= nil
+			assigned.Visible = slots[id] ~= nil
 			Gallery.BindFocus(gallery, card, details.Evolve, details.Info, function()
 				if active and not actions.Root.Visible then
 					list:Select(id)

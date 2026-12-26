@@ -336,13 +336,25 @@ playtest and unpublished save in version 3667 followed that review.
     during release testing. Add walls as the five scenery-only elemental islands become playable.
 - [ ] **Connect new captures to Shrine work.** Separate verified visual bindings from the
   decision to grant a prototype copy. Test a real Arena win through assignment, XP and sale
-  eligibility. Preserve existing IDs, stand assignments, saved output and earned XP. Test old
-  saves alongside new catches and prevent double production before retiring stand controls.
-- [ ] **Make the Base usable.** Author `NameSign/BasePromptAttachment`, six permanent
-  [Shrine slot anchors](../src/ReplicatedStorage/Shared/Configurations/ShrineInteractions.lua)
-  and the [Station attachment](../src/ReplicatedStorage/Shared/Configurations/CraftingStations.lua).
-  Show built Shrines in their saved slots. Wire nearby prompts to the existing server views
-  and actions for building, assigning, removing and collecting. Check distance and ownership.
+  eligibility. Preserve existing IDs, archived stand assignments, saved output and earned XP.
+  Test old saves alongside new catches and prevent double production during migration.
+- [x] **Build Fire Shrines from the central altar.** Saved in unpublished Studio version 4003.
+  In a solo playtest with mock data, selecting slot 2 kept slot 1 empty and spent 100 Gold once.
+  Expanding to slot 3 preserved the first build. After filling slots 3 and 1, a character reset
+  kept all three Shrines and the expansion. Locked and occupied requests spent nothing. Checked the menu on
+  desktop and in the iPhone 7 and iPhone 17 Pro landscape simulators.
+- [x] **Retire the four prototype stands.** Saved in unpublished Studio version 4005.
+  The Base spawns without the old models, prompts or menu. The central altar opened Manage Base
+  and a Fire Shrine built in slot 2 for 100 Gold while slot 1 stayed empty. Legacy assignments
+  and stored output remain in saved data, inactive until a separate migration.
+- [ ] **Verify Base management across sessions.** Check the saved placement on another island,
+  the four sequential expansions, gamepad controls, and access from another player's Base.
+  Follow the [Studio checks](../README.md#base-request-and-proximity-review).
+- [ ] **Finish Shrine and Station interactions.** Add the other five elemental Shrine models
+  and build choices. Connect individual Shrine prompts at the permanent
+  [slot anchors](../src/ReplicatedStorage/Shared/Configurations/ShrineInteractions.lua)
+  for assigning, removing, and collecting. Author the separate
+  [Station attachment](../src/ReplicatedStorage/Shared/Configurations/CraftingStations.lua).
 - [ ] **Make the next action clear.** From spawn, point players toward the Arena. After
   capture, surface the matching Shrine and its cost. Show production progress and collection
   readiness. Follow the [UI guidelines](UI_GUIDELINES.md) and hide deferred Hotbar and
