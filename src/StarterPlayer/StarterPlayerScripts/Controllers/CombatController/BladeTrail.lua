@@ -14,11 +14,10 @@ local defaults = require(ReplicatedStorage.Shared.Configurations.Equipment).pres
 local tuning = CombatRuntime.bladeTrail
 
 local BladeTrail = {}
-local WIDTH: { [SharedTypes.SwordMove]: number } = { Opener = 0.38, Sweep = 0.33, Finisher = 0.46 }
-local IVORY = Color3.fromRGB(255, 255, 234)
-local BLUE = Color3.fromRGB(24, 103, 255)
-local SKY = Color3.fromRGB(70, 221, 255)
-local ICE = Color3.fromRGB(187, 247, 255)
+local WHITE = Color3.fromRGB(255, 255, 255)
+local FROST = Color3.fromRGB(192, 239, 255)
+local BLUE = Color3.fromRGB(51, 153, 255)
+local SKY = Color3.fromRGB(123, 227, 255)
 
 export type Sample = { time: number, grip: CFrame }
 
@@ -53,25 +52,41 @@ local function smooth(t: number): number
 	return x * x * (3 - 2 * x)
 end
 
--- Grow from a fine tail into a broad crest. Leave some width at the moving
--- blade until it clears the cut, then pinch both ends to points. No sample
--- ages out during the swing, even on a long sweep or a paused track.
-function BladeTrail.Taper(progress: number, head: number, fade: number): number
-	local tail = smooth((progress - fade * 0.48) / 0.62)
-	local leading = smooth((head - progress) / 0.32)
-	local open = 0.52 * (1 - smooth((head - 0.65) / 0.35))
+-- The sweep carries a long, low crest. The finisher gathers its width
+-- later, as the sword rises. Keep the blade end open until the cut clears.
+function BladeTrail.Taper(
+	progress: number,
+	head: number,
+	fade: number,
+	move: SharedTypes.SwordMove
+): number
+	local shape = tuning.shapes[move]
+	local crest = math.min(shape.crest, 0.075 + head * 0.76)
+	local tail = smooth((progress - fade * 0.62) / crest)
+	local leading = smooth((head - progress) / shape.point)
+	local open = 0.92 * (1 - smooth((head - 0.76) / 0.24))
 	return tail * (open + (1 - open) * leading) * (1 - smooth(fade))
+end
+
+-- A remote's animation clock can advance while the blade is held in place.
+-- Repeated tips must share a tangent, even on the two ends of a hold.
+local function neighbor(samples: { Sample }, i: number, tip: Vector3, step: number): Vector3
+	local p = samples[i].grip * tip
+	for j = i + step, if step == 1 then #samples else 1, step do
+		local delta = samples[j].grip * tip - p
+		if delta.Magnitude > 0.001 then
+			return delta.Unit
+		end
+	end
+	return Vector3.zero
 end
 
 -- Use the direction of travel for the Bézier handles. Project the blade onto
 -- the perpendicular so the tip and the outer edge of the fill stay together.
-local function tipFrame(samples: { Sample }, i: number, tip: Vector3, blade: Vector3): CFrame
+function BladeTrail.TipFrame(samples: { Sample }, i: number, tip: Vector3, blade: Vector3): CFrame
 	local grip = samples[i].grip
 	local p = grip * tip
-	local back = p - (samples[i - 1] or samples[i]).grip * tip
-	local ahead = (samples[i + 1] or samples[i]).grip * tip - p
-	local tangent = (if back.Magnitude > 0.001 then back.Unit else Vector3.zero)
-		+ (if ahead.Magnitude > 0.001 then ahead.Unit else Vector3.zero)
+	local tangent = neighbor(samples, i, tip, 1) - neighbor(samples, i, tip, -1)
 	local up = grip:VectorToWorldSpace(blade)
 	local normal = tangent:Cross(up)
 	if normal.Magnitude < 0.001 then
@@ -83,7 +98,7 @@ local function tipFrame(samples: { Sample }, i: number, tip: Vector3, blade: Vec
 	return CFrame.fromMatrix(p, x, z:Cross(x), z)
 end
 
-type Band = (number, CFrame, number) -> ()
+type Band = (number, CFrame, number, number) -> ()
 
 local function band(
 	root: Attachment,
@@ -97,7 +112,11 @@ local function band(
 	local nodes: { Attachment } = {}
 	local beams: { Beam } = {}
 	local lastWidth = 0
-	return function(i, frame, size)
+	local alpha = NumberSequence.new(1 - opacity)
+	return function(i, frame, size, fade)
+		if fade > 0 and i == 1 then
+			alpha = NumberSequence.new(1 - opacity * (1 - fade * fade))
+		end
 		local node = nodes[i]
 		if not node then
 			node = Instance.new("Attachment")
@@ -109,30 +128,26 @@ local function band(
 				beam.Attachment0 = nodes[i - 1]
 				beam.Attachment1 = node
 				beam.FaceCamera = faceCamera
-				beam.LightEmission = 0.32
+				beam.LightEmission = if faceCamera then 0.32 else 0.14
 				beam.LightInfluence = 0
 				beam.Segments = 4
-				beam.Transparency = NumberSequence.new(1 - opacity)
+				beam.Transparency = alpha
 				local a = (i - 2) / tuning.segments
 				local b = (i - 1) / tuning.segments
-				beam.Color = ColorSequence.new(from:Lerp(to, a * a), from:Lerp(to, b * b))
+				beam.Color = ColorSequence.new(from:Lerp(to, smooth(a)), from:Lerp(to, smooth(b)))
 				beam.Parent = root
 				beams[i - 1] = beam
 			end
 		end
 		node.WorldCFrame = frame - frame.UpVector * (inset * size)
-		-- The inside hairline follows a tighter curve than the tip. Set each
-		-- interior handle from its own neighbors once both are available.
-		if faceCamera and inset > 0 and i > 2 then
-			local tangent = node.Position - nodes[i - 2].Position
-			if tangent.Magnitude > 0.001 then
-				nodes[i - 1].Axis = tangent.Unit
-			end
-		end
 		local currentWidth = width * size
 		if i > 1 then
 			local beam = beams[i - 1]
 			local curve = (node.Position - nodes[i - 1].Position).Magnitude / 3
+			beam.Enabled = curve > 0.0003
+			if fade > 0 then
+				beam.Transparency = alpha
+			end
 			beam.CurveSize0 = curve
 			beam.CurveSize1 = curve
 			beam.Width0 = lastWidth
@@ -215,21 +230,26 @@ function BladeTrail.Watch(
 	local root = scope:Add(Instance.new("Attachment"))
 	root.Name = "WoodenSlash"
 	local localSwing = character == Players.LocalPlayer.Character
-	local width = length * WIDTH[move]
+	local shape = tuning.shapes[move]
+	local width = length * shape.width
 	local blade = (outer - inner).Unit
 	local bands: { Band } = {}
+	-- Nest two crescents against the actual tip. The inside washes out to
+	-- pale blue and the fine white edge stays visible looking along the arc.
 	if not reduced then
+		if localSwing then
+			table.insert(bands, band(root, width * 0.5, width, 0.47, BLUE, SKY, false))
+		end
+		local core = width * shape.core
 		table.insert(
 			bands,
-			band(root, width * 0.5, width, if localSwing then 0.65 else 0.48, BLUE, SKY, false)
+			band(root, core * 0.5, core, if localSwing then 0.94 else 0.7, FROST, WHITE, false)
 		)
-		if localSwing then
-			table.insert(bands, band(root, width * 1.19, 0.07, 0.87, SKY, IVORY, true))
-		end
 	end
-	local edge = if reduced then 0.1 elseif move == "Finisher" then 0.2 else 0.16
-	table.insert(bands, band(root, 0, edge, 0.98, ICE, IVORY, true))
+	local edge = if reduced then 0.1 else shape.edgeStuds
+	table.insert(bands, band(root, 0, edge, 0.98, FROST, WHITE, true))
 	local samples: { Sample } = {}
+	local travel: { number } = { 0 }
 	local elapsed = 0
 	local lastPosition = body.Position
 	scope:Connect(RunService.PostSimulation, function(dt: number)
@@ -265,12 +285,23 @@ function BladeTrail.Watch(
 			return
 		end
 		local head = (samples[#samples].time - start) / (stop - start)
-		for i, sample in samples do
-			local frame = tipFrame(samples, i, outer, blade)
-			local progress = (sample.time - start) / (stop - start)
-			local size = BladeTrail.Taper(progress, head, elapsed / fade)
+		-- Clip time still owns the endpoints. Distribute the width by actual
+		-- travel so stationary samples never pinch or twist the inner rim.
+		for i = 2, #samples do
+			local segment = samples[i].grip * outer - samples[i - 1].grip * outer
+			travel[i] = travel[i - 1] + segment.Magnitude
+		end
+		local distance = travel[#samples]
+		if distance < 0.001 then
+			return
+		end
+		local fraction = elapsed / fade
+		for i = 1, #samples do
+			local frame = BladeTrail.TipFrame(samples, i, outer, blade)
+			local progress = head * (travel[i] / distance)
+			local size = BladeTrail.Taper(progress, head, fraction, move)
 			for _, draw in bands do
-				draw(i, frame, size)
+				draw(i, frame, size, fraction)
 			end
 		end
 		if not root.Parent then

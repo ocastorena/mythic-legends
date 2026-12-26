@@ -836,11 +836,12 @@ connected-player launch behavior still needs multiplayer verification with appro
   samples the mounted sword after joint updates on each client. Its curved bands follow the
   grip from `TrailStart` (frame 6) through `HitEnd` (frame 10) for the opener, or through
   each procedural cut's own interval, interpolating the last partial
-  frame just like contact. All three cuts build a blue crescent along the measured
-  tip. The sweep leaves the narrowest band and the rising finisher the widest. Both ends
-  taper as the cut completes, and the fill contracts toward the white edge during the fade.
-  Completed arcs fade in world space even during
-  hit-stop. Observers see a lighter sweep without the inner streak.
+  frame just like contact. The measured tip carries a white edge, a white crescent and
+  a translucent blue inner band. The descending opener fills early, the narrow sweep
+  carries a long crest and the finisher widens as it rises. The clip clock sets the
+  endpoints. Distance along the sampled path sets the taper so repeated poses during
+  hit-stop share a width and tangent. A completed arc narrows and fades in world space
+  even during hit-stop. Observers see a lighter crescent without the inner blue band.
   Reduce Motion keeps a short, narrow edge only. Tune the arc in `CombatRuntime.bladeTrail`.
   The trail can play on a miss and never reports contact.
 - On a confirmed hit or block, `HitFreeze` holds each owner's movement and animation for
@@ -872,9 +873,11 @@ connected-player launch behavior still needs multiplayer verification with appro
   streaks across the target as the shoulders twist. The finisher opens the chest under
   a rising fan of sparks. All three preserve facing. The two short recoils settle
   feet first without the finisher's full body lean.
-  The white core holds through the hit pause. Nearby overlapping hits keep the cut
-  with fewer sparks, and unrecognized moves use a radial burst. Tune the release and
-  overlap in `CombatRuntime.swordImpact`.
+  A white core holds through the hit pause inside a green slash. Short yellow points
+  form an asymmetric outline along the cut, then the sparks separate as the pause ends.
+  Nearby overlapping hits and bystanders skip secondary points and traveling sparks.
+  Unrecognized moves use a radial burst. Tune the release and overlap in
+  `CombatRuntime.swordImpact`.
   A paid block lights the contact point and sends elliptical ripples across the Shield.
   Participants also see a short burst of gold sparks deflect away from the guard.
   Only an accepted block that ends protection includes
@@ -912,8 +915,9 @@ connected-player launch behavior still needs multiplayer verification with appro
   drives the wooden pair's R15 poses for the local player and observers.
   [CombatMovement](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/CombatMovement.lua)
   fits the grounded ready stance to the avatar's joint offsets, standing height and boots.
-  The Shield leads, the sword rests high on the rear side and the chest breathes over
-  planted feet. Changes to the rig or body scale trigger a new fit. During travel the
+  The Shield leads and the chest breathes over planted feet. The sword elbow rests
+  beside the ribs, with the grip forward of the shoulder and the wrist aligned with
+  the forearm. Changes to the rig or body scale trigger a new fit. During travel the
   Animator supplies the stride. Local velocity and thigh motion drive the lean, shoulders
   and sword carry. The wrist limits blade drop using the mounted sword length and the
   available clearance. Reduce Motion softens the breathing and step accents.

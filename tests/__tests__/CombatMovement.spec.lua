@@ -16,6 +16,30 @@ local scales = { Vector3.one, Vector3.new(1.18, 0.8, 1.1), Vector3.new(0.75, 1.1
 
 describe("Combat locomotion", function()
 	it(
+		"rests the sword forward with a tucked elbow and relaxed wrist through each breath",
+		function()
+			for _, scale in scales do
+				local fit, joints = SwordRig.Fit(scale, 0.937)
+				local state = CombatMovement.new()
+				CombatMovement.Advance(state, Vector3.zero, 20, 0.5)
+				for _, phase in { -math.pi / 2, 0, math.pi / 2 } do
+					state.breath = phase
+					local pose = SwordRig.Rest()
+					CombatMovement.Apply(state, fit, pose, false, 1, true, true)
+					local shoulder = fit.root * pose.Root * fit.waist * pose.Waist * fit.shoulder
+					local elbow = shoulder * pose.RightShoulder * fit.elbow
+					local grip = SwordRig.Grip(pose, fit, joints)
+					expect(elbow.Y).toBeLessThan(shoulder.Y - 0.5 * scale.Y)
+					expect(grip.Z).toBeLessThan(shoulder.Z - 0.25 * scale.Y)
+					expect(grip.X).toBeGreaterThan(shoulder.X)
+					expect(grip.LookVector.X > 0 and grip.LookVector.Z < 0).toBe(true)
+					expect(-pose.RightWrist.LookVector.Z).toBeGreaterThan(math.cos(math.rad(25)))
+				end
+			end
+		end
+	)
+
+	it(
 		"plants both boots on the same plane across different limb ratios and keeps them still while breathing",
 		function()
 			for _, scale in scales do

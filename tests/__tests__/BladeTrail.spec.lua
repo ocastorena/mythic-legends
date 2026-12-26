@@ -54,23 +54,57 @@ describe("Sword trail", function()
 		expect(last).toBeCloseTo(0.26)
 	end)
 
-	it("draws a joined crest behind the blade and pinches both ends of a completed arc", function()
-		expect(BladeTrail.Taper(0, 1, 0)).toBe(0)
-		expect(BladeTrail.Taper(1, 1, 0)).toBe(0)
-		expect(BladeTrail.Taper(0.65, 1, 0)).toBeCloseTo(1)
-		expect(BladeTrail.Taper(0.5, 0.5, 0) > 0).toBe(true)
+	local moves: { SharedTypes.SwordMove } = { "Opener", "Sweep", "Finisher" }
+
+	it("shows the moving edge early and pinches both ends when each arc closes", function()
+		for _, move in moves do
+			expect(BladeTrail.Taper(0, 1, 0, move)).toBe(0)
+			expect(BladeTrail.Taper(1, 1, 0, move)).toBe(0)
+			expect(BladeTrail.Taper(0.62, 1, 0, move)).toBeCloseTo(1)
+			for _, head in { 0.10, 0.25, 0.5, 0.75 } do
+				expect(BladeTrail.Taper(head, head, 0, move)).toBeGreaterThan(0.6)
+			end
+		end
+	end)
+
+	it("gives the sweep the longest crest and the finisher the broadest white blade", function()
+		local function crest(move: SharedTypes.SwordMove): number
+			return BladeTrail.Taper(0.34, 1, 0, move)
+		end
+		expect(crest("Sweep")).toBeGreaterThan(crest("Opener"))
+		expect(crest("Opener")).toBeGreaterThan(crest("Finisher"))
+		local function white(move: SharedTypes.SwordMove): number
+			return tuning.shapes[move].width * tuning.shapes[move].core
+		end
+		expect(white("Sweep")).toBeLessThan(white("Opener"))
+		expect(white("Opener")).toBeLessThan(white("Finisher"))
+	end)
+
+	it("holds one frame through duplicate blade samples on a paused remote", function()
+		local samples: { BladeTrail.Sample } = {}
+		for i, x in { -2, 0, 0, 0, 1 } do
+			table.insert(samples, { time = i / 30, grip = CFrame.new(x, x, 0) })
+		end
+		for i = 2, 4 do
+			local frame = BladeTrail.TipFrame(samples, i, tip, tip.Unit)
+			expect(frame.Position).toBe(tip)
+			expect(frame.RightVector:Dot(Vector3.new(1, 1, 0).Unit)).toBeCloseTo(1, 5)
+			expect(frame.UpVector:Dot(tip.Unit)).toBeCloseTo(1, 5)
+		end
 	end)
 
 	it("dissolves from the tail without widening during recovery", function()
-		for i = 0, tuning.segments do
-			local t = i / tuning.segments
-			local last = 1
-			for step = 0, 10 do
-				local size = BladeTrail.Taper(t, 1, step / 10)
-				expect(size >= 0 and size <= last).toBe(true)
-				last = size
+		for _, move in moves do
+			for i = 0, tuning.segments do
+				local t = i / tuning.segments
+				local last = 1
+				for step = 0, 10 do
+					local size = BladeTrail.Taper(t, 1, step / 10, move)
+					expect(size >= 0 and size <= last).toBe(true)
+					last = size
+				end
+				expect(last).toBe(0)
 			end
-			expect(last).toBe(0)
 		end
 	end)
 

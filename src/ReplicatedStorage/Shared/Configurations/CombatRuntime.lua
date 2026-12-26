@@ -45,6 +45,21 @@ local swordReaction: { [SharedTypes.SwordMove]: SwordReaction } = {
 	},
 }
 
+-- Width is a fraction of the mounted blade. Core is the white share of
+-- that width. Crest and point are fractions of the travelled arc.
+type TrailShape = {
+	read width: number,
+	read core: number,
+	read crest: number,
+	read point: number,
+	read edgeStuds: number,
+}
+local trailShapes: { [SharedTypes.SwordMove]: TrailShape } = {
+	Opener = { width = 0.39, core = 0.64, crest = 0.46, point = 0.30, edgeStuds = 0.17 },
+	Sweep = { width = 0.33, core = 0.58, crest = 0.34, point = 0.22, edgeStuds = 0.20 },
+	Finisher = { width = 0.49, core = 0.69, crest = 0.56, point = 0.36, edgeStuds = 0.23 },
+}
+
 export type ContactCue = "hit" | "sweepHit" | "finisherHit" | "block" | "exhausted"
 export type CameraKick = ContactCue | "land"
 export type ImpactCue = CameraKick | "launch" | "softLand"
@@ -187,26 +202,26 @@ return FreezeUtil.DeepFreeze({
 		Opener = {
 			reachStuds = 3.6,
 			tailStuds = 2.35,
-			widthStuds = 0.56,
+			widthStuds = 0.72,
 			durationSeconds = 0.17,
 			flashSeconds = 0.07,
-			fillTransparency = 0.71,
+			fillTransparency = 0.79,
 		},
 		Sweep = {
 			reachStuds = 4.95,
 			tailStuds = 3.6,
-			widthStuds = 0.67,
+			widthStuds = 0.82,
 			durationSeconds = 0.21,
 			flashSeconds = 0.085,
-			fillTransparency = 0.61,
+			fillTransparency = 0.73,
 		},
 		Finisher = {
 			reachStuds = 5.75,
 			tailStuds = 2.9,
-			widthStuds = 0.93,
+			widthStuds = 1.05,
 			durationSeconds = 0.27,
 			flashSeconds = 0.11,
-			fillTransparency = 0.46,
+			fillTransparency = 0.63,
 		},
 		overlapStuds = 5,
 		overlapSeconds = 0.12,
@@ -218,6 +233,7 @@ return FreezeUtil.DeepFreeze({
 	bladeTrail = {
 		startSeconds = 6 / 30,
 		segments = 7,
+		shapes = trailShapes,
 		fadeSeconds = 0.17,
 		reducedFadeSeconds = 0.085,
 	},

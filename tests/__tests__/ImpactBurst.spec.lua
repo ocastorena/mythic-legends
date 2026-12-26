@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local ImpactBurst =
 	require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.ImpactBurst)
+local HitFreeze = require(StarterPlayer.StarterPlayerScripts.Controllers.CombatController.HitFreeze)
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
 
 local function direction(move: string, view: CFrame): Vector2
@@ -73,6 +74,28 @@ describe("Confirmed sword impact", function()
 				and sweep.fillTransparency < open.fillTransparency
 		).toBe(true)
 	end)
+
+	it(
+		"holds the core until the existing pause ends and clears before the effect expires",
+		function()
+			for _, move in { "Opener", "Sweep", "Finisher" } do
+				local hold = HitFreeze.Duration(move, false)
+					/ ImpactBurst.Profile(move).durationSeconds
+				for _, t in { 0, hold * 0.5, hold } do
+					local _, release, body, core = ImpactBurst.StrikeWeights(t, hold)
+					expect(release).toBe(0)
+					expect(body).toBe(1)
+					expect(core).toBe(1)
+				end
+				local spread, drift, points, center = ImpactBurst.StrikeWeights(0.38, hold)
+				expect(spread).toBe(1)
+				expect(drift > 0 and points > center and center > 0).toBe(true)
+				local _, endDrift, endBody, endCore = ImpactBurst.StrikeWeights(1, hold)
+				expect(endDrift).toBe(1)
+				expect(endBody + endCore).toBe(0)
+			end
+		end
+	)
 
 	it("cuts down, across and up from the attacker's view", function()
 		local opener = direction("Opener", CFrame.identity)

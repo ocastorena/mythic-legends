@@ -207,12 +207,24 @@ function CombatMovement.Apply(
 		apply("LeftWrist", turn(-20 - 10 * run, 9, 24 - 11 * run))
 	end
 	if sword then
-		apply("RightShoulder", turn(-22 - 16 * run - 10 * step - breath, -8, 20 + 4 * run))
-		apply("RightElbow", turn(63 - 30 * run + 6 * step + 2 * breath, 0, -6))
+		-- In the ready stance the elbow hangs beside the ribs and the forearm
+		-- carries the blade high. Ease back into the trailing arm on the first step.
+		apply(
+			"RightShoulder",
+			turn(
+				-5 - 17 * travel - 16 * run - 10 * step - breath,
+				12 - 20 * travel,
+				8 + 12 * travel + 4 * run
+			)
+		)
+		apply(
+			"RightElbow",
+			turn(84 - 21 * travel - 30 * run + 6 * step + 2 * breath, 0, -3 - 3 * travel)
+		)
 		local wrist = aimBlade(
 			fit,
 			pose,
-			-114 + 13 * travel + 88 * run,
+			-46 - 55 * travel + 88 * run,
 			66 + 2 * breath - 10 * travel - 99 * run + 3 * step
 		)
 		apply("RightWrist", wrist)

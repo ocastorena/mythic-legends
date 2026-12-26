@@ -25,15 +25,19 @@ local STRIKE = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.36, GOLD),
 	ColorSequenceKeypoint.new(1, AMBER),
 })
+-- Cool edge around a white slash. The smaller points run yellow to lime,
+-- leaving the warm orange for sparks that separate after the freeze.
 local CUT = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, WHITE),
-	ColorSequenceKeypoint.new(0.22, Color3.fromRGB(203, 255, 48)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 248, 118)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(252, 255, 174)),
+	ColorSequenceKeypoint.new(0.23, Color3.fromRGB(174, 255, 57)),
+	ColorSequenceKeypoint.new(0.72, Color3.fromRGB(47, 255, 92)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(25, 255, 155)),
 })
 local SHARD = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, WHITE),
-	ColorSequenceKeypoint.new(0.33, GOLD),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 58, 12)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 255, 78)),
+	ColorSequenceKeypoint.new(0.74, Color3.fromRGB(239, 255, 39)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(118, 255, 63)),
 })
 local BLOCK = ColorSequence.new(WHITE, CYAN)
 local FRACTURE = ColorSequence.new(WHITE, ROSE)
@@ -202,6 +206,16 @@ local function strokeBuilder(root: Attachment, scale: number, transparency: Numb
 	end
 end
 
+-- Advance the flash on the existing impact clock. Hold its white center
+-- through hit-stop, then peel the colored points away from contact.
+function ImpactBurst.StrikeWeights(t: number, hold: number): (number, number, number, number)
+	local spread = 1 - (1 - math.min(1, t / hold)) ^ 3
+	local release = math.clamp((t - hold) / (1 - hold), 0, 1)
+	local body = math.max(0, 1 - release / 0.54)
+	local core = math.max(0, 1 - release / 0.42)
+	return spread, release, body, core
+end
+
 local function strike(
 	root: Attachment,
 	scale: number,
@@ -225,54 +239,62 @@ local function strike(
 			stroke(angle + 180, tail, width, CUT),
 		}
 		if sweep then
-			-- A low, wide cross with two trailing lines parallel to the edge.
+			-- A low, wide pair of forks with a long streak on the exit side.
 			points = {
-				stroke(angle + 31, 2.95, 0.8, SHARD),
-				stroke(angle - 26, 3.5, 0.95, SHARD),
-				stroke(angle + 153, 2.15, 0.66, SHARD),
-				stroke(angle + 211, 2.56, 0.76, SHARD),
+				stroke(angle + 26, 3.42, 1.00, SHARD),
+				stroke(angle - 28, 2.29, 0.76, SHARD),
+				stroke(angle + 149, 1.78, 0.75, SHARD),
+				stroke(angle + 202, 3.06, 0.94, SHARD),
 			}
 		elseif finish then
-			-- Open the fan toward the rising tip. Leave the long axis white.
+			-- The strongest points and the long axis fan out in the rising cut.
 			points = {
-				stroke(angle + 32, 3.75, 1.04, SHARD),
-				stroke(angle - 39, 4.28, 1.18, SHARD),
-				stroke(angle + 84, 2.42, 0.87, SHARD),
-				stroke(angle - 93, 2.95, 0.92, SHARD),
-				stroke(angle + 143, 2.58, 0.86, SHARD),
-				stroke(angle + 214, 2.08, 0.7, SHARD),
+				stroke(angle + 32, 4.14, 1.23, SHARD),
+				stroke(angle - 43, 3.71, 1.34, SHARD),
+				stroke(angle + 83, 2.15, 0.96, SHARD),
+				stroke(angle - 79, 2.72, 1.03, SHARD),
+				stroke(angle + 144, 2.52, 0.97, SHARD),
+				stroke(angle + 217, 1.85, 0.82, SHARD),
 			}
 		else
 			points = {
-				stroke(angle - 57, 2.38, 0.77, SHARD),
-				stroke(angle + 68, 1.86, 0.63, SHARD),
-				stroke(angle + 129, 1.44, 0.54, STRIKE),
-				stroke(angle + 234, 1.67, 0.6, STRIKE),
+				stroke(angle - 50, 2.45, 0.92, SHARD),
+				stroke(angle + 65, 1.58, 0.73, SHARD),
+				stroke(angle + 133, 1.97, 0.68, SHARD),
+				stroke(angle + 225, 1.48, 0.58, SHARD),
 			}
 		end
 		if full then
 			core = {
-				stroke(angle, reach * 0.9, width * 0.46, SPARK),
-				stroke(angle + 180, tail * 0.9, width * 0.46, SPARK),
-				stroke(angle + 88, width * 2.1, width, SPARK),
-				stroke(angle - 92, width * 1.7, width, SPARK),
+				stroke(angle, reach * 0.94, width * 0.61, SPARK),
+				stroke(angle + 180, tail * 0.9, width * 0.61, SPARK),
 			}
+			-- Offset the teeth on the two broadest rays to make a broken,
+			-- asymmetric outline. Keep secondary detail out of crowded hits.
 			if sweep then
+				table.insert(points, stroke(angle + 42, 2.42, 0.55, SHARD, -0.18))
+				table.insert(points, stroke(angle + 220, 2.10, 0.48, SHARD, -0.15))
 				sparks = {
-					stroke(angle, 5.45, 0.21, CUT, 0.41),
-					stroke(angle, 4.32, 0.16, SPARK, -0.45),
-					stroke(angle + 183, 3.81, 0.23, EMBER, 0.32),
+					stroke(angle + 4, 5.48, 0.18, CUT, 0.36),
+					stroke(angle - 8, 4.71, 0.13, SPARK, -0.38),
+					stroke(angle + 197, 4.12, 0.22, EMBER, 0.16),
 				}
 			elseif finish then
+				table.insert(points, stroke(angle + 48, 3.01, 0.83, SHARD, -0.24))
+				table.insert(points, stroke(angle - 26, 2.83, 0.70, SHARD, -0.18))
 				sparks = {
-					stroke(angle + 12, 6.1, 0.36, CUT),
-					stroke(angle - 19, 5.65, 0.3, SPARK),
-					stroke(angle + 52, 4.53, 0.42, EMBER),
-					stroke(angle - 57, 5.12, 0.39, EMBER),
+					stroke(angle + 9, 6.1, 0.27, CUT),
+					stroke(angle - 22, 5.42, 0.22, SPARK),
+					stroke(angle + 51, 4.82, 0.3, EMBER),
+					stroke(angle - 61, 5.25, 0.31, EMBER),
 				}
 			else
-				sparks =
-					{ stroke(angle - 16, 3.67, 0.22, EMBER), stroke(angle + 30, 2.9, 0.25, EMBER) }
+				table.insert(points, stroke(angle - 31, 1.64, 0.49, SHARD, -0.15))
+				table.insert(points, stroke(angle + 111, 1.24, 0.45, SHARD, 0.14))
+				sparks = {
+					stroke(angle - 15, 3.73, 0.19, EMBER),
+					stroke(angle + 38, 2.98, 0.21, EMBER),
+				}
 			end
 		end
 	else
@@ -297,25 +319,26 @@ local function strike(
 	end
 	local hold = HitFreeze.Duration(move, false) / profile.durationSeconds
 	return function(t: number)
-		-- Release the bright core when the fighters resume moving.
-		local spread = 1 - (1 - math.min(1, t / hold)) ^ 3
-		local drift = math.clamp((t - hold) / (1 - hold), 0, 1)
-		local fade = math.max(0, 1 - (drift / 0.75) ^ 2)
+		local spread, release, body, flash = ImpactBurst.StrikeWeights(t, hold)
+		local opening = 0.62 + 0.38 * spread
 		for _, draw in points do
-			draw((1 - fade) ^ 2, 0.58 + 0.42 * spread, fade ^ 2)
+			draw((1 - body) ^ 2, opening, body * body)
 		end
-		local slash = math.max(0, 1 - drift / 0.62)
+		local slash = math.max(0, 1 - release / 0.66)
+		local reach = 0.76 + 0.24 * spread
 		for _, draw in cut do
-			draw((1 - slash) ^ 2, 0.72 + 0.28 * spread, slash ^ 2)
+			draw((1 - slash) ^ 2, reach, slash * slash)
 		end
-		local flash = math.max(0, 1 - drift / 0.36)
 		for _, draw in core do
-			draw(0, flash, flash)
+			draw(0, reach * (0.36 + 0.64 * flash), flash)
 		end
-		local tip = 1 - (if sweep then 0.8 else 0.55) * (1 - drift) ^ 2
-		local size = 4 * drift * (1 - drift)
-		for _, draw in sparks do
-			draw(tip - (if sweep then 0.59 else 0.33) * size, tip, size)
+		-- The narrow streaks leave at slightly different speeds. Their tails
+		-- stay behind their tips and disappear inside the same effect lifetime.
+		for i, draw in sparks do
+			local drift = math.min(1, release * (if i % 2 == 0 then 1.22 else 1))
+			local distance = 1 - (if sweep then 0.8 else 0.67) * (1 - drift) ^ 2
+			local size = 4 * drift * (1 - drift)
+			draw(distance - (if sweep then 0.54 else 0.29) * size, distance, size)
 		end
 	end
 end

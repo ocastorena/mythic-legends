@@ -164,7 +164,7 @@ function VFX.Start()
 		flash.DepthMode = Enum.HighlightDepthMode.Occluded
 		flash.FillColor = if blocked
 			then Color3.fromRGB(85, 222, 255)
-			else Color3.fromRGB(255, 169, 49)
+			else Color3.fromRGB(255, 245, 177)
 		flash.FillTransparency = if blocked
 			then 0.78
 			elseif crowded then 0.82
