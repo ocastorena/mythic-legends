@@ -104,7 +104,7 @@ local function expand(revision: number, token: string, purchased: number?): Type
 	}
 end
 
-local function fixture(firstProfile: Types.PlayerDoc?)
+local function fixture(firstProfile: Types.PlayerDoc?, checkSlot: ((Player, number) -> string?)?)
 	local first = (table.freeze({ UserId = 1001 }) :: unknown) :: Player
 	local second = (table.freeze({ UserId = 1002 }) :: unknown) :: Player
 	local profiles: { [Player]: Types.PlayerDoc } =
@@ -145,7 +145,7 @@ local function fixture(firstProfile: Types.PlayerDoc?)
 		second = second,
 		profiles = profiles,
 		state = state,
-		api = BaseExpansionPurchase.new(dataSource),
+		api = BaseExpansionPurchase.new(dataSource, nil, checkSlot),
 	}
 end
 
@@ -471,6 +471,36 @@ describe("BaseExpansionPurchase", function()
 			expect(f.profiles[f.first]).toEqual(before)
 			expect(f.state.transactionCalls).toBe(0)
 		end
+	end)
+
+	it("checks the next slot before spending and leaves recorded results unchanged", function()
+		local missing = true
+		local checked = {}
+		local f = fixture(nil, function(player, slot)
+			table.insert(checked, { player.UserId, slot })
+			return if missing then "ShrineUnavailable" else nil
+		end)
+		local data = f.profiles[f.first]
+		local before = gameplay(data)
+		local request = expand(0, "missing")
+		local denied = f.api.Expand(f.first, request)
+		expect(denied.ok).toBe(false)
+		expect(denied.code).toBe("ShrineUnavailable")
+		expect(gameplay(data)).toEqual(before)
+
+		missing = false
+		expect(f.api.Expand(f.first, request).replayed).toBe(true)
+		local repaired = expand(denied.revision, "repaired")
+		local success = f.api.Expand(f.first, repaired)
+		expect(success.ok).toBe(true)
+		local after = gameplay(data)
+		missing = true
+		expect(f.api.Expand(f.first, repaired).replayed).toBe(true)
+		expect(f.api.Expand(f.first, expand(success.revision, "four", 1)).code).toBe(
+			"ShrineUnavailable"
+		)
+		expect(gameplay(data)).toEqual(after)
+		expect(checked).toEqual({ { 1001, 3 }, { 1001, 3 }, { 1001, 4 } })
 	end)
 
 	it("replays the original purchase without charging or unlocking another slot", function()

@@ -207,7 +207,8 @@ end
 
 function BaseExpansionPurchase.new(
 	DataService: DataSource,
-	checkAccess: ((Player, Types.PlayerDoc) -> string?)?
+	checkAccess: ((Player, Types.PlayerDoc) -> string?)?,
+	checkSlot: ((Player, number) -> string?)?
 ): BaseExpansionPurchase
 	assert(
 		type(DataService) == "table"
@@ -266,6 +267,12 @@ function BaseExpansionPurchase.new(
 			then
 				return { ok = false, code = "PriceChanged" }
 			end
+			-- A saved expansion must unlock a usable marker on the caller's current island.
+			local nextSlot = status.unlockedShrineSlots + 1
+			local slotProblem = if checkSlot then checkSlot(player, nextSlot) else nil
+			if slotProblem then
+				return { ok = false, code = slotProblem }
+			end
 			local paymentError =
 				UpgradePaymentUtil.PayToDraft(draft, cost, Bases.expansionMaterialIds)
 			if paymentError then
@@ -273,7 +280,7 @@ function BaseExpansionPurchase.new(
 			end
 			base.buildSlotUpgrades = nextCount
 			local expanded = BaseState.GetStatus(base)
-			if not expanded or expanded.unlockedShrineSlots ~= status.unlockedShrineSlots + 1 then
+			if not expanded or expanded.unlockedShrineSlots ~= nextSlot then
 				return { ok = false, code = "InvalidExpansionConfiguration" }
 			end
 			-- Only empty build capacity changed: no production inputs or accounting cursors move.

@@ -2280,8 +2280,10 @@ the Arena. Preserve the following Studio assets when syncing.
 - The menu preview uses `ReplicatedStorage.Assets.Shrines.FireShrineLevel1`, a separate model
   containing the three visible MeshParts. Keep the world effects on the server template.
 
-Before charging, the server checks the resolved slot binding and template. Missing bindings or
-templates return `ShrineUnavailable`. Each saved Shrine keeps its assigned slot even when its art
+Before charging for expansion, the server verifies that the next numbered slot has a unique
+anchored marker and prompt attachment on the owner's current Base. Building checks the selected
+slot and the Shrine template. A missing binding or required template returns `ShrineUnavailable`
+without spending Gold or Materials. Each saved Shrine keeps its assigned slot even when its art
 is unavailable. `BaseRuntime` uses private `ShrinePlacement`
 to reconstruct the layout from committed state on spawn and refresh it after each fresh build,
 expansion, upgrade, or dismantle. An unlocked slot has a `Foundation`. Occupied slots expose

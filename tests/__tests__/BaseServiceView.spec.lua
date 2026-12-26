@@ -94,6 +94,7 @@ local function fixture()
 		buildGuard = nil :: AccessCheck?,
 		placementGuard = nil :: PlacementCheck?,
 		expandGuard = nil :: AccessCheck?,
+		expansionSlotGuard = nil :: ((Player, number) -> string?)?,
 		shrineViewGuard = nil :: ShrineAccessCheck?,
 		shrineWorkerGuard = nil :: ShrineAccessCheck?,
 		shrineUpgradeGuard = nil :: ShrineAccessCheck?,
@@ -183,11 +184,13 @@ local function fixture()
 			ReadOffer = BaseExpansionPurchase.ReadOffer,
 			new = function(
 				dataSource: BaseExpansionPurchase.DataSource,
-				checkAccess: AccessCheck?
+				checkAccess: AccessCheck?,
+				checkSlot: ((Player, number) -> string?)?
 			): BaseExpansionPurchase.BaseExpansionPurchase
 				expect(dataSource).toBe(source)
 				state.expandGuard = checkAccess
-				return BaseExpansionPurchase.new(dataSource, checkAccess)
+				state.expansionSlotGuard = checkSlot
+				return BaseExpansionPurchase.new(dataSource, checkAccess, checkSlot)
 			end,
 		}
 	end)
@@ -548,6 +551,11 @@ describe("BaseService view and purchase admission", function()
 				assert(f.state.placementGuard, "[BaseServiceView.spec] Expected placement guard")
 			local unbound = ({ UserId = 1001 } :: unknown) :: Player
 			expect(placementGuard(unbound, "fire_shrine", 2)).toBe("ShrineUnavailable")
+			local expansionSlotGuard = assert(
+				f.state.expansionSlotGuard,
+				"[BaseServiceView.spec] Expected expansion slot guard"
+			)
+			expect(expansionSlotGuard(unbound, 3)).toBe("ShrineUnavailable")
 			local data: Types.PlayerDoc =
 				HttpService:JSONDecode(HttpService:JSONEncode(PlayerDataTemplate))
 			assert(ProfileSchema.Prepare(data, function()

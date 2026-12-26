@@ -133,6 +133,14 @@ local function getShrineAssets(): Folder?
 	return if assets and assets:IsA("Folder") then assets else nil
 end
 
+local function checkExpansionSlot(player: Player, slotId: number): string?
+	local base = WorldAccessUtil.GetOwnedBase(player.UserId, slots, basesFolder)
+	if not base or not WorldAccessUtil.ResolveShrineSlot(base, slotId) then
+		return "ShrineUnavailable"
+	end
+	return nil
+end
+
 local function checkPlacement(player: Player, shrineId: string, slotId: number): string?
 	local base = WorldAccessUtil.GetOwnedBase(player.UserId, slots, basesFolder)
 	if not base or not ShrinePlacement.CanBuild(base, getShrineAssets(), shrineId, slotId) then
@@ -433,7 +441,7 @@ function BaseService.Init(context: ServerTypes.Context)
 	shrineConstruction = ShrineConstruction.new(DataService, nil, checkAccess, checkPlacement)
 	baseView = BaseView.new(DataService, checkAccess)
 	shrineView = ShrineView.new(DataService, checkShrineAccess)
-	baseExpansion = BaseExpansionPurchase.new(DataService, checkAccess)
+	baseExpansion = BaseExpansionPurchase.new(DataService, checkAccess, checkExpansionSlot)
 	requests = BaseRequests.new({
 		isAvailable = available,
 		allowRequest = function(player: Player): boolean
