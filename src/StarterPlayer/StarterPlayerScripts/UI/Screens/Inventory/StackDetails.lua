@@ -21,7 +21,7 @@ local function stat(parent: Frame, name: string, caption: string, right: boolean
 	local value = label(tile, "Value", "", 18, nil)
 	value.Position = UDim2.new(0, 12, 0.5, -3)
 	value.Size = UDim2.new(1, -18, 0, 25)
-	return value
+	return value, key
 end
 
 return function(
@@ -68,8 +68,8 @@ return function(
 	line.Position = UDim2.fromOffset(0, 34)
 	Theme.Paint(line, Theme.surface.trough)
 	local tiles = frame("Tiles", section)
-	local firstStat = stat(tiles, "Price", first, false)
-	local secondStat = stat(tiles, "Slots", second, true)
+	local firstStat, firstCaption = stat(tiles, "Price", first, false)
+	local secondStat, secondCaption = stat(tiles, "Slots", second, true)
 	local primary = Controls.Button(body, action, action)
 	primary.Size = UDim2.new(1, -58, 0, 48)
 	primary.Position = UDim2.new(0, 0, 1, -48)
@@ -98,7 +98,9 @@ return function(
 	return {
 		Root = root,
 		Hero = hero,
+		Body = body,
 		Statistics = section,
+		Divider = line,
 		InfoButton = info,
 		SecondaryButton = more,
 		Primary = primary,
@@ -113,6 +115,8 @@ return function(
 		Tiles = tiles,
 		Value = owned,
 		First = firstStat,
+		FirstCaption = firstCaption,
 		Second = secondStat,
+		SecondCaption = secondCaption,
 	}
 end

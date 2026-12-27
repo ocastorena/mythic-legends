@@ -72,7 +72,7 @@ unless a feature-specific design explicitly overrides these conventions.
 - Empty cards read **Slot 1**, **Slot 2** and so on, without a placeholder image. Center only
   the selected slot name above **Build Shrine** in the details column.
 - **Build Shrine** opens a modal with no location subtitle. Group the six gems under
-  **Choose an element**. Dim unavailable models and exclude them from selection. Only Fire is
+  **Choose an element**. Dim unavailable models and exclude them from selection. Fire and Water are
   currently integrated. Preview the chosen Shrine, matching Material cost, owned quantity and
   remaining balance or shortage. Keep **Confirm build** disabled when short. Buying Materials
   is a separate Shop action. Never substitute a Shop link or buy on the player's behalf.
@@ -86,21 +86,24 @@ unless a feature-specific design explicitly overrides these conventions.
   and direct the player to collect it at the Shrine.
 - Selecting a slot or element never submits a request. Only an explicit confirmation may
   submit once. If the target or quote changes, refresh and require another confirmation.
-- A built Fire Shrine offers its owner **Manage Shrine** at the Shrine itself. Reuse the
-  **Manage Base** panel, tabs and responsive layout. Keep the Shrine model, level, Base slot,
-  storage, assigned count and total Yield in the details column across both tabs.
+- A built Fire or Water Shrine offers its owner **Manage Shrine** at the Shrine itself. Use the
+  **Manage Base** panel and responsive layout without tabs. The Shrine model is the map.
+  Overlay one card per unlocked Mythling slot and a ready count on the lower basin. Selecting
+  a card changes the right column and its single bottom action. Opening the menu or tapping
+  anywhere else on the map shows the Shrine's element, level, Base location, storage, assigned
+  count, total Yield and next Material progress. **Info** toggles lore.
 - Omit the header X on both management menus. Support an outside tap, E, Backspace and controller B.
-- **Mythlings** shows the Shrine level, assigned count and unlocked Mythling slots. Reuse
-  Inventory cards for available Fire Mythlings and group the selected copy's level, XP and
-  Yield with the cards. Highlight the selected empty slot
-  and include its number in the action, such as **Assign to slot 1**. Selecting an occupied slot
-  shows that worker and **Remove Mythling**. Require removal before replacement. When no
-  candidates are available, explain how to catch or free a Fire Mythling for an open slot.
-  If every slot is occupied, explain how to free a slot.
-- **Production** identifies the Shrine and its Base slot. Show confirmed whole Materials in
-  storage, room for that Material in Inventory, total Yield and progress toward the next item.
-  Show the server estimate while working and explain how to resume when paused.
-- Each Shrine has one **Upgrade** action for its next level, with a preview of assignment slots
+- An empty slot shows **+**. Center only **Empty** above **Assign Mythling**. That action opens
+  an Inventory-style grid of matching unassigned copies. Show the chosen copy's level, XP and
+  the change in total Yield. Enable **Confirm** only after selection. If there are no candidates,
+  explain how to catch or free a matching Mythling.
+- An assigned card shows the worker and level. Its details show the named form, element,
+  rarity, XP, Yield, working XP rate and remaining Yield after removal. **Unassign Mythling**
+  frees that exact copy. Require removal before replacement.
+- Selecting the basin shows the Material, whole output, storage, Inventory quantity and room,
+  and progress toward the next item. **Collect Materials** opens the quantity picker. Disable
+  it when nothing fits or nothing is ready. Explain full storage or paused work.
+- The Shrine overview offers **Upgrade Shrine** for the next level, with a preview of assignment slots
   and storage before/after plus its Gold and matching-Material costs. Levels 1/2/3 offer 1/2/3
   Mythling slots; show **Maximum Shrine level** at level 3 without another purchase action.
   Keep Shrine levels distinct from Mythling XP levels and Base build slots. Do not show
@@ -358,6 +361,9 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   its action. Activate again for the dialog. Focus the element picker for builds and Cancel
   for unlocks and dismantling. Keep focus inside each dialog. B/Circle dismisses one layer
   at a time, returning through the action and selected slot before closing the panel.
+- In **Manage Shrine**, navigate between the Shrine, unlocked slots and basin. A/Cross on a
+  map target moves to its action or Info. B/Circle steps back through the dialog, action,
+  selected card and overview. Moving focus alone cannot submit a command.
 - When the development Hotbar is visible, show one gold outline at the selected slot,
   including empty slots. D-pad navigation in menus leaves the Hotbar selection alone.
 - Base, Shrine, and Crafting Station menus use the same movement-lock behavior as Inventory:

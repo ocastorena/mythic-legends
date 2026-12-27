@@ -65,11 +65,6 @@ local function summary(card: Frame)
 		local def = Shrines[id]
 		local stats = def.levels[level]
 		gradient.Color = Theme.ElementGradient(def.element, Theme.accent.gold)
-		local old = art:FindFirstChild("Model")
-		if old then
-			old:Destroy()
-		end
-		art.Image = ""
 		ShrinePreview(art, id)
 		title.Text = def.displayName
 		local slots = if stats.workerSlots == 1

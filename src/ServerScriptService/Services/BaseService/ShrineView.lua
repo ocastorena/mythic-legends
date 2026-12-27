@@ -118,6 +118,7 @@ local function project(data: Types.PlayerDoc, id: string): (Types.ShrineView?, s
 	table.sort(available, function(left: Types.ShrineWorkerView, right: Types.ShrineWorkerView)
 		return left.workerId < right.workerId
 	end)
+	local ownedMaterial = data.materials[definition.materialId]
 	local inventoryRoom = InventoryCapacity.GetMaterialRoom(data, definition.materialId)
 	local collectable = math.min(shrine.stored, inventoryRoom)
 	local collectCode = if shrine.stored == 0
@@ -146,6 +147,8 @@ local function project(data: Types.PlayerDoc, id: string): (Types.ShrineView?, s
 		estimatedSecondsToNextMaterial = productionView.estimatedSecondsToNextMaterial,
 		slots = slots,
 		availableWorkers = available,
+		gold = data.currency.gold,
+		ownedMaterialQuantity = if ownedMaterial then ownedMaterial.total else 0,
 		inventoryRoom = inventoryRoom,
 		collectable = collectable,
 		canCollect = collectCode == nil,

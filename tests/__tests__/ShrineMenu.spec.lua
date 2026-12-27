@@ -33,10 +33,23 @@ local function fixture()
 		productionProgress = 0.5,
 		slots = { { slotId = 1 } },
 		availableWorkers = { worker },
+		gold = 1_500,
+		ownedMaterialQuantity = 500,
 		inventoryRoom = 12,
 		collectable = 12,
 		canCollect = true,
 		canDismantle = false,
+		upgrade = {
+			expectedLevel = 1,
+			level = 2,
+			materialId = "fire_material",
+			goldCost = 1_000,
+			materialQuantity = 400,
+			ownedMaterialQuantity = 500,
+			workerSlots = 2,
+			storageCapacity = 1_200,
+			canUpgrade = true,
+		},
 	}
 	local state = {
 		revision = 11,
@@ -44,6 +57,7 @@ local function fixture()
 		assigns = {} :: { Shared.AssignShrineWorkerRequest },
 		removals = {} :: { Shared.RemoveShrineWorkerRequest },
 		collections = {} :: { Shared.CollectShrineRequest },
+		upgrades = {} :: { Shared.UpgradeShrineRequest },
 		events = {} :: { string },
 		release = release,
 		code = nil :: string?,
@@ -52,6 +66,7 @@ local function fixture()
 		failWrite = false,
 		resultCode = nil :: string?,
 		otherWorker = false,
+		wrongPrice = false,
 	}
 	local function checkpoint(revision: number)
 		state.revision = revision
@@ -112,6 +127,17 @@ local function fixture()
 				materialId = request.expectedMaterialId,
 				collected = request.quantity or 0,
 				remaining = view.stored - (request.quantity or 0),
+			})
+		end,
+		upgrade = function(request)
+			table.insert(state.upgrades, request)
+			return reply({
+				shrineInstanceId = request.shrineInstanceId,
+				previousLevel = request.expectedLevel,
+				level = request.expectedLevel + 1,
+				materialId = request.expectedMaterialId,
+				goldSpent = if state.wrongPrice then 0 else request.expectedGoldCost,
+				materialsSpent = request.expectedMaterialQuantity,
 			})
 		end,
 	})
@@ -191,6 +217,73 @@ it("binds exact whole transfers to the server-confirmed Material and available r
 	expect(request.quantity).toBe(7)
 	expect(request.expectedRevision).toBe(11)
 	expect(state.events).toEqual({ "fire-a", "Collect:ok", "fire-a" })
+end)
+
+it("submits only the current affordable upgrade once and refreshes its confirmed view", function()
+	local state, session, view, open, _, cleanup = fixture()
+	local quote = assert(view.upgrade, "Expected upgrade quote")
+	open()
+	expect(session.Upgrade(quote)).toBe(false)
+	task.wait()
+	expect(session.Upgrade(table.clone(quote))).toBe(false)
+	quote.canUpgrade = false
+	expect(session.Upgrade(quote)).toBe(false)
+	quote.canUpgrade = true
+	expect(session.Upgrade(quote)).toBe(true)
+	expect(session.Upgrade(quote)).toBe(false)
+	expect(session.Collect(1)).toBe(false)
+	task.wait()
+	task.wait()
+	cleanup()
+	expect(#state.upgrades).toBe(1)
+	local request = state.upgrades[1]
+	expect(request.requestId:sub(1, 3)).toBe("11:")
+	expect(request).toEqual({
+		requestId = request.requestId,
+		expectedRevision = 11,
+		shrineInstanceId = "fire-a",
+		expectedLevel = 1,
+		expectedMaterialId = "fire_material",
+		expectedGoldCost = 1_000,
+		expectedMaterialQuantity = 400,
+	})
+	expect(state.events).toEqual({ "fire-a", "Upgrade:ok", "fire-a" })
+end)
+
+it("rejects superseded upgrade quotes and refreshes stale or mismatched payments", function()
+	local state, session, view, open, checkpoint, cleanup = fixture()
+	open()
+	task.wait()
+	local previous = assert(view.upgrade, "Expected upgrade quote")
+	local current = table.clone(previous)
+	current.goldCost = 1_100
+	view.upgrade = current
+	checkpoint(12)
+	task.wait()
+	task.wait()
+	expect(session.Upgrade(previous)).toBe(false)
+	state.resultCode = "PriceChanged"
+	expect(session.Upgrade(current)).toBe(true)
+	task.wait()
+	task.wait()
+	state.resultCode = nil
+	state.wrongPrice = true
+	expect(session.Upgrade(current)).toBe(true)
+	view.upgrade = nil
+	task.wait()
+	task.wait()
+	expect(session.Upgrade(current)).toBe(false)
+	cleanup()
+	expect(#state.upgrades).toBe(2)
+	expect(state.upgrades[1].expectedGoldCost).toBe(1_100)
+	expect(state.events).toEqual({
+		"fire-a",
+		"fire-a",
+		"Upgrade:PriceChanged",
+		"fire-a",
+		"Upgrade:unknown",
+		"fire-a",
+	})
 end)
 
 it("coalesces checkpoint notifications and discards a read superseded in transit", function()

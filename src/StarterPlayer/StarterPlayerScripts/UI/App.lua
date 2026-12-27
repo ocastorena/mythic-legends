@@ -17,7 +17,7 @@ local Toast = require(script.Parent:WaitForChild("Overlays"):WaitForChild("Toast
 export type Props = {
 	baseMenu: Types.BaseMenuSession,
 	shrineMenu: Types.ShrineMenuSession,
-	selectedShrine: () -> string?,
+	selectedShrine: () -> (string?, string?),
 	shortcuts: Types.HudShortcuts,
 	shopView: Types.ShopViewSession,
 	localData: Types.LocalDataApi,

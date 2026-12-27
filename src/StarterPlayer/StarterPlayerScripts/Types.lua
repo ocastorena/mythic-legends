@@ -61,6 +61,7 @@ export type ShrineMenuSession = {
 	Assign: (slotId: number, workerId: string) -> boolean,
 	Remove: (slotId: number, expectedWorkerId: string) -> boolean,
 	Collect: (quantity: number) -> boolean,
+	Upgrade: (offer: SharedTypes.ShrineUpgradeOffer) -> boolean,
 	Close: () -> (),
 	Destroy: () -> (),
 }

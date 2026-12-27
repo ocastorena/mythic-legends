@@ -136,14 +136,16 @@ local function createFixture(stationKind: "Model" | "Folder" | "Missing"): Fixtu
 	basesFolder.Name = "Bases"
 
 	local shrineAssets = track(Instance.new("Folder"))
-	local template = Instance.new("Model")
-	template.Name = "FireShrineLevel1"
-	template.Parent = shrineAssets
-	local fire = Instance.new("Part")
-	fire.Name = "Fire"
-	fire.Anchored = true
-	fire.Parent = template
-	Instance.new("ParticleEmitter").Parent = fire
+	for _, element in { "Fire", "Water" } do
+		local template = Instance.new("Model")
+		template.Name = `{element}ShrineLevel1`
+		template.Parent = shrineAssets
+		local part = Instance.new("Part")
+		part.Name = element
+		part.Anchored = true
+		part.Parent = template
+		Instance.new("ParticleEmitter").Parent = part
+	end
 
 	return {
 		template = createTemplate(stationKind),
@@ -296,12 +298,41 @@ describe("BaseRuntime", function()
 		end
 	)
 
+	it("restores Water beside Fire and keeps Water effects when Fire is dismantled", function()
+		local fixture = createFixture("Model")
+		local slots: Slots = {}
+		local record = savedBase()
+		record.shrines = {
+			water = { id = "water", shrineId = "water_shrine", buildSlotId = 1, level = 3 },
+			fire = { id = "fire", shrineId = "fire_shrine", buildSlotId = 2, level = 1 },
+		}
+		expect((spawn(fakePlayer(47), slots, fixture, record))).toBe(true)
+		local base = slots[1].base
+		local first, second = getSlot(base, 1), getSlot(base, 2)
+		local water = assert(first:FindFirstChild("Shrine"))
+		local fire = assert(second:FindFirstChild("Shrine"))
+		expect(first:GetAttribute("ShrineDefinitionId")).toBe("water_shrine")
+		expect(first:GetAttribute("ShrineLevel")).toBe(3)
+		expect(water:FindFirstChild("Water") ~= nil).toBe(true)
+		expect(fire:FindFirstChild("Fire") ~= nil).toBe(true)
+		local effect = assert(water:FindFirstChildWhichIsA("ParticleEmitter", true))
+		assert(record.shrines).fire = nil
+		expect(BaseRuntime.RefreshCapacity(base, record, fixture.shrineAssets)).toBe(true)
+		expect(second:FindFirstChild("Shrine")).toBeNil()
+		expect(first:FindFirstChild("Shrine")).toBe(water)
+		expect(effect:IsDescendantOf(water)).toBe(true)
+	end)
+
 	it("requires usable art and an anchored, unambiguous destination for construction", function()
 		local f = createFixture("Model")
 		local slot = getSlot(f.template, 2)
 		local function ready(): boolean
 			return ShrinePlacement.CanBuild(f.template, f.shrineAssets, "fire_shrine", 2)
 		end
+		expect(ready()).toBe(true)
+		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "water_shrine", 2)).toBe(true)
+		assert(f.shrineAssets:FindFirstChild("WaterShrineLevel1")):Destroy()
+		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "water_shrine", 2)).toBe(false)
 		expect(ready()).toBe(true)
 		expect(ShrinePlacement.CanBuild(f.template, nil, "fire_shrine", 2)).toBe(false)
 		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "earth_shrine", 2)).toBe(false)

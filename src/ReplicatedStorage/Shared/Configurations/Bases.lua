@@ -13,7 +13,10 @@ return FreezeUtil.DeepFreeze({
 	interactionAnchorPath = { "Collision", "CentralAltar", "BasePromptAttachment" },
 	interactionDistanceStuds = 4,
 	-- Templates in ServerStorage.ServerAssets.Shrines face local -Z with a ground-level pivot.
-	shrineTemplates = { fire_shrine = "FireShrineLevel1" } :: { [string]: string },
+	shrineTemplates = {
+		fire_shrine = "FireShrineLevel1",
+		water_shrine = "WaterShrineLevel1",
+	} :: { [string]: string },
 	foundationDiameterStuds = 18,
 	foundationHeightStuds = 0.16,
 })

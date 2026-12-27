@@ -170,6 +170,8 @@ describe("ShrineView", function()
 						estimatedSecondsToNextMaterial = view.estimatedSecondsToNextMaterial,
 						slots = view.slots,
 						availableWorkers = {},
+						gold = 21_000,
+						ownedMaterialQuantity = 1_000,
 						inventoryRoom = 200,
 						collectable = 10,
 						canCollect = true,
@@ -285,6 +287,8 @@ describe("ShrineView", function()
 				"estimatedSecondsToNextMaterial",
 				"slots",
 				"availableWorkers",
+				"gold",
+				"ownedMaterialQuantity",
 				"inventoryRoom",
 				"collectable",
 				"canCollect",
@@ -301,6 +305,17 @@ describe("ShrineView", function()
 			expect(f.data).toEqual(before)
 		end
 	)
+
+	it("keeps empty Inventory distinct from stored output even without an upgrade offer", function()
+		local f = fixture()
+		f.selected.level = 3
+		f.data.materials = { water_material = { total = 100 } }
+		local view = get(f.api, f.player)
+		expect(view.upgrade).toBeNil()
+		expect(view.stored).toBe(10)
+		expect(view.ownedMaterialQuantity).toBe(0)
+		expect(view.inventoryRoom).toBe(1_100)
+	end)
 
 	it(
 		"uses committed output and reserved stack room for partial, full and over-cap collection",
@@ -329,6 +344,7 @@ describe("ShrineView", function()
 				}
 				local before = copy(f.data)
 				local view = get(f.api, f.player)
+				expect(view.ownedMaterialQuantity).toBe(sample.owned)
 				expect(view.inventoryRoom).toBe(sample.amount)
 				expect(view.collectable).toBe(sample.amount)
 				expect(view.canCollect).toBe(sample.amount > 0)
@@ -377,6 +393,8 @@ describe("ShrineView", function()
 				local before = copy(f.data)
 				local view = get(f.api, f.player)
 				local offer = assert(view.upgrade, "Expected upgrade quote")
+				expect(view.gold).toBe(sample.gold)
+				expect(view.ownedMaterialQuantity).toBe(sample.owned)
 				expect(offer.ownedMaterialQuantity).toBe(sample.owned)
 				expect(offer.canUpgrade).toBe(sample.code == "")
 				expect(offer.upgradeCode).toBe(if sample.code == "" then nil else sample.code)

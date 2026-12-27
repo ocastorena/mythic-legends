@@ -418,6 +418,8 @@ export type ShrineView = {
 	estimatedSecondsToNextMaterial: number?,
 	slots: { ShrineSlotView },
 	availableWorkers: { ShrineWorkerView },
+	gold: number,
+	ownedMaterialQuantity: number,
 	inventoryRoom: number,
 	collectable: number,
 	canCollect: boolean,

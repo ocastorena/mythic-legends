@@ -15,6 +15,7 @@ type Transport = {
 	assign: (Shared.AssignShrineWorkerRequest) -> Shared.TransactionResult,
 	remove: (Shared.RemoveShrineWorkerRequest) -> Shared.TransactionResult,
 	collect: (Shared.CollectShrineRequest) -> Shared.TransactionResult,
+	upgrade: (Shared.UpgradeShrineRequest) -> Shared.TransactionResult,
 }
 type Session = {
 	id: string,
@@ -46,6 +47,9 @@ local networkRequests: Transport = {
 	end,
 	collect = function(request)
 		return remote("Production", "CollectShrine"):InvokeServer(request)
+	end,
+	upgrade = function(request)
+		return remote("Base", "UpgradeShrine"):InvokeServer(request)
 	end,
 }
 
@@ -288,6 +292,34 @@ function ShrineMenu.new(data: Types.LocalDataApi, requests: Transport?): Types.S
 				return values.materialId == view.materialId
 					and values.collected == quantity
 					and type(values.remaining) == "number"
+			end)
+		end,
+		Upgrade = function(offer)
+			local session = current
+			if not session or not session.view then
+				return false
+			end
+			-- Only the active view's quote can confirm. Another Shrine may have identical prices.
+			local quote = session.view.upgrade
+			if not quote or quote ~= offer or not quote.canUpgrade then
+				return false
+			end
+			return submit(session, "Upgrade", function(id, expected)
+				return transport.upgrade({
+					requestId = id,
+					expectedRevision = expected,
+					shrineInstanceId = session.id,
+					expectedLevel = quote.expectedLevel,
+					expectedMaterialId = quote.materialId,
+					expectedGoldCost = quote.goldCost,
+					expectedMaterialQuantity = quote.materialQuantity,
+				})
+			end, function(values)
+				return values.previousLevel == quote.expectedLevel
+					and values.level == quote.level
+					and values.materialId == quote.materialId
+					and values.goldSpent == quote.goldCost
+					and values.materialsSpent == quote.materialQuantity
 			end)
 		end,
 		Close = close,

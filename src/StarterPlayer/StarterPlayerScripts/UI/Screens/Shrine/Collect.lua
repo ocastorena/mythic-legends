@@ -36,7 +36,7 @@ function Collect.Create(gui: ScreenGui, submit: (number) -> boolean, restore: ()
 	local minus, field, plus = dialog.Minus, dialog.Quantity, dialog.Plus
 	local cancel, confirm = dialog.Cancel, dialog.Confirm
 	local maximum = dialog.Presets[#dialog.Presets]
-	local accent = Theme.tabIcon.materials
+	local accent = Theme.accent.gold
 	local current: Shared.ShrineView? = nil
 	local pending = false
 
@@ -59,8 +59,11 @@ function Collect.Create(gui: ScreenGui, submit: (number) -> boolean, restore: ()
 		local value = quantity(view)
 		local limit = view.collectable
 		local editable = view.canCollect and not pending
-		dialog.Owned.Text = `{number(view.stored)} stored in Shrine`
-		dialog.Unit.Text = `Available Inventory room   ·   {number(view.inventoryRoom)}`
+		dialog.Owned.Text =
+			`{number(view.stored)} stored  ·  Room for {number(view.inventoryRoom)}`
+		dialog.Unit.Text = if value
+			then `Inventory after collection   ·   {number(view.ownedMaterialQuantity + value)}`
+			else `In Inventory   ·   {number(view.ownedMaterialQuantity)}`
 		dialog.Total.TextColor3 = if value then accent else Theme.accent.red
 		dialog.Total.Text = if view.stored == 0
 			then "No Materials ready to collect."

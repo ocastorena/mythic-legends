@@ -1,133 +1,213 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Shrine/Details
--- This column always describes the current Shrine. Only its primary action follows the tab.
+-- One Inventory-style detail column follows the selected part of the Shrine.
 
-local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
-local Shrines = require(ReplicatedStorage.Shared.Configurations.Shrines)
+local Config = ReplicatedStorage.Shared.Configurations
+local Shrines = require(Config.Shrines)
+local Materials = require(Config.Materials)
+local Forms = require(Config.MythlingForms)
 local Ui = script.Parent.Parent.Parent
 local Inventory = script.Parent.Parent.Inventory
 local Gallery = require(Inventory.Gallery)
+local PhoneLayout = require(Inventory.PhoneLayout)
 local StackDetails = require(Inventory.StackDetails)
-local Controls = require(Inventory.EquipmentDetails)
+local Mythling = require(Inventory.MythlingDetails)
 local number = require(Inventory.MaterialDetails).Number
-local ShrinePreview = require(script.Parent.Parent.ShrinePreview)
+local Locations = require(script.Parent.Parent.Base.Locations)
+local Thumbnail = require(Ui.MythlingThumbnailUtil)
 local Panel = require(Ui.Components.Panel)
+local frame = require(Ui.Components.Panel.Primitives).NewFrame
 local ElementIcon = require(Ui.Components.ElementIcon)
 local Theme = require(Ui.Theme)
 local ButtonUtil = require(Ui.ButtonUtil)
-local Details = {}
+local Production = require(script.Parent.Production)
 
-function Details.Create(panel: Panel.Panel, scale: UIScale, openPicker: () -> ())
-	local accent = Theme.tabIcon.materials
+local Details = {}
+export type Selection = "Shrine" | "Basin" | number
+
+local function placeholder(parent: Frame)
+	local empty = frame("EmptySlot", parent)
+	empty.Size = UDim2.new(1, 0, 1, -60)
+	empty.BackgroundColor3 = Color3.new(1, 1, 1)
+	empty.BackgroundTransparency = 0
+	Theme.Corner(empty, Theme.radius.hero)
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = Theme.ElementGradient(nil, Theme.tabIcon.equipment)
+	gradient.Rotation = 35
+	gradient.Parent = empty
+	local heading = Mythling.Label(empty, "Title", 30, nil)
+	heading.Size = UDim2.fromScale(1, 1)
+	heading.Text = "Empty"
+	heading.TextXAlignment = Enum.TextXAlignment.Center
+	heading.FontFace = Theme.font.heavy
+	return empty
+end
+
+function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
+	local gold = Theme.accent.gold
+	local mint = Theme.tabIcon.consumables
 	local details = StackDetails(
 		panel.Content,
 		"Shrine",
-		accent,
-		"Collect",
+		gold,
+		"ShrineAction",
 		"Storage",
 		"Mythlings",
 		"Total Yield"
 	)
 	local column = details.Root.Parent :: ScrollingFrame
 	column.ZIndex = 2
-	local info, collect = details.InfoButton, details.Primary
-	local showElement = ElementIcon.Bind(details.Subtitle)
-	local worker = Controls.Button(collect.Parent :: Frame, "WorkerAction", "")
-	worker.Position = collect.Position
+	local info, action = details.InfoButton, details.Primary
+	local production = Production.Create(details)
+	local subtitle = ElementIcon.Bind(details.Subtitle)
+	local empty = placeholder(details.Root)
+	local rarity = Mythling.Label(details.Hero, "Rarity", 15, nil)
+	local maximum = Mythling.Label(details.Body, "MaximumLevel", 16, mint)
+	maximum.Text = "Maximum Shrine level"
+	maximum.TextXAlignment = Enum.TextXAlignment.Center
+	maximum.BackgroundColor3 = mint
+	maximum.BackgroundTransparency = 0.88
+	maximum.Position = action.Position
+	Theme.Corner(maximum, 10)
 	details.SecondaryButton.Visible = false
-	for _, button in { worker, collect } do
-		button.Size = UDim2.new(1, 0, 0, 48)
-		button.NextSelectionDown = button
-		button.NextSelectionRight = button
-		button.NextSelectionUp = info
-	end
-	collect.NextSelectionLeft = panel.Tabs.Production
+	details.SecondaryButton.Selectable = false
+	action.Size = UDim2.new(1, 0, 0, 48)
+	maximum.Size = action.Size
+	action.NextSelectionDown = action
+	action.NextSelectionRight = action
+	info.NextSelectionUp = info
 	ButtonUtil.HookClick(info, details.Information.Toggle)
-	ButtonUtil.HookClick(collect, function()
-		if collect.Active and collect.Visible then
-			openPicker()
+	ButtonUtil.HookClick(action, function()
+		if action.Active and action.Visible then
+			onAction()
 		end
 	end)
 
+	local selection: Selection? = nil
 	local function layout()
 		local size = panel.Content.AbsoluteSize / scale.Scale
 		local phone = Gallery.Phone(size)
 		details.Layout(phone, size)
-		if not phone then
-			details.Art.Position = UDim2.fromScale(0.4, 0.015)
-			details.Art.Size = UDim2.fromScale(0.48, 0.97)
+		local height = math.max(PhoneLayout.minHeight, size.Y)
+		local body = math.clamp(math.round(height * 0.6), if phone then 138 else 193, 244)
+		local gap = if not phone then 14 elseif height < 225 then 4 else 8
+		local hero = height - body - gap
+		details.Body.Position = UDim2.new(0, 0, 1, -body)
+		details.Body.Size = UDim2.new(1, 0, 0, body)
+		details.Hero.Size = UDim2.new(1, 0, 1, -body - gap)
+		production.Layout(body + details.Statistics.Size.Y.Offset)
+
+		local compact = hero < 108
+		local short = hero < 76
+		local inset = if phone then 10 else 15
+		local top = if short then 1 elseif compact then 6 else 10
+		local row = if short then 17 elseif compact then 20 else 23
+		local heading = if short then 20 elseif compact then 24 else 30
+		local width = if phone then select(2, PhoneLayout.Split(size.X)) else size.X * 0.39 - 8
+		local right = if info.Visible then 52 else 6
+		local portrait =
+			math.min(math.floor(width * (if info.Visible then 0.25 else 0.38)), hero - 6)
+		local available = width - right - portrait - inset - 4
+		local textWidth = UDim2.new(1, -right - portrait - inset - 4, 0, row)
+		details.Art.Position = UDim2.new(1, -right - portrait, 0, 3)
+		details.Art.Size = UDim2.new(0, portrait, 1, -6)
+		details.Title.Position = UDim2.fromOffset(inset, top)
+		details.Title.Size = UDim2.new(textWidth.X, UDim.new(0, heading))
+		details.Title.TextSize = if phone then 17 elseif available < 172 then 19 else 24
+		details.Subtitle.Position = UDim2.fromOffset(inset, top + heading)
+		details.Subtitle.Size = textWidth
+		details.Subtitle.TextSize = if short then 13 elseif compact then 15 else 17
+		rarity.Position = UDim2.fromOffset(inset, top + heading + row)
+		rarity.Size = textWidth
+		rarity.Visible = type(selection) == "number" and not compact
+		details.Source.Position = UDim2.new(0, inset, 1, -top - row)
+		details.Source.Size = textWidth
+		details.Source.TextSize = if short or available < 166 then 13 elseif phone then 14 else 15
+		if type(selection) == "number" then
+			details.Source.Text = if compact
+				then `{rarity.Text} · Slot {selection}`
+				else `Mythling slot {selection}`
 		end
 	end
 	panel.Content:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
-	local function show(tab: TextButton)
-		local producing = tab == panel.Tabs.Production
-		collect.Visible = producing
-		worker.Visible = not producing
-		info.NextSelectionUp = tab
-		info.NextSelectionLeft = if producing then tab else tab.NextSelectionDown or tab
-		local action = if producing then collect else worker
-		info.NextSelectionDown = if action.Active then action else info
-		panel.Tabs.Production.NextSelectionDown = if collect.Active then collect else info
-	end
+	local function update(view: Shared.ShrineView, target: Selection)
+		if target ~= selection then
+			details.Information.Reset()
+			column.CanvasPosition = Vector2.zero
+			selection = target
+		end
+		details.Root.Visible = true
+		local shrine = Shrines[view.shrineId]
+		local slot = if type(target) == "number" then view.slots[target] else nil
+		local worker = if slot then slot.worker else nil
+		empty.Visible = type(target) == "number" and worker == nil
+		details.Hero.Visible = not empty.Visible
+		if target ~= "Shrine" then
+			details.Statistics.Visible = not empty.Visible
+		end
+		details.Gradient.Color = Theme.ElementGradient(view.element, gold)
+		info.Visible = target == "Shrine"
+		info.Selectable = info.Visible
+		maximum.Visible = info.Visible and view.level >= view.maxLevel
+		action.Visible = not maximum.Visible
 
-	local function update(view: Shared.ShrineView?)
-		details.Root.Visible = view ~= nil
-		column.Visible = view ~= nil
-		if not view then
-			return
-		end
-		if not details.Art:FindFirstChild("Model") then
-			ShrinePreview(details.Art, view.shrineId)
-		end
-		details.Gradient.Color = Theme.ElementGradient(view.element, accent)
-		details.Title.Text = Shrines[view.shrineId].displayName
-		showElement(view.element, `Level {view.level}`)
-		details.Source.Text = `Base slot {view.buildSlotId}`
-		details.Value.Text = `{number(view.stored)} / {number(view.storageCapacity)}`
-		local count = 0
-		for _, slot in view.slots do
-			if slot.worker then
-				count += 1
+		if target == "Shrine" then
+			details.Title.Text = shrine.displayName
+			subtitle(nil, `Level {view.level}`)
+			local id = view.buildSlotId
+			details.Source.Text = `Base slot {id} · {Locations.Name(id)}`
+			ElementIcon.Set(details.Art, view.element)
+			details.Information.Set(view.shrineInstanceId, shrine.lore, nil)
+			production.ShowStorage(view, false)
+			action.Text = "Upgrade Shrine"
+			Panel.SetButtonEnabled(action, view.upgrade ~= nil, Theme.tabIcon.upgrades)
+		elseif target == "Basin" then
+			local material = Materials[view.materialId]
+			details.Title.Text = material.displayName
+			subtitle(nil, `{number(view.stored)} ready`)
+			details.Source.Text = if view.collectCode == "InventoryFull"
+				then "Inventory full"
+				else `{shrine.displayName} · Level {view.level}`
+			details.Art.Image = material.thumbnail
+			production.ShowStorage(view, true)
+			action.Text = "Collect Materials"
+			Panel.SetButtonEnabled(action, view.canCollect, gold)
+		elseif worker then
+			details.Title.Text = Mythling.Name(worker.formId)
+			subtitle(view.element, view.element)
+			rarity.Text = Forms[worker.formId].rarity
+			rarity.TextColor3 = Theme.RarityColor(rarity.Text)
+			if not Thumbnail.Render(details.Art, Mythling.Portrait(worker.formId)) then
+				ElementIcon.Set(details.Art, view.element)
 			end
+			production.ShowWorker(view, worker)
+			action.Text = "Unassign Mythling"
+			Panel.SetButtonEnabled(action, true, gold)
+		else
+			action.Text = "Assign Mythling"
+			Panel.SetButtonEnabled(action, true, mint)
 		end
-		details.First.Text = `{count} / {#view.slots}`
-		local rate = string.format("%.2f", view.yieldPerHour):gsub("%.?0+$", "")
-		details.Second.Text = `{rate}/hr`
-		details.Information.Set(
-			view.shrineInstanceId,
-			`Assigned {view.element} Mythlings earn XP and produce {view.element} Material until storage fills. Removing a Mythling preserves its XP and the Shrine's progress.`,
-			`Base slot {view.buildSlotId}  ·  Level {view.level}`
-		)
-		collect.Text = if view.canCollect
-			then "Collect"
-			elseif view.collectCode == "InventoryFull" then "Inventory full"
-			else "Nothing to collect"
-		Panel.SetButtonEnabled(collect, view.canCollect, accent)
+		action.NextSelectionUp = if info.Visible then info else action
+		info.NextSelectionDown = if action.Visible and action.Selectable then action else info
 		layout()
 	end
+	local function reset()
+		selection = nil
+		details.Information.Reset()
+		details.Root.Visible = false
+		column.Visible = false
+	end
+	reset()
 	return {
 		Column = column,
-		Action = worker,
+		Action = action,
 		Info = info,
-		Show = show,
 		Update = update,
-		Reset = details.Information.Reset,
-		Dismiss = function(tab: TextButton)
-			if details.Information.Dismiss() then
-				return true
-			end
-			local current = GuiService.SelectedObject
-			if current and current:IsDescendantOf(column) then
-				GuiService.SelectedObject = if tab == panel.Tabs.Mythlings
-					then tab.NextSelectionDown or tab
-					else tab
-				return true
-			end
-			return false
-		end,
+		Reset = reset,
+		Dismiss = details.Information.Dismiss,
 	}
 end
 

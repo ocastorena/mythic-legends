@@ -541,7 +541,7 @@ Read access precedes projection; mutation access is inside the transaction after
 admission. Exact retries return their recorded result after reset, relocation, or Base removal,
 without refreshing world attributes. Fresh denied actions roll back payment and preparation together.
 
-Use the [authored Base and Fire Shrine templates](docs/TECHNICAL_DESIGN.md#base-placement)
+Use the [authored Base, Fire Shrine and Water Shrine templates](docs/TECHNICAL_DESIGN.md#base-placement)
 in the development place. Run the verification commands above, then playtest on a disposable
 profile with a second player.
 
@@ -549,8 +549,9 @@ profile with a second player.
    locks movement and denies the other player access. Verify the map shows two open slots and
    four locked ones. Only slot 3 is available to unlock.
 2. Select slot 2 while slot 1 is empty. Check that only **Slot 2** and **Build Shrine** appear
-   in the details column. Open the modal. All six elements should appear with only Fire
-   available. Check that **Confirm build** stays disabled with no Materials. Cancel and close.
+   in the details column. Open the modal. All six elements should appear with Fire and Water
+   selectable. Switch between them and check the model, Material and balance for each.
+   Check that **Confirm build** stays disabled with no Materials. Cancel and close.
 3. Open Shop, select the Fire Material, review ten units for 100 Gold and cancel. Verify that
    nothing changed. Confirm the purchase once and check Inventory, Gold and personal stock.
    Return to slot 2, confirm the build and verify a single ten-Material debit with no Gold
@@ -771,28 +772,36 @@ earlier test-ledger shape was never persisted, so no player-data migration is ne
 commands below now derive this view from canonical owned state and commit through the existing
 transaction and duplicate-request protection.
 
-### Fire Shrine menu playtest
+### Shrine menu playtest
 
-On a disposable profile, [build a Fire Shrine](#base-request-and-proximity-review) and catch a
-Fire Mythling in the Arena. Use the [Fire Shrine menu](docs/TECHNICAL_DESIGN.md#fire-shrine-menu)
-to check the full loop.
+On a disposable profile, [build Water and Fire Shrines](#base-request-and-proximity-review)
+in separate slots and obtain a matching Mythling for each. Run the
+[Shrine menu](docs/TECHNICAL_DESIGN.md#shrine-menu) checks for both. Alternate between them
+and verify that the prompt, model, details, worker list and output Material switch
+together. The floating droplet and waterfall effects belong only on the world model.
 
-1. Approach your built Fire Shrine and open **Manage Shrine**. Check that the panel matches
-   **Manage Base**, locks movement while open and closes on character reset. Check that the Shrine
-   stays in the details column on both tabs. Tap outside or use E, Backspace or controller B to
-   leave the individual Shrine without a header X. Empty build slots
-   and another player's Shrines should have no management prompt for you.
-2. On **Mythlings**, select an empty Mythling slot, select the catch and check its details.
-   Choose **Assign to slot 1** on a level 1 Shrine. With two copies of the same form, verify
+1. Approach your built Shrine and open **Manage Shrine**. Check that the panel matches
+   **Manage Base**, locks movement while open and closes on character reset. Check that the
+   Shrine is the map and its overview shows the right Base slot and lore. Tap outside or use
+   E, Backspace or controller B to leave without a header X. Empty build slots and another
+   player's Shrines should have no management prompt for you.
+2. Tap **+**. Look for just **Empty** and **Assign Mythling** on the right. Open the grid,
+   select the catch and check its XP and projected Yield. Cancel and verify the slot stays
+   empty. Repeat and confirm. With two copies of the same form, verify
    the selected copy starts work and disappears from the available list at every Shrine.
-3. On **Production**, check the hourly Yield, progress toward the next Material, whole Materials
-   stored and available Inventory room. Wait for server checkpoints and confirm progress and XP
-   advance. Select the occupied slot on **Mythlings** and choose **Remove Mythling**. Check
+3. Tap away from the cards on the map. Check total Yield, storage and progress toward the
+   next Material. Wait for server checkpoints and confirm progress and XP advance without
+   losing selection. Select the occupied slot and choose **Unassign Mythling**. Check
    that work pauses and earned XP and output remain. Reassign the worker to resume production.
-4. With at least two Materials ready and room for both, open **Collect**, enter 1 and cancel.
+4. Tap the basin and verify the Inventory balance and room. With at least two Materials
+   ready and room for both, open **Collect Materials**, enter 1 and cancel.
    Reopen and collect 1. Verify the confirmation, remaining storage and Inventory gain. Repeat with
    less room than stored output and check **Max**. Test empty storage and a full Inventory.
-5. Repeat on a landscape phone and with a controller. Check rapid taps, losing access during a
+5. Tap the Shrine background and open **Upgrade Shrine**. Check the next slot, capacity and
+   costs. Check that a shortage disables confirmation. With sufficient resources, confirm and
+   verify the charge, empty new slot, retained workers, output and progress. At level 3 check
+   that **Maximum Shrine level** replaces the upgrade action.
+6. Repeat on a landscape phone and with a controller. Check rapid taps, losing access during a
    request and reopening a different Shrine while a reply is pending. Rejoin to verify saved
    assignments and Materials.
 
@@ -844,7 +853,7 @@ settlement remain independent of proximity. See the
 
 Run the verification commands above for admission, cleanup, exact slot/distance resolution,
 transaction replay and rollback, and retained automatic settlement. Follow the
-[Fire Shrine menu playtest](#fire-shrine-menu-playtest) for connected players and saved state.
+[Shrine menu playtest](#shrine-menu-playtest) for connected players and saved state.
 
 ### Atomic Shrine-assignment command review
 

@@ -127,7 +127,6 @@ function Page.Create(
 		occupied[shrine.buildSlotId] = shrine
 	end
 	local mode: Types.BaseAction = "Build"
-	local model: string? = nil
 	local function selectSlot(slot: number)
 		local owned = occupied[slot]
 		local expansion = if view.expansion and view.expansion.nextUnlockedSlots == slot
@@ -148,15 +147,7 @@ function Page.Create(
 			mode = "Dismantle"
 			local meta = Shrines[owned.shrineId]
 			local level = meta.levels[owned.level]
-			if model ~= owned.shrineId then
-				local previous = details.Art:FindFirstChild("Model")
-				if previous then
-					previous:Destroy()
-				end
-				details.Art.Image = ""
-				ShrinePreview(details.Art, owned.shrineId)
-				model = owned.shrineId
-			end
+			ShrinePreview(details.Art, owned.shrineId)
 			details.Gradient.Color = Theme.ElementGradient(meta.element, Theme.accent.gold)
 			details.Title.Text = meta.displayName
 			showElement(meta.element, `Level {owned.level}`)

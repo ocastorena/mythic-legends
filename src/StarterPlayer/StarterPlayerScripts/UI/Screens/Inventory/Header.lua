@@ -31,6 +31,12 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale): () -> ()
 		local width = panel.Card.AbsoluteSize.X / scale.Scale
 			- Theme.metric.headerPadLeft
 			- Theme.metric.headerPadRight
+		if count == 0 then
+			tabs.Visible = false
+			panel.TitleLabel.Visible = true
+			hints.Visible = not phone and Gallery.Gamepad()
+			return
+		end
 		-- Preserve centered tabs where possible. Shift them before shrinking labels.
 		panel.TitleLabel.Visible = not phone or width >= 680
 		local left = if panel.TitleLabel.Visible

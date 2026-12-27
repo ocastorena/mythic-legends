@@ -348,22 +348,24 @@ playtest and unpublished save in version 3667 followed that review.
   The Base spawns without the old models, prompts or menu. The central altar opened Manage Base
   and a Fire Shrine built in slot 2 for 100 Gold while slot 1 stayed empty. Legacy assignments
   and stored output remain in saved data, inactive until a separate migration.
-- [x] **Manage a built Fire Shrine.** The owner's **Manage Shrine** prompt opens **Mythlings**
-  for assigning and removing individual workers and **Production** for checking storage and
-  collecting a chosen quantity. Both tabs keep the Shrine in the details column.
+- [x] **Manage a built Shrine.** The owner's **Manage Shrine** prompt opens a map of the
+  Shrine. Select a worker slot to assign or unassign a Mythling, the basin to collect a
+  chosen quantity, or the Shrine itself to inspect its stats and purchase the next level.
   - In solo Studio play with mock data, removing and reassigning Sparcub retained XP and
     unfinished work. A second Shrine excluded the assigned copy. With two Materials ready,
     cancellation preserved both, collecting one left one, and Max transferred the remainder.
   - A character reset closed the menu and retained the assignment. The server rejected a read
-    from the central altar. Desktop and simulated landscape phone checks covered the tabs,
+    from the central altar. Earlier desktop and simulated landscape phone checks covered
     Shrine details and dismissal. A separate three-slot UI fixture checked exact copy selection.
 - [ ] **Verify Base management across sessions.** Check the saved placement on another island,
   the four sequential expansions, gamepad controls, and access from another player's Base.
   Follow the [Base checks](../README.md#base-request-and-proximity-review) and
-  [Fire Shrine menu playtest](../README.md#fire-shrine-menu-playtest).
-- [ ] **Finish Shrine and Station interactions.** Add the other five elemental Shrine models
-  and build choices. Extend **Manage Shrine** to those elements and add upgrade and dismantle
-  actions. Author the separate
+  [Shrine menu playtest](../README.md#shrine-menu-playtest).
+- [x] **Integrate the Water Shrine.** Build Water or Fire at the altar. Match the world model,
+  management prompt, preview, workers and production display to the selected Shrine.
+- [ ] **Finish Shrine and Station interactions.** Add the remaining four elemental Shrine models
+  and build choices. Extend **Manage Shrine** to those elements and add the individual
+  dismantle action. Author the separate
   [Station attachment](../src/ReplicatedStorage/Shared/Configurations/CraftingStations.lua).
 - [ ] **Make the next action clear.** From spawn, point players toward the Arena. After
   capture, surface the matching Shrine and its cost. Show production progress and collection

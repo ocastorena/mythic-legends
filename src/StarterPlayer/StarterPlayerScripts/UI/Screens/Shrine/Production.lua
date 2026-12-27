@@ -1,118 +1,164 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Shrine/Production
+-- Reuse the same stat tiles and meters for the Shrine, basin, and individual workers.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
-local Materials = require(ReplicatedStorage.Shared.Configurations.Materials)
+local Progression = require(ReplicatedStorage.Shared.Configurations.MythlingProgression)
+local ProductionConfig = require(ReplicatedStorage.Shared.Configurations.Production)
 local Ui = script.Parent.Parent.Parent
 local Inventory = script.Parent.Parent.Inventory
-local Gallery = require(Inventory.Gallery)
-local PhoneLayout = require(Inventory.PhoneLayout)
 local label = require(Inventory.MythlingDetails).Label
 local number = require(Inventory.MaterialDetails).Number
-local Panel = require(Ui.Components.Panel)
 local frame = require(Ui.Components.Panel.Primitives).NewFrame
 local Theme = require(Ui.Theme)
-local accent = Theme.tabIcon.materials
+
 local Production = {}
+
+type Stats = {
+	Statistics: Frame,
+	Caption: TextLabel,
+	Value: TextLabel,
+	Divider: Frame,
+	Tiles: Frame,
+	First: TextLabel,
+	FirstCaption: TextLabel,
+	Second: TextLabel,
+	SecondCaption: TextLabel,
+}
 
 local function estimate(seconds: number): string
 	local total = math.ceil(seconds)
 	return if total < 60 then `~{total}s` else `~{math.floor(total / 60)}m {total % 60}s`
 end
 
-function Production.Create(panel: Panel.Panel, scale: UIScale)
-	local page = Instance.new("CanvasGroup")
-	page.Name = "ProductionFrame"
-	page.BackgroundTransparency = 1
-	page.Size = UDim2.fromScale(1, 1)
-	page.Visible = false
-	page.Parent = panel.Content
-	local left = frame("Overview", page)
-	local hero = frame("Material", left)
-	hero.BackgroundTransparency = 0
-	hero.BackgroundColor3 = Color3.new(1, 1, 1)
-	Theme.Corner(hero, 15)
-	local gradient = Instance.new("UIGradient")
-	gradient.Rotation = 180
-	gradient.Parent = hero
-	local art = Instance.new("ImageLabel")
-	art.Name = "Preview"
-	art.ScaleType = Enum.ScaleType.Fit
-	art.BackgroundTransparency = 1
-	art.AnchorPoint = Vector2.new(0.5, 0.5)
-	art.Position = UDim2.fromScale(0.735, 0.5)
-	art.Size = UDim2.fromScale(0.42, 0.78)
-	art.Parent = hero
-	local title = label(hero, "NameLabel", 24, nil)
-	local location = label(hero, "Location", 17, Theme.textColors.body)
-	local count = label(hero, "Count", 17, nil)
-	local status = label(left, "Status", 18, nil)
-	local eta = label(left, "Estimate", 17, accent)
-	eta.TextXAlignment = Enum.TextXAlignment.Right
-	local track = frame("Track", left)
+function Production.Rate(value: number, omitUnit: boolean?): string
+	local amount = string.format("%.2f", value):gsub("%.?0+$", "")
+	return if omitUnit then amount else amount .. "/hr"
+end
+
+function Production.Experience(worker: Shared.ShrineWorkerView): (string, number)
+	if worker.level >= Progression.levelCap then
+		return "Max level", 1
+	end
+	local earned = math.floor(worker.xp)
+	local needed = worker.level * Progression.xpPerLevel
+	return `{number(earned)} / {number(needed)} XP`, math.clamp(earned / needed, 0, 1)
+end
+
+function Production.Meter(track: Frame, color: Color3)
 	Theme.Paint(track, Theme.surface.trough)
 	Theme.Pill(track)
 	local fill = frame("Earned", track)
 	fill.BackgroundTransparency = 0
-	fill.BackgroundColor3 = accent
+	fill.BackgroundColor3 = color
 	Theme.Pill(fill)
-	local hint = label(left, "Hint", 16, Theme.textColors.body)
-	hint.TextWrapped = true
-	hint.TextTruncate = Enum.TextTruncate.None
-	hint.TextYAlignment = Enum.TextYAlignment.Top
-	local function layout()
-		local size = page.AbsoluteSize / scale.Scale
-		local phone = Gallery.Phone(size)
-		local width = if phone then PhoneLayout.Split(size.X) else math.floor(size.X * 0.61) - 8
-		local foot = if phone then 86 else 124
-		local margin = if phone then 12 else 22
-		left.Size = UDim2.new(0, width, 1, 0)
-		hero.Size = UDim2.new(1, 0, 1, -foot)
-		local row = if phone then 21 else 31
-		for i, text in { title, location, count } do
-			text.Size = UDim2.new(0.56, -margin, 0, row)
-			text.Position = UDim2.new(0, margin, 0.5, math.floor((i - 2.5) * row))
-			text.TextSize = if i == 1 then (if phone then 18 else 25) elseif phone then 14 else 17
-		end
-		status.Size = UDim2.new(0.5, 0, 0, row)
-		status.Position = UDim2.new(0, 0, 1, -foot + margin - 4)
-		eta.Size = UDim2.new(0.5, 0, 0, row)
-		eta.Position = UDim2.new(0.5, 0, 1, -foot + margin - 4)
-		status.TextSize = if phone then 15 else 18
-		eta.TextSize = status.TextSize
-		track.Size = UDim2.new(1, 0, 0, 8)
-		track.Position = UDim2.new(0, 0, 1, -foot + margin + row + 2)
-		local offset = foot - margin - row - (if phone then 16 else 22)
-		hint.Position = UDim2.new(0, 0, 1, -offset)
-		hint.Size = UDim2.new(1, 0, 0, offset)
-		hint.TextSize = if phone then 14 else 16
+	return function(progress: number, tint: Color3?)
+		fill.BackgroundColor3 = tint or color
+		fill.Visible = progress > 0
+		fill.Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1)
 	end
-	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+end
 
-	local function update(view: Shared.ShrineView)
-		local meta = Materials[view.materialId]
-		art.Image = meta.thumbnail
-		gradient.Color = Theme.ElementGradient(view.element, accent)
-		title.Text = meta.displayName
-		location.Text = `Inventory room  ·  {number(view.inventoryRoom)}`
-		count.Text = `{number(view.collectable)} ready to collect`
-		local full = view.stored >= view.storageCapacity
-		local seconds = view.estimatedSecondsToNextMaterial
-		status.Text = if full
-			then "Storage full"
-			elseif view.isProducing then "Next Material"
-			else "Production paused"
-		eta.Text = if view.isProducing and seconds then estimate(seconds) else ""
-		fill.Size = UDim2.fromScale(math.clamp(view.productionProgress, 0, 1), 1)
-		hint.Text = if view.collectCode == "InventoryFull"
-			then "Make room in Inventory to collect Materials."
-			elseif full then "Collect Materials to resume production and XP."
-			elseif not view.isProducing then `Assign a {view.element} Mythling to start production.`
-			else "Production and XP continue offline until storage fills."
-		layout()
+function Production.Create(stats: Stats)
+	stats.Divider.Name = "Progress"
+	local main = Production.Meter(stats.Divider, Theme.accent.gold)
+	local status = label(stats.Statistics, "Status", 16, Theme.textColors.body)
+	local value = label(stats.Statistics, "Estimate", 16, nil)
+	value.TextXAlignment = Enum.TextXAlignment.Right
+	local track = frame("NextMaterial", stats.Statistics)
+	local nextMaterial = Production.Meter(track, Theme.tabIcon.materials)
+
+	local function layout(height: number)
+		-- At the shortest landscape size, keep a visible line for each metric
+		-- without taking height from the footer's 48-pixel action.
+		local short = height < 108
+		local compact = height < 130
+		local bar = if short then 4 elseif compact then 5 else 7
+		local row = if short then 17 elseif compact then 20 else 24
+		local gap = if short then 3 elseif compact then 6 else 10
+		local top = row + 2 + bar + gap
+		local bottom = row + gap + (if track.Visible then bar + 1 else 0)
+		stats.Caption.TextSize = if short then 15 else 18
+		stats.Caption.Size = UDim2.new(0.4, 0, 0, row)
+		stats.Value.TextSize = stats.Caption.TextSize
+		stats.Value.Size = UDim2.new(0.6, 0, 0, row)
+		stats.Divider.Position = UDim2.fromOffset(0, row + 2)
+		stats.Divider.Size = UDim2.new(1, 0, 0, bar)
+		stats.Tiles.Position = UDim2.fromOffset(0, top)
+		stats.Tiles.Size = UDim2.new(1, 0, 1, -top - bottom)
+		local line = if short then 16 elseif compact then 19 else 22
+		for _, key in { stats.FirstCaption, stats.SecondCaption } do
+			key.TextSize = if short then 13 else 14
+			key.Position = UDim2.new(0, 12, 0.5, -line)
+			key.Size = UDim2.new(1, -18, 0, line)
+		end
+		for _, item in { stats.First, stats.Second } do
+			item.TextSize = if short then 15 else 18
+			item.Position = UDim2.new(0, 12, 0.5, 0)
+			item.Size = UDim2.new(1, -18, 0, line)
+		end
+		status.Position = UDim2.new(0, 0, 1, gap - bottom)
+		status.Size = UDim2.new(1, if value.Text == "" then 0 else -90, 0, row)
+		status.TextSize = if short then 13 elseif compact then 14 else 16
+		value.Position = UDim2.new(1, -90, 1, gap - bottom)
+		value.Size = UDim2.fromOffset(90, row)
+		value.TextSize = status.TextSize
+		track.Position = UDim2.new(0, 0, 1, -bar)
+		track.Size = UDim2.new(1, 0, 0, bar)
 	end
-	return { Root = page, Update = update }
+
+	local function showStorage(view: Shared.ShrineView, basin: boolean)
+		stats.Caption.Text = "Storage"
+		stats.Value.Text = `{number(view.stored)} / {number(view.storageCapacity)}`
+		main(view.stored / view.storageCapacity)
+		if basin then
+			stats.FirstCaption.Text = "In Inventory"
+			stats.First.Text = number(view.ownedMaterialQuantity)
+			stats.SecondCaption.Text = "Room for"
+			stats.Second.Text = number(view.inventoryRoom)
+		else
+			local count = 0
+			for _, slot in view.slots do
+				if slot.worker then
+					count += 1
+				end
+			end
+			stats.FirstCaption.Text = "Mythlings"
+			stats.First.Text = `{count} / {#view.slots}`
+			stats.SecondCaption.Text = "Total Yield"
+			stats.Second.Text = Production.Rate(view.yieldPerHour)
+		end
+		track.Visible = true
+		nextMaterial(view.productionProgress)
+		local seconds = view.estimatedSecondsToNextMaterial
+		status.Text = if view.stored >= view.storageCapacity
+			then "Full · Collect to resume work and XP"
+			elseif view.isProducing then "Next Material"
+			else `Paused · Assign a {view.element} Mythling`
+		value.Text = if view.isProducing and seconds then estimate(seconds) else ""
+		value.TextColor3 = Theme.tabIcon.materials
+	end
+
+	local function showWorker(view: Shared.ShrineView, worker: Shared.ShrineWorkerView)
+		local experience, progress = Production.Experience(worker)
+		stats.Caption.Text = `Level {worker.level}`
+		stats.Value.Text = experience
+		main(progress, Theme.tabIcon.consumables)
+		stats.FirstCaption.Text = "Yield"
+		stats.First.Text = Production.Rate(worker.yieldPerHour)
+		stats.SecondCaption.Text = "Work XP"
+		stats.Second.Text = if worker.level >= Progression.levelCap
+			then "0/sec"
+			elseif view.isProducing then `{ProductionConfig.baseXpPerSecond}/sec`
+			else "Paused"
+		track.Visible = false
+		status.Text = "Yield if unassigned"
+		value.Text = Production.Rate(math.max(0, view.yieldPerHour - worker.yieldPerHour))
+		value.TextColor3 = Theme.textColors.strong
+	end
+
+	return { Layout = layout, ShowStorage = showStorage, ShowWorker = showWorker }
 end
 
 return table.freeze(Production)

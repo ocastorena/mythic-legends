@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Config = ReplicatedStorage.Shared.Configurations
+local Bases = require(Config.Bases)
 local Interactions = require(Config.ShrineInteractions)
 local Shrines = require(Config.Shrines)
 local MenuState = require(script.Parent.Parent.UI.State.MenuState)
@@ -13,14 +14,16 @@ local ModalState = require(script.Parent.Parent.UI.State.ModalState)
 
 local ShrinePrompt = {}
 
-function ShrinePrompt.Bind(owner: Trove.Trove): () -> string?
+function ShrinePrompt.Bind(owner: Trove.Trove): () -> (string?, string?)
 	local player = Players.LocalPlayer
 	local bases = workspace:WaitForChild("Runtime"):WaitForChild("Bases")
 	local bindings: { [Instance]: Trove.Trove } = {}
 	local selected: string? = nil
+	local selectedDefinition: string? = nil
 
 	local function close()
 		selected = nil
+		selectedDefinition = nil
 		MenuState.Close("Shrine")
 	end
 	local function bind(anchor: Instance)
@@ -54,15 +57,23 @@ function ShrinePrompt.Bind(owner: Trove.Trove): () -> string?
 		prompt.ClickablePrompt = true
 		prompt.MaxActivationDistance = Interactions.interactionDistanceStuds
 		local id: string? = nil
+		local definitionId: string? = nil
 		local function refresh()
 			local instanceId = slot:GetAttribute("ShrineInstanceId")
-			local active = slot:GetAttribute("ShrineDefinitionId") == "fire_shrine"
-				and type(instanceId) == "string"
-			if id and id == selected and (not active or id ~= instanceId) then
+			local key = slot:GetAttribute("ShrineDefinitionId")
+			definitionId = if type(key) == "string" then key else nil
+			local template = if definitionId then Bases.shrineTemplates[definitionId] else nil
+			local definition = if definitionId
+					and template
+					and template ~= ""
+				then Shrines[definitionId]
+				else nil
+			local nextId = if definition and type(instanceId) == "string" then instanceId else nil
+			if id and id == selected and (id ~= nextId or definitionId ~= selectedDefinition) then
 				close()
 			end
-			id = if active then instanceId :: string else nil
-			prompt.ObjectText = Shrines.fire_shrine.displayName
+			id = nextId
+			prompt.ObjectText = if definition then definition.displayName else ""
 			prompt.Enabled = id ~= nil and not ModalState.AnyOpen()
 		end
 		binding:Connect(slot:GetAttributeChangedSignal("ShrineInstanceId"), refresh)
@@ -77,6 +88,7 @@ function ShrinePrompt.Bind(owner: Trove.Trove): () -> string?
 		binding:Connect(prompt.Triggered, function()
 			if id and prompt.Enabled and not ModalState.AnyOpen() then
 				selected = id
+				selectedDefinition = definitionId
 				MenuState.Open("Shrine")
 			end
 		end)
@@ -99,7 +111,7 @@ function ShrinePrompt.Bind(owner: Trove.Trove): () -> string?
 		end
 	end
 	return function()
-		return selected
+		return selected, selectedDefinition
 	end
 end
 
