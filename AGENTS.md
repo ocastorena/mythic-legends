@@ -2,6 +2,7 @@
 
 ## Product context
 
+- Before designing or revising environments, read [Environment Art](docs/ENVIRONMENT_ART.md) and inspect the listed Sunwing references for the subject. Use the approved sanctuary interior for the player Base. Keep Studio prototypes and superseded concept studies out of the visual brief.
 - Read `docs/GDD.md` before changing gameplay, economy, progression, Arena, Shrine, crafting, inventory, or live-event systems.
 - Read `docs/UI_GUIDELINES.md` before changing application menus, category actions, or empty states.
 - Do not add excluded systems—eggs, summoning, gacha, Elemental Prism capture, or health-based combat—without explicit approval.

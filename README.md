@@ -9,6 +9,7 @@ shared Arena, assign them to elemental Shrines, and grow their roster and Base.
 | --- | --- |
 | [MVP plan](docs/MVP_PLAN.md) | Repo and Studio findings, recommended work order, and playtest milestones. |
 | [Game Design Document](docs/GDD.md) | Player experience, gameplay rules, launch/future scope, pacing goals, and gameplay acceptance criteria. |
+| [Environment Art](docs/ENVIRONMENT_ART.md) | Approved Sunwing style, reference images, materials, lighting, and environment review criteria. |
 | [Technical Design](docs/TECHNICAL_DESIGN.md) | Runtime architecture, networking, combat implementation, data schemas, persistence, UI code ownership, and implementation alignment. |
 | [Coding Conventions](docs/CONVENTIONS.md) | Project layout, Rojo hierarchy, naming, module organization, typing, cleanup, formatting, and logging. |
 | [UI Guidelines](docs/UI_GUIDELINES.md) | Menu behavior, visual conventions, accessibility, empty states, and player feedback. |
@@ -777,6 +778,22 @@ The ledger uses `workerIdsBySlot` with string slot keys instead of its former de
 earlier test-ledger shape was never persisted, so no player-data migration is needed. The atomic
 commands below now derive this view from canonical owned state and commit through the existing
 transaction and duplicate-request protection.
+
+### Stage 3 quick collection trial
+
+In the development place with `Workspace.Stage3Prototype`, start solo Play on a fresh
+Studio profile. Once spawned, run [StudioShrineCollection.lua](tools/StudioShrineCollection.lua)
+in the **Server** Command Bar. This moves the test character to the prototype entrance and
+sets up six temporary Shrines with five Materials each. Stop Play to clear the trial.
+The tool is outside both Rojo builds.
+
+- Tap **Collect** on the screen, press **F**, or press **RB/R1** at each basin. Check for
+  one receipt per Shrine, no menu, and five more of each Material in Inventory after the loop.
+- Where a management model is available (Fire, Water, Earth), hold **Manage Shrine**,
+  **E** or **X/Square** for one second. Releasing early should cancel. Double-tapping
+  Collect should neither begin a Manage hold nor give a second grant.
+- Open Inventory with **Y/Triangle** near a full Shrine. **RB/R1** should change tabs
+  without collecting anything. Close the menu and test touch again with a controller paired.
 
 ### Shrine menu playtest
 

@@ -15,9 +15,11 @@ collect Materials → craft Equipment, upgrade the Base, and evolve Mythlings. S
 is the main early Gold source; selling collected surplus Materials provides additional Gold.
 
 Design first for landscape mobile, with keyboard, mouse and gamepad controls at launch. The intended
-audience is family-friendly Roblox Kids/Select players. Use bright, readable, low-poly fantasy: a
-circular public Arena in a sky-island world with distinct elemental landmarks. Concept art guides
-the visual direction; it does not require every depicted creature or structure.
+audience is family-friendly Roblox Kids/Select players. Use bright, highly stylized low-poly
+fantasy with an octagonal public Arena in a sky-island world. Favor bold silhouettes, faceted
+forms, and clear blocks of color that read on a phone. Treat existing implementation art as
+rough drafts. Develop concepts from the design brief and gameplay needs, independent of the
+current models, palettes, and ornament.
 
 ## 2. Launch scope
 
@@ -185,6 +187,23 @@ from living religions.
 
 ### Visual language
 
+Use [Environment Art](ENVIRONMENT_ART.md) for the approved Sunwing visual direction, including
+the player Base, its open sanctuary interior, and the shared look of the sky islands.
+
+#### Architectural influences
+
+The six architectural influences for Mythic Legends are **Greek, Norse, Roman, Egyptian,
+Hindu, and Chinese** mythology and their associated architectural traditions. Blend them
+into one recognizable style across the Arena, its tunnels, the player Base, temple upgrades,
+the Shrine Bridge, and Shrine islands.
+
+Build the world around ancient ruins. Show their age through missing stone courses, broken
+columns, weathered metals, and patches of vegetation. Preserve clear routes through the ruins.
+Carry the same construction details through each Base upgrade. Each Shrine's landscape,
+materials, and effects express its element independently.
+
+#### Element palettes
+
 - Fire: orange/red, lava, embers.
 - Water: blue, ice, crystal, flowing water.
 - Earth: green, wood, stone, foliage.
@@ -324,6 +343,20 @@ settled; the choice of archetypes, such as a staff or hammer, their update order
 movesets remain open decisions.
 
 ## 6. Arena capture
+
+### Arena layout and arrival concept
+
+The Arena is an open-air, octagonal colosseum. Keep the eight spectator sections in tiered
+stands above the entrances, with fans cheering, clapping, and waving pennants. Frame the
+crowd with weathered stone arcades and leave the playing floor clear. Each Base connects
+to the Arena through an enclosed player tunnel spanning the gap between islands. The Shrine
+Bridge extends from the opposite side of the Base and serves the Shrine islands.
+
+Give wild Mythlings their own entrances that players can distinguish from the tunnels at a
+glance. Show each Mythling walking out onto the Arena floor and taking its place at its
+assigned spawn point. Keep these approaches clear of obstacles. The first concept places
+player tunnels at the middle of each side and Mythling entrances at the corners. Validate
+the walk distance and timing against the refill deadline below before implementing it.
 
 ### Server population and spawn availability
 
