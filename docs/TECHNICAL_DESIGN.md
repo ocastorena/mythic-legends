@@ -2323,6 +2323,18 @@ expansion, upgrade, or dismantle. An unlocked slot has a `Foundation`. Occupied 
 `ShrineInstanceId`, `ShrineDefinitionId`, and `ShrineLevel` for presentation and carry a
 `Shrine` clone when its template is available. Keep all six permanent anchors through changes.
 
+After the Base enters Workspace, `BaseService` uses `ShrineWorkerDisplay` to reconcile each
+Shrine's numbered worker models with the committed `workerIdsBySlot` assignments. Repeat after
+fresh assignment, removal, evolution or layout changes. Keep unchanged models and their Idle
+tracks alive. Destroying the Shrine removes its workers. No player-owned IDs are attached to
+the models, and neither placement nor animation affects accounting.
+
+`Configurations.ShrineWorkerPads` gives the ground pivots relative to each Shrine. Slot 1
+uses the authored pad. Higher levels add nonblocking perches to the shared mesh as slots
+unlock. Match the owned form and variant in the server templates. An evolution without
+its own visual binding reuses the most recent bound rig in that chain. Missing templates
+leave the assignment intact. The shared `MythlingAnimation` module owns track cleanup.
+
 ### Shrine request endpoints and world access
 
 `Network.Base` declares `GetShrine`, `AssignShrineWorker`, `RemoveShrineWorker`, `UpgradeShrine`,

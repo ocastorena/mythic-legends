@@ -26,6 +26,7 @@ local lifecycle = ServiceLifecycle.new("InventoryService")
 
 local InventoryService = {}
 local DataService: ServerTypes.DataApi
+local refreshShrineWorkers: ((Player) -> ())?
 local mythlingEvolution: MythlingEvolutionCommand.MythlingEvolutionCommand?
 local mythlingSale: MythlingSaleCommand.MythlingSaleCommand?
 local equipmentSale: EquipmentSaleCommand.EquipmentSaleCommand?
@@ -37,6 +38,8 @@ local sessionsByUserId: ServerTypes.InventorySessions = {}
 
 function InventoryService.Init(serviceContext: ServerTypes.Context)
 	DataService = serviceContext.Services.DataService
+	local bases = serviceContext.Services.BaseService
+	refreshShrineWorkers = bases and bases.RefreshShrineWorkers
 	mythlingEvolution = MythlingEvolutionCommand.new(DataService)
 	mythlingSale = MythlingSaleCommand.new(DataService)
 	equipmentSale = EquipmentSaleCommand.new(DataService)
@@ -70,6 +73,7 @@ function InventoryService.Stop()
 		return
 	end
 	InventoryRemotes.Stop()
+	refreshShrineWorkers = nil
 	mythlingEvolution = nil
 	mythlingSale = nil
 	equipmentSale = nil
@@ -93,7 +97,11 @@ function InventoryService.EvolveMythling(
 	then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	return evolution.Evolve(player, request)
+	local result = evolution.Evolve(player, request)
+	if result.ok and not result.replayed and refreshShrineWorkers then
+		refreshShrineWorkers(player)
+	end
+	return result
 end
 
 function InventoryService.SellMythling(

@@ -795,10 +795,13 @@ together. The floating droplet and waterfall effects belong only on the world mo
    select the catch and check its XP and projected Yield. Cancel and verify the slot stays
    empty. Repeat and confirm. With two copies of the same form, verify
    the selected copy starts work and disappears from the available list at every Shrine.
+   Close the menu. Verify the Mythling stands on the matching platform and idles without
+   blocking movement. Face the Shrine to check the left, right and upper slots in order.
 3. Tap away from the cards on the map. Check total Yield, storage and progress toward the
    next Material. Wait for server checkpoints and confirm progress and XP advance without
    losing selection. Select the occupied slot and choose **Unassign Mythling**. Check
    that work pauses and earned XP and output remain. Reassign the worker to resume production.
+   Check that only the selected worker disappears from the world and returns on reassignment.
 4. Tap the basin and verify the Inventory balance and room. With at least two Materials
    ready and room for both, open **Collect Materials**, enter 1 and cancel.
    Reopen and collect 1. Verify the confirmation, remaining storage and Inventory gain. Repeat with

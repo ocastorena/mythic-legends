@@ -23,6 +23,7 @@ local BaseView = require(script.BaseView)
 local ShrineView = require(script.ShrineView)
 local ShrineAccess = require(script.ShrineAccess)
 local ShrinePlacement = require(script.ShrinePlacement)
+local ShrineWorkerDisplay = require(script.ShrineWorkerDisplay)
 local WorldAccessUtil = require(script.WorldAccessUtil)
 local ShrineConstruction = require(script.ShrineConstruction)
 local BaseExpansionPurchase = require(script.BaseExpansionPurchase)
@@ -217,14 +218,36 @@ function BaseService.CheckCraftingAccess(
 	)
 end
 
--- Replayed receipts must never redraw a past purchase over the current Base.
-local function refreshBase(player: Player, result: Types.TransactionResult): Types.TransactionResult
+local function refreshDisplay(player: Player, layoutChanged: boolean)
+	local base = getPlayerBase(player)
+	if not base or base.Parent ~= basesFolder then
+		return
+	end
+	local data = DataService.GetLoadedData(player)
+	if not data then
+		return
+	end
+	if layoutChanged and not BaseRuntime.RefreshCapacity(base, data.base, getShrineAssets()) then
+		return
+	end
+	ShrineWorkerDisplay.Refresh(base, data, serviceContext.Instances.MythlingAssets)
+end
+
+-- Inventory can evolve an assigned Mythling without changing its slot.
+function BaseService.RefreshShrineWorkers(player: Player)
+	if available(player) then
+		refreshDisplay(player, false)
+	end
+end
+
+-- Replayed receipts must never redraw a past purchase or assignment.
+local function refreshBase(
+	player: Player,
+	result: Types.TransactionResult,
+	change: "Layout" | "Workers"
+): Types.TransactionResult
 	if result.ok and not result.replayed then
-		local base = getPlayerBase(player)
-		local data = DataService.GetLoadedData(player)
-		if base and base.Parent == basesFolder and data then
-			BaseRuntime.RefreshCapacity(base, data.base, getShrineAssets())
-		end
+		refreshDisplay(player, change == "Layout")
 	end
 	return result
 end
@@ -237,7 +260,7 @@ function BaseService.BuildShrine(
 	if not construction or not available(player) then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	return refreshBase(player, construction.Build(player, request))
+	return refreshBase(player, construction.Build(player, request), "Layout")
 end
 
 function BaseService.ExpandBase(
@@ -254,7 +277,7 @@ function BaseService.ExpandBase(
 	then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	return refreshBase(player, expansion.Expand(player, request))
+	return refreshBase(player, expansion.Expand(player, request), "Layout")
 end
 
 local function getShrineWorkers(player: Player): ShrineWorkers.ShrineWorkers?
@@ -278,7 +301,7 @@ function BaseService.AssignShrineWorker(
 	if not workers then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	return workers.Assign(player, request)
+	return refreshBase(player, workers.Assign(player, request), "Workers")
 end
 
 function BaseService.RemoveShrineWorker(
@@ -289,7 +312,7 @@ function BaseService.RemoveShrineWorker(
 	if not workers then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	return workers.Remove(player, request)
+	return refreshBase(player, workers.Remove(player, request), "Workers")
 end
 
 function BaseService.UpgradeShrine(
@@ -306,7 +329,7 @@ function BaseService.UpgradeShrine(
 	then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	return refreshBase(player, purchase.Upgrade(player, request))
+	return refreshBase(player, purchase.Upgrade(player, request), "Layout")
 end
 
 function BaseService.DismantleShrine(
@@ -323,7 +346,7 @@ function BaseService.DismantleShrine(
 	then
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
-	return refreshBase(player, removal.Dismantle(player, request))
+	return refreshBase(player, removal.Dismantle(player, request), "Layout")
 end
 
 local function bindCharacterSpawn(
@@ -406,6 +429,10 @@ local function handlePlayerAdded(player: Player, isCurrent: () -> boolean)
 	end
 
 	bindCharacterSpawn(player, base, playerTrove, isCurrent)
+	if result and base.Parent == basesFolder then
+		-- Animator playback requires the restored Base to be in Workspace.
+		ShrineWorkerDisplay.Refresh(base, data, serviceContext.Instances.MythlingAssets)
+	end
 end
 
 local function handlePlayerRemoving(player: Player)

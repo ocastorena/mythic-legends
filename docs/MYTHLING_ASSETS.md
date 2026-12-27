@@ -1393,6 +1393,19 @@ and rising stars. The capture effect stays gold. No new asset IDs or rig changes
 A Studio client verified the Happy animation ID and effect cleanup across 18
 replacement spawns, including six simultaneous replacements.
 
+## Shrine worker placement
+
+Studio checks against place version 4035 used the existing Sparcub and Plipole rigs,
+regular surfaces and six-second Idle loops. On a temporary Studio profile, assigning
+each through its Shrine request placed it on the raised left platform. Removing it
+cleared its model. Evolving an assigned Sparcub retained its display and one playing
+Idle track while the owned form advanced to `mythling_0002`.
+
+A separate three-worker test on both Shrine meshes verified ground pivots, idle playback
+and the extra perches. [ShrineWorkerPads](../src/ReplicatedStorage/Shared/Configurations/ShrineWorkerPads.lua)
+owns the offsets. Evolved forms reuse their last bound ancestor until their own rig is
+available. No new art, animation uploads, template edits or place publication.
+
 ## Updating this registry
 
 For each new binding, update the roster row and add a per-form record using the fields above.

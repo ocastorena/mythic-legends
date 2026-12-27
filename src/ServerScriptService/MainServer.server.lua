@@ -105,6 +105,7 @@ local services: ServerTypes.Services = {
 		GetShrine = BaseService.GetShrine,
 		CheckCraftingAccess = BaseService.CheckCraftingAccess,
 		CheckShrineAccess = BaseService.CheckShrineAccess,
+		RefreshShrineWorkers = BaseService.RefreshShrineWorkers,
 		ExpandBase = BaseService.ExpandBase,
 		BuildShrine = BaseService.BuildShrine,
 		UpgradeShrine = BaseService.UpgradeShrine,

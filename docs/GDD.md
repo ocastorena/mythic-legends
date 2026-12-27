@@ -709,6 +709,9 @@ shorten recovery. Arena entry and Equipment changes preserve action limits.
   the current worker before assigning a different Mythling to an occupied slot.
 - Assigned Mythlings supply Yield from their current form and level. The Shrine determines the
   Material produced.
+- Each assigned Mythling stands on its matching platform in the world and plays its idle
+  animation. The first platform is on the left when facing the Shrine, the second on the
+  right and the third above the basin. Unassigning clears only that platform.
 - Players may build duplicate-element Shrines within Base build capacity.
 - The Shrine's Proximity Prompt opens assignment, removal, collection, upgrading, and dismantling
   actions.

@@ -62,6 +62,7 @@ export type BaseApi = {
 	GetShrine: (Player, SharedTypes.GetShrineRequest) -> SharedTypes.ShrineViewResult,
 	CheckCraftingAccess: (Player, SharedTypes.BaseRecord, string?) -> string?,
 	CheckShrineAccess: (Player, SharedTypes.BaseRecord, string) -> string?,
+	RefreshShrineWorkers: (Player) -> (),
 	ExpandBase: (Player, SharedTypes.ExpandBaseRequest) -> SharedTypes.TransactionResult,
 	BuildShrine: (Player, SharedTypes.BuildShrineRequest) -> SharedTypes.TransactionResult,
 	UpgradeShrine: (Player, SharedTypes.UpgradeShrineRequest) -> SharedTypes.TransactionResult,
