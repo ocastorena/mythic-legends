@@ -1,6 +1,6 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Locations
--- Number rows from the bridge to the rear of the island, left to right.
+-- Number pairs from the temple out along the Shrine Bridge, left to right.
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,15 +16,7 @@ local ShrinePreview = require(script.Parent.Parent.ShrinePreview)
 local IslandMap = require(script.Parent.IslandMap)
 
 local Locations = {}
-local NAMES = { "Front left", "Front right", "Left side", "Right side", "Rear left", "Rear right" }
-local POSITIONS = {
-	Vector2.new(0.26, 0.78),
-	Vector2.new(0.74, 0.78),
-	Vector2.new(0.15, 0.46),
-	Vector2.new(0.85, 0.46),
-	Vector2.new(0.26, 0.17),
-	Vector2.new(0.74, 0.17),
-}
+local NAMES = { "Near left", "Near right", "Middle left", "Middle right", "Far left", "Far right" }
 
 function Locations.Name(id: number): string
 	return NAMES[id] or `Slot {id}`
@@ -126,7 +118,7 @@ function Locations.Bind(
 	preferred: number?,
 	selectSlot: (number) -> ()
 ): (number?) -> ()
-	IslandMap(parent)
+	local positions = IslandMap(parent)
 	local occupied: { [number]: Shared.BaseShrineView } = {}
 	for _, shrine in view.shrines do
 		occupied[shrine.buildSlotId] = shrine
@@ -156,6 +148,7 @@ function Locations.Bind(
 	for id = 1, view.status.maxShrineSlots do
 		local locked = id > view.status.unlockedShrineSlots
 		local card = makeCard(parent, id, occupied[id], locked, id == unlock)
+		card.Position = positions[id]
 		cards[id] = card
 		if not card.Selectable then
 			continue
@@ -191,17 +184,6 @@ function Locations.Bind(
 				else tab
 		end
 	end
-	local function layout()
-		-- On narrow screens bring the flanking slots inward to leave their focus rings clear.
-		local narrow = parent.AbsoluteSize.X < 185
-		for id, card in cards do
-			local point = POSITIONS[id]
-			local x = if narrow then (if id % 2 == 1 then 0.25 else 0.75) else point.X
-			card.Position = UDim2.fromScale(x, point.Y)
-		end
-	end
-	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
-	layout()
 	choose(preferred)
 	return choose
 end

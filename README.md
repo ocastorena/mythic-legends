@@ -511,6 +511,15 @@ After syncing source and starting a fresh play session, inspect the player's run
 `PB_CraftingStation_Root` should have `OwnerId`, `StationInstanceId`, and
 `StationDefinitionId = basic_crafting_station`. Reset should retain that identity. Check that
 the Base contains six `ShrineSlots` markers and no `Stands` folder or legacy prompts.
+
+Check the [Sunwing layout](docs/TECHNICAL_DESIGN.md#base-placement) on join and reset.
+You should spawn on the temple's front-left compass, facing the raised Base Altar. Check that
+its prompt appears only as you approach.
+Walk through all four entrances. From the covered Arena approach, check the Crafting Station
+on the left of the octagonal main island. Follow the center aisle through the rear door to the
+Shrine Bridge. Walk each branch onto its octagonal island without jumping. Compare the three
+pairs with the map, starting with slots 1 and 2 nearest the temple.
+
 Hold **Manage Base**, **Manage Shrine** or **Craft** for one second at the corresponding
 interaction point. Releasing early should leave the menu closed.
 Automated tests cover schema additions, identity reuse
@@ -552,7 +561,7 @@ Use the [authored Base and Fire, Water and Earth Shrine templates](docs/TECHNICA
 in the development place. Run the verification commands above, then playtest on a disposable
 profile with a second player.
 
-1. Open **Manage Base** at your central altar. Check that the panel matches Inventory and Shop,
+1. Open **Manage Base** at your Base Altar. Check that the panel matches Inventory and Shop,
    locks movement and denies the other player access. Verify the map shows two open slots and
    four locked ones. Only slot 3 is available to unlock.
 2. Select slot 2 while slot 1 is empty. Check that only **Slot 2** and **Build Shrine** appear
@@ -562,7 +571,8 @@ profile with a second player.
 3. Open Shop, select the Fire Material, review ten units for 100 Gold and cancel. Verify that
    nothing changed. Confirm the purchase once and check Inventory, Gold and personal stock.
    Return to slot 2, confirm the build and verify a single ten-Material debit with no Gold
-   charge. Check one model on the right as seen from the bridge and the same slot on rejoin.
+   charge. Walk out the rear door and check for one Fire Shrine on the first island to the
+   right. Verify its matching biome where available. Rejoin and check the same slot.
 4. Select slot 3 and review its Gold cost. Cancel, then test with enough Gold and no Materials.
    Confirm the unlock and check that the new empty slot is selected, the Fire Shrine stays in
    slot 2 and only slot 4 becomes eligible. Continue to six and verify there is no further offer.
@@ -570,6 +580,7 @@ profile with a second player.
    Yield and lore. Assign a worker at the Shrine. At the altar, cancel **Dismantle Shrine**,
    test the stored-output block, collect at the Shrine, then confirm removal. Verify the worker
    returns with its XP, the slot stays open and no building Materials are refunded.
+   The island should remain in place with its Shrine and biome removed.
 6. Repeat on a landscape phone and controller. A/Cross moves from a slot to its action.
    Activate again to open a modal. Back out one layer at a time with B/Circle. Check range
    loss, stale selections and rapid double presses for unintended charges or removal.
@@ -781,10 +792,12 @@ transaction and duplicate-request protection.
 
 ### Stage 3 quick collection trial
 
-In the development place with `Workspace.Stage3Prototype`, start solo Play on a fresh
-Studio profile. Once spawned, run [StudioShrineCollection.lua](tools/StudioShrineCollection.lua)
-in the **Server** Command Bar. This moves the test character to the prototype entrance and
-sets up six temporary Shrines with five Materials each. Stop Play to clear the trial.
+This separate trial requires `Workspace.Stage3Prototype` with
+`PrototypeId = ML-ShrineBridge-Review-01`. Use the [Base checks](#base-foundation-review)
+above to test the assigned Sunwing Base. For the trial, start solo Play on a fresh Studio
+profile. Once spawned, run [StudioShrineCollection.lua](tools/StudioShrineCollection.lua)
+in the **Server** Command Bar. This moves the character and runtime slot markers to the
+prototype and sets up six temporary Shrines with five Materials each. Stop Play to clear the trial.
 The tool is outside both Rojo builds.
 
 - Tap **Collect** on the screen, press **F**, or press **RB/R1** at each basin. Check for
@@ -862,7 +875,7 @@ or world checks. They forward the original request and domain result without che
 in the adapter.
 
 A **Manage Base** dismantle with `expectedBuildSlotId` requires
-[central altar access](#base-request-and-proximity-review) and a matching saved slot.
+[Base Altar access](#base-request-and-proximity-review) and a matching saved slot.
 Every other request here uses the saved Shrine's `buildSlotId` to select the permanent anchor
 `ShrineSlots` Folder → anchored `SlotN` BasePart → direct `ShrinePromptAttachment` Attachment.
 Each named child must be unique. All six slots and elemental Shrine types are supported independently

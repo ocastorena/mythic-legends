@@ -188,6 +188,23 @@ local function getSlot(base: Model, id: number): BasePart
 	return slot
 end
 
+local function addBiomes(assets: Folder): Folder
+	local biomes = Instance.new("Folder")
+	biomes.Name = "Biomes"
+	biomes.Parent = assets
+	for _, id in { "fire_shrine", "water_shrine" } do
+		local model = Instance.new("Model")
+		model.Name = id
+		model.Parent = biomes
+		local scenery = Instance.new("Part")
+		scenery.Name = id
+		scenery.Anchored = true
+		scenery.CanCollide = false
+		scenery.Parent = model
+	end
+	return biomes
+end
+
 local function getStation(base: Model): Model
 	local station = base:FindFirstChild(STATION_MODEL_NAME)
 	assert(station and station:IsA("Model"), "Expected the spawned Crafting Station model")
@@ -377,6 +394,69 @@ describe("BaseRuntime", function()
 			expect(base:GetAttribute("UnlockedShrineSlots")).toBe(6)
 		end
 	)
+
+	it("aligns each biome with its island and replaces only the changed slot", function()
+		local fixture = createFixture("Model")
+		addBiomes(fixture.shrineAssets)
+		local slots: Slots = {}
+		local record = savedBase()
+		local shrines: { [string]: Types.ShrineRecord } = {
+			a = { id = "a", shrineId = "fire_shrine", buildSlotId = 1, level = 1 },
+			b = { id = "b", shrineId = "fire_shrine", buildSlotId = 2, level = 1 },
+		}
+		record.shrines = shrines
+		expect((spawn(fakePlayer(42), slots, fixture, record))).toBe(true)
+		local base = slots[1].base
+		local first, second = getSlot(base, 1), getSlot(base, 2)
+		local fire = first:FindFirstChild("Biome")
+		assert(fire and fire:IsA("Model"), "Expected Fire scenery on the first island")
+		local other = assert(second:FindFirstChild("Biome"))
+		expect(fire:FindFirstChild("fire_shrine")).never.toBeNil()
+		expect(other).never.toBe(fire)
+		local offset = first.CFrame:ToObjectSpace(fire:GetPivot())
+		expect(offset.Position.Magnitude < 0.001).toBe(true)
+		expect(offset.LookVector.Z < -0.999).toBe(true)
+		expect(offset.UpVector.Y > 0.999).toBe(true)
+
+		shrines.a = nil
+		shrines.c = { id = "c", shrineId = "water_shrine", buildSlotId = 1, level = 1 }
+		shrines.b.level = 2
+		expect(BaseRuntime.RefreshCapacity(base, record, fixture.shrineAssets)).toBe(true)
+		local water = assert(first:FindFirstChild("Biome"))
+		expect(water:FindFirstChild("water_shrine")).never.toBeNil()
+		expect(fire.Parent).toBeNil()
+		expect(second:FindFirstChild("Biome")).toBe(other)
+
+		shrines.c = nil
+		expect(BaseRuntime.RefreshCapacity(base, record, fixture.shrineAssets)).toBe(true)
+		expect(water.Parent).toBeNil()
+		expect(first:FindFirstChild("Biome")).toBeNil()
+		expect(first:FindFirstChild("Foundation")).never.toBeNil()
+		expect(second:FindFirstChild("Biome")).toBe(other)
+	end)
+
+	it("ignores unusable biome art and can add it later without restarting the Shrine", function()
+		local fixture = createFixture("Model")
+		local biomes = addBiomes(fixture.shrineAssets)
+		local id = "fire_shrine"
+		local model = assert(biomes:FindFirstChild(id))
+		local part = assert(model:FindFirstChildWhichIsA("BasePart"))
+		part.Anchored = false
+		expect(ShrinePlacement.CanBuild(fixture.template, fixture.shrineAssets, id, 1)).toBe(true)
+		local slots: Slots = {}
+		local record = savedBase()
+		record.shrines = { a = { id = "a", shrineId = id, buildSlotId = 1, level = 1 } }
+		expect((spawn(fakePlayer(42), slots, fixture, record))).toBe(true)
+		local base = slots[1].base
+		local first = getSlot(base, 1)
+		local shrine = assert(first:FindFirstChild("Shrine"))
+		expect(first:FindFirstChild("Biome")).toBeNil()
+		part.Anchored = true
+		expect(BaseRuntime.RefreshCapacity(base, record, fixture.shrineAssets)).toBe(true)
+		expect(first:FindFirstChild("Biome")).never.toBeNil()
+		expect(first:FindFirstChild("Shrine")).toBe(shrine)
+		expect(getSlot(base, 2):FindFirstChild("Biome")).toBeNil()
+	end)
 
 	it("restores Water, Fire and Earth and keeps other Shrines when Fire is dismantled", function()
 		local fixture = createFixture("Model")

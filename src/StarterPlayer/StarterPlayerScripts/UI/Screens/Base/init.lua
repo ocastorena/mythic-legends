@@ -19,8 +19,8 @@ local ManagementPanel = require(script.Parent.ManagementPanel)
 local Page = require(script.Page)
 
 local ERRORS: { [string]: string } = {
-	OutOfRange = "Move closer to your Main Shrine.",
-	CharacterUnavailable = "Return to your Main Shrine.",
+	OutOfRange = "Move closer to your Base Altar.",
+	CharacterUnavailable = "Return to your Base Altar.",
 	BuildSlotOccupied = "That slot is occupied. Choose another slot.",
 	BuildSlotLocked = "Select the next locked slot to unlock it.",
 	BaseFull = "No empty Shrine slots.",

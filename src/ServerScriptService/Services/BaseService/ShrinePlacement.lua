@@ -10,8 +10,7 @@ local WorldAccessUtil = require(script.Parent.WorldAccessUtil)
 
 local ShrinePlacement = {}
 
-local function getTemplate(assets: Folder?, shrineId: string): Model?
-	local name = Bases.shrineTemplates[shrineId]
+local function getTemplate(assets: Folder?, name: string?): Model?
 	if not assets or not name then
 		return nil
 	end
@@ -39,7 +38,7 @@ function ShrinePlacement.CanBuild(
 	slotId: number
 ): boolean
 	return WorldAccessUtil.ResolveShrineSlot(base, slotId) ~= nil
-		and getTemplate(assets, shrineId) ~= nil
+		and getTemplate(assets, Bases.shrineTemplates[shrineId]) ~= nil
 end
 
 local function addFoundation(slot: BasePart)
@@ -60,29 +59,61 @@ local function addFoundation(slot: BasePart)
 	stone.Parent = slot
 end
 
-local function updateSlot(slot: BasePart, shrine: Types.ShrineRecord?, assets: Folder?)
+local function placeModel(
+	slot: BasePart,
+	name: string,
+	assets: Folder?,
+	templateName: string?,
+	pivot: CFrame
+)
+	if slot:FindFirstChild(name) then
+		return
+	end
+	local template = getTemplate(assets, templateName)
+	if template then
+		local clone = template:Clone()
+		clone.Name = name
+		clone:PivotTo(pivot)
+		clone.Parent = slot
+	end
+end
+
+local function updateSlot(
+	slot: BasePart,
+	shrine: Types.ShrineRecord?,
+	assets: Folder?,
+	biomes: Folder?
+)
 	local id = if shrine then shrine.id else nil
 	local definition = if shrine then shrine.shrineId else nil
-	local visual = slot:FindFirstChild("Shrine")
 	-- Keep unaffected clones and their running effects alive across purchases and upgrades.
-	if visual and (not shrine or slot:GetAttribute("ShrineInstanceId") ~= id) then
-		visual:Destroy()
-		visual = nil
+	if
+		not shrine
+		or slot:GetAttribute("ShrineInstanceId") ~= id
+		or slot:GetAttribute("ShrineDefinitionId") ~= definition
+	then
+		for _, name in { "Shrine", "Biome" } do
+			local visual = slot:FindFirstChild(name)
+			if visual then
+				visual:Destroy()
+			end
+		end
 	end
 	slot:SetAttribute("ShrineInstanceId", id)
 	slot:SetAttribute("ShrineDefinitionId", definition)
 	slot:SetAttribute("ShrineLevel", if shrine then shrine.level else nil)
-	if not shrine or visual then
+	if not shrine then
 		return
 	end
-	-- Older saves retain occupied slots even when the corresponding art isn't installed yet.
-	local template = getTemplate(assets, shrine.shrineId)
-	if template then
-		local clone = template:Clone()
-		clone.Name = "Shrine"
-		clone:PivotTo(slot.CFrame * CFrame.new(0, Bases.foundationHeightStuds, 0))
-		clone.Parent = slot
-	end
+	-- Only the Shrine sits atop the foundation. Optional scenery hugs the island deck.
+	placeModel(
+		slot,
+		"Shrine",
+		assets,
+		Bases.shrineTemplates[shrine.shrineId],
+		slot.CFrame * CFrame.new(0, Bases.foundationHeightStuds, 0)
+	)
+	placeModel(slot, "Biome", biomes, shrine.shrineId, slot.CFrame)
 end
 
 function ShrinePlacement.Refresh(
@@ -95,6 +126,8 @@ function ShrinePlacement.Refresh(
 	for _, shrine in record.shrines or {} do
 		occupied[shrine.buildSlotId] = shrine
 	end
+	local folder = assets and WorldAccessUtil.FindUniqueChild(assets, "Biomes")
+	local biomes = if folder and folder:IsA("Folder") then folder else nil
 	-- Unlocking is permanent. Locked markers stay invisible until their expansion is purchased.
 	for slotId = 1, status.unlockedShrineSlots do
 		local slot = WorldAccessUtil.ResolveShrineSlot(base, slotId)
@@ -102,7 +135,7 @@ function ShrinePlacement.Refresh(
 			if not slot:FindFirstChild("Foundation") then
 				addFoundation(slot)
 			end
-			updateSlot(slot, occupied[slotId], assets)
+			updateSlot(slot, occupied[slotId], assets, biomes)
 		end
 	end
 end

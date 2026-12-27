@@ -780,10 +780,19 @@ Inventory. Shrine upgrades use Gold plus that Shrine's matching normal Material.
 expansion costs **Gold only** and permanently unlocks the next slot, up to **six unlocked slots
 in the MVP**. Unlocked slots persist through Shrine dismantling, character reset and reconnect.
 
-The central altar's **Manage Base** prompt lets the owner build or dismantle Shrines and expand
-the Base. The island map places six numbered slots around the temple.
-Facing the altar from the Arena bridge, slots 1 and 2 are the front pair, 3 and 4 flank the
-temple, and 5 and 6 are the rear pair. Each pair runs left to right. The altar uses no build slot.
+The [Sunwing temple](ENVIRONMENT_ART.md#player-base) stands on an octagonal island. Players
+approaching from the Arena tunnel pass the outdoor Crafting Station on the left. Inside,
+players spawn on the front-left compass facing the raised Base Altar at the rear left. Its
+**Manage Base** prompt lets the owner build or dismantle Shrines and expand the Base.
+The altar uses no build slot.
+
+The front and rear doors connect the courtyard to the Shrine Bridge. Keep both side entrances
+clear for future use. Each Shrine slot occupies its own octagonal island, with its stairs
+in line with a branch of the bridge. On the map and in the world, read each pair from left
+to right while facing away from the temple along the bridge. Slots 1 and 2 are nearest the
+temple, 3 and 4 are in the middle, and 5 and 6 are farthest. Each island's biome follows
+the element of the Shrine built there.
+
 Players may build one Shrine per element or choose duplicates. Select an empty unlocked slot,
 choose an element in **Build Shrine**, review the owned and required Materials, and confirm.
 Insufficient Materials disable confirmation. A stale selection spends nothing and never moves

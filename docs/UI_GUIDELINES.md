@@ -61,14 +61,15 @@ unless a feature-specific design explicitly overrides these conventions.
   and it continues to use one Equipment slot. Keep future storage features out of launch menus.
 - The Crafting Station uses **Weapons** and **Consumables** tabs with a shared queue and Inbox.
   Recipe discovery lives in each tab's grid. Keep the Inventory tabs unchanged.
-- The central altar opens **Manage Base** for the owner. Match Inventory's panel, typography,
+- The Base Altar opens **Manage Base** for the owner. Match Inventory's panel, typography,
   selection feedback and actions. Use a single **Shrines** tab with an island map on the left,
   selected slot details on the right and one primary action at the bottom. Omit the secondary
   dropdown, Gold pill, map title and built count.
-- Place six numbered cards around the central Base drawing in their
-  [world positions](GDD.md#shrine-rules). Leave the drawing free of a Main Shrine marker,
-  labels and bridge arrow. Initially two slots are open. Mark locked cards with a padlock
-  and occupied ones with their Shrine.
+- Draw the temple at the bottom of the map with the Shrine Bridge running upward. Center six
+  numbered cards on their octagonal islands in [world order](GDD.md#shrine-rules). Read each
+  pair left to right, from near (1–2) through middle (3–4) to far (5–6). Omit extra labels,
+  altar markers and bridge arrows. Initially two slots are open. Mark locked cards with a
+  padlock and occupied ones with their Shrine.
 - Empty cards read **Slot 1**, **Slot 2** and so on, without a placeholder image. Center only
   the selected slot name above **Build Shrine** in the details column.
 - **Build Shrine** opens a modal with no location subtitle. Group the six gems under

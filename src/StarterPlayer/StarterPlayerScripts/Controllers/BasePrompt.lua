@@ -32,7 +32,7 @@ function BasePrompt.Bind(owner: Trove.Trove)
 		local prompt = binding:Add(Instance.new("ProximityPrompt"))
 		prompt.Name = "ManageBase"
 		prompt.ActionText = "Manage Base"
-		prompt.ObjectText = "Main Shrine"
+		prompt.ObjectText = "Base Altar"
 		prompt.MaxActivationDistance = Bases.interactionDistanceStuds
 		prompt.RequiresLineOfSight = false
 		prompt.HoldDuration = Bases.menuPromptHoldSeconds

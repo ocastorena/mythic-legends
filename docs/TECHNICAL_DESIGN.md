@@ -1990,7 +1990,7 @@ already-loaded profile. The strict request contains `requestId`, `expectedRevisi
 `<expectedRevision>:<unique token>` request unchanged. The `Base.DismantleShrine` receipt binds
 instance, level and, when present, slot. Omitting the slot preserves existing signatures.
 
-- **Manage Base** sends the selected slot. Require the central altar access guard and match the
+- **Manage Base** sends the selected slot. Require the Base Altar access guard and match the
   server-owned instance, level and slot. A stale slot returns `BuildSlotChanged`.
 - Individual Shrine requests omit the slot. Require access at the saved Shrine and reject assigned
   workers with `ShrineOccupied`. Neither path falls back to the other prompt.
@@ -2266,7 +2266,7 @@ The five Base-owned Shrine routes below share the same bucket as these three Bas
 Departures clear the player's bucket. Stop clears all eight Base handlers and limiter state.
 Retained callbacks reject after Stop.
 
-Production injects the central altar guard into BaseView, ShrineConstruction, BaseExpansionPurchase
+Production injects the Base Altar guard into BaseView, ShrineConstruction, BaseExpansionPurchase
 and ShrineRemoval. The altar dismantle path always requires this guard. `BaseAccess`
 validates saved Base state, resolves the caller's unique server-owned slot, and requires its Base
 model to remain directly under the runtime Bases folder in Workspace. `Configurations.Bases`
@@ -2292,19 +2292,36 @@ profile reread. Automatic work never depends on proximity.
 
 ### Base placement
 
-Each assigned island receives a clone of `ServerStorage.ServerAssets.Bases.BaseLevel1` facing
-the Arena. Preserve the following Studio assets when syncing.
+Each island model in `Workspace.World.BaseIslands` (`BaseIsland0` through `BaseIsland7`)
+includes the octagonal main platform, rear Shrine Bridge and six neutral octagonal Shrine
+platforms. On assignment, `BaseRuntime` clones `ServerStorage.ServerAssets.Bases.BaseLevel1`
+for the player. This template contains the temple, terraces, furnishings and interaction points.
+Placement uses the center of the main platform's `Collision.Grass`, adds `PlacementBottomOffset`
+to the top surface and faces the front entrance toward the Arena. Preserve these Studio bindings
+when syncing.
 
-- Attach `BasePromptAttachment` to the bridge-facing edge of `Collision.CentralAltar` in the Base
-  template. The owner's client creates the **Manage Base** prompt on this attachment. Keep
-  `NameSign` for the player's display name.
-- Remove the old `Stands` folder and its prompts from any earlier template. Place six anchored
-  parts named `Slot1` through `Slot6` in the template's `ShrineSlots` Folder.
-  Position each at grass height with local −Z toward the altar, following the
-  [slot order](GDD.md#shrine-rules). Local (X, Z) offsets in studs from the Base pivot are
-  (38, −38), (−38, −38), (56, 0), (−56, 0), (38, 38), and (−38, 38) respectively.
-  Y is the negated `PlacementBottomOffset`. Add a direct `ShrinePromptAttachment` to each for
-  access from the front of a built Shrine.
+The current placeholder uses the full Sunwing temple and all three island pairs at every
+capacity. The saved unlock count still controls which foundations and build actions appear.
+Keep the six slot IDs stable when adding stage-specific models.
+
+Each `World.Bridges.Bridge0` through `Bridge7` is a covered tunnel. The deck and rails are in
+the tunnel's `Collision` model. Island boundaries and walkway guards travel with the islands.
+The previous template, islands, bridges and corresponding invisible walls are archived
+together in `ServerStorage.Authoring.PreSunwingBases`. Restoring just the old walls would
+block the new routes.
+
+- Keep `Spawn` on the front-left compass facing the raised rear-left Base Altar. Attach
+  `BasePromptAttachment` to `Collision.CentralAltar` within reach of the standing area in
+  front of the altar. The owner's client creates **Manage Base** here.
+- Keep `NameSign/SurfaceGui/Name` for the player's display name and the permanent
+  `PB_CraftingStation_Root` in the front-left courtyard.
+- Keep six anchored parts named `Slot1` through `Slot6` in the template's `ShrineSlots` Folder.
+  Place each at the surface of its own octagonal island along the rear Shrine Bridge in
+  [slot order](GDD.md#shrine-rules). Point local −Z down the island's stairs toward the
+  bridge. Place a direct `ShrinePromptAttachment` on each marker within reach of the landing.
+- Name optional biome models in `ServerStorage.ServerAssets.Shrines.Biomes` by `shrineId`,
+  such as `fire_shrine`. Place the matching model at each built slot and remove it on
+  dismantle. The underlying island stays in place.
 - Keep `FireShrineLevel1`, `WaterShrineLevel1` and `EarthShrineLevel1` under
   `ServerStorage.ServerAssets.Shrines` with a bottom-center pivot and local −Z front.
   `Configurations.Bases.shrineTemplates` maps `fire_shrine`, `water_shrine` and
@@ -2357,7 +2374,7 @@ or `RateLimited` with revision zero. Stop clears the new handlers and limiter st
 forget the player's buckets and retained callbacks reject after Stop.
 
 A `DismantleShrine` request with `expectedBuildSlotId` uses the
-[central altar](#base-request-endpoints-and-world-access) and verifies that slot against the
+[Base Altar](#base-request-endpoints-and-world-access) and verifies that slot against the
 selected instance. All other Shrine interactions use the saved Shrine binding below.
 
 `BaseService.CheckShrineAccess` and private `ShrineAccess` resolve the selected owned Shrine from
@@ -2390,7 +2407,7 @@ refreshes Base capacity attributes from committed state; replay skips that refre
 
 Automatic Ready/Checkpoint/Release production, server settlement, and started Crafting Jobs never
 require proximity. The [Shrine menu](#shrine-menu) opens at its own slot, independently
-of **Manage Base** at the central altar.
+of **Manage Base** at the Base Altar.
 Disposable tests cover routes, ordering, rollback/replay,
 saved-slot resolution, range, and cleanup, not positive connected-player dispatch or durable saves.
 
@@ -3850,7 +3867,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | --- | --- | --- |
 | Player document | [PlayerDataTemplate](../src/ServerStorage/Databases/PlayerDataTemplate.lua) uses schema 7 with initial Gold, Inventory upgrades, transactions, crafting reservations, and Base ownership; recurring Equipment/loadout defaults are empty. [ProfileSchema](../src/ServerScriptService/Services/DataService/ProfileSchema.lua) stages one-time protected starter grants only for clearly untouched initialization state, preserves established/ambiguous data and chosen empty slots, and retains the existing v4–v6 layout/accounting upgrades. New Crafting Jobs add versioned receipts without reconstructing legacy payment history. | Add remaining atomic feature mutations and replace prototype form consumers separately. Schema preparation awards no work and does not prove durable persistence. The deliberate fresh namespace is not permission to reset subsequent progress, regrant missing items, or invent job payments. |
 | Base foundation | [BaseState](../src/ServerScriptService/Shared/BaseState.lua) derives two initial Shrine-only slots and four configurable one-slot expansions from purchased state. Load initializes one free, unique Station identity; [BaseRuntime](../src/ServerScriptService/Services/BaseService/BaseRuntime.lua) binds it to the existing authored `PB_CraftingStation_Root` model. `base.status`, allowlisted `base.shrines`, and world attributes expose presentation state, not purchase authority; crafting validates the saved Station identity. | Preserve archived stand assignments and earned work during future migrations. |
-| Base expansion and build offers | `BaseService.GetBase` uses private [BaseView](../src/ServerScriptService/Services/BaseService/BaseView.lua) to return detached capacity, owned Shrine summaries, six build offers, and the next expansion quote or explicit maximum state. [BaseRequests](../src/ServerScriptService/Services/BaseService/BaseRequests.lua) admits GetBase/BuildShrine/ExpandBase; [BaseAccess](../src/ServerScriptService/Services/BaseService/BaseAccess.lua) checks fresh actions against the caller's live Base and configured anchor. Owning modules share read-only eligibility and revision-bound payments; ExpandBase preserves layout, accounting, Station identity, and reservations. | The central altar opens **Manage Base**. Verify authorization, sequential purchases, and reconnects with the [Studio checks](../README.md#base-request-and-proximity-review). |
+| Base expansion and build offers | `BaseService.GetBase` uses private [BaseView](../src/ServerScriptService/Services/BaseService/BaseView.lua) to return detached capacity, owned Shrine summaries, six build offers, and the next expansion quote or explicit maximum state. [BaseRequests](../src/ServerScriptService/Services/BaseService/BaseRequests.lua) admits GetBase/BuildShrine/ExpandBase; [BaseAccess](../src/ServerScriptService/Services/BaseService/BaseAccess.lua) checks fresh actions against the caller's live Base and configured anchor. Owning modules share read-only eligibility and revision-bound payments; ExpandBase preserves layout, accounting, Station identity, and reservations. | The Base Altar opens **Manage Base**. Verify authorization, sequential purchases, and reconnects with the [Studio checks](../README.md#base-request-and-proximity-review). |
 | Shrine construction | [ShrineConstruction](../src/ServerScriptService/Services/BaseService/ShrineConstruction.lua), exposed through admitted `Network.Base.BuildShrine`, validates the selected slot and authored bindings before spending the configured ten matching Materials for a level-1 Shrine. Saved records contain identity, definition, slot, level, and empty `stored`/`progress`/`newWork`/`workerIdsBySlot` fields. Construction leaves the common clock unchanged; projection exposes only identity, definition, slot, and level. | [Base placement](#base-placement) supports Fire, Water and Earth. Integrate each remaining elemental template and menu choice before release. Verify that selected and restored slots match. |
 | Profile transactions and durability | [DataService](../src/ServerScriptService/Services/DataService/init.lua) supplies detached, non-yielding `Transact`/`Update` commits and bounded revision-bound receipts. [MutationPreparations](../src/ServerScriptService/Services/DataService/MutationPreparations.lua) resolves registered draft work before an admitted mutation with one shared timestamp and rollback boundary. [ProfileSettlements](../src/ServerScriptService/Services/DataService/ProfileSettlements.lua) runs Ready/Checkpoint/Release hooks before publication or finalization. `SaveNow` checkpoints before requesting ProfileStore's asynchronous save. | Base and loadout changes use transactions. Runtime success, an in-memory checkpoint, or `SaveNow == true` still does not prove durable persistence. Playtest real session/shutdown/save ordering. |
 | Material catalogue | [Materials](../src/ReplicatedStorage/Shared/Configurations/Materials.lua) contains six launch-enabled element-based IDs, configured 10/2-Gold buy/sell prices, and the shared 100-unit stack limit. [Shrines](../src/ReplicatedStorage/Shared/Configurations/Shrines.lua) maps each output to its matching Material. [MaterialCatalogUtil](../src/ServerScriptService/Shared/MaterialCatalogUtil.lua) validates the catalogue before server services start. Prototype Material metadata remains with `launchEnabled = false`; prototype runtime paths are unchanged. | Final display names remain open. The six gemstone icons are shared across the UI. Canonical production, collection, construction, paid upgrades, Material sale/discard, Shop and crafting commands use these references. Metadata alone adds none of those actions. |
