@@ -242,7 +242,7 @@ function Map.Create(
 		local top = if cards[3].Visible then cards[3] else nil
 		surface.NextSelectionLeft = left
 		surface.NextSelectionDown = left
-		surface.NextSelectionUp = top or surface
+		surface.NextSelectionUp = top or panel.CloseButton
 		surface.NextSelectionRight = destination or surface
 		left.NextSelectionLeft = surface
 		left.NextSelectionRight = right or destination or left
@@ -255,7 +255,7 @@ function Map.Create(
 			right.NextSelectionDown = output
 		end
 		if top then
-			top.NextSelectionUp = surface
+			top.NextSelectionUp = panel.CloseButton
 			top.NextSelectionDown = output
 			top.NextSelectionLeft = left
 			top.NextSelectionRight = right or top

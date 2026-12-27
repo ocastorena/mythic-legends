@@ -157,6 +157,10 @@ between them, pressing the same button again to close, and backing out with
 Upgrades. Near a Shrine, the Shop shortcut icon should disappear while its prompt
 uses X/Square. Hold to interact, back out and leave prompt range to restore Shop.
 
+Open Inventory, Shop, Manage Base and Manage Shrine in turn. Check that the top-right
+**X** clears the tabs and fits inside the safe area. Tap it and verify each menu closes
+and movement resumes. Repeat with the D-pad and **A/Cross**.
+
 Use the D-pad or left stick to browse cards and **LB/RB** to cycle tabs. In
 Inventory, press **A/Cross** on Equipment to enter the selected card's actions.
 Check that this first press leaves the loadout unchanged. From a Material card,
@@ -782,8 +786,8 @@ together. The floating droplet and waterfall effects belong only on the world mo
 
 1. Approach your built Shrine and open **Manage Shrine**. Check that the panel matches
    **Manage Base**, locks movement while open and closes on character reset. Check that the
-   Shrine is the map and its overview shows the right Base slot and lore. Tap outside or use
-   E, Backspace or controller B to leave without a header X. Empty build slots and another
+   Shrine is the map and its overview shows the right Base slot and lore. Tap the **X** or
+   tap outside, or use E, Backspace or controller B to leave. Empty build slots and another
    player's Shrines should have no management prompt for you.
 2. Tap **+**. Look for just **Empty** and **Assign Mythling** on the right. Open the grid,
    select the catch and check its XP and projected Yield. Cancel and verify the slot stays

@@ -50,8 +50,6 @@ local function Base(
 	end)
 	local shrines = panel.Tabs.Shrines
 	Panel.SetTabActive(shrines, true)
-	shrines.NextSelectionRight = shrines
-	shrines.NextSelectionLeft = shrines
 	local selection: Page.Selection = { slot = nil, shrineId = nil }
 	local pending = false
 	local page: CanvasGroup? = nil

@@ -92,7 +92,7 @@ unless a feature-specific design explicitly overrides these conventions.
   a card changes the right column and its single bottom action. Opening the menu or tapping
   anywhere else on the map shows the Shrine's element, level, Base location, storage, assigned
   count, total Yield and next Material progress. **Info** toggles lore.
-- Omit the header X on both management menus. Support an outside tap, E, Backspace and controller B.
+- Both management menus also close on an outside tap, E, Backspace or controller B.
 - An empty slot shows **+**. Center only **Empty** above **Assign Mythling**. That action opens
   an Inventory-style grid of matching unassigned copies. Show the chosen copy's level, XP and
   the change in total Yield. Enable **Confirm** only after selection. If there are no candidates,
@@ -349,6 +349,9 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
 ## Accessibility and feedback
 
+- Place the same **X** at the top right of Inventory, Shop, Manage Base and Manage Shrine.
+  Reserve room for it when fitting tabs and controller hints. It closes the active menu.
+  Keep confirmation dialogs above the header so they retain control of input.
 - While using a controller, show the platform button glyphs on Inventory and Shop.
   Hide the Shop glyph when a nearby interaction uses the same button. Opening Shop
   focuses Featured once the panel is in view. Keep directional focus inside the menu.
@@ -397,8 +400,7 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   fill the grid to a minimum of 12 cells with the same outlines. This is a display choice only.
 - Show available space through the grid. Omit the capacity button, count and summary popup.
   Notify once when a category fills. Keep controller focus on the tab when pressing Up.
-  Keep hints where space allows. The backpack toggles Inventory. Keep close buttons on
-  details and popups only.
+  Keep hints where space allows. The backpack toggles Inventory.
 
 - A category's tab icon and enabled primary action use the same semantic color.
 - Inventory uses gold for Mythlings, blue for Equipment, green for Consumables and amber for

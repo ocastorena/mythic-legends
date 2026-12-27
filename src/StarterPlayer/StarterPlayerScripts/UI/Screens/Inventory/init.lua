@@ -108,12 +108,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local consumablesTab = panel.Tabs.Consumables
 	local materialsTab = panel.Tabs.Materials
 	local tabs = { mythlingsTab, equipmentTab, consumablesTab, materialsTab }
-	for index, tab in tabs do
-		tab.NextSelectionLeft = tabs[index - 1] or tab
-		tab.NextSelectionRight = tabs[index + 1] or tab
-		-- The active view replaces Down with its selected card when available.
-		tab.NextSelectionDown = tab
-	end
+	local layoutHeader = Header.Bind(panel, inventoryScale, PANEL_NAME)
 
 	--------------------------------------------------------------------------------
 	-- Grids
@@ -122,7 +117,6 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local materialView =
 		Materials.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
 	local consumableView = Consumables.Create(panel, inventoryGui, inventoryScale)
-	local layoutHeader = Header.Bind(panel, inventoryScale)
 	-- Inset the inventory card inside its safe canvas without moving the separate modals.
 	local margins = Instance.new("UIPadding")
 	margins.Parent = panel.MotionRoot

@@ -45,6 +45,7 @@ export type PanelConfig = {
 export type Panel = {
 	Card: Frame,
 	Header: Frame,
+	CloseButton: TextButton,
 	Body: Frame,
 	Content: Frame,
 	Columns: Frame,
@@ -199,6 +200,8 @@ function Shell.Create(config: PanelConfig): Panel
 		levelLabel = Controls.LevelPill(actions, root, accent);
 		(levelLabel :: TextLabel).LayoutOrder = 2
 	end
+	local close = Controls.CloseButton(actions)
+	close.LayoutOrder = 3
 
 	-- Body: grid 2fr · details 1fr · gap 14, at every size.
 	local body = newFrame("Body", card)
@@ -245,6 +248,7 @@ function Shell.Create(config: PanelConfig): Panel
 	return {
 		Card = card,
 		Header = header,
+		CloseButton = close,
 		Body = body,
 		Content = content,
 		Columns = columns,

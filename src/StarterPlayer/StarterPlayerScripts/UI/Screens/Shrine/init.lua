@@ -159,6 +159,8 @@ local function Shrine(
 		anchor = map.Update(snapshot, selection, destination)
 		action.NextSelectionLeft = anchor
 		info.NextSelectionLeft = anchor
+		panel.CloseButton.NextSelectionLeft = anchor
+		panel.CloseButton.NextSelectionDown = if info.Visible then info else destination or anchor
 	end
 	local function choose(nextSelection: Details.Selection, activated: boolean)
 		local snapshot = view

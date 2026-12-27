@@ -259,7 +259,7 @@ function Controls.CloseButton(parent: Instance): TextButton
 		bar.Name = "Bar"
 		bar.AnchorPoint = Vector2.new(0.5, 0.5)
 		bar.Position = UDim2.fromScale(0.5, 0.5)
-		bar.Size = UDim2.fromOffset(13, 2)
+		bar.Size = UDim2.new(0.44, 0, 0, 2)
 		bar.Rotation = angle
 		bar.BorderSizePixel = 0
 		bar.BackgroundColor3 = Theme.textColors.strong

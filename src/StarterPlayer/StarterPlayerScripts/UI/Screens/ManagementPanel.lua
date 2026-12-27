@@ -48,7 +48,7 @@ return function(
 	scale.Parent = panel.Card
 	local margins = Instance.new("UIPadding")
 	margins.Parent = panel.MotionRoot
-	local layoutHeader = Header.Bind(panel, scale)
+	local layoutHeader = Header.Bind(panel, scale, name)
 	local function layout(viewport: Vector2)
 		local side = if Theme.IsPhone(viewport) then PhoneLayout.sideMargin else UDim.new()
 		margins.PaddingLeft = side

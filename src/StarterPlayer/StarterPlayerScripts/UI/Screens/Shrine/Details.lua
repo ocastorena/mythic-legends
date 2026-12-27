@@ -77,7 +77,7 @@ function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
 	maximum.Size = action.Size
 	action.NextSelectionDown = action
 	action.NextSelectionRight = action
-	info.NextSelectionUp = info
+	info.NextSelectionUp = panel.CloseButton
 	ButtonUtil.HookClick(info, details.Information.Toggle)
 	ButtonUtil.HookClick(action, function()
 		if action.Active and action.Visible then
@@ -190,7 +190,7 @@ function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
 			action.Text = "Assign Mythling"
 			Panel.SetButtonEnabled(action, true, mint)
 		end
-		action.NextSelectionUp = if info.Visible then info else action
+		action.NextSelectionUp = if info.Visible then info else panel.CloseButton
 		info.NextSelectionDown = if action.Visible and action.Selectable then action else info
 		layout()
 	end

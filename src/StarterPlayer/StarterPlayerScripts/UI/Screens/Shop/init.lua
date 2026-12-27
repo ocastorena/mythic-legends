@@ -96,7 +96,7 @@ local function Shop(
 	)
 
 	panel.Columns.Visible = false
-	local layoutHeader = Header.Bind(panel, responsiveScale)
+	local layoutHeader = Header.Bind(panel, responsiveScale, PANEL_NAME)
 	local tabs = { panel.Tabs.Materials, panel.Tabs.Featured, panel.Tabs.Upgrades }
 	local selectedTab = panel.Tabs.Featured
 	local view: Shared.ShopView? = nil
@@ -179,7 +179,7 @@ local function Shop(
 	back.AnchorPoint = Vector2.new(0.5, 1)
 	back.ZIndex = 2
 	back.Visible = false
-	back.NextSelectionUp = back
+	back.NextSelectionUp = panel.CloseButton
 	back.NextSelectionDown = back
 	back.NextSelectionLeft = back
 	back.NextSelectionRight = back
@@ -188,6 +188,7 @@ local function Shop(
 			preview:Destroy()
 			preview = nil
 			back.Visible = false
+			panel.CloseButton.NextSelectionDown = tabs[#tabs]
 			if page then
 				page.Visible = true
 			end
@@ -220,6 +221,7 @@ local function Shop(
 		Offers.Draw(root, entry, true, true)
 		back.Position = UDim2.new(0.17, 0, 1, if clock.Visible then -40 else -12)
 		back.Visible = true
+		panel.CloseButton.NextSelectionDown = back
 		focus(back)
 	end
 
@@ -384,10 +386,7 @@ local function Shop(
 			show(tab, true)
 		end
 	end
-	for index, tab in tabs do
-		tab.NextSelectionLeft = tabs[index - 1] or tab
-		tab.NextSelectionRight = tabs[index + 1] or tab
-		tab.NextSelectionDown = tab
+	for _, tab in tabs do
 		ButtonUtil.HookClick(tab, function()
 			selectTab(tab)
 		end)
