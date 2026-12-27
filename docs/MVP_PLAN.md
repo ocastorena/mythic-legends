@@ -363,7 +363,10 @@ playtest and unpublished save in version 3667 followed that review.
   [Shrine menu playtest](../README.md#shrine-menu-playtest).
 - [x] **Integrate the Water Shrine.** Build Water or Fire at the altar. Match the world model,
   management prompt, preview, workers and production display to the selected Shrine.
-- [ ] **Finish Shrine and Station interactions.** Add the remaining four elemental Shrine models
+- [x] **Integrate the Earth Shrine.** Use the twin-leaf model in the build picker and on the Base.
+  A Studio sample purchase spent ten Earth Materials. Spriglet played Idle on the left pad
+  and started production at 12 Earth Materials per hour.
+- [ ] **Finish Shrine and Station interactions.** Add the remaining three elemental Shrine models
   and build choices. Extend **Manage Shrine** to those elements and add the individual
   dismantle action. Author the separate
   [Station attachment](../src/ReplicatedStorage/Shared/Configurations/CraftingStations.lua).

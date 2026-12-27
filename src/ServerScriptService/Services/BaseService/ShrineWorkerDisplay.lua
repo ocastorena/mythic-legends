@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Config = ReplicatedStorage.Shared.Configurations
+local Bases = require(Config.Bases)
 local Forms = require(Config.MythlingForms)
 local Mythlings = require(Config.Mythlings)
 local Shrines = require(Config.Shrines)
@@ -36,12 +37,13 @@ local function nonblocking(part: BasePart)
 	part.CanQuery = false
 end
 
--- Both Level 1 meshes have a single integrated pad. Higher levels share that mesh.
+-- Each Shrine mesh includes the first pad. Higher levels add the remaining pads.
 local function addPad(
 	shrine: Model,
 	name: string,
 	pose: CFrame,
 	supportHeight: number,
+	scale: number,
 	layout: Layouts.Layout
 )
 	local pad = Instance.new("Model")
@@ -70,6 +72,8 @@ local function addPad(
 	disc("Shoulder", 2.84, 0.19, 0.45, layout.stone)
 	disc("Rim", 3.28, 0.26, 0.19, layout.trim)
 	disc("Surface", 2.82, 0.19, 0, layout.top)
+	pad.WorldPivot = pose
+	pad:ScaleTo(scale)
 	pad.Parent = shrine
 end
 
@@ -153,14 +157,16 @@ function ShrineWorkerDisplay.Refresh(base: Model, data: Types.PlayerDoc, assets:
 			continue
 		end
 		local pivot = shrine:GetPivot()
+		local scale = shrine:GetScale() / Bases.shrinePadReferenceScale
 		for index, pad in layout.pads do
 			if index > level.workerSlots then
 				break
 			end
-			local pose = pivot * pad.pose
+			-- Scale each ground position without resizing the assigned Mythling.
+			local pose = pivot * (pad.pose.Rotation + pad.pose.Position * scale)
 			local padName = `WorkerPad{index}`
 			if pad.supportBaseY and not shrine:FindFirstChild(padName) then
-				addPad(shrine, padName, pose, pad.pose.Y - pad.supportBaseY, layout)
+				addPad(shrine, padName, pose, pad.pose.Y - pad.supportBaseY, scale, layout)
 			end
 			local id = record.workerIdsBySlot and record.workerIdsBySlot[tostring(index)]
 			local worker = if id then data.mythlings[id] else nil

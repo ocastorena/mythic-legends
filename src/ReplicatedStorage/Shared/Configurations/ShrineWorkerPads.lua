@@ -1,6 +1,6 @@
 --!strict
 -- ReplicatedStorage/Shared/Configurations/ShrineWorkerPads
--- Coordinates are in the Shrine model's ground-pivot space, facing local -Z.
+-- Ground-pivot coordinates at Bases.shrinePadReferenceScale, facing local -Z.
 -- The view from the altar puts +X on the left. The first pad is part of each mesh.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
@@ -39,6 +39,20 @@ local layouts: { [string]: Layout } = {
 		stone = Color3.fromHex("355078"),
 		trim = Color3.fromHex("e5b557"),
 		top = Color3.fromHex("ffdf94"),
+	},
+	earth_shrine = {
+		pads = {
+			{ pose = CFrame.new(3.477, 4.846, -0.002) * CFrame.Angles(0, math.rad(14), 0) },
+			{
+				pose = CFrame.new(-4.82, 5.68, 1.32) * CFrame.Angles(0, math.rad(-14), 0),
+				supportBaseY = 3.3,
+			},
+			-- Keep the upper support behind the sprout and clear of the seed.
+			{ pose = CFrame.new(-0.327, 10.66, 4.55), supportBaseY = 0 },
+		},
+		stone = Color3.fromHex("8b3924"),
+		trim = Color3.fromHex("f1a122"),
+		top = Color3.fromHex("ffe3ba"),
 	},
 }
 

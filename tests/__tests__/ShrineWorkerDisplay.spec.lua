@@ -9,6 +9,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
+local Layouts = require(ReplicatedStorage.Shared.Configurations.ShrineWorkerPads)
 local PlayerDataTemplate = require(ServerStorage.Databases.PlayerDataTemplate)
 local Display = require(ServerScriptService.Services.BaseService.ShrineWorkerDisplay)
 
@@ -51,6 +52,7 @@ local function fixture(shrineId: string, form: string, level: number)
 	anchor.Name = "ShrinePromptAttachment"
 	anchor.Parent = marker
 	local shrine = model(marker, "Shrine")
+	shrine:ScaleTo(Bases.shrinePadReferenceScale * 1.5)
 	shrine:PivotTo(marker.CFrame * CFrame.new(0, Bases.foundationHeightStuds, 0))
 	base.Parent = workspace
 
@@ -96,6 +98,10 @@ it("restores duplicate Fire Mythlings in their saved slots on a rotated Shrine",
 	assert(third and third:IsA("Model"), "Missing third restored worker")
 	expect(shrine:FindFirstChild("Worker2")).toBeNil()
 	local pose = shrine:GetPivot():ToObjectSpace(first:GetPivot())
+	local expected = Layouts.fire_shrine.pads[1].pose
+	expect((pose.Position - expected.Position * 1.5).Magnitude).toBeLessThan(0.001)
+	expect(pose.LookVector:Dot(expected.LookVector)).toBeCloseTo(1, 4)
+	expect(first:GetScale()).toBe(template:GetScale())
 	expect(pose.Position.X).toBeGreaterThan(0)
 	expect(pose.Position.Y).toBeGreaterThan(0)
 	expect(pose.LookVector.Z).toBeLessThan(0)
@@ -134,6 +140,12 @@ it("adds perches at upgrade time and maintains a worker through evolution and re
 	local second = shrine:FindFirstChild("Worker2")
 	assert(surface and surface:IsA("Part"), "Missing second platform surface")
 	assert(second and second:IsA("Model"), "Missing worker on upgraded platform")
+	expect(surface.Size.Y).toBeCloseTo(2.82 * 1.5, 4)
+	local stone = assert(pad:FindFirstChild("Stone"))
+	assert(stone:IsA("Part"))
+	local bottom = shrine:GetPivot():PointToObjectSpace(stone.Position).Y - stone.Size.X / 2
+	local baseY = assert(Layouts.fire_shrine.pads[2].supportBaseY, "Missing Fire support height")
+	expect(bottom).toBeCloseTo(baseY * 1.5, 4)
 	expect(second:GetPivot().Position.Y).toBeCloseTo(surface.Position.Y + surface.Size.X / 2, 4)
 	expect(surface.CanCollide).toBe(false)
 	expect(shrine:FindFirstChild("WorkerPad3")).toBeNil()
@@ -146,6 +158,39 @@ it("adds perches at upgrade time and maintains a worker through evolution and re
 	Display.Refresh(base, data, assets)
 	expect(shrine:FindFirstChild("Worker2")).toBeNil()
 	expect(shrine:FindFirstChild("WorkerPad2")).toBe(pad)
+end)
+
+it("keeps Spriglet on the built-in left pad as Earth unlocks right and upper pads", function()
+	local base, shrine, data, workers, assets = fixture("earth_shrine", "mythling_0007", 1)
+	model(assets, "Spriglet")
+	Display.Refresh(base, data, assets)
+	local first = shrine:FindFirstChild("Worker1")
+	assert(first and first:IsA("Model"), "Missing Earth worker")
+	expect(first:FindFirstChild("Spriglet_Skin") ~= nil).toBe(true)
+	local pivot = shrine:GetPivot()
+	expect(pivot:ToObjectSpace(first:GetPivot()).X).toBeGreaterThan(0)
+	expect(shrine:FindFirstChild("WorkerPad1")).toBeNil()
+	expect(shrine:FindFirstChild("WorkerPad2")).toBeNil()
+
+	local record = assert(data.base.shrines).owned
+	record.level = 2
+	Display.Refresh(base, data, assets)
+	local right = assert(shrine:FindFirstChild("WorkerPad2")):FindFirstChild("Surface")
+	assert(right and right:IsA("Part"), "Missing right Earth platform")
+	expect(pivot:PointToObjectSpace(right.Position).X).toBeLessThan(0)
+	expect(right.CanCollide).toBe(false)
+	expect(shrine:FindFirstChild("WorkerPad3")).toBeNil()
+
+	record.level = 3
+	workers["3"] = "second"
+	Display.Refresh(base, data, assets)
+	local upper = assert(shrine:FindFirstChild("WorkerPad3")):FindFirstChild("Surface")
+	local third = shrine:FindFirstChild("Worker3")
+	assert(upper and upper:IsA("Part"), "Missing upper Earth platform")
+	assert(third and third:IsA("Model"), "Missing upper Earth worker")
+	expect(upper.Position.Y).toBeGreaterThan(right.Position.Y)
+	expect(third:GetPivot().Y).toBeCloseTo(upper.Position.Y + upper.Size.X / 2, 4)
+	expect(shrine:FindFirstChild("Worker1")).toBe(first)
 end)
 
 it("keeps a Water assignment while its model is unavailable and shows it when restored", function()

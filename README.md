@@ -547,7 +547,7 @@ Read access precedes projection; mutation access is inside the transaction after
 admission. Exact retries return their recorded result after reset, relocation, or Base removal,
 without refreshing world attributes. Fresh denied actions roll back payment and preparation together.
 
-Use the [authored Base, Fire Shrine and Water Shrine templates](docs/TECHNICAL_DESIGN.md#base-placement)
+Use the [authored Base and Fire, Water and Earth Shrine templates](docs/TECHNICAL_DESIGN.md#base-placement)
 in the development place. Run the verification commands above, then playtest on a disposable
 profile with a second player.
 
@@ -555,8 +555,8 @@ profile with a second player.
    locks movement and denies the other player access. Verify the map shows two open slots and
    four locked ones. Only slot 3 is available to unlock.
 2. Select slot 2 while slot 1 is empty. Check that only **Slot 2** and **Build Shrine** appear
-   in the details column. Open the modal. All six elements should appear with Fire and Water
-   selectable. Switch between them and check the model, Material and balance for each.
+   in the details column. Open the modal. All six elements should appear with Fire, Water and
+   Earth selectable. Switch between them and check the model, Material and balance for each.
    Check that **Confirm build** stays disabled with no Materials. Cancel and close.
 3. Open Shop, select the Fire Material, review ten units for 100 Gold and cancel. Verify that
    nothing changed. Confirm the purchase once and check Inventory, Gold and personal stock.
@@ -780,11 +780,12 @@ transaction and duplicate-request protection.
 
 ### Shrine menu playtest
 
-On a disposable profile, [build Water and Fire Shrines](#base-request-and-proximity-review)
-in separate slots and obtain a matching Mythling for each. Run the
-[Shrine menu](docs/TECHNICAL_DESIGN.md#shrine-menu) checks for both. Alternate between them
+On a disposable profile, [build two Shrines](#base-request-and-proximity-review) in separate slots.
+Test Fire, Water and Earth across two runs and obtain a matching Mythling for each. Run the
+[Shrine menu](docs/TECHNICAL_DESIGN.md#shrine-menu) checks for each pair. Alternate between them
 and verify that the prompt, model, details, worker list and output Material switch
-together. The floating droplet and waterfall effects belong only on the world model.
+together. Water's floating droplet and waterfall and Earth's glow and pollen belong only on
+the world models.
 
 1. Approach your built Shrine and open **Manage Shrine**. Check that the panel matches
    **Manage Base**, locks movement while open and closes on character reset. Check that the

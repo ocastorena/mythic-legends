@@ -61,7 +61,8 @@ it("lists all six quoted Shrines in element order without changing the server vi
 	expect(#options).toBe(#expected)
 	for index, id in expected do
 		expect(options[index].offer.shrineId).toBe(id)
-		expect(options[index].available).toBe(id == "fire_shrine" or id == "water_shrine")
+		local isAvailable = id == "fire_shrine" or id == "water_shrine" or id == "earth_shrine"
+		expect(options[index].available).toBe(isAvailable)
 	end
 	expect(view.buildOffers[1].shrineId).toBe("air_shrine")
 	expect(Offers.Selected(options, nil)).toBe(options[1].offer)
@@ -69,6 +70,10 @@ it("lists all six quoted Shrines in element order without changing the server vi
 	local water = assert(Offers.Selected(options, "water_shrine"))
 	expect(water.materialId).toBe("water_material")
 	expect(water.materialQuantity).toBe(Shrines.water_shrine.buildMaterialQuantity)
+	expect(Bases.shrineTemplates.earth_shrine).toBe("EarthShrineLevel1")
+	local earth = assert(Offers.Selected(options, "earth_shrine"))
+	expect(earth.materialId).toBe("earth_material")
+	expect(earth.materialQuantity).toBe(Shrines.earth_shrine.buildMaterialQuantity)
 end)
 
 it("keeps model readiness distinct from price, occupancy and an existing copy", function()
