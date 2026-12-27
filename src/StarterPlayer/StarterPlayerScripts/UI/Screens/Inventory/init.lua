@@ -117,6 +117,12 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local materialView =
 		Materials.Create(panel, inventoryGui, inventoryScale, LocalData, props.inventoryController)
 	local consumableView = Consumables.Create(panel, inventoryGui, inventoryScale)
+	local function refreshConsumables()
+		consumableView.Replace(
+			LocalData.Peek("craftedConsumables") or {},
+			LocalData.Peek("consumables") or {}
+		)
+	end
 	-- Inset the inventory card inside its safe canvas without moving the separate modals.
 	local margins = Instance.new("UIPadding")
 	margins.Parent = panel.MotionRoot
@@ -294,9 +300,9 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			elseif key == "mythlings" or key == "mythlingShrineSlots" then
 				mythlings.Overflow.Close()
 				mythlings.Refresh(false)
-			elseif key == "consumables" then
+			elseif key == "consumables" or key == "craftedConsumables" then
 				consumableView.Overflow.Close()
-				consumableView.Replace(value or {})
+				refreshConsumables()
 			elseif key == "materials" then
 				materialView.Overflow.Close()
 				materialView.Replace(value or {})
@@ -375,7 +381,7 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		onOpen = function()
 			updateSlots()
 			mythlings.Refresh(true)
-			consumableView.Replace(LocalData.Peek("consumables") or {})
+			refreshConsumables()
 			materialView.Replace(LocalData.Peek("materials") or {})
 			selectTab(mythlingsTab, true)
 		end,

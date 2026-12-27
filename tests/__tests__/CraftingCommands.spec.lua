@@ -8,6 +8,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Crafting = require(ReplicatedStorage.Shared.Configurations.Crafting)
 local CraftingCommands = require(ServerScriptService.Services.CraftingService.CraftingCommands)
 local CraftingJobs = require(ServerScriptService.Services.CraftingService.CraftingJobs)
 local ProfileSchema = require(ServerScriptService.Services.DataService.ProfileSchema)
@@ -46,6 +47,15 @@ end
 
 local function cancel(revision: number, token: string, jobId: string): Types.CancelCraftingRequest
 	return { requestId = `{revision}:{token}`, expectedRevision = revision, jobId = jobId }
+end
+
+local function collect(revision: number, ids: { string }): Types.CollectCraftingRequest
+	return {
+		requestId = `{revision}:collect`,
+		expectedRevision = revision,
+		stationInstanceId = "craft_station",
+		jobIds = ids,
+	}
 end
 
 local function fixture(saved: Types.PlayerDoc?)
@@ -162,12 +172,20 @@ describe("CraftingCommands", function()
 			expect(f.api.Cancel(f.player, cancel(1, "due", id))).toEqual({
 				ok = true,
 				revision = 2,
-				values = { jobId = id, status = "Completed", goldRefunded = 0 },
+				values = { jobId = id, status = "Ready", goldRefunded = 0 },
 			})
 			expect(f.data.currency.gold).toBe(900)
 			expect(f.data.materials.fire_material.total).toBe(90)
 			local job = assert(f.data.craftingJobs, "[CraftingCommands.spec] Expected jobs")[id]
 			local receipt = assert(job.receipt, "[CraftingCommands.spec] Expected receipt")
+			expect(receipt.resolvedAt).toBeNil()
+			expect(f.data.equipment[receipt.result.instanceIds[1]]).toBeNil()
+			expect(job.reservations).toEqual({ equipment = 1, materials = {} })
+			expect(f.api.Collect(f.player, collect(2, { id }))).toEqual({
+				ok = true,
+				revision = 3,
+				values = { collected = 1, stationInstanceId = "craft_station" },
+			})
 			expect(receipt.resolvedAt).toBe(70)
 			expect(f.data.equipment[receipt.result.instanceIds[1]]).toEqual({
 				definitionId = "elemental_sword_shield",
@@ -176,48 +194,47 @@ describe("CraftingCommands", function()
 		end
 	)
 
-	it(
-		"retains the just-completed job through preparation pruning so boundary cancellation reports completion",
-		function()
-			local f = fixture()
-			local id = jobId(f.api.Start(f.player, start(0, "start")))
-			local jobs = assert(f.data.craftingJobs, "[CraftingCommands.spec] Expected jobs")
-			local active = jobs[id]
-			local receipt = assert(active.receipt, "[CraftingCommands.spec] Expected receipt")
-			-- All 32 old results tie the new resolution time. The active target sorts before them,
-			-- so naive oldest-first pruning would erase it between preparation and cancellation.
-			for index = 1, 32 do
-				local historyId = string.format("z_history_%02d", index)
-				expect(id < historyId).toBe(true)
-				local historical = copy(active)
-				historical.status = "Completed"
-				historical.reservations = { equipment = 0, materials = {} }
-				local historicalReceipt =
-					assert(historical.receipt, "[CraftingCommands.spec] Expected history")
-				historicalReceipt.resolvedAt = 70
-				historicalReceipt.result.instanceIds = { `old_output_{index}` }
-				jobs[historyId] = historical
-			end
-			f.state.now = 70
-			expect(f.api.Cancel(f.player, cancel(1, "boundary", id))).toEqual({
-				ok = true,
-				revision = 2,
-				values = { jobId = id, status = "Completed", goldRefunded = 0 },
-			})
-			expect(jobs[id].status).toBe("Completed")
-			expect(f.data.equipment[receipt.result.instanceIds[1]]).toEqual({
-				definitionId = "elemental_sword_shield",
-				finishId = "fire",
-			})
-			expect(f.data.currency.gold).toBe(900)
-			expect(f.data.materials.fire_material.total).toBe(90)
-			local retained = 0
-			for _ in jobs do
-				retained += 1
-			end
-			expect(retained).toBe(32)
+	it("keeps uncollected Inbox entries outside the resolved history limit", function()
+		local f = fixture()
+		local id = jobId(f.api.Start(f.player, start(0, "start")))
+		local jobs = assert(f.data.craftingJobs, "[CraftingCommands.spec] Expected jobs")
+		local active = jobs[id]
+		local receipt = assert(active.receipt, "[CraftingCommands.spec] Expected receipt")
+		-- The active job sorts first among items sharing the same completion timestamp.
+		for index = 1, Crafting.maxResolvedJobs do
+			local historyId = string.format("z_history_%02d", index)
+			expect(id < historyId).toBe(true)
+			local historical = copy(active)
+			historical.status = "Completed"
+			historical.reservations = { equipment = 0, materials = {} }
+			local historicalReceipt =
+				assert(historical.receipt, "[CraftingCommands.spec] Expected history")
+			historicalReceipt.resolvedAt = 70
+			historicalReceipt.result.instanceIds = { `old_output_{index}` }
+			jobs[historyId] = historical
 		end
-	)
+		f.state.now = 70
+		expect(f.api.Cancel(f.player, cancel(1, "boundary", id))).toEqual({
+			ok = true,
+			revision = 2,
+			values = { jobId = id, status = "Ready", goldRefunded = 0 },
+		})
+		expect(jobs[id].status).toBe("Ready")
+		expect(f.data.equipment[receipt.result.instanceIds[1]]).toBeNil()
+		expect(f.api.Collect(f.player, collect(2, { id })).ok).toBe(true)
+		expect(f.api.Collect(f.player, collect(2, { id })).replayed).toBe(true)
+		expect(f.data.equipment[receipt.result.instanceIds[1]]).toEqual({
+			definitionId = "elemental_sword_shield",
+			finishId = "fire",
+		})
+		expect(f.data.currency.gold).toBe(900)
+		expect(f.data.materials.fire_material.total).toBe(90)
+		local retained = 0
+		for _ in jobs do
+			retained += 1
+		end
+		expect(retained).toBe(Crafting.maxResolvedJobs)
+	end)
 
 	it(
 		"settles an old due job before starting another but rolls both changes back on rejection",
@@ -234,31 +251,120 @@ describe("CraftingCommands", function()
 			expect(second.ok).toBe(true)
 			expect(jobId(second) == first).toBe(false)
 			local jobs = assert(f.data.craftingJobs, "[CraftingCommands.spec] Expected jobs")
-			expect(jobs[first].status).toBe("Completed")
+			expect(jobs[first].status).toBe("Ready")
 			expect(jobs[jobId(second)].status).toBe("Active")
 			expect(f.data.currency.gold).toBe(800)
 			expect(f.data.materials.fire_material.total).toBe(80)
 		end
 	)
 
+	it("admits three crafts and replays a fourth rejection after a slot becomes free", function()
+		local f = fixture()
+		local id = jobId(f.api.Start(f.player, start(0, "first")))
+		expect(f.api.Start(f.player, start(1, "second")).ok).toBe(true)
+		expect(f.api.Start(f.player, start(2, "third")).ok).toBe(true)
+		local blocked = start(3, "busy")
+		expect(f.api.Start(f.player, blocked).code).toBe("QueueFull")
+		expect(f.api.Cancel(f.player, cancel(4, "free", id)).ok).toBe(true)
+		local before = copy(f.data)
+		expect(f.api.Start(f.player, blocked)).toEqual({
+			ok = false,
+			code = "QueueFull",
+			revision = 4,
+			replayed = true,
+		})
+		expect(f.data).toEqual(before)
+	end)
+
 	it(
-		"rejects a second unfinished job and preserves that failure receipt after the station becomes idle",
+		"binds selected copies to one receipt and leaves other completed copies in the Inbox",
 		function()
 			local f = fixture()
-			local id = jobId(f.api.Start(f.player, start(0, "first")))
-			local blocked = start(1, "busy")
-			expect(f.api.Start(f.player, blocked).code).toBe("StationBusy")
-			expect(f.api.Cancel(f.player, cancel(2, "free", id)).ok).toBe(true)
-			local before = copy(f.data)
-			expect(f.api.Start(f.player, blocked)).toEqual({
-				ok = false,
-				code = "StationBusy",
-				revision = 2,
-				replayed = true,
+			local first = jobId(f.api.Start(f.player, start(0, "first")))
+			local second = jobId(f.api.Start(f.player, start(1, "second")))
+			local third = jobId(f.api.Start(f.player, start(2, "third")))
+			f.state.now = 190
+			local selected = collect(3, { third, first })
+			local result = f.api.Collect(f.player, selected)
+			expect(result).toEqual({
+				ok = true,
+				revision = 4,
+				values = { collected = 2, stationInstanceId = "craft_station" },
 			})
-			expect(f.data).toEqual(before)
+			expect(f.state.operations[4]).toBe("Crafting.Collect")
+			expect(selected.jobIds).toEqual({ third, first })
+			local jobs = assert(f.data.craftingJobs, "[CraftingCommands.spec] Expected jobs")
+			expect(jobs[first].status).toBe("Completed")
+			expect(jobs[second].status).toBe("Ready")
+			expect(jobs[third].status).toBe("Completed")
+			local restored = fixture(copy(f.data))
+			restored.state.now = 200
+			expect(restored.api.Collect(restored.player, collect(3, { first, third })).replayed).toBe(
+				true
+			)
+			expect(restored.api.Collect(restored.player, collect(3, { second })).code).toBe(
+				"RequestConflict"
+			)
+			selected.stationInstanceId = "other"
+			expect(restored.api.Collect(restored.player, selected).code).toBe("RequestConflict")
+			expect(restored.state.mutations).toBe(0)
+			local before = gameplay(restored.data)
+			expect(restored.api.Collect(restored.player, collect(4, { second, first })).code).toBe(
+				"InboxChanged"
+			)
+			expect(gameplay(restored.data)).toEqual(before)
+			expect(restored.api.Collect(restored.player, collect(5, { second })).ok).toBe(true)
 		end
 	)
+
+	it("rejects malformed Inbox selections before transaction admission", function()
+		local f = fixture()
+		local tooMany: { string } = {}
+		for i = 1, Crafting.maxInbox + 1 do
+			table.insert(tooMany, `job_{i}`)
+		end
+		local invalid: { any } = {
+			false,
+			"job",
+			{},
+			{ "" },
+			{ "a", "a" },
+			{ "a", 1 },
+			{ [2] = "job" },
+			{ [1.5] = "job" },
+			{ job = true },
+			{ string.rep("x", 129) },
+			{ string.char(255) },
+			setmetatable({ "a" }, {}),
+			tooMany,
+		}
+		for _, ids in invalid do
+			expect(f.api.Collect(f.player, collect(0, ids)).code).toBe("InvalidRequest")
+		end
+		for _, field in { "jobIds", "stationInstanceId", "requestId", "expectedRevision" } do
+			local request: any = collect(0, { "job" })
+			request[field] = nil
+			expect(f.api.Collect(f.player, request).code).toBe("InvalidRequest")
+		end
+		local forged: any = collect(0, { "job" })
+		forged.collectAll = true
+		expect(f.api.Collect(f.player, forged).code).toBe("InvalidRequest")
+		expect(f.state.calls).toBe(0)
+	end)
+
+	it("keeps the maximum Inbox selection within receipt limits without truncation", function()
+		local f = fixture()
+		local ids: { string } = {}
+		for i = 1, Crafting.maxInbox do
+			table.insert(ids, string.rep("x", 124) .. string.format("%04d", i))
+		end
+		local request = collect(0, ids)
+		expect(f.api.Collect(f.player, request).code).toBe("InboxChanged")
+		expect(f.api.Collect(f.player, request).replayed).toBe(true)
+		ids[#ids] = string.rep("z", 128)
+		expect(f.api.Collect(f.player, request).code).toBe("RequestConflict")
+		expect(f.state.mutations).toBe(1)
+	end)
 
 	it("binds every quoted input and result to the original start receipt", function()
 		local f = fixture()
@@ -396,19 +502,20 @@ describe("CraftingCommands", function()
 	it(
 		"rolls back costs, reservations, output and request receipt when the session is lost",
 		function()
-			for _, action in { "start", "cancel", "complete" } do
+			for _, action in { "start", "cancel", "complete", "collect" } do
 				local f = fixture()
 				local id = "unused"
 				if action ~= "start" then
 					id = jobId(f.api.Start(f.player, start(0, "prior")))
 				end
-				if action == "complete" then
+				if action == "complete" or action == "collect" then
 					f.state.now = 70
 				end
 				local before = copy(f.data)
 				f.state.loseSession = true
 				local result = if action == "start"
 					then f.api.Start(f.player, start(0, "lost"))
+					elseif action == "collect" then f.api.Collect(f.player, collect(1, { id }))
 					else f.api.Cancel(f.player, cancel(1, "lost", id))
 				expect(result.code).toBe("DataUnavailable")
 				expect(f.data).toEqual(before)

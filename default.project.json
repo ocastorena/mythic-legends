@@ -77,7 +77,8 @@
           "$className": "Folder",
           "GetStation": { "$className": "RemoteFunction" },
           "StartJob": { "$className": "RemoteFunction" },
-          "CancelJob": { "$className": "RemoteFunction" }
+          "CancelJob": { "$className": "RemoteFunction" },
+          "CollectItems": { "$className": "RemoteFunction" }
         },
         "Production": {
           "$className": "Folder",

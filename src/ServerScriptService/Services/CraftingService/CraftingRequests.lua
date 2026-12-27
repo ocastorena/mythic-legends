@@ -12,11 +12,13 @@ export type Dependencies = {
 	getStation: (Player, unknown) -> Types.CraftingStationViewResult,
 	startJob: (Player, unknown) -> Types.TransactionResult,
 	cancelJob: (Player, unknown) -> Types.TransactionResult,
+	collectItems: (Player, unknown) -> Types.TransactionResult,
 }
 export type Requests = {
 	GetStation: (Player, unknown) -> Types.CraftingStationViewResult,
 	StartJob: (Player, unknown) -> Types.TransactionResult,
 	CancelJob: (Player, unknown) -> Types.TransactionResult,
+	CollectItems: (Player, unknown) -> Types.TransactionResult,
 }
 
 function CraftingRequests.new(dependencies: Dependencies): Requests
@@ -54,6 +56,14 @@ function CraftingRequests.new(dependencies: Dependencies): Requests
 			return { ok = false, code = rejection, revision = 0 }
 		end
 		return dependencies.cancelJob(player, input)
+	end
+
+	function requests.CollectItems(player: Player, input: unknown): Types.TransactionResult
+		local rejection = admit(player)
+		if rejection then
+			return { ok = false, code = rejection, revision = 0 }
+		end
+		return dependencies.collectItems(player, input)
 	end
 
 	return requests

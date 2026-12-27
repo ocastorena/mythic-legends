@@ -35,7 +35,10 @@ local function profile(): Types.PlayerDoc
 	return data
 end
 
-local function job(gold: number, status: ("Active" | "Completed" | "Cancelled")?): Types.CraftingJob
+local function job(
+	gold: number,
+	status: ("Active" | "Ready" | "Completed" | "Cancelled")?
+): Types.CraftingJob
 	return {
 		status = status or "Active",
 		reservations = { equipment = 1, materials = { fire_material = 5 } },
@@ -91,6 +94,7 @@ describe("GoldCreditUtil", function()
 				first = job(50),
 				second = job(75),
 				free = job(0),
+				ready = job(MAX_SAFE_INTEGER, "Ready"),
 				completed = job(MAX_SAFE_INTEGER, "Completed"),
 				cancelled = job(MAX_SAFE_INTEGER, "Cancelled"),
 				legacy = { status = "Active", reservations = { equipment = 1, materials = {} } },

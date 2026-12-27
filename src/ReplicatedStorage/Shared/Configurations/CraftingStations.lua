@@ -8,6 +8,7 @@ local definitions: {
 		displayName: string,
 		modelName: string,
 		interactionAnchorPath: { string },
+		promptPosition: Vector3,
 		interactionDistanceStuds: number,
 	},
 } =
@@ -21,6 +22,8 @@ local definitions: {
 				"CraftingPromptAttachment",
 			},
 			interactionDistanceStuds = 4,
+			-- Local to the authored forge mesh, just in front of the work surface.
+			promptPosition = Vector3.new(0, -1.5, -2.8),
 		},
 	}
 

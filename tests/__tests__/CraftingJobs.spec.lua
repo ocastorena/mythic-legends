@@ -9,6 +9,8 @@ local ServerStorage = game:GetService("ServerStorage")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Recipes = require(ReplicatedStorage.Shared.Configurations.EquipmentRecipes)
+local AllRecipes = require(ReplicatedStorage.Shared.Configurations.CraftingRecipes)
+local Crafting = require(ReplicatedStorage.Shared.Configurations.Crafting)
 local CraftingJobs = require(ServerScriptService.Services.CraftingService.CraftingJobs)
 local ProfileSchema = require(ServerScriptService.Services.DataService.ProfileSchema)
 local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
@@ -24,7 +26,7 @@ end
 
 local function request(recipeId: string?): Types.StartCraftingRequest
 	local id = recipeId or "elemental_sword_shield_fire"
-	local recipe = Recipes[id]
+	local recipe = AllRecipes[id]
 	local materialId, quantity = next(recipe.materials)
 	assert(materialId and quantity, "[CraftingJobs.spec] Expected recipe input")
 	return {
@@ -123,7 +125,7 @@ describe("CraftingJobs", function()
 	)
 
 	it(
-		"completes at the saved deadline or after offline elapsed time exactly once without auto-equip",
+		"settles at the saved deadline into the Inbox, then delivers once without auto-equip",
 		function()
 			for _, now in { 70, 100_000 } do
 				local f = fixture()
@@ -137,6 +139,10 @@ describe("CraftingJobs", function()
 				f.data = copy(f.data)
 				expect(f.jobs.SettleDueToDraft(f.data, now).ok).toBe(true)
 				local _, completed = onlyJob(f.data)
+				expect(completed.status).toBe("Ready")
+				expect(completed.reservations).toEqual({ equipment = 1, materials = {} })
+				expect(f.data.equipment[outputId]).toBeNil()
+				expect(f.jobs.CollectToDraft(f.data, now, { id }).ok).toBe(true)
 				expect(completed.status).toBe("Completed")
 				expect(completed.reservations).toEqual({ equipment = 0, materials = {} })
 				expect(f.data.equipment[outputId]).toEqual({
@@ -147,6 +153,7 @@ describe("CraftingJobs", function()
 				expect(f.data.materials.fire_material.total).toBe(90)
 				expect(f.data.combatLoadout).toEqual(before.combatLoadout)
 				local after = copy(f.data)
+				expect(f.jobs.CollectToDraft(f.data, now + 1, { id }).code).toBe("InboxChanged")
 				expect(f.jobs.SettleDueToDraft(f.data, now + 1).ok).toBe(true)
 				expect(f.jobs.CancelToDraft(f.data, now + 1, id).values).toEqual({
 					jobId = id,
@@ -170,13 +177,16 @@ describe("CraftingJobs", function()
 				local cancelled = now < 70
 				expect(f.jobs.CancelToDraft(f.data, now, id).values).toEqual({
 					jobId = id,
-					status = if cancelled then "Cancelled" else "Completed",
+					status = if cancelled then "Cancelled" else "Ready",
 					goldRefunded = if cancelled then 100 else 0,
 				})
 				expect(f.data.currency.gold).toBe(if cancelled then 1_000 else 900)
 				expect(f.data.materials.fire_material.total).toBe(if cancelled then 100 else 90)
-				expect(f.data.equipment[outputId] == nil).toBe(cancelled)
-				expect(job.reservations).toEqual({ equipment = 0, materials = {} })
+				expect(f.data.equipment[outputId]).toBeNil()
+				expect(job.reservations).toEqual({
+					equipment = if cancelled then 0 else 1,
+					materials = {},
+				})
 				local after = copy(f.data)
 				expect(f.jobs.CancelToDraft(f.data, 100, id).ok).toBe(true)
 				expect(f.jobs.SettleDueToDraft(f.data, 1_000).ok).toBe(true)
@@ -197,6 +207,9 @@ describe("CraftingJobs", function()
 				then changed.CancelToDraft(f.data, 50, id)
 				else changed.SettleDueToDraft(f.data, 70)
 			expect(result.ok).toBe(true)
+			if not cancel then
+				expect(changed.CollectToDraft(f.data, 70, { id }).ok).toBe(true)
+			end
 			expect(receipt.paid).toEqual(beforeReceipt.paid)
 			expect(receipt.result).toEqual(beforeReceipt.result)
 			expect(receipt.completesAt).toBe(70)
@@ -244,9 +257,12 @@ describe("CraftingJobs", function()
 				expect(job.reservations).toEqual({ equipment = 0, materials = {} })
 				if now == 69 then
 					expect(f.data.equipment.promised).toBeNil()
+					expect(f.data.discoveredRecipes).toBeNil()
 					expect(f.data.currency.gold).toBe(1_050)
 					expect(f.data.materials.fire_material.total).toBe(105)
 				else
+					local discovered = assert(f.data.discoveredRecipes, "Expected migrated recipe")
+					expect(discovered.elemental_sword_shield_fire).toBe(true)
 					expect(f.data.equipment.promised).toEqual({
 						definitionId = "elemental_sword_shield",
 						finishId = "fire",
@@ -267,12 +283,13 @@ describe("CraftingJobs", function()
 			local selected = request()
 			selected.expectedQuantity = 2
 			expect(f.jobs.StartToDraft(f.data, 0, selected).ok).toBe(true)
-			local _, job = onlyJob(f.data)
+			local jobId, job = onlyJob(f.data)
 			local receipt = assert(job.receipt, "[CraftingJobs.spec] Expected receipt")
 			expect(job.reservations.equipment).toBe(2)
 			expect(#receipt.result.instanceIds).toBe(2)
 			expect(receipt.result.instanceIds[1] == receipt.result.instanceIds[2]).toBe(false)
 			expect(f.jobs.SettleDueToDraft(f.data, 60).ok).toBe(true)
+			expect(f.jobs.CollectToDraft(f.data, 60, { jobId }).ok).toBe(true)
 			for _, id in receipt.result.instanceIds do
 				expect(f.data.equipment[id]).toEqual({
 					definitionId = "elemental_sword_shield",
@@ -362,7 +379,8 @@ describe("CraftingJobs", function()
 			end
 			local first, second = copy(saved.legacy_first), copy(saved.legacy_second)
 			expect(f.jobs.SettleDueToDraft(f.data, 60).ok).toBe(true)
-			expect(saved[id].status).toBe("Completed")
+			expect(saved[id].status).toBe("Ready")
+			expect(f.jobs.CollectToDraft(f.data, 60, { id }).ok).toBe(true)
 			expect(f.data.equipment[receipt.result.instanceIds[1]]).toEqual({
 				definitionId = "elemental_sword_shield",
 				finishId = "fire",
@@ -434,6 +452,161 @@ describe("CraftingJobs", function()
 			expect(f.data).toEqual(before)
 		end
 	)
+
+	it(
+		"queues mixed recipes serially and preserves uncollected copies through offline time",
+		function()
+			local f = fixture()
+			local function start(id: string, now: number): string
+				local values =
+					assert(f.jobs.StartToDraft(f.data, now, request(id)).values, "Expected craft")
+				return values.jobId :: string
+			end
+			local first = start("ember_tonic", 10.25)
+			local weapon = start("elemental_sword_shield_fire", 11)
+			local third = start("ember_tonic", 12)
+			local view = assert(f.jobs.ReadStation(f.data, 13, "craft_station"))
+			expect(view.blockingCode).toBe("QueueFull")
+			expect(view.queue[1].jobId).toBe(first)
+			expect(view.queue[2].jobId).toBe(weapon)
+			expect(view.queue[3].jobId).toBe(third)
+			expect(view.queue[1].completesAt).toBe(40.25)
+			expect(view.queue[2].startedAt).toBe(40.25)
+			expect(view.queue[2].completesAt).toBe(100.25)
+			expect(view.queue[3].completesAt).toBe(130.25)
+			expect(view.queue[1].resultKind).toBe("Consumable")
+			expect(#view.inbox).toBe(0)
+			expect(view.gold).toBe(860)
+			expect(f.data.materials.fire_material.total).toBe(84)
+			expect(InventoryCapacity.GetUsage(f.data, "equipment").used).toBe(2)
+			local before = copy(f.data)
+			expect(f.jobs.StartToDraft(f.data, 14, request()).code).toBe("QueueFull")
+			expect(f.jobs.CollectToDraft(f.data, 14, { first }).code).toBe("InboxChanged")
+			expect(f.data).toEqual(before)
+			f.data = copy(f.data)
+			expect(f.jobs.SettleDueToDraft(f.data, 40.25).ok).toBe(true)
+			local learned = assert(f.data.discoveredRecipes, "Expected discovered recipe")
+			expect(learned.ember_tonic).toBe(true)
+			expect(learned.elemental_sword_shield_fire).toBeNil()
+			expect(f.data.craftedConsumables).toBeNil()
+			expect(f.jobs.SettleDueToDraft(f.data, 1000).ok).toBe(true)
+			local ready = assert(f.jobs.ReadStation(f.data, 1000, "craft_station"))
+			expect(#ready.queue).toBe(0)
+			expect(#ready.inbox).toBe(3)
+			expect(ready.inbox[1].jobId).toBe(first)
+			expect(ready.inbox[2].jobId).toBe(weapon)
+			expect(ready.inbox[3].jobId).toBe(third)
+			expect(ready.inbox[3].completedAt).toBe(130.25)
+			expect(InventoryCapacity.GetUsage(f.data, "equipment").used).toBe(2)
+			local untouched = copy(f.data)
+			for _, selection in { { first, first }, { third, "missing" }, {} } do
+				expect(f.jobs.CollectToDraft(f.data, 1001, selection).code).toBe("InboxChanged")
+				expect(f.data).toEqual(untouched)
+			end
+			expect(f.jobs.CollectToDraft(f.data, 1001, { third, weapon }).ok).toBe(true)
+			expect(assert(f.data.craftedConsumables, "Expected collected tonic").ember_tonic).toBe(
+				1
+			)
+			expect(InventoryCapacity.GetUsage(f.data, "equipment").used).toBe(2)
+			local remaining = assert(f.jobs.ReadStation(f.data, 1001, "craft_station"))
+			expect(#remaining.inbox).toBe(1)
+			expect(remaining.inbox[1].jobId).toBe(first)
+			expect(f.jobs.CollectToDraft(f.data, 1002, { first }).ok).toBe(true)
+			expect(assert(f.data.craftedConsumables, "Expected collected tonics").ember_tonic).toBe(
+				2
+			)
+			expect(f.data.currency.gold).toBe(860)
+			expect(f.data.materials.fire_material.total).toBe(84)
+		end
+	)
+
+	it("refunds waiting jobs or the active job without resetting earlier work", function()
+		for _, index in { 1, 2, 3 } do
+			local f = fixture()
+			for _, recipe in { "ember_tonic", "elemental_sword_shield_fire", "dusk_elixir" } do
+				expect(f.jobs.StartToDraft(f.data, 0, request(recipe)).ok).toBe(true)
+			end
+			local before = assert(f.jobs.ReadStation(f.data, 1, "craft_station"))
+			local cancelled = before.queue[index]
+			local result = f.jobs.CancelToDraft(f.data, 5.75, cancelled.jobId)
+			expect(result.ok).toBe(true)
+			expect(f.data.currency.gold).toBe(before.gold + cancelled.cancelRefundGold)
+			local after = assert(f.jobs.ReadStation(f.data, 5.75, "craft_station"))
+			expect(#after.queue).toBe(2)
+			expect(after.queue[1].startedAt).toBe(if index == 1 then 5.75 else 0)
+			expect(after.queue[1].completesAt).toBe(if index == 1 then 65.75 else 30)
+			expect(after.queue[2].startedAt).toBe(after.queue[1].completesAt)
+			expect(after.queue[2].completesAt).toBe(
+				if index == 1 then 95.75 elseif index == 2 then 60 else 90
+			)
+			expect(f.jobs.SettleDueToDraft(f.data, 200).ok).toBe(true)
+			expect(assert(f.data.discoveredRecipes, "Expected other recipes")[cancelled.recipeId]).toBeNil()
+			expect(f.jobs.CollectToDraft(f.data, 200, { cancelled.jobId }).code).toBe(
+				"InboxChanged"
+			)
+		end
+	end)
+
+	it("allows potions with full Equipment but reserves room for the promised stack", function()
+		local f = fixture()
+		for index = 1, 11 do
+			f.data.equipment[`gear_{index}`] = { definitionId = "retained_gear" }
+		end
+		f.data.craftedConsumables = { ember_tonic = 2 ^ 53 - 2 }
+		expect(f.jobs.StartToDraft(f.data, 0, request("ember_tonic")).ok).toBe(true)
+		local id = onlyJob(f.data)
+		expect(f.jobs.StartToDraft(f.data, 1, request()).code).toBe("InventoryFull")
+		expect(f.jobs.StartToDraft(f.data, 1, request("ember_tonic")).code).toBe(
+			"ArithmeticOverflow"
+		)
+		expect(f.jobs.SettleDueToDraft(f.data, 30).ok).toBe(true)
+		expect(f.jobs.StartToDraft(f.data, 31, request("ember_tonic")).code).toBe(
+			"ArithmeticOverflow"
+		)
+		expect(f.jobs.CollectToDraft(f.data, 32, { id }).ok).toBe(true)
+		local owned = assert(f.data.craftedConsumables, "Expected tonic stack")
+		expect(owned.ember_tonic).toBe(2 ^ 53 - 1)
+	end)
+
+	it("rejects overlapping promises and a backward clock before moving the queue", function()
+		local f = fixture()
+		expect(f.jobs.StartToDraft(f.data, 1, request()).ok).toBe(true)
+		local first = onlyJob(f.data)
+		expect(f.jobs.StartToDraft(f.data, 8, request()).ok).toBe(true)
+		local original = copy(f.data)
+		expect(f.jobs.CancelToDraft(f.data, 7, first).code).toBe("InvalidTimestamp")
+		expect(f.data).toEqual(original)
+		local jobs = assert(f.data.craftingJobs, "Expected pending jobs")
+		local receipt = assert(jobs[first].receipt, "Expected receipt")
+		receipt.completesAt += 1
+		expect(f.jobs.SettleDueToDraft(f.data, 200).code).toBe("InvalidCraftingState")
+	end)
+
+	it("bounds outstanding deliveries without pruning any paid Inbox entry", function()
+		local f = fixture()
+		f.data.currency.gold = 10_000
+		f.data.materials.fire_material.total = 300
+		local selected = request("ember_tonic")
+		local now = 0
+		for _ = 1, Crafting.maxInbox do
+			expect(f.jobs.StartToDraft(f.data, now, selected).ok).toBe(true)
+			now += selected.expectedDurationSeconds
+		end
+		expect(f.jobs.SettleDueToDraft(f.data, now).ok).toBe(true)
+		local view = assert(f.jobs.ReadStation(f.data, now, "craft_station"))
+		expect(#view.inbox).toBe(Crafting.maxInbox)
+		expect(view.blockingCode).toBe("InboxFull")
+		expect(f.jobs.StartToDraft(f.data, now, selected).code).toBe("InboxFull")
+		local ids: { string } = {}
+		for _, item in view.inbox do
+			table.insert(ids, item.jobId)
+		end
+		expect(f.jobs.CollectToDraft(f.data, now, ids).ok).toBe(true)
+		expect(assert(f.data.craftedConsumables, "Expected collected Inbox").ember_tonic).toBe(
+			Crafting.maxInbox
+		)
+		expect(f.jobs.StartToDraft(f.data, now, selected).ok).toBe(true)
+	end)
 
 	it("keeps refund addition exact at the maximum safe Gold balance", function()
 		local f = fixture()

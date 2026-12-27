@@ -35,7 +35,7 @@ function BasePrompt.Bind(owner: Trove.Trove)
 		prompt.ObjectText = "Main Shrine"
 		prompt.MaxActivationDistance = Bases.interactionDistanceStuds
 		prompt.RequiresLineOfSight = false
-		prompt.HoldDuration = 0
+		prompt.HoldDuration = Bases.menuPromptHoldSeconds
 		prompt.ClickablePrompt = true
 		local unsubscribe = ModalState.OnChanged(function(open)
 			prompt.Enabled = not open

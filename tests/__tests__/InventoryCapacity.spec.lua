@@ -97,7 +97,7 @@ describe("Inventory capacity", function()
 		expect(InventoryCapacity.GetMaterialRoom(data, "future_material")).toBe(900)
 	end)
 
-	it("reserves outstanding Equipment output and Material refunds for Active jobs", function()
+	it("protects both running and Inbox Equipment, but only active Material refunds", function()
 		local data = fixture()
 		data.materials.fire = { total = 40 }
 		data.equipment.starter = {
@@ -109,6 +109,10 @@ describe("Inventory capacity", function()
 				status = "Active",
 				reservations = { equipment = 1, materials = { fire = 75, water = 100 } },
 			},
+			inbox_output = {
+				status = "Ready",
+				reservations = { equipment = 1, materials = {} },
+			},
 			completed = {
 				status = "Completed",
 				reservations = { equipment = -1, materials = { fire = math.huge } },
@@ -119,7 +123,7 @@ describe("Inventory capacity", function()
 			},
 		}
 
-		expect(InventoryCapacity.GetUsage(data, "equipment")).toEqual({ used = 2, limit = 12 })
+		expect(InventoryCapacity.GetUsage(data, "equipment")).toEqual({ used = 3, limit = 12 })
 		expect(InventoryCapacity.GetUsage(data, "materials")).toEqual({ used = 3, limit = 12 })
 		expect(InventoryCapacity.GetMaterialRoom(data, "fire")).toBe(985)
 		expect(InventoryCapacity.ValidateMaterialState(data)).toBeNil()

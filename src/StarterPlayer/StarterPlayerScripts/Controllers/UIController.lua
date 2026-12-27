@@ -12,6 +12,8 @@ local HudGamepad = require(script.Parent.HudGamepad)
 local BaseMenu = require(script.Parent.BaseMenu)
 local ShrineMenu = require(script.Parent.ShrineMenu)
 local ShrinePrompt = require(script.Parent.ShrinePrompt)
+local CraftingMenu = require(script.Parent.CraftingMenu)
+local CraftingPrompt = require(script.Parent.CraftingPrompt)
 local BasePrompt = require(script.Parent.BasePrompt)
 local ShopView = require(script.Parent.ShopView)
 local InventoryController = require(script.Parent:WaitForChild("InventoryController"))
@@ -105,7 +107,13 @@ function UIController.Start()
 		lifetime:Add(function()
 			shrineMenu.Destroy()
 		end)
+		local crafting = CraftingMenu.new((context :: Types.ClientContext).LocalData)
+		lifetime:Add(function()
+			crafting.Destroy()
+		end)
 		App(scope, {
+			crafting = crafting,
+			selectedStation = CraftingPrompt.Bind(lifetime),
 			shrineMenu = shrineMenu,
 			selectedShrine = ShrinePrompt.Bind(lifetime),
 			baseMenu = baseMenu,

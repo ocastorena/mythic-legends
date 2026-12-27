@@ -118,7 +118,7 @@ Network
   Inventory   EvolveMythling, SellMythling, SellEquipment, SellMaterial, DiscardMaterial,
               UpgradeCapacity, DeleteMythling (retired compatibility response)
   Shop        GetShop, BuyOffer
-  Crafting    GetStation, StartJob, CancelJob
+  Crafting    GetStation, StartJob, CancelJob, CollectItems
   Production  CollectShrine
   Base        GetBase, BuildShrine, ExpandBase, GetShrine, AssignShrineWorker,
               RemoveShrineWorker, UpgradeShrine, DismantleShrine
@@ -2593,200 +2593,126 @@ sale payout. The private legacy removal helper retains its canonical/pending-wor
 
 ## Crafting transactions
 
-The GDD's [crafting rules](GDD.md#crafting) define one included permanent Station per Base, one active
-Equipment job, offline completion, and exact cancellation refunds. Implement those promises through
-one server-authoritative transaction path while the profile session is active.
+The [permanent Station](GDD.md#crafting) serves both Weapons and Consumables. Both tabs use
+one queue per Base. `Configurations.Crafting` sets the queue limit (three including the running
+job), Inbox limit (60 including unfinished promises), history limit (32 resolved jobs) and
+one-second scheduler interval. The Station needs no purchase, upgrade or Shrine slot.
 
-- **Start:** validate that the recipe and result are enabled for the launch scope, then validate
-  its unlocks, the player's permanent Station, idle status, affordability, and Inventory capacity.
-  The Station itself has no purchase or unlock requirement.
-  All launch Sword & Shield recipes initially use a configured 60-second duration. Resolve the
-  completion timestamp from the server start time and snapshot that deadline in the receipt.
-  Resolve the result definition and optional finish from the selected recipe on the server. Finish
-  recipes have fixed matching-Material inputs; reject conflicting client-supplied result/finish
-  values and do not substitute another recipe or its inputs.
-  Atomically deduct the actual costs, create the receipt, and reserve both promised Equipment output
-  space and enough Material capacity to return the paid inputs. A rejected start changes none of
-  those fields. Repeated requests cannot create duplicate jobs or charges.
-- **Receipt:** record job/recipe/station IDs, result definition ID, optional finish ID, promised
-  quantity, actual paid Material quantities and Gold, start/completion times, resolution status,
-  and output/refund reservations. Paid costs are transaction history, not a copied recipe.
-- **Capacity:** every acquisition must account for all outstanding reservations, including
-  compatible Material stack space. Reservations are not owned items and cannot be spent, equipped,
-  or sold. Restore them with the saved job before processing acquisitions on join.
-- **Resolution:** compare the server time with the recorded completion time. A due job completes
-  before a cancellation is considered; an unfinished cancelled job returns exactly its recorded paid
-  costs. Output/refund grant, status transition, and reservation release are atomic. A
-  completion/cancellation race or retry cannot grant both outcomes or grant either twice.
-- **Delivery:** completion automatically grants the recorded result and finish into its reserved
-  Equipment capacity and makes the station idle. There is no separate awaiting-claim job state.
-  On join, restore receipts/reservations and resolve due jobs before accepting acquisitions or
-  another job start.
-- **Offline:** resolve due jobs on a server tick, profile join, or station interaction. A live timer
-  is a convenience, not the source of truth for completion. Reservations remain valid while the
-  player is offline and until the job resolves.
-- **Metadata changes:** later recipe edits must not change existing receipt costs, output/finish, or
-  completion time. Definition and capacity migrations must preserve existing promises and
-  reservations; metadata changes cannot silently strand a job or make its refund impossible.
-- **Bounded history:** retain enough resolution/request information for duplicate-safe behavior
-  without letting completed/cancelled job records grow without a bound in player saves.
+### Crafting commands and receipts
 
-Waiting queues, station levels, additional stations, and Consumable recipes are future additions.
-Their migrations must extend these guarantees while preserving existing prototype player data.
+`CraftingService` sends validated operations through `DataService.Transact`. Each mutation has
+a closed envelope with `requestId` and `expectedRevision` plus the fields below. Retry the same
+request after a transport failure. The transaction revision and operation protect receipt replay.
 
-### Headless crafting implementation
+| Command | Additional request fields | Successful result values |
+| --- | --- | --- |
+| `StartJob` (`Crafting.Start`) | `stationInstanceId`, `recipeId`, `expectedGoldCost`, `expectedMaterialId`, `expectedMaterialQuantity`, `expectedDefinitionId`, `expectedFinishId`, `expectedQuantity`, `expectedDurationSeconds` | `jobId`, `status`, `completesAt`, `resultDefinitionId`, `resultFinishId`, `quantity`, `stationInstanceId`, `goldSpent` |
+| `CancelJob` (`Crafting.Cancel`) | `jobId` | `jobId`, `status`, `goldRefunded` |
+| `CollectItems` (`Crafting.Collect`) | `stationInstanceId`, `jobIds` | `stationInstanceId`, `collected` (number of selected jobs) |
 
-`CraftingService.StartJob` and `CancelJob` require a running service, connected Player,
-and already-loaded profile. Private `CraftingCommands` validates closed envelopes and dispatches
-`Crafting.Start`/`Crafting.Cancel` through `DataService.Transact`; it samples no independent clock.
-Both requests contain the usual `requestId` and `expectedRevision`. Start additionally contains
-`stationInstanceId`, `recipeId`, `expectedGoldCost`, `expectedMaterialId`,
-`expectedMaterialQuantity`, `expectedDefinitionId`, `expectedFinishId`, `expectedQuantity`, and
-`expectedDurationSeconds`; cancellation contains only `jobId`. Signatures bind all quoted fields,
-using length-delimited IDs and exact safe-integer numeric formatting. Retry the original request
-unchanged. Unknown fields, invalid IDs, and invalid numeric selections are rejected before admission.
+`CraftingCommands` validates nonempty UTF-8 IDs up to 128 bytes, safe whole numbers and the
+exact envelope before transaction admission. Start and Cancel signatures use length-prefixed IDs
+and exact integer formatting. Both Inbox buttons send a dense, nonempty array of distinct job IDs
+from the confirmed view, bounded by `maxInbox`. Collect All sends every displayed Inbox job across
+pages. A later arrival cannot silently join that request. To fit the shared receipt size limit,
+`EncodingService` takes a SHA-256 digest of the length-prefixed Station ID followed by sorted,
+length-prefixed job IDs and encodes it as Base64. Reordering the same selection replays the result.
+Changing the Station or any selected job under the same token returns `RequestConflict`.
 
-`CraftingJobs.new` supplies pure `SettleDueToDraft`, `StartToDraft`, and `CancelToDraft` transitions.
-They validate canonical receipt structure and current schema, rejecting multiple active canonical
-receipts while preserving opaque legacy collections. New starts allow no other active job.
-Start verifies the permanent Station, current recipe/result pair, exact quote, actual collected
-inputs/Gold, valid purchased capacity, and output/refund capacity before allocating identities or
-paying. Equipped items and protected starters count. Ingredients and retained refund reservations
-must fit the pre-start Material bag; output quantity must fit unreserved Equipment capacity.
-No Shrine output or reservation pays a recipe. Result IDs are generated and collision-checked at
-start, not at completion. Launch recipes grant one item; the recorded result supports a positive
-quantity with one unique instance ID per promised copy.
+`CraftingJobs` owns the following transitions on a detached profile draft. One server timestamp
+covers preparation and the selected command. A rejection rolls back both edits.
 
-New `craftingJobs[jobId]` records retain `status` and `reservations` and add `receipt` containing:
+1. **Start.** Check the permanent Station, available queue and Inbox room, exact quote, matching
+   collected Materials, Gold and Inventory usage. Check every reservation before allocating the
+   job and output IDs. Pay at enqueue time and reserve the paid Materials for refunds. Swords and
+   Shields form one Equipment item and reserve one slot per copy. Potions use no Equipment slot.
+   `GoldCreditUtil` protects safe-integer headroom for all outstanding paid Gold refunds.
+2. **Schedule.** The saved `craftingJobs[jobId]` contains status, reservations and a version 1
+   receipt. The receipt holds `recipeId`, `stationId`, `craftingStationId`, `enqueuedAt`,
+   `startedAt`, `completesAt`, `paid = { gold, materials }`, and
+   `result = { kind?, definitionId, finishId, quantity, instanceIds }`. Equipment omits
+   `kind`. Potions use `Consumable` with their potion ID and element. Both running and waiting
+   jobs are `Active`. `CraftingQueue` schedules each successor at its predecessor's deadline.
+   Reconnects and new prices or durations leave these paid promises unchanged.
+3. **Cancel.** Before the deadline, return the exact paid Gold and Materials, release reservations,
+   mark the job `Cancelled` and record `resolvedAt`. Move only later jobs forward, preserving their
+   durations and the progress of an unaffected running job. Cancellation never reveals a recipe.
+4. **Finish.** Completion wins at the deadline. Move each due job to `Ready`, record its recipe
+   ID in `discoveredRecipes`, release refund capacity and retain any Equipment reservation.
+   Ready jobs form the Inbox and no longer occupy the queue. Cancellation now returns zero refund.
+5. **Collect.** Validate the whole selection against the saved Station and Ready receipts before
+   granting anything. A missing or already collected entry returns `InboxChanged`. Grant each
+   Equipment copy using its promised instance and variant IDs or add the potion quantity to
+   `craftedConsumables`. Release output reservations and mark the selected jobs `Completed`
+   with `resolvedAt`. Unselected copies stay in the Inbox. Collection never equips or uses items.
 
-- `version = 1`, `recipeId`, `stationId`, and `craftingStationId`;
-- server `startedAt`/`completesAt`, plus `resolvedAt` after resolution;
-- `result = { definitionId, finishId, quantity, instanceIds }`;
-- `paid = { gold, materials }`, recording actual transaction costs rather than copied recipe metadata.
+The service registers the same pure resolver for mutation preparation and profile Ready,
+Checkpoint and Release. A live `DueJobs` scheduler requests `DataService.Update("Crafting.Resolve")`
+only for loaded profiles with due jobs. The transaction timestamp decides which jobs have
+finished, including all deadlines crossed offline. Exact retries and stale requests skip
+preparation. These callbacks remain usable after service shutdown. Session-atomic results alone
+do not acknowledge a durable save.
 
-Active reservations equal the promised Equipment count and paid Material quantities. Completion
-grants only the recorded identities and definition/finish, marks Completed, and releases both
-reservations. It does not reread the recipe, require new free capacity, or equip the output.
-Unfinished cancellation marks Cancelled, releases its claim, and returns the exact recorded costs
-in the same draft. Material entry extras survive partial changes. `GoldCreditUtil` preserves
-`current Gold + active paid-Gold refunds <= 2^53 - 1` for credits; cancelling releases its own claim
-before crediting it, while retaining all other claims. This is a numeric-safety guarantee, not a
-new gameplay currency cap. Metadata/capacity changes cannot silently replace existing promises.
-
-Start returns `jobId`, Active `status`, `completesAt`, `resultDefinitionId`, `resultFinishId`,
-`quantity`, `stationInstanceId`, and `goldSpent`. Cancel returns `jobId`, terminal `status`, and
-`goldRefunded`. At/after the deadline it succeeds as Completed with zero refund; a new request for
-an already-resolved retained job returns its status with zero further refund. An exact receipt
-replay returns its original outcome, not a fresh grant.
-
-Crafting registers the same pure due resolver for mutation preparation and Ready/Checkpoint/Release.
-Preparation and the feature share one timestamp and rollback boundary; an unrelated rejected action
-therefore also rolls back staged due delivery. A later scheduler/checkpoint can resolve it normally.
-The configurable one-second `DueJobs` scheduler requests `DataService.Update("Crafting.Resolve")`
-only for loaded profiles with due versioned jobs; its preliminary clock is only a scheduling hint.
-The transaction timestamp and recorded deadline decide completion. Ready resolves before profile
-publication, and Release resolves before final session save handling. Pure callbacks remain valid
-after CraftingService stops. These are session-atomic guarantees, not durable-save acknowledgements.
-
-`Configurations.Crafting` owns receipt version, scheduler cadence, and the 32-record resolved-history
-bound. Pruning orders canonical resolved records by time then ID while protecting the just-resolved
-record in that pass, so due cancellation can still report completion. Nil-receipt legacy records,
-including multiple active prototype jobs, are preserved without inventing costs/results/deadlines.
-They do not by their count prevent profile admission or a canonical due completion. Active legacy
-jobs retain their reservations and block a new start, cancellation returns `UnsupportedLegacyJob`,
-and automatic resolution skips them.
-Malformed versioned receipts fail closed. Opaque legacy history is not pruned as canonical history.
-
-The pure job layer adds no GUI, Station prompt, asset binding, auto-equip, or crafted-combat runtime.
-Its admitted transport and world-access boundary are described below.
-Saved receipts remain private.
-Verify actual session/shutdown and durable retention independently of mocked/serialized tests.
+Only canonical Completed and Cancelled receipts enter bounded history, ordered by resolution time
+and ID. Uncollected output cannot be pruned. Existing paid jobs without `enqueuedAt` keep their
+original automatic Equipment grant, deadline and costs. Retained successful receipts also reveal
+their recipes, including converted legacy components. Opaque reservation-only records stay
+untouched. Active opaque records block new starts and cannot be refunded from invented history.
+Malformed canonical receipts fail closed.
 
 ### Crafting Station read view
 
-`CraftingService.GetStation(player, request)` shares the running-service and genuine
-connected-Player gate with crafting mutations. `request` is the closed
-`{ stationInstanceId }` selection, with one nonempty ID of at most 128 bytes. Private
-`CraftingCommands.GetStation` reads only an already-loaded profile, validates its transaction
-revision, and samples `Workspace:GetServerTimeNow()` once, in the same fractional-epoch clock
-domain as crafting transactions. It returns `{ ok, code?, revision, view? }`; unavailable
-profiles return `DataUnavailable` with revision zero, malformed revisions return
-`InvalidTransaction` with revision -1, and no failure returns a partial view.
+`GetStation({ stationInstanceId })` returns `{ ok, code?, revision, view? }`. The server reads an
+already-loaded profile and samples `Workspace:GetServerTimeNow()` once. Reading never settles
+jobs or mutates the profile. Failed reads omit the view. Unavailable profiles return
+`DataUnavailable` at revision zero and invalid revisions return `InvalidTransaction` at -1.
 
-`CraftingJobs.ReadStation` reuses receipt, Base, Inventory, currency, recipe, and capacity validation.
-The nonmutating pre-allocation checks are shared with Start, which still settles due work before
-checking fresh-start eligibility. Reads never call Start, settlement, ID generation, history
-pruning, `Transact`, `Update`, or saving. A view reports current confirmed state rather than
-simulating a grant or changing a job's promise.
+The detached view includes `sampledAt`, `stationInstanceId`, `craftingStationId`, `gold`, `busy`,
+optional `blockingCode` and the following lists.
 
-The detached view contains `sampledAt`, `stationInstanceId`, `craftingStationId`, `busy`, optional
-`blockingCode`, recipe rows sorted by `recipeId`, and an optional `activeJob`:
+- `recipes` contains sorted recipe IDs, Gold and Material quotes, `materialOwned`, result
+  definition/finish IDs, optional `resultKind`, quantity, duration, `discovered`, `canStart` and
+  optional `startCode`. Unknown results show a question mark while costs remain visible.
+  Discovery controls presentation. The server independently validates every start.
+- `queue` contains the scheduled jobs in order, with `activeJob` mirroring the first entry.
+  Each entry identifies the job, recipe, Station and promised result, plus scheduled start and
+  completion, remaining seconds, `canCancel`, `cancelRefundGold` and `cancelRefundMaterials`.
+  An unsettled due job shows zero time, `completionPending = true` and no refund. A busy Station
+  can still accept another job until `QueueFull`, `InboxFull` or another start restriction applies.
+- `inbox` contains `jobId`, `recipeId`, result IDs and kind, quantity and `completedAt` for each
+  Ready job, ordered by completion then job ID. Selection uses the job ID so identical items
+  remain independently selectable.
 
-- Recipe rows contain `recipeId`, `goldCost`, `materialId`, `materialQuantity`,
-  `resultDefinitionId`, `resultFinishId`, `quantity`, `durationSeconds`, `canStart`, and optional
-  `startCode`. These quotes map to Start's expected fields; the server still revalidates mutations.
-- A canonical active job contains its `jobId`, `recipeId`, `stationInstanceId`, Active `status`,
-  recorded `startedAt`/`completesAt`, `remainingSeconds`, `completionPending`, result definition/finish
-  IDs and quantity, `canCancel`, `cancelRefundGold`, and copied `cancelRefundMaterials`.
-- Before the deadline, refund fields use actual recorded payment, never current recipe prices.
-  At/after the deadline, the job remains busy until settlement, with zero remaining time,
-  `completionPending = true`, `canCancel = false`, zero refund Gold, and an empty refund-Material map.
-  No awaiting-claim or prematurely idle state is invented.
-- Nil or resolved-only job collections are idle. Active opaque legacy records are busy with
-  `UnsupportedLegacyJob` and no fabricated legacy-job summary. If a valid canonical active receipt
-  coexists with retained legacy jobs, its summary remains visible while legacy work still blocks
-  new starts. Invalid canonical receipts, multiple
-  canonical active jobs, and active receipts bound to a different permanent Station fail closed.
-
-Current recipe metadata supplies new quotes only. Existing jobs retain their recorded result,
-payment, and deadline even when their former recipe is edited or removed. Shared/static tables and
-saved tables never escape by reference; raw receipts, versions, promised output instance IDs,
-reservations, private transaction history, stage fields, and unrecognized saved extras are omitted.
-The projection itself adds no prompt or GUI. Its transport and world-access checks follow below.
+Private receipts, promised output instance IDs and reservation tables stay server-side.
+`CraftingMenu` refreshes from confirmed Station views and transaction revisions. The progress
+bar estimates time from server deadlines. Only server confirmation moves items into Inventory.
 
 ### Crafting request endpoints and world access
 
-`Network.Crafting.GetStation`, `StartJob`, and `CancelJob` are Rojo-declared RemoteFunctions using
-the corresponding public CraftingService envelopes and results without extra snapshots. Private
-`CraftingRequests` admits a genuine connected Player and running service, then one shared token
-bucket, before profile, clock, or world work. `Configurations.CraftingRequests` initially allows
-a burst of twelve and refills four tokens per second. Denials return a small `DataUnavailable` or
-`RateLimited` result with revision zero. Inputs are forwarded unchanged; command parsing remains
-the closed-envelope boundary. Stop clears all three handlers and buckets, and PlayerRemoving
-forgets the departing player's bucket. Retained callbacks reject after Stop.
+Rojo declares four `Network.Crafting` RemoteFunctions. `CraftingRequests` checks service
+availability and a genuine connected Player, then one shared rate limit of twelve requests
+with four tokens restored per second. Denials return `DataUnavailable` or `RateLimited` with
+revision zero before any profile, clock or world work. Player removal clears that player's
+bucket. Stop clears all handlers and buckets and retained callbacks reject further calls.
 
-Production initialization requires `BaseService.CheckCraftingAccess`; private headless command
-tests may omit this injected dependency. BaseService owns the world lookup and accepts the current
-transaction draft's saved Base, not a client Instance, position, owner attribute, or menu flag.
-Its private `CraftingAccess` resolves the caller's unique server-owned slot, a live Base under the
-configured Bases folder in Workspace, and the saved permanent Station's configured model. It
-requires the exact unique-child `interactionAnchorPath`, ending in an Attachment parented to a
-BasePart. The initial authored contract is
+`BaseService.CheckCraftingAccess` resolves the caller's server-owned slot, live Base and saved
+permanent Station. Its unique path under the Base is
 `PB_CraftingStation_Root/PB_CraftingStation/PB_CraftingStation_Mesh/CraftingPromptAttachment`.
-No light attachment, model pivot, bounding box, or another player's Station is a fallback.
-Missing, ambiguous, or detached bindings return `StationUnavailable`; a changed selected Station
-returns `StationChanged`. Presentation OwnerId/Station attributes do not grant authority.
+When the unique mesh exists and the final child is missing, `BaseRuntime` adds an Attachment
+on the runtime clone at the configured local `promptPosition`. An existing authored attachment
+keeps its position. Missing, ambiguous or invalid bindings fail with `StationUnavailable`.
+A changed Station ID returns `StationChanged`.
 
-The current character must be in Workspace with a living Humanoid and its own HumanoidRootPart.
-Its finite three-dimensional distance to the configured anchor must be at most
-`interactionDistanceStuds` (initially four). Unavailable characters return `CharacterUnavailable`
-and outside/nonfinite positions return `OutOfRange`. These checks do not trust the client movement
-lock, create a menu session token, or mutate character movement. The separate GUI work owns the
-[approved menu movement lock](UI_GUIDELINES.md#accessibility-and-feedback).
+`CraftingPrompt` binds the local player's prompt to that attachment. Server access still
+requires the caller's living character and root in Workspace within four studs of the anchor.
+Invalid characters return `CharacterUnavailable` and invalid or distant positions return
+`OutOfRange`. Attributes, menu state and client positions confer no authority.
 
-GetStation checks access after profile/revision/payload validation and before its clock/projection.
-Start and Cancel check access only inside the fresh transaction callback after receipt/revision
-admission. Start uses the selected Station ID; Cancel resolves the saved permanent Station without
-adding a payload field or changing existing signatures. Exact committed retries return their
-original result even after displacement, reset, or Station/job removal. Fresh denied actions roll
-back shared preparation with the command; automatic completion, Ready/Checkpoint/Release, and
-the independent due scheduler never require proximity or an open menu.
-
-This implements backend endpoints, not menu controls or an authored prompt. The inspected Station
-template lacked the configured anchor; the user reserved placement for the separate asset/UI work.
-Placement and connected-player interaction must be verified
-before claiming playable crafting. Missing anchor data fails closed without preventing automatic
-completion of an already-started job.
+Reads check access after profile, revision and payload validation and before sampling time.
+Fresh Start, Cancel and Collect check access within the transaction after replay and revision
+admission. Cancel resolves the saved Station. Start and Collect also verify the selected ID.
+Committed retries return the original result after displacement or reset. Automatic settlement
+never depends on proximity or an open menu.
 
 ## Shop transactions
 
@@ -2981,9 +2907,8 @@ defines:
   permanently grant one slot each, and a maximum of six unlocked slots for the MVP. Keep the
   slot counts and Gold costs in configuration.
   The included permanent Crafting Station uses no build slot.
-- Crafting Station: default definition, Base placement, and eligible Equipment recipe groups.
-  Launch includes one permanent Station per Base with one active job; no build price or Station
-  unlock requirement is configured.
+- `CraftingStations` defines the model, interaction attachment path, local prompt offset and
+  range. `Crafting` sets the queue, Inbox and resolved history limits.
 - Material: id, element, display information, crafting uses, sell eligibility, fixed unit Gold
   sell and buy prices, stack limit, and optional rare variant. All six normal launch Materials are
   sellable and listed for purchase, with an initial stack limit of 100 each. Material metadata owns
@@ -3035,12 +2960,11 @@ defines:
   launch-enabled. The timed-negative-effect limit and immediate Air/Dark behavior follow the
   [effect contract](#elemental-sword-effects). Store no effect definition or active timer in owned
   Equipment or player saves; presentation text and visuals reference the same effect metadata.
-- Recipe: input Materials and Gold, result Equipment definition, optional result finish ID,
-  quantity, duration, eligible Crafting Station, and unlocks. Each Stage 1 variant has a fixed
-  recipe; its Material input comes from the matching element's normal Shrine output. The UI groups
-  these recipes by base Equipment definition rather than requiring six separate catalogue entries.
-  Initial duration is 60 seconds for every launch Sword & Shield variant; active jobs retain the
-  deadline recorded at start when configuration changes.
+- `CraftingRecipes` combines six `EquipmentRecipes` with six potion recipes from `CraftedPotions`.
+  Each recipe identifies a result, Station, matching normal Material, Gold cost, quantity and
+  duration. Each Sword & Shield costs 100 Gold and ten Materials and takes 60 seconds. Each
+  potion costs 20 Gold and three Materials and takes 30 seconds. Changes to these settings
+  preserve the terms of existing paid jobs. Potion lore and effects appear in item previews.
 - Inventory upgrade: tab affected, slot increase, Gold cost, fixed mix of multiple normal Material
   IDs/quantities, eligibility, and prerequisite upgrade. Configure two sequential +12-slot upgrades for each
   launch category, independently purchased. Initial limits are Materials 12 → 24 → 36,
@@ -3189,7 +3113,7 @@ evolution target from the shared activity XP rate and that Mythling's eligible w
 sessions; full-storage and unassigned intervals do not contribute.
 At the Common base rate, ten recipe Materials take 50 minutes of eligible work. Distinguish
 time since joining from eligible production time and ingredient readiness from job completion.
-Each initial craft adds 60 seconds after its start. Shop inputs can shorten acquisition time but
+Each Equipment craft adds 60 seconds after its start. Shop inputs can shorten acquisition time but
 cannot substitute for validating each Shrine's independent route. Keep the roughly 30-minute
 first-evolution work target independent of this lower Material throughput.
 
@@ -3227,9 +3151,8 @@ including duplicate-element Base layouts, without scaling Shop stock or requirin
 Only Inventory upgrades depend on missing-element Shop allowances.
 Preserve existing paid upgrades through cost changes without retroactive charges.
 
-Luck and Passive Trait acquisition/effect definitions, Consumable definitions, buff-stack rules, and
-expanded Crafting Station queue/upgrade definitions are added with their future updates. They are
-not required launch configuration, and launch validation must accept records without Luck or a Trait.
+Luck, Passive Traits, potion activation, buff stacking and Station upgrades remain deferred.
+Launch validation must accept records without Luck or a Trait.
 
 ### Arena spawn selection and lifetime policy
 
@@ -3365,7 +3288,7 @@ The prototype `essence`, `crystal`, and `shadow_dust` entries remain with `launc
 and retain their metadata for historical production references and owned quantities.
 Catalogue validation itself supplies no save
 migration, gameplay action, menu change, or Mythling-roster replacement. Canonical Shrine, upgrade,
-[Material-disposal](#atomic-material-sale-and-discard-commands), headless crafting, and Shop commands
+[Material-disposal](#atomic-material-sale-and-discard-commands), crafting, and Shop commands
 consume these references. Player-facing endpoints and menus remain separate integration work.
 
 ### Launch Equipment catalogue
@@ -3393,7 +3316,7 @@ require a valid finish; plain definitions reject unexpected finishes. The owning
 `Configurations.EquipmentRecipes` contains six fixed matching-Material recipes, keyed by base
 definition plus finish (for example `elemental_sword_shield_fire`). Each references the included Station,
 Gold/Material costs, exact result IDs, quantity, and duration. `ElementalSwordEffects` owns the six
-approved effect roles, descriptions, and tuning. The headless crafting lifecycle consumes recipes
+approved effect roles, descriptions, and tuning. The crafting lifecycle consumes recipes
 and snapshots agreed promises; Shop grants retain the same definition/finish identity. CombatService
 consumes effect metadata only after accepting an unblocked hit. Client attack/guard input resolves
 the same named variants, while approved asset bindings and live verification remain separate. The
@@ -3426,7 +3349,9 @@ combatLoadout           -- optional primaryWeaponInstanceId for the whole set
 mythlings[instanceId]   -- owned Mythling schema below
 base                    -- build-slot upgrades, constructed Shrines, permanent Station record
 productionClock         -- common lastAccruedAt/nextBatchAt; future recovery metadata below
-craftingJobs[jobId]     -- at most one active Crafting Job at launch; receipt and reservations below
+craftingJobs[jobId]     -- scheduled jobs, Ready Inbox entries and bounded terminal history
+discoveredRecipes[id]   -- true for successfully finished recipes
+craftedConsumables[id]  -- collected potion totals by definition ID
 unlocks                 -- approved progression/unlock flags
 requestReceipts         -- bounded mutation IDs/results for duplicate-safe resolution
 ```
@@ -3579,10 +3504,9 @@ Active jobs store the receipt fields and reservations defined in [crafting
 transactions](#crafting-transactions). Those amounts, IDs, and timestamps preserve each agreed
 result, refund, and timing across metadata changes. Resolved history must remain bounded.
 
-Consumable ownership, Hotbar assignments, and additional Crafting Station/queue state are future
-schema additions through forward-only migrations. They are not required fields for a new launch
-profile. Existing prototype fields must not be destructively removed merely because their features
-are deferred. Accessible progression through ordinary Arena captures uses existing Mythling
+The optional `discoveredRecipes` and `craftedConsumables` maps initialize on first use.
+Legacy prototype Consumable and Hotbar fields stay intact and separate from collected potions.
+Accessible progression through ordinary Arena captures uses existing Mythling
 ownership, Material, and Gold state; it adds no separate participation balance or
 fallback-progression record.
 
@@ -3639,8 +3563,9 @@ to resolve it, without a separate rarity roll or saved copy of the static value.
 | Base | Build-slot upgrades with Gold costs, slot grants/limits, Shrine eligibility, included Station definition/placement | Purchased build-slot upgrade state, constructed Shrine records, permanent Station record | Spawned Base model references and Shrine-only build-slot occupancy |
 | Shrine | `shrineId`, element, output Material, `buildMaterialQuantity`, lore, levels 1–3, storage capacities, 1/2/3 assignment slots, upgrade costs | Instance ID, level, whole stored output, unfinished progress, unresolved batch new work, assigned Mythling IDs by slot | Current production resolution during accrual/collection |
 | Production clock | Batch interval and approved accrual rules | One profile-wide `lastAccruedAt`/`nextBatchAt`, plus optional online checkpoint/offline-start bookkeeping initialized by Ready settlement | Active session/transition accounting |
-| Crafting Station | `craftingStationId`, included Base placement, eligible recipes, single-job launch limit | Stable permanent instance ID and definition ID | World presentation and current menu/session references |
-| Recipe and Crafting Job | `recipeId`, fixed inputs, Gold cost, result definition/finish/quantity, duration, unlock requirement | Job ID, recipe/station instance IDs, status, start/completion time, promised result including finish, actual paid costs, output/refund reservations | Completion scheduling while a server is live |
+| Crafting Station | `craftingStationId`, model, prompt path, offset, range, queue and Inbox limits | Stable permanent instance ID and definition ID | World presentation and current menu references |
+| Recipe and Crafting Job | Recipe ID, fixed inputs, Gold cost, result kind, result IDs, quantity and duration | Recipe discoveries, job ID, Station ID, status, schedule, promised results, payments and output/refund reservations | Completion scheduling and Inbox selection |
+| Crafted potions | Potion ID, element, name, rarity, lore and effect preview | Collected quantities by potion ID | Inventory presentation |
 | Arena spawn rules | Rarity-weighted pool, capturable-population target, refill window, positions, rarity-default lifetimes and optional named-form overrides, capture rates | None | Capturable Mythlings and Capture Rings including start/expiry timestamps and overtime, initial-population readiness, pending replenishment |
 | Player combat | Equipment/effect tuning and animation/VFX references | Equipment ownership and Combat Loadout | Shield strength, hit sequence/recent hit IDs, immunity, cooldowns, active Shield, knockback, active/pending negative effect and deadlines, Earth recovery deadline |
 | Mutation resolution | Request validation and retention rules | Bounded request IDs and recorded results | Per-profile serialization and pending save tracking |
@@ -3903,7 +3828,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Area | Current source | Target contract / required alignment |
 | --- | --- | --- |
 | Player document | [PlayerDataTemplate](../src/ServerStorage/Databases/PlayerDataTemplate.lua) uses schema 7 with initial Gold, Inventory upgrades, transactions, crafting reservations, and Base ownership; recurring Equipment/loadout defaults are empty. [ProfileSchema](../src/ServerScriptService/Services/DataService/ProfileSchema.lua) stages one-time protected starter grants only for clearly untouched initialization state, preserves established/ambiguous data and chosen empty slots, and retains the existing v4–v6 layout/accounting upgrades. New Crafting Jobs add versioned receipts without reconstructing legacy payment history. | Add remaining atomic feature mutations and replace prototype form consumers separately. Schema preparation awards no work and does not prove durable persistence. The deliberate fresh namespace is not permission to reset subsequent progress, regrant missing items, or invent job payments. |
-| Base foundation | [BaseState](../src/ServerScriptService/Shared/BaseState.lua) derives two initial Shrine-only slots and four configurable one-slot expansions from purchased state. Load initializes one free, unique Station identity; [BaseRuntime](../src/ServerScriptService/Services/BaseService/BaseRuntime.lua) binds it to the existing authored `PB_CraftingStation_Root` model. `base.status`, allowlisted `base.shrines`, and world attributes expose presentation state, not purchase authority; headless crafting validates that saved Station identity. | Add Station interaction separately. Preserve archived stand assignments and earned work during future migrations. |
+| Base foundation | [BaseState](../src/ServerScriptService/Shared/BaseState.lua) derives two initial Shrine-only slots and four configurable one-slot expansions from purchased state. Load initializes one free, unique Station identity; [BaseRuntime](../src/ServerScriptService/Services/BaseService/BaseRuntime.lua) binds it to the existing authored `PB_CraftingStation_Root` model. `base.status`, allowlisted `base.shrines`, and world attributes expose presentation state, not purchase authority; crafting validates the saved Station identity. | Preserve archived stand assignments and earned work during future migrations. |
 | Base expansion and build offers | `BaseService.GetBase` uses private [BaseView](../src/ServerScriptService/Services/BaseService/BaseView.lua) to return detached capacity, owned Shrine summaries, six build offers, and the next expansion quote or explicit maximum state. [BaseRequests](../src/ServerScriptService/Services/BaseService/BaseRequests.lua) admits GetBase/BuildShrine/ExpandBase; [BaseAccess](../src/ServerScriptService/Services/BaseService/BaseAccess.lua) checks fresh actions against the caller's live Base and configured anchor. Owning modules share read-only eligibility and revision-bound payments; ExpandBase preserves layout, accounting, Station identity, and reservations. | The central altar opens **Manage Base**. Verify authorization, sequential purchases, and reconnects with the [Studio checks](../README.md#base-request-and-proximity-review). |
 | Shrine construction | [ShrineConstruction](../src/ServerScriptService/Services/BaseService/ShrineConstruction.lua), exposed through admitted `Network.Base.BuildShrine`, validates the selected slot and authored bindings before spending the configured ten matching Materials for a level-1 Shrine. Saved records contain identity, definition, slot, level, and empty `stored`/`progress`/`newWork`/`workerIdsBySlot` fields. Construction leaves the common clock unchanged; projection exposes only identity, definition, slot, and level. | [Base placement](#base-placement) supports Fire and Water. Integrate each remaining elemental template and menu choice before release. Verify that selected and restored slots match. |
 | Profile transactions and durability | [DataService](../src/ServerScriptService/Services/DataService/init.lua) supplies detached, non-yielding `Transact`/`Update` commits and bounded revision-bound receipts. [MutationPreparations](../src/ServerScriptService/Services/DataService/MutationPreparations.lua) resolves registered draft work before an admitted mutation with one shared timestamp and rollback boundary. [ProfileSettlements](../src/ServerScriptService/Services/DataService/ProfileSettlements.lua) runs Ready/Checkpoint/Release hooks before publication or finalization. `SaveNow` checkpoints before requesting ProfileStore's asynchronous save. | Base and loadout changes use transactions. Runtime success, an in-memory checkpoint, or `SaveNow == true` still does not prove durable persistence. Playtest real session/shutdown/save ordering. |
@@ -3922,14 +3847,14 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Mythling evolution | `InventoryService.EvolveMythling` and its admitted Inventory endpoint delegate to private [MythlingEvolutionCommand](../src/ServerScriptService/Services/InventoryService/MythlingEvolutionCommand.lua). It composes [MythlingEvolution](../src/ServerScriptService/Services/InventoryService/MythlingEvolution.lua) with the shared form-change bridge and canonical launch links inside one revision-bound `DataService.Transact`. Old-form settlement, eligibility, selected `typeId`, and identity/form/target-bound receipts commit together. Assigned and consecutive eligible evolutions retain work, progression, inactive legacy fields, and batch timing. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. No menu, acquisition grant, schema migration, or automatic lifecycle is added. Prototype capture remains separate. Pending XP stays private. |
 | Mythling sales | `InventoryService.SellMythling` and its admitted Inventory endpoint delegate to private [MythlingSaleCommand](../src/ServerScriptService/Services/InventoryService/MythlingSaleCommand.lua). It composes [MythlingSales](../src/ServerScriptService/Services/InventoryService/MythlingSales.lua) and the shared worker-removal bridge with canonical sale definitions inside one revision-bound `DataService.Transact`. Unassignment and stale form/price checks protect the selected deletion and Gold grant; final-copy sales remain allowed. All earned Shrine work and surviving workers' XP are retained, while the sold instance's pending XP retires. | Add player-facing integration separately and playtest connected-player dispatch and durable saves. The legacy `DeleteMythling` endpoint returns nonmutating `UnsupportedAction` after admission, without unassignment or ownership access; it is not a sale API. Materials and crafting reservations remain unchanged. No menu, acquisition grant, or schema migration is added. |
 | Equipment sales | `InventoryService.SellEquipment` and its admitted Inventory endpoint delegate to private [EquipmentSaleCommand](../src/ServerScriptService/Services/InventoryService/EquipmentSaleCommand.lua). One revision-bound transaction checks ownership, exact definition/finish/price, starter protection, and all hand references before removing the selected item and crediting configured Gold while preserving refund headroom. | Equipment asks for confirmation before selling an eligible unequipped item. Verify connected-player dispatch and durable retention separately. |
-| Equipment catalogue | [Equipment](../src/ReplicatedStorage/Shared/Configurations/Equipment.lua) defines the wooden set and six named elemental sets through shared bases and explicit finishes. [EquipmentCatalog](../src/ReplicatedStorage/Shared/EquipmentCatalog.lua) resolves fixed item metadata by IDs; recipes/effects have separate static owners and startup validation. Headless crafting, Shop grants, server combat, and client attack/guard input use canonical definitions. Private [EquipmentSelection](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/EquipmentSelection.lua) binds predicted actions to exact replicated identities and mounted objects; preview/VFX consumers retain the compatibility map. | Bind approved assets separately; empty crafted model names cannot authorize combat and never select a wooden fallback. Live multiplayer and animation/replication behavior remain unverified. Inventory reads stats from the catalogue. |
+| Equipment catalogue | [Equipment](../src/ReplicatedStorage/Shared/Configurations/Equipment.lua) defines the wooden set and six named elemental sets through shared bases and explicit finishes. [EquipmentCatalog](../src/ReplicatedStorage/Shared/EquipmentCatalog.lua) resolves fixed item metadata by IDs; recipes/effects have separate static owners and startup validation. Crafting, Shop grants, server combat, and client attack/guard input use canonical definitions. Private [EquipmentSelection](../src/StarterPlayer/StarterPlayerScripts/Controllers/CombatController/EquipmentSelection.lua) binds predicted actions to exact replicated identities and mounted objects; preview/VFX consumers retain the compatibility map. | Bind approved assets separately; empty crafted model names cannot authorize combat and never select a wooden fallback. Live multiplayer and animation/replication behavior remain unverified. Inventory reads stats from the catalogue. |
 | Atomic loadout | [LoadoutCommands](../src/ServerScriptService/Services/CombatService/LoadoutCommands.lua) implements revision-bound EquipEquipment/UnequipEquipment through the public CombatService API and matching canonical remotes. [LoadoutRequests](../src/ServerScriptService/Services/CombatService/LoadoutRequests.lua) shares admission across these routes, read-only GetLoadout, and legacy Equip; all three mutation routes share the configured cooldown. The legacy endpoint retains its snapshot response and server-generated request identity. [LoadoutUtil](../src/ServerScriptService/Services/CombatService/LoadoutUtil.lua) binds saved, mounted, guard, and swing identities to instance/definition/finish. Fresh changed commits retain the Shield strength fraction, action deadlines, and elemental effects; replay/no-op results skip runtime reconciliation. | Inventory equips one owned set and derives both mounts from the same ID. Verify live multiplayer transitions, resets and durable selections separately. Unbound crafted models remain unavailable for combat. |
-| Crafting Jobs | [CraftingService](../src/ServerScriptService/Services/CraftingService/init.lua) supplies admitted GetStation/StartJob/CancelJob remotes through [CraftingRequests](../src/ServerScriptService/Services/CraftingService/CraftingRequests.lua). Commands retain revision-bound receipt replay; BaseService checks fresh actions against the caller's live Base and configured Station anchor. [CraftingJobs](../src/ServerScriptService/Services/CraftingService/CraftingJobs.lua) owns detached views, recorded promises, capacity reservations, and exactly-once resolution. Automatic settlement never requires proximity. | Place the explicit authored Station anchor and add its prompt/menu integration separately. Legacy reservation-only jobs remain opaque and block starts when active; no refund history is invented. No GUI, model fallback, or auto-equip is added. Verify connected-player interactions and durable retention independently of session-atomic tests. |
+| Crafting Jobs | [CraftingService](../src/ServerScriptService/Services/CraftingService/init.lua) supplies GetStation, StartJob, CancelJob and CollectItems. BaseService checks the live Station and prompt anchor. [CraftingJobs](../src/ServerScriptService/Services/CraftingService/CraftingJobs.lua) owns the queue, reservations, discoveries, Inbox and atomic delivery. | Verify connected-player interaction and durable retention separately. Preserve paid legacy auto-delivery and opaque reservations under the [receipt rules](#crafting-commands-and-receipts). |
 | Shield strength and guard | [CombatService](../src/ServerScriptService/Services/CombatService/init.lua) owns guard phases, swing deadlines and charge publication. [CombatState](../src/ServerScriptService/Services/CombatService/CombatState.lua) tracks whole blocks and fractional recharge alongside Fire and guard transitions. Loadout changes preserve the remaining strength fraction and action deadlines. | Verify touch input and the segmented recovery ring in multiplayer. Crafted asset bindings and live elemental testing follow the MVP. |
 | Elemental combat | [ElementalHits](../src/ServerScriptService/Services/CombatService/ElementalHits.lua) integrates the six configured effects after accepted-hit and block decisions. CombatState owns snapshotted deadlines, first-effect-wins occupancy, Earth landing/recovery state, and immediate Air/Light/Dark arithmetic. [EarthLanding](../src/ServerScriptService/Services/CombatService/EarthLanding.lua) supplies bounded server support observations; [MovementRestrictions](../src/ServerScriptService/Services/CombatService/MovementRestrictions.lua) composes current voluntary movement rules without changing forced motion or collisions. | Verify server-observed takeoff/landing, effect persistence, movement composition, and knockback and Shield strength in live multiplayer. Client effect presentation and approved crafted bindings remain separate; this implementation adds no GUI or asset activation. |
 | Arena spawning | [MythlingSpawnService](../src/ServerScriptService/Services/MythlingSpawnService/init.lua) compiles detached canonical and prototype pools through [SpawnSelection](../src/ServerScriptService/Services/MythlingSpawnService/SpawnSelection.lua), with weighted rarity and uniform sorted forms. [SpawnLifetimeUtil](../src/ServerScriptService/Services/MythlingSpawnService/SpawnLifetimeUtil.lua) validates both catalogues' defaults/overrides, capture slack, and safe activation deadlines. Live selection draws uniformly from the six verified Common prototypes. The service prefills six before capture, retains each replacement selection across retries with a three-second deadline, and fixes lifetimes at activation; ClaimService owns expiry/overtime. See [policy details](#arena-spawn-selection-and-lifetime-policy). | Author approved model/radius bindings, activate the neutral launch IDs, and verify their configured 75%/20%/5% distribution and equal element chances in play. Deadline and headless selection validation do not establish asset readiness or sufficient map arrival time. Configure the published experience for eight players; the inspected development place still allows 60. Validate full-server refill and boundary clearance before release. |
 | Capture meters | [ClaimService](../src/ServerScriptService/Services/ClaimService/init.lua) retains independent meters with equal-rate decay, finite-height membership, visit tie priority, capacity checks, reset cleanup, and ordered completion/expiry. Full inventories retain occupancy without progress. | Validate multiplayer displacement and tie cases on the authored map alongside the launch roster. Connect the server-only capacity purchase to its player-facing flow and complete the remaining progression loop separately. |
-| Menus and deferred features | [UI screens](../src/StarterPlayer/StarterPlayerScripts/UI/Screens) include `Base` and `Hotbar`. The prototype inventory/data layer includes Consumables. | Follow [UI guidelines](UI_GUIDELINES.md) for Shrine terminology, four persistent Inventory tabs and jobs shown at their station. Only three categories have server capacity limits. Preserve saved prototype data and keep potion samples and Hotbar controls in Studio. |
+| Menus and deferred features | [UI screens](../src/StarterPlayer/StarterPlayerScripts/UI/Screens) include the Crafting Station and Inbox. Inventory shows crafted potions separately from Studio samples. | Follow [UI guidelines](UI_GUIDELINES.md) for Shrine terminology, four persistent Inventory tabs and jobs shown at their station. Only three categories have server capacity limits. Preserve saved prototype data and keep potion samples and Hotbar controls in Studio. |
 | Shop | [ShopService](../src/ServerScriptService/Services/ShopService/init.lua) supplies the Shop's read-only catalogue and upgrade quotes. [ShopRequests](../src/ServerScriptService/Services/ShopService/ShopRequests.lua) checks callers and keeps refreshed quotes separate from recorded purchase results. A shared hourly schedule rotates the Featured set. The Material quantity dialog calls `BuyOffer`. | Verify purchase dispatch, refresh boundaries and durable retention. Featured and upgrade controls remain separate work. Future tuning must be deployed at a shared period boundary. |
 | Feature endpoints and transactions | [default.project.json](../default.project.json) exposes typed Shop and Crafting endpoints, eight canonical Base routes including Shrine read/assignment/removal/upgrade/dismantling, separate Production.CollectShrine, six Inventory actions, and retryable Combat EquipEquipment/UnequipEquipment resolved by [RemoteUtil](../src/ServerScriptService/Infrastructure/RemoteUtil.lua). All eight Base routes share twelve/four admission; Production collection has its own twelve/four budget. Adapters admit genuine connected callers before protected work and forward unchanged requests/results to command owners; the retained delete endpoint never mutates. | Supply required authored access bindings and integrate GUI callers separately. Existing server commands and disposable endpoint tests do not by themselves establish positive connected-player dispatch or durable-save guarantees. Preserve bounded results without exposing private receipts, profiles, or extra loadout snapshots. |
 | Authored gameplay assets | [MainServer](../src/ServerScriptService/MainServer.server.lua) requires authored `Workspace.World.Arena.Markers.Bounds`, Base Islands, and model templates that are not supplied by a clean source build. | Use the existing authored development place for gameplay checks. A successful Rojo build verifies source mappings, not asset completeness or playable readiness; see [README](../README.md#getting-started). |

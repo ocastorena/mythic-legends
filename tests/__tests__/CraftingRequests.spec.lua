@@ -11,7 +11,7 @@ local Configuration = require(ReplicatedStorage.Shared.Configurations.CraftingRe
 local CraftingRequests = require(ServerScriptService.Services.CraftingService.CraftingRequests)
 
 local describe, expect, it = JestGlobals.describe, JestGlobals.expect, JestGlobals.it
-local ROUTES = { "GetStation", "StartJob", "CancelJob" }
+local ROUTES = { "GetStation", "StartJob", "CancelJob", "CollectItems" }
 
 local function fixture()
 	local player = (table.freeze({ UserId = 1001 }) :: unknown) :: Player
@@ -29,6 +29,9 @@ local function fixture()
 				stationInstanceId = "station",
 				craftingStationId = "basic_crafting_station",
 				busy = false,
+				gold = 50,
+				queue = {},
+				inbox = {},
 				recipes = {},
 			},
 		} :: Types.CraftingStationViewResult,
@@ -65,11 +68,16 @@ local function fixture()
 			record(caller, input, "CancelJob")
 			return state.result
 		end,
+		collectItems = function(caller, input)
+			record(caller, input, "CollectItems")
+			return state.result
+		end,
 	})
 	local routes: { [string]: (Player, unknown) -> unknown } = {
 		GetStation = api.GetStation,
 		StartJob = api.StartJob,
 		CancelJob = api.CancelJob,
+		CollectItems = api.CollectItems,
 	}
 	return { player = player, state = state, api = api, routes = routes }
 end
@@ -91,7 +99,7 @@ describe("CraftingRequests", function()
 		expect(f.state.payload).toBeNil()
 	end)
 
-	it("shares one admission budget across reads, starts, and cancellations", function()
+	it("shares one admission budget across reads, starts, cancellations and collections", function()
 		local f = fixture()
 		expect(Configuration.requestBurst).toBe(12)
 		expect(Configuration.requestRefillPerSecond).toBe(4)
@@ -143,7 +151,7 @@ describe("CraftingRequests", function()
 			local f = fixture()
 			f.state.view = FreezeUtil.DeepFreeze(f.state.view)
 			expect(f.api.GetStation(f.player, { stationInstanceId = "station" })).toBe(f.state.view)
-			for _, route in { "StartJob", "CancelJob" } do
+			for _, route in { "StartJob", "CancelJob", "CollectItems" } do
 				table.clear(f.state.calls)
 				local receipt: Types.TransactionResult = {
 					ok = true,
@@ -168,7 +176,7 @@ describe("CraftingRequests", function()
 		do
 			local f = fixture()
 			f.state.result = { ok = false, code = code, revision = 9 }
-			for _, route in { "StartJob", "CancelJob" } do
+			for _, route in { "StartJob", "CancelJob", "CollectItems" } do
 				table.clear(f.state.calls)
 				expect(f.routes[route](f.player, {})).toBe(f.state.result)
 				expect(f.state.calls).toEqual({ "available", "allow", route })

@@ -8,7 +8,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Crafting = require(ReplicatedStorage.Shared.Configurations.Crafting)
-local Recipes = require(ReplicatedStorage.Shared.Configurations.EquipmentRecipes)
+local Recipes = require(ReplicatedStorage.Shared.Configurations.CraftingRecipes)
+local Potions = require(ReplicatedStorage.Shared.Configurations.CraftedPotions)
 local Materials = require(ReplicatedStorage.Shared.Configurations.Materials)
 local Inventory = require(ReplicatedStorage.Shared.Configurations.Inventory)
 local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
@@ -17,6 +18,7 @@ local BaseState = require(ServerScriptService.Shared.BaseState)
 local EquipmentMigration = require(ServerScriptService.Shared.EquipmentMigration)
 local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
 local GoldCreditUtil = require(ServerScriptService.Shared.GoldCreditUtil)
+local CraftingQueue = require(script.Parent.CraftingQueue)
 
 export type Options = {
 	recipes: { [string]: Types.EquipmentRecipe }?,
@@ -27,9 +29,15 @@ export type CraftingJobs = {
 	SettleDueToDraft: (Types.PlayerDoc, number) -> Types.TransactionOutcome,
 	StartToDraft: (Types.PlayerDoc, number, Types.StartCraftingRequest) -> Types.TransactionOutcome,
 	CancelToDraft: (Types.PlayerDoc, number, string) -> Types.TransactionOutcome,
+	CollectToDraft: (Types.PlayerDoc, number, { string }) -> Types.TransactionOutcome,
 }
 type JobMap = { [string]: Types.CraftingJob }
 type Record = { [string]: unknown }
+type StartCapacity = {
+	materialsFit: boolean,
+	equipmentRoom: number,
+	potionRoom: { [string]: number },
+}
 
 local CraftingJobs = {}
 local MAX_SAFE_INTEGER = 9007199254740991
@@ -99,6 +107,7 @@ local function validReceipt(job: Types.CraftingJob): boolean
 		or not isId(receipt.stationId)
 		or not isId(receipt.craftingStationId)
 		or not number(receipt.startedAt)
+		or (receipt.enqueuedAt ~= nil and (not number(receipt.enqueuedAt) or (receipt.enqueuedAt :: number) > (receipt.startedAt :: number)))
 		or not number(receipt.completesAt)
 		or (receipt.completesAt :: number) <= (receipt.startedAt :: number)
 		or not plain(receipt.result)
@@ -110,6 +119,8 @@ local function validReceipt(job: Types.CraftingJob): boolean
 	local paid = receipt.paid :: Record
 	if
 		not isId(result.definitionId)
+		or (result.kind ~= nil and result.kind ~= "Consumable")
+		or (result.kind == "Consumable" and receipt.enqueuedAt == nil)
 		or not isId(result.finishId)
 		or not positiveWhole(result.quantity)
 		or not plain(result.instanceIds)
@@ -139,14 +150,21 @@ local function validReceipt(job: Types.CraftingJob): boolean
 	if not plain(reservations) or not validQuantities(reservations.materials, true) then
 		return false
 	end
+	local reserved = if result.kind == "Consumable" then 0 else result.quantity
+	if job.status == "Ready" then
+		return receipt.enqueuedAt ~= nil
+			and receipt.resolvedAt == nil
+			and reservations.equipment == reserved
+			and next(reservations.materials) == nil
+	end
 	if job.status == "Active" then
 		return receipt.resolvedAt == nil
-			and reservations.equipment == result.quantity
+			and reservations.equipment == reserved
 			and equalQuantities(reservations.materials, paid.materials :: { [string]: number })
 	end
 	if
 		not number(receipt.resolvedAt)
-		or (receipt.resolvedAt :: number) < (receipt.startedAt :: number)
+		or (receipt.resolvedAt :: number) < ((receipt.enqueuedAt or receipt.startedAt) :: number)
 		or reservations.equipment ~= 0
 		or next(reservations.materials) ~= nil
 	then
@@ -164,8 +182,26 @@ local function validateJobs(draft: Types.PlayerDoc, now: number): (JobMap?, stri
 	if not number(now) then
 		return nil, "InvalidTimestamp"
 	end
-	if Crafting.receiptVersion ~= 1 or not positiveWhole(Crafting.maxResolvedJobs) then
+	if
+		Crafting.receiptVersion ~= 1
+		or not positiveWhole(Crafting.maxResolvedJobs)
+		or not positiveWhole(Crafting.maxQueue)
+		or not positiveWhole(Crafting.maxInbox)
+	then
 		return nil, "InvalidCraftingState"
+	end
+	if draft.discoveredRecipes ~= nil then
+		if not plain(draft.discoveredRecipes) then
+			return nil, "InvalidCraftingState"
+		end
+		for id, learned in draft.discoveredRecipes do
+			if not isId(id) or learned ~= true then
+				return nil, "InvalidCraftingState"
+			end
+		end
+	end
+	if draft.craftedConsumables ~= nil and not validQuantities(draft.craftedConsumables, true) then
+		return nil, "InvalidInventoryState"
 	end
 	local jobs = draft.craftingJobs
 	if jobs == nil then
@@ -174,22 +210,19 @@ local function validateJobs(draft: Types.PlayerDoc, now: number): (JobMap?, stri
 	if not plain(jobs) then
 		return nil, "InvalidCraftingState"
 	end
-	local active = 0
 	local promisedIds: { [string]: boolean } = {}
 	for id, job in jobs do
 		if
 			not isId(id)
 			or not plain(job)
-			or (job.status ~= "Active" and job.status ~= "Completed" and job.status ~= "Cancelled")
+			or (job.status ~= "Active" and job.status ~= "Ready" and job.status ~= "Completed" and job.status ~= "Cancelled")
+			or (job.status == "Ready" and not job.receipt)
 		then
 			return nil, "InvalidCraftingState"
 		end
 		if job.receipt ~= nil then
-			if not validReceipt(job) then
+			if not validReceipt(job :: Types.CraftingJob) then
 				return nil, "InvalidCraftingState"
-			end
-			if job.status == "Active" then
-				active += 1
 			end
 			for _, instanceId in (job.receipt :: Types.CraftingReceipt).result.instanceIds do
 				if promisedIds[instanceId] or jobs[instanceId] ~= nil then
@@ -199,7 +232,7 @@ local function validateJobs(draft: Types.PlayerDoc, now: number): (JobMap?, stri
 			end
 		end
 	end
-	if active > 1 then
+	if not CraftingQueue.Valid(jobs) then
 		return nil, "InvalidCraftingState"
 	end
 	return jobs, nil
@@ -267,23 +300,49 @@ local function getStation(data: Types.PlayerDoc): Types.CraftingStationRecord?
 	return if base then base.craftingStation else nil
 end
 
--- Shared by a quoted start and its read-only preview. This stops before allocating identities,
--- spending inputs, or reserving capacity, and keeps the command's rejection order unchanged.
+-- Scan the receipts and bag once for the entire catalogue. The same capacity snapshot
+-- is rebuilt on a start, so an earlier preview can never authorize a purchase.
+local function startCapacity(data: Types.PlayerDoc): StartCapacity
+	local materials = InventoryCapacity.GetUsage(data, "materials")
+	local equipment = InventoryCapacity.GetUsage(data, "equipment")
+	local room: { [string]: number } = {}
+	for id, amount in data.craftedConsumables or {} do
+		room[id] = MAX_SAFE_INTEGER - amount
+	end
+	for _, job in data.craftingJobs or {} do
+		local result = if job.receipt then job.receipt.result else nil
+		if
+			(job.status == "Ready" or job.status == "Active")
+			and result
+			and result.kind == "Consumable"
+		then
+			local id = result.definitionId
+			room[id] = (room[id] or MAX_SAFE_INTEGER) - result.quantity
+		end
+	end
+	return {
+		materialsFit = materials.used <= materials.limit,
+		equipmentRoom = equipment.limit - equipment.used,
+		potionRoom = room,
+	}
+end
+
 local function startEligibility(
 	data: Types.PlayerDoc,
 	now: number,
-	recipe: Types.EquipmentRecipe
+	recipe: Types.EquipmentRecipe,
+	capacity: StartCapacity
 ): (number?, string?)
-	local resourcesError = validateResources(data)
-	if resourcesError then
-		return nil, resourcesError
-	end
-	local materialCapacity = InventoryCapacity.GetUsage(data, "materials")
-	if materialCapacity.used > materialCapacity.limit then
+	if not capacity.materialsFit then
 		return nil, "MaterialCapacityTooSmall"
 	end
-	local equipmentCapacity = InventoryCapacity.GetUsage(data, "equipment")
-	if recipe.quantity > equipmentCapacity.limit - equipmentCapacity.used then
+	if recipe.resultKind == "Consumable" then
+		if
+			recipe.quantity > (capacity.potionRoom[recipe.resultDefinitionId] or MAX_SAFE_INTEGER)
+		then
+			return nil, "ArithmeticOverflow"
+		end
+	elseif recipe.quantity > capacity.equipmentRoom then
 		return nil, "InventoryFull"
 	end
 	if data.currency.gold < recipe.goldCost then
@@ -310,7 +369,7 @@ local function pruneResolved(jobs: JobMap, keepId: string?)
 	local resolved: { { id: string, time: number } } = {}
 	for id, job in jobs do
 		local receipt = job.receipt
-		if receipt and job.status ~= "Active" then
+		if receipt and (job.status == "Completed" or job.status == "Cancelled") then
 			table.insert(resolved, { id = id, time = receipt.resolvedAt :: number })
 		end
 	end
@@ -344,12 +403,15 @@ local function releaseReservations(
 	receipt.resolvedAt = now
 end
 
-local function complete(draft: Types.PlayerDoc, job: Types.CraftingJob, now: number): string?
+local function deliver(draft: Types.PlayerDoc, job: Types.CraftingJob, now: number)
 	local receipt = job.receipt :: Types.CraftingReceipt
-	for _, instanceId in receipt.result.instanceIds do
-		if draft.equipment[instanceId] ~= nil then
-			return "InstanceIdConflict"
-		end
+	if receipt.result.kind == "Consumable" then
+		local potions = draft.craftedConsumables or {}
+		local id = receipt.result.definitionId
+		potions[id] = (potions[id] or 0) + receipt.result.quantity
+		draft.craftedConsumables = potions
+		releaseReservations(job, now, "Completed")
+		return
 	end
 	-- Keep the paid receipt and promised IDs intact. Old component jobs deliver the same
 	-- matching set they would have become if completed before the equipment migration.
@@ -362,7 +424,19 @@ local function complete(draft: Types.PlayerDoc, job: Types.CraftingJob, now: num
 		}
 	end
 	releaseReservations(job, now, "Completed")
-	return nil
+end
+
+local function discover(draft: Types.PlayerDoc, receipt: Types.CraftingReceipt)
+	local learned = draft.discoveredRecipes or {}
+	local id = receipt.recipeId
+	local output = receipt.result
+	if
+		EquipmentMigration.DefinitionId(output.definitionId, output.finishId) ~= output.definitionId
+	then
+		id = "elemental_sword_shield_" .. output.finishId
+	end
+	learned[id] = true
+	draft.discoveredRecipes = learned
 end
 
 local function recipeMaterial(recipe: Types.EquipmentRecipe?): (string?, string?)
@@ -377,8 +451,20 @@ local function recipeMaterial(recipe: Types.EquipmentRecipe?): (string?, string?
 	then
 		return nil, "InvalidRecipe"
 	end
-	local result = EquipmentCatalog.Resolve(recipe.resultDefinitionId, recipe.resultFinishId)
-	if not result or not result.element or not result.finishId or result.profile.stage ~= 1 then
+	local element: string
+	if recipe.resultKind == "Consumable" then
+		local potion = Potions[recipe.resultDefinitionId]
+		if not potion or potion.element ~= recipe.resultFinishId then
+			return nil, "InvalidRecipe"
+		end
+		element = potion.element
+	elseif recipe.resultKind == nil then
+		local result = EquipmentCatalog.Resolve(recipe.resultDefinitionId, recipe.resultFinishId)
+		if not result or not result.element or not result.finishId or result.profile.stage ~= 1 then
+			return nil, "InvalidRecipe"
+		end
+		element = string.lower(result.element)
+	else
 		return nil, "InvalidRecipe"
 	end
 	local materialId: string? = nil
@@ -389,7 +475,8 @@ local function recipeMaterial(recipe: Types.EquipmentRecipe?): (string?, string?
 			or not definition
 			or definition.launchEnabled ~= true
 			or definition.category ~= "material"
-			or definition.element ~= result.element
+			or not definition.element
+			or string.lower(definition.element) ~= element
 			or definition.stackLimit ~= Inventory.materialStackLimit
 		then
 			return nil, "InvalidRecipe"
@@ -424,29 +511,36 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 		if station.id ~= stationInstanceId then
 			return nil, "StationChanged"
 		end
-		local activeJob: Types.CraftingActiveJobView? = nil
-		local blockingCode: string? = nil
+		local queue: { Types.CraftingActiveJobView } = {}
+		local inbox: { Types.CraftingInboxItem } = {}
+		local nextStart, blockingCode = CraftingQueue.Next(jobs, now, station)
+		if blockingCode == "InvalidTimestamp" or blockingCode == "InvalidCraftingState" then
+			return nil, blockingCode
+		end
 		for id, job in jobs do
-			if job.status ~= "Active" then
+			if job.status ~= "Active" and job.status ~= "Ready" then
 				continue
 			end
 			local receipt = job.receipt
 			if not receipt then
-				blockingCode = "UnsupportedLegacyJob"
 				continue
 			end
-			if
-				receipt.stationId ~= station.id
-				or receipt.craftingStationId ~= station.craftingStationId
-			then
-				return nil, "InvalidCraftingState"
-			end
-			if now < receipt.startedAt then
-				return nil, "InvalidTimestamp"
+			if job.status == "Ready" then
+				table.insert(inbox, {
+					jobId = id,
+					recipeId = receipt.recipeId,
+					resultKind = receipt.result.kind,
+					resultDefinitionId = receipt.result.definitionId,
+					resultFinishId = receipt.result.finishId,
+					quantity = receipt.result.quantity,
+					completedAt = receipt.completesAt,
+				})
+				continue
 			end
 			local due = now >= receipt.completesAt
-			activeJob = {
+			local queued: Types.CraftingActiveJobView = {
 				jobId = id,
+				resultKind = receipt.result.kind,
 				recipeId = receipt.recipeId,
 				stationInstanceId = receipt.stationId,
 				status = "Active",
@@ -464,8 +558,19 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 				cancelRefundGold = if due then 0 else receipt.paid.gold,
 				cancelRefundMaterials = if due then {} else table.clone(receipt.paid.materials),
 			}
-			blockingCode = blockingCode or "StationBusy"
+			table.insert(queue, queued)
 		end
+		table.sort(
+			queue,
+			function(left: Types.CraftingActiveJobView, right: Types.CraftingActiveJobView)
+				return left.startedAt < right.startedAt
+			end
+		)
+		table.sort(inbox, function(left: Types.CraftingInboxItem, right: Types.CraftingInboxItem)
+			return if left.completedAt == right.completedAt
+				then left.jobId < right.jobId
+				else left.completedAt < right.completedAt
+		end)
 		-- Corrupt resources are a failed view, not an ordinary unaffordable recipe. An active
 		-- promise is projected from its receipt only, without consulting current result metadata.
 		local resourcesError = validateResources(data)
@@ -486,6 +591,7 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 		end
 		table.sort(recipeIds)
 		local rows: { Types.CraftingRecipeView } = {}
+		local capacity = startCapacity(data)
 		for _, id in recipeIds do
 			local recipe = recipes[id]
 			local materialId, recipeError = recipeMaterial(recipe)
@@ -494,10 +600,15 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 			end
 			local startCode = blockingCode
 			if not startCode then
-				local _, eligibilityError = startEligibility(data, now, recipe)
+				local _, eligibilityError = startEligibility(data, nextStart, recipe, capacity)
 				startCode = eligibilityError
 			end
 			table.insert(rows, {
+				discovered = data.discoveredRecipes ~= nil and data.discoveredRecipes[id] == true,
+				materialOwned = if data.materials[materialId]
+					then data.materials[materialId].total
+					else 0,
+				resultKind = recipe.resultKind,
 				recipeId = id,
 				goldCost = recipe.goldCost,
 				materialId = materialId,
@@ -514,10 +625,13 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 			sampledAt = now,
 			stationInstanceId = station.id,
 			craftingStationId = station.craftingStationId,
-			busy = blockingCode ~= nil,
+			busy = #queue > 0 or blockingCode == "UnsupportedLegacyJob",
 			blockingCode = blockingCode,
 			recipes = rows,
-			activeJob = activeJob,
+			activeJob = queue[1],
+			queue = queue,
+			inbox = inbox,
+			gold = data.currency.gold,
 		},
 			nil
 	end
@@ -527,19 +641,47 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 		if not jobs then
 			return reject(problem or "InvalidCraftingState")
 		end
+		local due: { Types.CraftingJob } = {}
+		for _, job in jobs do
+			local receipt = job.receipt
+			if receipt and job.status == "Active" and now >= receipt.completesAt then
+				table.insert(due, job)
+			end
+		end
+		if #due > 0 then
+			local inventoryError = validateInventory(draft)
+			if inventoryError then
+				return reject(inventoryError)
+			end
+			for _, job in due do
+				local receipt = job.receipt :: Types.CraftingReceipt
+				for _, instanceId in receipt.result.instanceIds do
+					if draft.equipment[instanceId] ~= nil then
+						return reject("InstanceIdConflict")
+					end
+				end
+			end
+		end
 		local completedId: string? = nil
 		for id, job in jobs do
 			local receipt = job.receipt
-			if receipt and job.status == "Active" and now >= receipt.completesAt then
-				local inventoryError = validateInventory(draft)
-				if inventoryError then
-					return reject(inventoryError)
+			if not receipt then
+				continue
+			end
+			if job.status == "Completed" and not receipt.enqueuedAt then
+				-- Import retained successful crafts before pruning old history.
+				discover(draft, receipt)
+			elseif job.status == "Active" and now >= receipt.completesAt then
+				discover(draft, receipt)
+				if receipt.enqueuedAt then
+					-- Keep the Equipment promise until the player collects this specific copy.
+					job.status = "Ready"
+					table.clear(job.reservations.materials)
+				else
+					-- Jobs bought before the Inbox keep their original automatic delivery.
+					deliver(draft, job, now)
+					completedId = id
 				end
-				local completionError = complete(draft, job, now)
-				if completionError then
-					return reject(completionError)
-				end
-				completedId = id
 			end
 		end
 		if completedId then
@@ -560,17 +702,16 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 			return settled
 		end
 		local jobs: JobMap = draft.craftingJobs or {}
-		for _, job in jobs do
-			if job.status == "Active" then
-				return reject("StationBusy")
-			end
-		end
 		local station = getStation(draft)
 		if not station then
 			return reject("InvalidBaseState")
 		end
 		if station.id ~= request.stationInstanceId then
 			return reject("StationChanged")
+		end
+		local startAt, blocked = CraftingQueue.Next(jobs, now, station)
+		if blocked then
+			return reject(if blocked == "UnsupportedLegacyJob" then "StationBusy" else blocked)
 		end
 		local recipe = recipes[request.recipeId]
 		local materialId, recipeError = recipeMaterial(recipe)
@@ -592,7 +733,12 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 		then
 			return reject("RecipeChanged")
 		end
-		local completesAt, eligibilityError = startEligibility(draft, now, recipe)
+		local resourcesError = validateResources(draft)
+		if resourcesError then
+			return reject(resourcesError)
+		end
+		local completesAt, eligibilityError =
+			startEligibility(draft, startAt, recipe, startCapacity(draft))
 		if not completesAt then
 			return reject(eligibilityError or "InvalidCraftingState")
 		end
@@ -617,7 +763,8 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 		usedIds[jobId] = true
 		local instanceIds: { string } = {}
 		for _ = 1, recipe.quantity do
-			local instanceId = createId("equipment")
+			local instanceId =
+				createId(if recipe.resultKind == "Consumable" then "consumable" else "equipment")
 			if not isId(instanceId) or usedIds[instanceId] then
 				return reject("InstanceIdConflict")
 			end
@@ -629,9 +776,11 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 			recipeId = request.recipeId,
 			stationId = station.id,
 			craftingStationId = station.craftingStationId,
-			startedAt = now,
+			enqueuedAt = now,
+			startedAt = startAt,
 			completesAt = completesAt,
 			result = {
+				kind = recipe.resultKind,
 				definitionId = recipe.resultDefinitionId,
 				finishId = recipe.resultFinishId,
 				quantity = recipe.quantity,
@@ -650,7 +799,7 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 		jobs[jobId] = {
 			status = "Active",
 			reservations = {
-				equipment = recipe.quantity,
+				equipment = if recipe.resultKind == "Consumable" then 0 else recipe.quantity,
 				materials = table.clone(receipt.paid.materials),
 			},
 			receipt = receipt,
@@ -693,7 +842,7 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 		if job.status ~= "Active" then
 			return { ok = true, values = { jobId = jobId, status = job.status, goldRefunded = 0 } }
 		end
-		if now < receipt.startedAt then
+		if now < (receipt.enqueuedAt or receipt.startedAt) then
 			return reject("InvalidTimestamp")
 		end
 		local inventoryError = validateInventory(draft)
@@ -709,6 +858,9 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 		end
 		-- Retire this claim before crediting it. Other active paid claims remain protected by the
 		-- shared Gold-credit guard; a failure is discarded by the caller's transaction.
+		if not CraftingQueue.Remove(jobs :: JobMap, jobId, now) then
+			return reject("InvalidTimestamp")
+		end
 		releaseReservations(job, now, "Cancelled")
 		local goldError = GoldCreditUtil.CreditToDraft(draft, receipt.paid.gold)
 		if goldError then
@@ -727,6 +879,80 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 			ok = true,
 			values = { jobId = jobId, status = "Cancelled", goldRefunded = receipt.paid.gold },
 		}
+	end
+
+	function api.CollectToDraft(
+		draft: Types.PlayerDoc,
+		now: number,
+		jobIds: { string }
+	): Types.TransactionOutcome
+		local settled = api.SettleDueToDraft(draft, now)
+		if not settled.ok then
+			return settled
+		end
+		local station = getStation(draft)
+		if not station then
+			return reject("InvalidBaseState")
+		end
+		local inventoryError = validateInventory(draft)
+		if inventoryError then
+			return reject(inventoryError)
+		end
+		if not plain(jobIds) or #jobIds == 0 or #jobIds > Crafting.maxInbox then
+			return reject("InboxChanged")
+		end
+		-- A selection contains receipt IDs, never item names, quantities or client grants.
+		-- Validate the entire batch before changing a single reservation or inventory entry.
+		local selected: JobMap = {}
+		local potionTotals: { [string]: number } = {}
+		local count = 0
+		local jobs: JobMap = draft.craftingJobs or {}
+		for index, id in jobIds do
+			if not positiveWhole(index) or index > #jobIds or not isId(id) or selected[id] then
+				return reject("InboxChanged")
+			end
+			local job = jobs[id]
+			if not job or job.status ~= "Ready" or not job.receipt then
+				return reject("InboxChanged")
+			end
+			local receipt = job.receipt
+			if
+				receipt.stationId ~= station.id
+				or receipt.craftingStationId ~= station.craftingStationId
+			then
+				return reject("StationChanged")
+			end
+			if now < receipt.completesAt then
+				return reject("InvalidTimestamp")
+			end
+			local result = receipt.result
+			if result.kind == "Consumable" then
+				local key = result.definitionId
+				local current = potionTotals[key]
+					or (if draft.craftedConsumables then draft.craftedConsumables[key] else nil)
+					or 0
+				if result.quantity > MAX_SAFE_INTEGER - current then
+					return reject("ArithmeticOverflow")
+				end
+				potionTotals[key] = current + result.quantity
+			else
+				for _, instanceId in result.instanceIds do
+					if draft.equipment[instanceId] ~= nil then
+						return reject("InstanceIdConflict")
+					end
+				end
+			end
+			selected[id] = job
+			count += 1
+		end
+		if count ~= #jobIds then
+			return reject("InboxChanged")
+		end
+		for _, job in selected do
+			deliver(draft, job, now)
+		end
+		pruneResolved(jobs, nil)
+		return { ok = true, values = { collected = count, stationInstanceId = station.id } }
 	end
 
 	return api

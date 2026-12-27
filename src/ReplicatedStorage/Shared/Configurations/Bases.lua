@@ -10,6 +10,8 @@ return FreezeUtil.DeepFreeze({
 	-- Gold per additional slot, in purchase order.
 	buildSlotUpgradeCosts = { 10_000, 50_000, 150_000, 500_000 },
 	craftingStationId = "basic_crafting_station",
+	-- Shared by the main altar, individual Shrines and the Crafting Station.
+	menuPromptHoldSeconds = 1,
 	interactionAnchorPath = { "Collision", "CentralAltar", "BasePromptAttachment" },
 	interactionDistanceStuds = 4,
 	-- Templates in ServerStorage.ServerAssets.Shrines face local -Z with a ground-level pivot.

@@ -52,6 +52,18 @@ export type BaseMenuSession = {
 	Close: () -> (),
 	Destroy: () -> (),
 }
+export type CraftingSession = {
+	Open: (
+		stationId: string,
+		receive: (SharedTypes.CraftingStationView?, string?) -> (),
+		onResult: (string, SharedTypes.TransactionResult?) -> ()
+	) -> (),
+	Start: (SharedTypes.CraftingRecipeView) -> boolean,
+	Cancel: (string) -> boolean,
+	Collect: ({ string }) -> boolean,
+	Close: () -> (),
+	Destroy: () -> (),
+}
 export type ShrineMenuSession = {
 	Open: (
 		shrineInstanceId: string,

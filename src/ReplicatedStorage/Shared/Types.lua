@@ -209,6 +209,7 @@ export type ResolvedEquipment = {
 }
 
 export type EquipmentRecipe = {
+	resultKind: string?,
 	craftingStationId: string,
 	goldCost: number,
 	materials: { [string]: number },
@@ -290,20 +291,27 @@ export type TransactionState = {
 }
 
 export type CraftingReceipt = {
+	enqueuedAt: number?,
 	version: number,
 	recipeId: string,
 	stationId: string,
 	craftingStationId: string,
 	startedAt: number,
 	completesAt: number,
-	result: { definitionId: string, finishId: string, quantity: number, instanceIds: { string } },
+	result: {
+		definitionId: string,
+		finishId: string,
+		quantity: number,
+		instanceIds: { string },
+		kind: string?,
+	},
 	paid: { gold: number, materials: { [string]: number } },
 	resolvedAt: number?,
 }
 
 -- Retained reservation-only records have no receipt; never infer missing payment history.
 export type CraftingJob = {
-	status: "Active" | "Completed" | "Cancelled",
+	status: "Active" | "Ready" | "Completed" | "Cancelled",
 	reservations: { equipment: number, materials: { [string]: number } },
 	receipt: CraftingReceipt?,
 }
@@ -329,7 +337,25 @@ export type CancelCraftingRequest = {
 }
 
 export type GetCraftingStationRequest = { stationInstanceId: string }
+export type CollectCraftingRequest = {
+	requestId: string,
+	expectedRevision: number,
+	stationInstanceId: string,
+	jobIds: { string },
+}
+export type CraftingInboxItem = {
+	jobId: string,
+	recipeId: string,
+	resultDefinitionId: string,
+	resultFinishId: string,
+	resultKind: string?,
+	quantity: number,
+	completedAt: number,
+}
 export type CraftingRecipeView = {
+	discovered: boolean,
+	materialOwned: number,
+	resultKind: string?,
 	recipeId: string,
 	goldCost: number,
 	materialId: string,
@@ -342,6 +368,7 @@ export type CraftingRecipeView = {
 	startCode: string?,
 }
 export type CraftingActiveJobView = {
+	resultKind: string?,
 	jobId: string,
 	recipeId: string,
 	stationInstanceId: string,
@@ -358,6 +385,9 @@ export type CraftingActiveJobView = {
 	cancelRefundMaterials: { [string]: number },
 }
 export type CraftingStationView = {
+	gold: number,
+	queue: { CraftingActiveJobView },
+	inbox: { CraftingInboxItem },
 	sampledAt: number,
 	stationInstanceId: string,
 	craftingStationId: string,
@@ -752,6 +782,8 @@ export type PlayerDoc = {
 	equipment: { [string]: EquipmentEntry },
 	transactions: TransactionState?,
 	craftingJobs: { [string]: CraftingJob }?,
+	discoveredRecipes: { [string]: boolean }?,
+	craftedConsumables: { [string]: number }?,
 	-- Created only by a successful Shop purchase; catalogue/static limits are never saved.
 	shop: ShopState?,
 	-- Initialized from server time before exposure, never from a static template timestamp.
@@ -845,7 +877,12 @@ export type Network = {
 		UpgradeCapacity: RemoteFunction,
 	},
 	Shop: { GetShop: RemoteFunction, BuyOffer: RemoteFunction },
-	Crafting: { GetStation: RemoteFunction, StartJob: RemoteFunction, CancelJob: RemoteFunction },
+	Crafting: {
+		GetStation: RemoteFunction,
+		StartJob: RemoteFunction,
+		CancelJob: RemoteFunction,
+		CollectItems: RemoteFunction,
+	},
 	Production: { CollectShrine: RemoteFunction },
 	Base: {
 		GetBase: RemoteFunction,

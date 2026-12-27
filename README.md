@@ -296,8 +296,8 @@ the existing limits on crafted models without asset bindings.
 
 The Studio sample inventory also includes six [preview potions](src/ReplicatedStorage/Shared/Configurations/StudioPotions.lua).
 Assigning, replacing or removing a slot changes only the Consumables tab for that playtest.
-The preview has no HUD bindings, combat effects, crafting or sale actions. Fresh-account mode
-starts with no potions.
+These preview slots affect only Studio samples. Collected potions stack separately in Inventory.
+Potion use and combat effects remain deferred. Fresh-account mode starts with no potions.
 
 To check controller navigation, use the Xbox preset and open Inventory with samples enabled.
 Cycle tabs with the bumpers. Move from the wooden set to Sol Sword & Shield without pressing A.
@@ -432,7 +432,7 @@ and VFX consumers retain the wooden-only compatibility map.
 Crafted model bindings and thumbnails are explicitly empty while assets remain undecided. There is
 no wooden-model fallback or saved-stat copy. Server elemental-effect logic is implemented
 below, but crafted combat still needs approved assets and live verification.
-Headless crafting, Shop delivery, and atomic loadout commands consume this catalogue, but unbound crafted items
+Crafting, Shop delivery, and atomic loadout commands consume this catalogue, but unbound crafted items
 cannot pass the server's mounted-Equipment action checks. See the
 [catalogue contract](docs/TECHNICAL_DESIGN.md#launch-equipment-catalogue).
 
@@ -510,7 +510,9 @@ After syncing source and starting a fresh play session, inspect the player's run
 `PB_CraftingStation_Root` should have `OwnerId`, `StationInstanceId`, and
 `StationDefinitionId = basic_crafting_station`. Reset should retain that identity. Check that
 the Base contains six `ShrineSlots` markers and no `Stands` folder or legacy prompts.
-The Station has no prompt or menu yet. Automated tests cover schema additions, identity reuse
+Hold **Manage Base**, **Manage Shrine** or **Craft** for one second at the corresponding
+interaction point. Releasing early should leave the menu closed.
+Automated tests cover schema additions, identity reuse
 after serialization, derived capacity, safe allocation failure, and Base reconstruction.
 Durability still requires a live save test.
 
@@ -1149,79 +1151,55 @@ quote conflicts, numeric limits, and rollback. The sale adds no GUI, remote, ass
 effect; loadout edits use the atomic commands above. Connected-player and durable-persistence checks
 remain separate.
 
-### Headless crafting and mutation preparation review
+### Crafting Station playtest
 
-`CraftingService.StartJob(player, request)` and `CancelJob(player, request)` are
-revision-bound commands for connected players with loaded profiles. Start validates the permanent
-Station and exact recipe quote, charges Gold/owned Materials, and reserves Equipment output plus
-Material refund space. One active job is allowed. The six launch recipes initially cost 100 Gold
-and ten matching Materials, produce one named Sword & Shield, and take 60 seconds.
+Start Play with [Studio samples](#studio-playtest-inventory) enabled. Repeat the menu checks
+with a controller and a narrow touch viewport.
 
-Versioned receipts retain actual payments, exact definition/finish and generated output IDs, and the
-server deadline. Due jobs grant that recorded output automatically without equipping it; unfinished
-cancellation refunds exactly the recorded costs. Completion wins at the deadline. Changed recipes,
-reconnects, and later capacity reductions do not reprice or replace an existing promise. Gold sales
-cannot consume the safe-integer headroom reserved for cancellation. Up to 32 canonical resolved
-jobs are retained, with the just-resolved record protected during that pruning pass; opaque legacy
-records are preserved, including multiple retained active prototype jobs. Any such active job blocks
-a new start without gaining an invented refund or preventing valid canonical due completion.
+1. Within four studs of your permanent Station, hold **Craft** for one second. Check that
+   opening the menu locks movement, that **X** restores it and that another player's Station offers
+   no prompt. The Station occupies no Shrine slot.
+2. Check **Weapons** and **Consumables**. Each tab has six recipes. Unknown results appear
+   as question marks with visible costs, even when you already own the item. Each Sword &
+   Shield is one weapon costing 100 Gold and ten matching Materials for 60 seconds. Each
+   potion costs 20 Gold and three matching Materials for 30 seconds.
+3. Queue two identical potions and one weapon. Verify the bar stays under the tabs, the
+   counter changes from **0 / 3** to **3 / 3** and a fourth start is disabled. Check that
+   costs are paid immediately and only the first job progresses. Close and reopen the menu
+   while the queue runs.
+4. Verify each result appears in the **Inbox** beside **X** when its timer finishes. Its
+   recipe should become visible then, before collection. Check the revealed item's effect
+   in **Info**. The finished weapon still reserves space in Inventory.
+5. On a phone, check that opening the Inbox dims only the rounded Station panel without
+   drawing a rectangle at the safe area edges. Tap outside to dismiss it and check the panel
+   returns to its usual brightness. Reopen it and check that **Collect** starts disabled.
+   Select one of the duplicate potions,
+   verify its checkmark and collect it. The other copy and weapon should remain. Use
+   **Collect All** and verify two potions and one additional weapon in Inventory overall.
+   The equipped weapon should stay unchanged.
+6. Start another job for a fresh recipe. Cancel before completion and check that the exact
+   payment returns, the recipe stays hidden and any waiting job moves forward. Repeat with
+   samples disabled to check how insufficient Materials affect the action.
 
-DataService runs registered mutation preparation before each admitted `Transact`/`Update` callback,
-using one timestamp and detached draft. Due resolution and the requested action commit together;
-an action rejection rolls both back. Receipt replays and stale requests skip preparation. Crafting
-also resolves on Ready/Checkpoint/Release, before exposure/finalization, and a configurable
-one-second scheduler requests resolution only for already-loaded profiles with due jobs. These
-hooks remain usable after CraftingService stops.
+The server uses the unique Station mesh under the runtime Base and its
+`CraftingPromptAttachment`. If only the mesh is authored, `BaseRuntime` adds the attachment
+to the clone at the [configured local offset](src/ReplicatedStorage/Shared/Configurations/CraftingStations.lua).
+An authored attachment keeps its placement. Check missing or duplicate meshes, removed
+characters and out-of-range calls against the [access rules](docs/TECHNICAL_DESIGN.md#crafting-request-endpoints-and-world-access).
 
-Run the verification commands above for receipt replay/conflicts, exact-deadline cancellation,
-reserved space, safe Gold refunds, recipe edits, serialized continuation, malformed state, ID
-collisions, session loss, and callback failures. Inspect connected-player dispatch, shutdown, and
-durable retention separately; a successful transaction or asynchronous save request is not a
-durable acknowledgement. The job layer adds no GUI, Station prompt, model binding, or crafted combat;
-the admitted transport and proximity boundary are described below.
-See the [implementation contract](docs/TECHNICAL_DESIGN.md#headless-crafting-implementation) for
-request/result fields and compatibility boundaries.
+### Crafting transaction review
 
-### Crafting Station read view review
+Run the verification commands above for `Network.Crafting.GetStation`, `StartJob`, `CancelJob`
+and `CollectItems`. The [Station view](docs/TECHNICAL_DESIGN.md#crafting-station-read-view)
+supplies the transaction revision, exact quotes, queue schedule and ready job IDs. Verify
+retries, conflicting selections, shared rate limits and rollback of a stale batch. Both
+collection buttons submit explicit job IDs. A later completion stays in the Inbox.
 
-`CraftingService.GetStation(player, { stationInstanceId })` returns a read-only
-`CraftingStationViewResult` for the caller's loaded profile. Its revision is the transaction
-revision, not the State packet sequence. The view contains sorted recipe quotes and eligibility,
-the permanent Station identity, and an allowlisted active-job summary with server-derived timing
-and exact available cancellation refunds. It never returns private receipts, promised item IDs,
-reservations, or unrelated profile fields.
-
-Reading does not settle jobs, allocate IDs, charge costs, mutate state, or request a save. A due
-but unsettled job stays busy with zero remaining seconds and `completionPending = true`; cancellation
-cannot refund it, and the existing resolver owns completion. There is no claim action.
-An active legacy job blocks new starts without gaining invented deadlines or refunds. Recorded
-promises remain independent of later recipe edits. See the
-[read-view contract](docs/TECHNICAL_DESIGN.md#crafting-station-read-view).
-
-Run the verification commands above for read/Start eligibility parity, all six recipes,
-deadline boundaries, malformed state, unavailable profiles, projection isolation, and unchanged
-state/ID counts. The projection adds no menus; the transport and proximity boundary are below.
-
-### Crafting request and proximity review
-
-`Network.Crafting.GetStation`, `StartJob`, and `CancelJob` forward the corresponding public service
-requests/results. They share configured admission (initially twelve tokens, four per second), with
-availability checked before profile access. The Base service validates the current character and
-the caller's own permanent Station against server-owned Base slots and a configured authored
-Attachment within four studs. No client position, model path, OwnerId attribute, or menu-open flag
-grants access. The separate menu implementation owns Inventory-style movement locking.
-
-Fresh mutation access checks occur inside the transaction, after receipt/revision admission.
-Committed retries still return their original result after reset, displacement, or model removal.
-Automatic due delivery and offline/lifecycle settlement never require proximity. See the
-[transport contract](docs/TECHNICAL_DESIGN.md#crafting-request-endpoints-and-world-access) for
-error codes and the exact anchor path.
-
-Run the verification commands above for shared route admission, cleanup, real transaction replay
-and rollback, own-Base resolution, exact distance boundaries, removed/dead characters, and missing
-or ambiguous anchors. Studio inspection found no Crafting prompt anchor in the authored template;
-access remains unavailable until that explicit anchor is supplied. This step adds no menus or
-authored prompt and does not claim a live connected-player or durable-save test.
+Check offline deadlines and retained discoveries separately with a disposable persisted
+profile. Stopping Studio Play discards temporary profiles. Completion wins over cancellation
+at the deadline, including during offline settlement. Existing paid jobs without `enqueuedAt`
+keep automatic delivery. Older opaque reservation-only jobs stay intact. See the
+[command and receipt rules](docs/TECHNICAL_DESIGN.md#crafting-commands-and-receipts).
 
 ### Inventory request review
 

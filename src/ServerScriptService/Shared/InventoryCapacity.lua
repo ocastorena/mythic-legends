@@ -68,7 +68,7 @@ local function getActiveReservations(
 		end
 		local job = rawJob :: { [string]: unknown }
 		local status = job.status
-		if status == "Active" then
+		if status == "Active" or status == "Ready" then
 			local rawReservations = job.reservations
 			if not isAcceptedTable(rawReservations, strictShape) then
 				return false, equipment, materials
@@ -84,7 +84,10 @@ local function getActiveReservations(
 			equipment = nextEquipment
 
 			local rawMaterials = reservations.materials
-			if not isAcceptedTable(rawMaterials, strictShape) then
+			if
+				not isAcceptedTable(rawMaterials, strictShape)
+				or (status == "Ready" and next(rawMaterials :: { [string]: unknown }) ~= nil)
+			then
 				return false, equipment, materials
 			end
 			for rawMaterialId, quantity in rawMaterials :: { [unknown]: unknown } do

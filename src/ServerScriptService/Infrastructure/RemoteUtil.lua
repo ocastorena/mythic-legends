@@ -55,6 +55,7 @@ function RemoteUtil.Resolve(replicatedStorage: ReplicatedStorage): Network
 			GetStation = request(crafting, "GetStation"),
 			StartJob = request(crafting, "StartJob"),
 			CancelJob = request(crafting, "CancelJob"),
+			CollectItems = request(crafting, "CollectItems"),
 		},
 		Production = {
 			CollectShrine = request(production, "CollectShrine"),

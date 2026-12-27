@@ -7,8 +7,12 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
+local Stations = require(ReplicatedStorage.Shared.Configurations.CraftingStations)
 local BaseRuntime = require(ServerScriptService.Services.BaseService.BaseRuntime)
 local ShrinePlacement = require(ServerScriptService.Services.BaseService.ShrinePlacement)
+local WorldAccess = require(ServerScriptService.Services.BaseService.WorldAccessUtil)
+local CraftingPrompt =
+	require(game:GetService("StarterPlayer").StarterPlayerScripts.Controllers.CraftingPrompt)
 
 local afterEach = JestGlobals.afterEach
 local describe = JestGlobals.describe
@@ -17,6 +21,8 @@ local it = JestGlobals.it
 
 local STATION_DEFINITION_ID = "basic_crafting_station"
 local STATION_MODEL_NAME = "PB_CraftingStation_Root"
+local stationDefinition = Stations[STATION_DEFINITION_ID]
+local anchorPath = stationDefinition.interactionAnchorPath
 local fixtureRoots: { Instance } = {}
 
 type Slots = { [number]: { userId: number, base: Model } }
@@ -188,6 +194,23 @@ local function getStation(base: Model): Model
 	return station
 end
 
+local function addStationMesh(fixture: Fixture): BasePart
+	local model = Instance.new("Model")
+	model.Name = anchorPath[1]
+	model.Parent = getStation(fixture.template)
+	local mesh = Instance.new("Part")
+	mesh.Name = anchorPath[2]
+	mesh.Anchored = true
+	mesh.Parent = model
+	return mesh
+end
+
+local function getStationAnchor(station: Model): Attachment
+	local anchor = WorldAccess.ResolveAnchor(station, anchorPath)
+	assert(anchor and anchor:IsA("Attachment"), "Expected one usable station attachment")
+	return anchor
+end
+
 local function expectNoSpawn(slots: Slots, basesFolder: Folder)
 	expect(slots[1]).toBeNil()
 	expect(#basesFolder:GetChildren()).toBe(0)
@@ -201,6 +224,63 @@ afterEach(function()
 end)
 
 describe("BaseRuntime", function()
+	it("adds a missing workbench attachment to the spawned copy only", function()
+		local fixture = createFixture("Model")
+		local mesh = addStationMesh(fixture)
+		local light = Instance.new("Attachment")
+		light.Name = "ForgeLight"
+		light.Parent = mesh
+		local slots: Slots = {}
+		expect((spawn(fakePlayer(42), slots, fixture, savedBase()))).toBe(true)
+		local station = getStation(slots[1].base)
+		local anchor = getStationAnchor(station)
+		expect(anchor.Position).toBe(stationDefinition.promptPosition)
+		expect(mesh:FindFirstChild(anchor.Name)).toBeNil()
+		expect(station:FindFirstChild("ForgeLight", true) ~= nil).toBe(true)
+		expect(CraftingPrompt.Station(anchor, fixture.basesFolder, 42)).toBe(station)
+	end)
+
+	it("preserves an authored crafting attachment including its local transform", function()
+		local fixture = createFixture("Model")
+		local authored = Instance.new("Attachment")
+		authored.Name = anchorPath[#anchorPath]
+		authored.CFrame = CFrame.new(1, 2, 3) * CFrame.Angles(0, math.pi / 2, 0)
+		authored.Parent = addStationMesh(fixture)
+		local slots: Slots = {}
+		expect((spawn(fakePlayer(42), slots, fixture, savedBase()))).toBe(true)
+		local anchor = getStationAnchor(getStation(slots[1].base))
+		expect(anchor).never.toBe(authored)
+		expect((anchor.Position - authored.Position).Magnitude < 0.001).toBe(true)
+		expect(anchor.CFrame.LookVector:Dot(authored.CFrame.LookVector) > 0.999).toBe(true)
+	end)
+
+	it("binds only the owner's station and its exact prompt path inside runtime Bases", function()
+		local fixture = createFixture("Model")
+		addStationMesh(fixture)
+		local slots: Slots = {}
+		expect((spawn(fakePlayer(42), slots, fixture, savedBase()))).toBe(true)
+		local base = slots[1].base
+		local station = getStation(base)
+		local anchor = getStationAnchor(station)
+		local bases = fixture.basesFolder
+		expect(CraftingPrompt.Station(anchor, bases, 42)).toBe(station)
+		expect(CraftingPrompt.Station(anchor, bases, 43)).toBeNil()
+		expect(CraftingPrompt.Station(anchor, fixture.baseIslands, 42)).toBeNil()
+		expect(CraftingPrompt.Station(station, bases, 42)).toBeNil()
+		local misplaced = anchor:Clone()
+		misplaced.Parent = getSlot(base, 1)
+		expect(CraftingPrompt.Station(misplaced, bases, 42)).toBeNil()
+		local mesh = assert(anchor.Parent, "Missing station mesh")
+		for _, node in { anchor, mesh, station } do
+			local name = node.Name
+			node.Name = "Unrelated"
+			expect(CraftingPrompt.Station(anchor, bases, 42)).toBeNil()
+			node.Name = name
+		end
+		station.Parent = fixture.basesFolder
+		expect(CraftingPrompt.Station(anchor, bases, 42)).toBeNil()
+	end)
+
 	it("refreshes capacity after construction without changing the permanent Station", function()
 		local fixture = createFixture("Model")
 		local player = fakePlayer(42)

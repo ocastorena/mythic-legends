@@ -174,6 +174,9 @@ describe("Crafting station view", function()
 				stationInstanceId = "craft_station",
 				craftingStationId = "basic_crafting_station",
 				busy = false,
+				gold = 1_000,
+				queue = {},
+				inbox = {},
 				recipes = view.recipes,
 			})
 			expect(view.sampledAt).toBe(20)
@@ -189,6 +192,8 @@ describe("Crafting station view", function()
 				expect(quote(entry)).toEqual(expected)
 				expect(entry).toEqual({
 					recipeId = expected.recipeId,
+					discovered = false,
+					materialOwned = 100,
 					goldCost = expected.expectedGoldCost,
 					materialId = expected.expectedMaterialId,
 					materialQuantity = expected.expectedMaterialQuantity,
@@ -223,6 +228,38 @@ describe("Crafting station view", function()
 		end
 	)
 
+	it("exposes only confirmed discoveries and detached Inbox selections", function()
+		local f = fixture()
+		local id = "elemental_sword_shield_water"
+		local result = f.jobs.StartToDraft(f.data, 0, startRequest(id))
+		local started = assert(result.values, "Expected start")
+		local due = read(f.jobs, f.data, 60)
+		expect(#due.recipes).toBe(12)
+		expect(#due.inbox).toBe(0)
+		for _, row in due.recipes do
+			expect(row.discovered).toBe(false)
+		end
+		expect(f.jobs.SettleDueToDraft(f.data, 60).ok).toBe(true)
+		local ready = read(f.jobs, f.data, 61)
+		for _, row in ready.recipes do
+			expect(row.discovered).toBe(row.recipeId == id)
+		end
+		expect(#ready.queue).toBe(0)
+		expect(ready.inbox).toEqual({
+			{
+				jobId = started.jobId,
+				recipeId = id,
+				resultDefinitionId = "elemental_sword_shield",
+				resultFinishId = "water",
+				quantity = 1,
+				completedAt = 60,
+			},
+		})
+		noPrivateFields(ready)
+		ready.inbox[1].jobId = "other"
+		expect(read(f.jobs, f.data, 61).inbox[1].jobId).toBe(started.jobId)
+	end)
+
 	it(
 		"reports the paid promise and exact cancel boundary without completing or allocating",
 		function()
@@ -248,13 +285,15 @@ describe("Crafting station view", function()
 					stationInstanceId = "craft_station",
 					craftingStationId = "basic_crafting_station",
 					busy = true,
-					blockingCode = "StationBusy",
+					gold = 900,
+					inbox = {},
+					queue = { active },
 					recipes = view.recipes,
 					activeJob = active,
 				})
 				local due = now >= 70
 				expect(view.busy).toBe(true)
-				expect(view.blockingCode).toBe("StationBusy")
+				expect(view.blockingCode).toBeNil()
 				expect(active).toEqual({
 					jobId = jobId,
 					recipeId = "elemental_sword_shield_fire",
@@ -272,8 +311,12 @@ describe("Crafting station view", function()
 					cancelRefundMaterials = if due then {} else { fire_material = 10 },
 				})
 				for _, entry in view.recipes do
-					expect(entry.canStart).toBe(false)
-					expect(entry.startCode).toBe("StationBusy")
+					expect(entry.canStart).toBe(true)
+					expect(entry.startCode).toBeNil()
+					expect(entry.discovered).toBe(false)
+					expect(entry.materialOwned).toBe(
+						if entry.materialId == "fire_material" then 90 else 100
+					)
 				end
 				noPrivateFields(result)
 				expect(f.data).toEqual(before)

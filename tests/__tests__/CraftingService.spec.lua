@@ -39,6 +39,7 @@ type Service = {
 	Stop: () -> (),
 	StartJob: (Player, Types.StartCraftingRequest) -> Types.TransactionResult,
 	CancelJob: (Player, Types.CancelCraftingRequest) -> Types.TransactionResult,
+	CollectItems: (Player, Types.CollectCraftingRequest) -> Types.TransactionResult,
 	GetStation: (Player, Types.GetCraftingStationRequest) -> Types.CraftingStationViewResult,
 }
 
@@ -102,10 +103,13 @@ local function fixture()
 		Instance.new("RemoteFunction"),
 		Instance.new("RemoteFunction")
 	getRemote.Name, startRemote.Name, cancelRemote.Name = "GetStation", "StartJob", "CancelJob"
+	local collectRemote = Instance.new("RemoteFunction")
+	collectRemote.Name = "CollectItems"
 	table.insert(cleanup, function()
 		getRemote:Destroy()
 		startRemote:Destroy()
 		cancelRemote:Destroy()
+		collectRemote:Destroy()
 	end)
 	jest.mock(commandsModule, function()
 		return {
@@ -218,7 +222,7 @@ local function fixture()
 		api = api,
 		state = state,
 		observed = observed,
-		remotes = { getRemote, startRemote, cancelRemote },
+		remotes = { getRemote, startRemote, cancelRemote, collectRemote },
 		context = ({
 			Services = {
 				DataService = source,
@@ -240,6 +244,7 @@ local function fixture()
 					GetStation = getRemote,
 					StartJob = startRemote,
 					CancelJob = cancelRemote,
+					CollectItems = collectRemote,
 				},
 			},
 		} :: unknown) :: ServerTypes.Context,
@@ -319,6 +324,13 @@ describe("CraftingService", function()
 						code = "DataUnavailable",
 						revision = 0,
 					})
+					expect(
+						f.api.CollectItems(player, ({} :: unknown) :: Types.CollectCraftingRequest)
+					).toEqual({
+						ok = false,
+						code = "DataUnavailable",
+						revision = 0,
+					})
 					expect(f.api.GetStation(player, { stationInstanceId = "craft_station" })).toEqual({
 						ok = false,
 						code = "DataUnavailable",
@@ -330,6 +342,7 @@ describe("CraftingService", function()
 							handler.GetStation,
 							handler.StartJob,
 							handler.CancelJob,
+							handler.CollectItems,
 						}
 						for _, route in routes do
 							expect(route(player, {})).toEqual({
@@ -398,13 +411,18 @@ describe("CraftingService", function()
 			local boundaries: { ServerTypes.ProfileBoundary } = { "Ready", "Checkpoint", "Release" }
 			for _, boundary in boundaries do
 				local data = profile()
+				local jobs = assert(data.craftingJobs, "[CraftingService.spec] Expected jobs")
+				local receipt = assert(jobs.job.receipt, "[CraftingService.spec] Expected receipt")
+				-- New crafts use the Inbox. The fixture without enqueuedAt above exercises legacy grants.
+				receipt.enqueuedAt = 0
 				expect(settle(data, 59, boundary).ok).toBe(true)
 				expect(data.equipment.promised_output).toBeNil()
 				expect(settle(data, 60, boundary).ok).toBe(true)
 				expect(prepare(data, 100).ok).toBe(true)
-				local jobs = assert(data.craftingJobs, "[CraftingService.spec] Expected jobs")
-				local receipt = assert(jobs.job.receipt, "[CraftingService.spec] Expected receipt")
-				expect(receipt.resolvedAt).toBe(60)
+				expect(data.equipment.promised_output).toBeNil()
+				expect(jobs.job.status).toBe("Ready")
+				expect(jobs.job.reservations).toEqual({ equipment = 1, materials = {} })
+				expect(receipt.resolvedAt).toBeNil()
 			end
 		end
 	)

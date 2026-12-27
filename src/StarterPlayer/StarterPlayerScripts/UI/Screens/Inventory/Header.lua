@@ -55,7 +55,12 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, menuName: string): () -
 		local size = if phone then PhoneLayout.control else Theme.metric.tabHeight
 		close.Size = UDim2.fromOffset(size, size)
 		-- Keep the X reachable even when the tab row has to shrink to icons.
+		local inbox = actions:FindFirstChild("Inbox")
 		local right = width - size - PhoneLayout.gap
+		if inbox and inbox:IsA("GuiButton") then
+			inbox.Size = close.Size
+			right -= size + 10
+		end
 		local showHints = not phone and Gallery.Gamepad()
 		local hintSpace = hints.Size.X.Offset + PhoneLayout.gap
 		if count == 0 then
@@ -66,7 +71,7 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, menuName: string): () -
 			return
 		end
 		-- Preserve centered tabs where possible. Shift them before shrinking labels.
-		panel.TitleLabel.Visible = not phone or width >= 680
+		panel.TitleLabel.Visible = (not phone or width >= 680) and (not inbox or width >= 520)
 		local left = if panel.TitleLabel.Visible
 			then math.max(98, panel.TitleLabel.AbsoluteSize.X / scale.Scale) + 16
 			else 0

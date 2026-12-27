@@ -125,6 +125,7 @@ export type Services = {
 		) -> SharedTypes.CraftingStationViewResult,
 		StartJob: (Player, SharedTypes.StartCraftingRequest) -> SharedTypes.TransactionResult,
 		CancelJob: (Player, SharedTypes.CancelCraftingRequest) -> SharedTypes.TransactionResult,
+		CollectItems: (Player, SharedTypes.CollectCraftingRequest) -> SharedTypes.TransactionResult,
 	},
 	ShopService: {
 		GetShop: (Player) -> SharedTypes.ShopViewResult,

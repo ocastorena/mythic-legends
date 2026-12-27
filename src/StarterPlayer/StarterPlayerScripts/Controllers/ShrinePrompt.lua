@@ -54,6 +54,7 @@ function ShrinePrompt.Bind(owner: Trove.Trove): () -> (string?, string?)
 		prompt.Name = "ManageShrine"
 		prompt.ActionText = "Manage Shrine"
 		prompt.RequiresLineOfSight = false
+		prompt.HoldDuration = Bases.menuPromptHoldSeconds
 		prompt.ClickablePrompt = true
 		prompt.MaxActivationDistance = Interactions.interactionDistanceStuds
 		local id: string? = nil

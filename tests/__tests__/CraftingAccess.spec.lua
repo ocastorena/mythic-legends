@@ -76,6 +76,7 @@ local function fixture(useAccess: boolean?)
 		SettleDueToDraft = jobs.SettleDueToDraft,
 		StartToDraft = jobs.StartToDraft,
 		CancelToDraft = jobs.CancelToDraft,
+		CollectToDraft = jobs.CollectToDraft,
 		ReadStation = function(saved, now, stationId)
 			state.viewReads += 1
 			return jobs.ReadStation(saved, now, stationId)
@@ -107,10 +108,12 @@ local function fixture(useAccess: boolean?)
 		stationId: string?
 	): string?
 		expect(caller).toBe(player)
+		local records = selectedData.craftingJobs
+		local job = if records then records.craft_1 else nil
 		table.insert(state.accesses, {
 			data = selectedData,
 			stationId = stationId,
-			outputPrepared = selectedData.equipment.equipment_2 ~= nil,
+			outputPrepared = job ~= nil and job.status == "Ready",
 		})
 		if state.accessMode == "throw" then
 			error("Injected access failure")
@@ -278,6 +281,42 @@ describe("Crafting access boundary", function()
 			expect(fresh.api.Start(fresh.player, start(0, "denied")).code).toBe("OutOfRange")
 			expect(fresh.state.ids).toBe(0)
 			expect(gameplay(fresh.data)).toEqual(before)
+		end
+	)
+
+	it(
+		"admits an Inbox selection only against the caller's current Station and replays safely",
+		function()
+			local f = fixture()
+			local id = jobId(f.api.Start(f.player, start(0, "seed")))
+			local function collect(revision: number): Types.CollectCraftingRequest
+				return {
+					requestId = `{revision}:collect`,
+					expectedRevision = revision,
+					stationInstanceId = "craft_station",
+					jobIds = { id },
+				}
+			end
+			f.state.now, f.state.accessCode = 70, "OutOfRange"
+			local before = gameplay(f.data)
+			expect(f.api.Collect(f.player, collect(0)).code).toBe("StaleRevision")
+			expect(#f.state.accesses).toBe(1)
+			expect(f.api.Collect(f.player, collect(1)).code).toBe("OutOfRange")
+			expect(f.state.accesses[2].stationId).toBe("craft_station")
+			expect(f.state.accesses[2].outputPrepared).toBe(true)
+			expect(gameplay(f.data)).toEqual(before)
+
+			f.state.accessCode = nil
+			local stale = collect(2)
+			stale.stationInstanceId = "another_station"
+			expect(f.api.Collect(f.player, stale).code).toBe("StationChanged")
+			expect(gameplay(f.data)).toEqual(before)
+			expect(f.api.Collect(f.player, collect(3)).ok).toBe(true)
+			f.state.accessCode = "CharacterUnavailable"
+			local after = copy(f.data)
+			expect(f.api.Collect(f.player, collect(3)).replayed).toBe(true)
+			expect(f.data).toEqual(after)
+			expect(#f.state.accesses).toBe(4)
 		end
 	)
 

@@ -59,8 +59,8 @@ unless a feature-specific design explicitly overrides these conventions.
 - Mark the original **Wooden Sword & Shield** as protected starter gear. Allow Equip and Unequip
   and hide Sell and Discard. Unequipping a set clears both hands. The player still owns the set
   and it continues to use one Equipment slot. Keep future storage features out of launch menus.
-- Crafting Station menus show recipes and one active Equipment job. Jobs are not a separate
-  Inventory tab. Waiting queues and station upgrades arrive in future updates.
+- The Crafting Station uses **Weapons** and **Consumables** tabs with a shared queue and Inbox.
+  Recipe discovery lives in each tab's grid. Keep the Inventory tabs unchanged.
 - The central altar opens **Manage Base** for the owner. Match Inventory's panel, typography,
   selection feedback and actions. Use a single **Shrines** tab with an island map on the left,
   selected slot details on the right and one primary action at the bottom. Omit the secondary
@@ -111,19 +111,17 @@ unless a feature-specific design explicitly overrides these conventions.
   new slot.
   Read storage capacity from the confirmed Shrine level. The daily collection target is a tuning
   reference, not a guaranteed 24-hour countdown or a capacity that changes with assignments.
-- The permanent Station's Proximity Prompt opens crafting from the first join. Show no Station
-  purchase, construction, unlock, Sell, or Dismantle action. Equipment recipe details retain their
-  own Gold and Material requirements; an included Station does not waive crafting costs.
-  Read recipe duration from configuration (initially one minute); an active job's countdown follows
-  its recorded server deadline, including after reconnect or a later recipe change.
-- Show one **Sword & Shield** crafting group with six labeled element choices. Selecting an element
-  updates the full item name, fixed rarity, combined preview, matching Material requirement,
-  owned quantity, Gold cost, and craft time. Use **Vulcan** (Fire), **Triton** (Water),
-  **Atlas** (Earth), **Aura** (Air), **Sol** (Light), and **Nyx** (Dark), each followed by
-  **Sword & Shield**. Show one recipe price and one timer for the complete item. Initially
-  each recipe costs 100 Gold and 10 matching Materials and takes one minute.
-- Show that all launch swords share the wooden sword's base statistics, with each crafted sword
-  adding its element's automatic effect. Crafting, Shop, and Inventory previews briefly describe
+- The permanent Station's Proximity Prompt opens crafting from the first join. Use the same
+  panel, tabs, category colors, grid selection and typography as Inventory. Keep the recipe grid
+  on the left, selected recipe details on the right and the primary action at the bottom.
+- Include every recipe from the start. Show a question mark, the item type, visible matching
+  Material, Gold and duration until the player's first completed craft of that recipe. Show
+  owned and needed amounts. A purchase, queued craft or cancellation does not reveal the result.
+- A single **Sword & Shield** card represents a complete weapon. Use **Vulcan** (Fire),
+  **Triton** (Water), **Atlas** (Earth), **Aura** (Air), **Sol** (Light), and **Nyx** (Dark),
+  each followed by **Sword & Shield**. Each recipe has one price, timer and result.
+- After discovery show the artwork, name, element and fixed rarity. Put lore and effects in
+  **Info**. Potion effects are previews only. Discovered weapon Info, Shop and Inventory describe
   that effect, following the [GDD effect definitions](GDD.md#elemental-sword-effects). Fire drains
   Shield strength, Water slows walking, Earth roots movement after landing, Air increases horizontal
   push, Light weakens outgoing horizontal push, and Dark restores Shield strength on an accepted,
@@ -131,18 +129,18 @@ unless a feature-specific design explicitly overrides these conventions.
   no elemental effect. All crafted Shield variants share gameplay values and have no elemental
   abilities. They hold one more charge than the wooden Shield. Future upgrades may
   develop different base statistics; their detailed UI remains to be designed.
-- Variant choices remain inspectable when unaffordable; disable Craft with the specific shortage
-  or capacity reason. Spend only the selected variant recipe's listed inputs. A change in Inventory
-  must not silently select another variant or substitute its Materials.
-- Use element names alongside variant colors, retain the Equipment category's action color, and
-  show the item's name, element, and fixed rarity in Inventory, active jobs, and completion feedback.
-  Each completed set adds one owned copy and uses one Equipment slot. Identical copies retain
-  their own cards. Only recipe previews allow element selection.
-- Show job completion as a confirmed grant to Equipment, with the station ready for another recipe.
-  Do not add a Claim button or an awaiting-claim slot.
-- Where capacity is shown or blocks collection, distinguish owned items from space reserved for the
-  active Crafting Job's output/refund. Identify the job holding that space and explain that it is
-  released when the job resolves; spending Materials does not necessarily free their capacity.
+- Disable Craft with the shortage or capacity reason when blocked. Confirm the recipe and show
+  the cost and remaining balances before spending. Never silently change the selected recipe.
+- Keep a single slim mint progress bar under both tabs, styled like the Mythling XP bar. Place
+  status above the left end and the queue count (for example **0 / 3**) above the right.
+  Use the active job's server timestamps. Selecting the bar opens running and waiting jobs
+  with confirmation for cancellation and a preview of the exact refund.
+- Put **Inbox** immediately left of **X**, with a badge for ready items. Open a checkbox grid
+  with one card per finished copy. Keep selections across pages without a selected-count label.
+  **Collect** requires a checked card. **Collect All** includes every page. Only confirmed
+  collection moves items into Inventory.
+- Reserve Material refund space while a craft is pending. Reserve one Equipment slot per
+  weapon until cancellation or collection, including while that weapon is in the Inbox.
 - Shrine Collect opens a quantity picker showing the stored amount, available Inventory room
   and selected quantity. Provide whole-number entry, minus/plus, 100, 500, 1,000 and Max,
   plus Cancel and Collect. Disable unavailable presets. Max respects both storage and room after
@@ -349,7 +347,7 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
 ## Accessibility and feedback
 
-- Place the same **X** at the top right of Inventory, Shop, Manage Base and Manage Shrine.
+- Place the same **X** at the top right of Inventory, Shop, Manage Base, Manage Shrine and Crafting Station.
   Reserve room for it when fitting tabs and controller hints. It closes the active menu.
   Keep confirmation dialogs above the header so they retain control of input.
 - While using a controller, show the platform button glyphs on Inventory and Shop.
@@ -369,6 +367,8 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   selected card and overview. Moving focus alone cannot submit a command.
 - When the development Hotbar is visible, show one gold outline at the selected slot,
   including empty slots. D-pad navigation in menus leaves the Hotbar selection alone.
+- Hold the nearby prompt for one second to open Manage Base, Manage Shrine or the Crafting
+  Station. Releasing early cancels the hold. Keep menu actions and closing immediate.
 - Base, Shrine, and Crafting Station menus use the same movement-lock behavior as Inventory:
   opening a menu locks voluntary movement until it closes. This does not pause production or
   started crafting. The server still validates world access; a menu-open flag is not authority.
@@ -419,7 +419,8 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   sellable copies offer **Sell** in the menu.
 - Equipment uses **Equip** or **Unequip** with **Sell** in the menu when eligible.
   Materials use **Sell** with **Discard** in the menu. Keep the existing confirmations.
-- In the Studio-only Consumables preview, use **Add to Hotbar** for unslotted potions.
+- Show collected potion stacks in Consumables, with their descriptions and effects in **Info**.
+  Only the Studio Consumables preview uses **Add to Hotbar** for unslotted sample potions.
   Slotted potions use **Move Slot** with **Remove from Hotbar** in the menu.
 - Destructive confirmation actions remain red regardless of category.
 - Client UI may present planned action placement before its server endpoint exists, but the action

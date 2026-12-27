@@ -2,8 +2,10 @@
 -- ServerScriptService/Services/CraftingService/CraftingCommands
 -- Read-only Station views and strict commands using DataService's mutation-preparation timestamp.
 
+local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage.Shared.Types)
+local Crafting = require(ReplicatedStorage.Shared.Configurations.Crafting)
 local CraftingJobs = require(script.Parent.CraftingJobs)
 
 export type DataSource = {
@@ -18,6 +20,7 @@ export type CraftingCommands = {
 	GetStation: (Player, Types.GetCraftingStationRequest) -> Types.CraftingStationViewResult,
 	Start: (Player, Types.StartCraftingRequest) -> Types.TransactionResult,
 	Cancel: (Player, Types.CancelCraftingRequest) -> Types.TransactionResult,
+	Collect: (Player, Types.CollectCraftingRequest) -> Types.TransactionResult,
 }
 export type AccessCheck = (Player, Types.PlayerDoc, string?) -> string?
 
@@ -36,10 +39,12 @@ local START_FIELDS = {
 	expectedDurationSeconds = true,
 }
 local CANCEL_FIELDS = { requestId = true, expectedRevision = true, jobId = true }
+local COLLECT_FIELDS =
+	{ requestId = true, expectedRevision = true, stationInstanceId = true, jobIds = true }
 local VIEW_FIELDS = { stationInstanceId = true }
 
 local function isId(value: unknown): boolean
-	return type(value) == "string" and #value > 0 and #value <= 128
+	return type(value) == "string" and #value > 0 and #value <= 128 and utf8.len(value) ~= nil
 end
 
 local function whole(value: unknown): boolean
@@ -120,6 +125,51 @@ local function parseCancel(value: unknown): Types.CancelCraftingRequest?
 	}
 end
 
+local function parseCollect(value: unknown): Types.CollectCraftingRequest?
+	if not closed(value, COLLECT_FIELDS) then
+		return nil
+	end
+	local fields = value :: { [string]: unknown }
+	local ids = fields.jobIds
+	if
+		not isId(fields.requestId)
+		or not whole(fields.expectedRevision)
+		or not isId(fields.stationInstanceId)
+		or type(ids) ~= "table"
+		or getmetatable(ids) ~= nil
+	then
+		return nil
+	end
+	-- Selection is a set of individual jobs, even for identical item copies. Require
+	-- a dense array and canonicalize a detached copy for stable retries.
+	local seen: { [string]: boolean } = {}
+	local selected: { string } = {}
+	local last = 0
+	for index, id in ids :: { [unknown]: unknown } do
+		if
+			not positiveWhole(index)
+			or (index :: number) > Crafting.maxInbox
+			or not isId(id)
+			or seen[id :: string]
+		then
+			return nil
+		end
+		seen[id :: string] = true
+		table.insert(selected, id :: string)
+		last = math.max(last, index :: number)
+	end
+	if last == 0 or last ~= #selected then
+		return nil
+	end
+	table.sort(selected)
+	return {
+		requestId = fields.requestId :: string,
+		expectedRevision = fields.expectedRevision :: number,
+		stationInstanceId = fields.stationInstanceId :: string,
+		jobIds = selected,
+	}
+end
+
 local function currentRevision(data: Types.PlayerDoc): number
 	local state: unknown = data.transactions
 	if state == nil then
@@ -158,7 +208,8 @@ function CraftingCommands.new(
 		type(jobs) == "table"
 			and type(jobs.ReadStation) == "function"
 			and type(jobs.StartToDraft) == "function"
-			and type(jobs.CancelToDraft) == "function",
+			and type(jobs.CancelToDraft) == "function"
+			and type(jobs.CollectToDraft) == "function",
 		"[CraftingService.CraftingCommands] CraftingJobs required"
 	)
 	local sampleTime = clock or function(): number
@@ -262,6 +313,48 @@ function CraftingCommands.new(
 				return { ok = false, code = accessProblem }
 			end
 			return jobs.CancelToDraft(draft, now, request.jobId)
+		end)
+	end
+
+	function api.Collect(
+		player: Player,
+		rawRequest: Types.CollectCraftingRequest
+	): Types.TransactionResult
+		local loaded = DataService.GetLoadedData(player)
+		if not loaded then
+			return { ok = false, code = "DataUnavailable", revision = 0 }
+		end
+		local request = parseCollect(rawRequest)
+		if not request then
+			return { ok = false, code = "InvalidRequest", revision = currentRevision(loaded) }
+		end
+		-- A full Inbox of GUIDs exceeds the shared receipt signature budget. Bind the
+		-- complete selection without saving a second copy of every job ID.
+		local parts = { idPart(request.stationInstanceId) }
+		for _, id in request.jobIds do
+			table.insert(parts, idPart(id))
+		end
+		local digest = EncodingService:ComputeBufferHash(
+			buffer.fromstring(table.concat(parts)),
+			Enum.HashAlgorithm.Sha256
+		)
+		return DataService.Transact(player, {
+			id = request.requestId,
+			expectedRevision = request.expectedRevision,
+			operation = "Crafting.Collect",
+			signature = buffer.tostring(EncodingService:Base64Encode(digest)),
+		}, function(draft: Types.PlayerDoc, now: number): Types.TransactionOutcome
+			local accessProblem = if checkAccess
+				then checkAccess(player, draft, request.stationInstanceId)
+				else nil
+			if accessProblem then
+				return { ok = false, code = accessProblem }
+			end
+			local station = draft.base.craftingStation
+			if not station or station.id ~= request.stationInstanceId then
+				return { ok = false, code = "StationChanged" }
+			end
+			return jobs.CollectToDraft(draft, now, request.jobIds)
 		end)
 	end
 

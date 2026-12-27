@@ -24,6 +24,7 @@ local DECLARATIONS: { [string]: { [string]: string } } = {
 		GetStation = "RemoteFunction",
 		StartJob = "RemoteFunction",
 		CancelJob = "RemoteFunction",
+		CollectItems = "RemoteFunction",
 	},
 	Production = {
 		CollectShrine = "RemoteFunction",
@@ -107,6 +108,7 @@ describe("RemoteUtil", function()
 				"GetStation",
 				"StartJob",
 				"CancelJob",
+				"CollectItems",
 				"GetBase",
 				"BuildShrine",
 				"ExpandBase",

@@ -39,7 +39,12 @@ function GoldCreditUtil.GetRefundReserve(data: Types.PlayerDoc): (number?, strin
 			return nil, "InvalidCraftingState"
 		end
 		local job = rawJob :: { [string]: unknown }
-		if job.status ~= "Active" and job.status ~= "Completed" and job.status ~= "Cancelled" then
+		if
+			job.status ~= "Active"
+			and job.status ~= "Ready"
+			and job.status ~= "Completed"
+			and job.status ~= "Cancelled"
+		then
 			return nil, "InvalidCraftingState"
 		end
 		local rawReceipt = job.receipt

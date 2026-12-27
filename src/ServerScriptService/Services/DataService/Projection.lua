@@ -63,6 +63,7 @@ function Projection.Build(data: Types.PlayerDoc): { [string]: any }
 		currency = data.currency,
 		materials = data.materials,
 		consumables = data.consumables,
+		craftedConsumables = data.craftedConsumables,
 		equipment = equipment,
 		combatLoadout = data.combatLoadout,
 		mythlings = mythlings,

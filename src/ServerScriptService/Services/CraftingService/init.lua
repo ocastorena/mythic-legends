@@ -30,6 +30,7 @@ local limiter: RateLimiter.RateLimiter?
 local getStationRemote: RemoteFunction?
 local startJobRemote: RemoteFunction?
 local cancelJobRemote: RemoteFunction?
+local collectItemsRemote: RemoteFunction?
 
 local function available(player: Player): boolean
 	return lifecycle:IsRunning()
@@ -71,6 +72,7 @@ function CraftingService.Init(context: ServerTypes.Context)
 	getStationRemote = context.Remotes.Crafting.GetStation
 	startJobRemote = context.Remotes.Crafting.StartJob
 	cancelJobRemote = context.Remotes.Crafting.CancelJob
+	collectItemsRemote = context.Remotes.Crafting.CollectItems
 	requests = CraftingRequests.new({
 		isAvailable = available,
 		allowRequest = function(player: Player): boolean
@@ -85,6 +87,9 @@ function CraftingService.Init(context: ServerTypes.Context)
 		end,
 		cancelJob = function(player: Player, input: unknown): Types.TransactionResult
 			return CraftingService.CancelJob(player, input :: Types.CancelCraftingRequest)
+		end,
+		collectItems = function(player: Player, input: unknown): Types.TransactionResult
+			return CraftingService.CollectItems(player, input :: Types.CollectCraftingRequest)
 		end,
 	})
 	-- These pure closures remain valid during DataService's final release even after Stop.
@@ -119,9 +124,12 @@ function CraftingService.Start()
 		assert(startJobRemote, "[CraftingService] StartJob remote is not initialized")
 	local cancelRemote =
 		assert(cancelJobRemote, "[CraftingService] CancelJob remote is not initialized")
+	local collectRemote =
+		assert(collectItemsRemote, "[CraftingService] CollectItems remote is not initialized")
 	getRemote.OnServerInvoke = handler.GetStation
 	startRemote.OnServerInvoke = handler.StartJob
 	cancelRemote.OnServerInvoke = handler.CancelJob
+	collectRemote.OnServerInvoke = handler.CollectItems
 	lifecycle.trove:Connect(Players.PlayerRemoving, function(player: Player)
 		requestLimiter:Forget(player)
 	end)
@@ -140,6 +148,9 @@ function CraftingService.Stop()
 	end
 	if cancelJobRemote then
 		RemoteUtil.ClearServerHandler(cancelJobRemote)
+	end
+	if collectItemsRemote then
+		RemoteUtil.ClearServerHandler(collectItemsRemote)
 	end
 	if limiter then
 		limiter:Clear()
@@ -181,6 +192,17 @@ function CraftingService.CancelJob(
 		return { ok = false, code = "DataUnavailable", revision = 0 }
 	end
 	return handler.Cancel(player, request)
+end
+
+function CraftingService.CollectItems(
+	player: Player,
+	request: Types.CollectCraftingRequest
+): Types.TransactionResult
+	local handler = commands
+	if not handler or not available(player) then
+		return { ok = false, code = "DataUnavailable", revision = 0 }
+	end
+	return handler.Collect(player, request)
 end
 
 return CraftingService

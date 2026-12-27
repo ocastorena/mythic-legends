@@ -1,8 +1,10 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/PotionArt
 
+local Configurations = game:GetService("ReplicatedStorage").Shared.Configurations
+local Crafted = require(Configurations.CraftedPotions)
+local Samples = require(Configurations.StudioPotions)
 local canvas = require(script.Parent.FacetCanvas)
-local Potions = require(game:GetService("ReplicatedStorage").Shared.Configurations.StudioPotions)
 local PotionArt = {}
 
 -- Each outline follows the flask clockwise from the top left. The glass rim and
@@ -75,6 +77,14 @@ local shapes: { [string]: { { number } } } = {
 	},
 }
 
+-- Reuse the glass outlines independently of the liquid and sigil.
+shapes.ember_tonic = shapes.studio_stamina
+shapes.tide_elixir = shapes.studio_resistance
+shapes.moss_brew = shapes.studio_guard
+shapes.gale_flask = shapes.studio_recovery
+shapes.dawn_tonic = shapes.studio_force
+shapes.dusk_elixir = shapes.studio_stamina
+
 function PotionArt.Render(image: ImageLabel, id: string?)
 	if image:GetAttribute("PotionId") == id then
 		return
@@ -85,10 +95,10 @@ function PotionArt.Render(image: ImageLabel, id: string?)
 		old:Destroy()
 	end
 	image.Image = ""
-	if not id then
+	if not id or not shapes[id] then
 		return
 	end
-	local tint = Color3.fromHex(Potions[id].color)
+	local tint = Color3.fromHex((Crafted[id] or Samples[id]).color)
 	local palette = {
 		tint:Lerp(Color3.fromHex("100934"), 0.65):ToHex(),
 		tint:Lerp(Color3.fromHex("19074b"), 0.35):ToHex(),
@@ -163,7 +173,53 @@ function PotionArt.Render(image: ImageLabel, id: string?)
 	if id == "studio_stamina" then
 		cut(47, 57, { { 53, 41, 6 }, { 39, 64, 5 }, { 50, 64, 6 }, { 56, 41, 6 } })
 		cut(52, 64, { { 51, 57, 6 }, { 62, 57, 6 }, { 44, 83, 12 }, { 48, 64, 12 } })
-	elseif id == "studio_force" then
+	elseif id == "ember_tonic" then
+		cut(51, 67, {
+			{ 51, 43, 12 },
+			{ 62, 59, 6 },
+			{ 61, 71, 12 },
+			{ 54, 77, 6 },
+			{ 42, 75, 12 },
+			{ 37, 66, 12 },
+			{ 41, 55, 6 },
+			{ 45, 63, 6 },
+		})
+		gem(50, 72, 4, 8, 3, 2)
+	elseif id == "tide_elixir" then
+		cut(50, 65, {
+			{ 50, 42, 6 },
+			{ 62, 63, 5 },
+			{ 59, 73, 5 },
+			{ 50, 77, 6 },
+			{ 41, 73, 6 },
+			{ 38, 63, 6 },
+		})
+		gem(54, 66, 3, 6, 3, 2)
+	elseif id == "moss_brew" then
+		cut(50, 64, {
+			{ 34, 78, 6 },
+			{ 37, 59, 6 },
+			{ 49, 50, 5 },
+			{ 66, 46, 5 },
+			{ 63, 66, 12 },
+			{ 52, 76, 12 },
+		})
+		cut(44, 69, { { 32, 80, 2 }, { 44, 65, 2 }, { 59, 54, 3 }, { 47, 71, 3 } })
+	elseif id == "gale_flask" then
+		for i = 0, 2 do
+			local y = 60 + 9 * i
+			cut(49, y, {
+				{ 35 - i * 3, y + 2, 6 },
+				{ 46, y - 4, 6 },
+				{ 64 + i * 2, y - 1, 5 },
+				{ 54, y + 3, 5 },
+			})
+		end
+	elseif id == "dusk_elixir" then
+		cut(41, 62, { { 51, 45, 6 }, { 46, 59, 5 }, { 52, 71, 6 }, { 34, 65, 6 }, { 36, 53, 5 } })
+		cut(49, 72, { { 34, 65, 6 }, { 52, 68, 6 }, { 65, 68, 5 }, { 52, 79, 5 }, { 40, 76, 5 } })
+		gem(58, 54, 5, 8, 6, 12)
+	elseif id == "studio_force" or id == "dawn_tonic" then
 		for i = 0, 7 do
 			local angle = math.pi * i / 4
 			local x, y = math.cos(angle), math.sin(angle)

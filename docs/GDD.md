@@ -35,7 +35,7 @@ the visual direction; it does not require every depicted creature or structure.
 - Six Mythling chains, one per element, each with Stage 1, Stage 2, and Stage 3 forms: 18 forms total.
 - Mythling levels and evolution, with predictable production based on the current form and level.
 - One permanent Crafting Station included with every Base, separate from its Shrine-only build
-  slots and running one time-based Equipment job at a time.
+  slots, with discoverable Weapon and Consumable recipes, a three-job queue and an Inbox.
 
 ### Not part of the game
 
@@ -55,9 +55,8 @@ the visual direction; it does not require every depicted creature or structure.
   [post-MVP combat plan](MVP_PLAN.md#combat-after-the-mvp).
 - Additional weapon archetypes, including two-handed weapons under the retained
   [Equipment compatibility rules](#equipment-compatibility).
-- Combat Consumables and the six-slot Consumable Hotbar.
-- Expanded crafting with waiting-job queues, Crafting Station upgrades, additional stations, and
-  Consumable recipes.
+- Combat use of Consumables and the six-slot Consumable Hotbar.
+- Crafting Station upgrades and additional stations.
 
 These remain on the roadmap. Add their systems, UI, and save requirements with their updates; launch
 must not expose placeholders or depend on them. Retained crafting and Consumable design is in
@@ -96,8 +95,8 @@ damage.
 | Primary Weapon | The attacking part of the equipped item. At launch this is the sword. |
 | Shield | The defensive part of Sword & Shield, used to stop weapon knockback in the Arena. |
 | Equipment | The Inventory category that holds owned weapons. Each Sword & Shield uses one slot. |
-| Consumable | A planned post-launch stackable Hotbar entry that grants a temporary Arena combat buff when consumed. |
-| Crafting Station | A permanent facility included with every Base that runs one time-based Equipment job at a time at launch; expanded queues are planned for a future update. |
+| Consumable | A stackable potion crafted at the Station. Using these items in combat is planned for a later update. |
+| Crafting Station | A permanent facility included with every Base. It runs one recipe at a time, with up to two more waiting. |
 | Combat Loadout | The player's equipped item, which determines what they hold in both hands. |
 | Hotbar | A planned post-launch set of six Consumable slots; it does not hold Equipment and is not displayed in the MVP. |
 | Shield strength | The number of charges left for blocking. Each block spends one charge. Charges recover while the Shield is fully lowered. |
@@ -286,8 +285,8 @@ available through its existing free action.
   one of the 12 starting Equipment slots, leaving 11 free. Players can unequip it but cannot sell
   or discard it. Unequipped items stay in Inventory and disappear from the character. The storage
   box is deferred to a later update.
-- Gold and Inventory/Shop buttons are always visible. Base, Shrine, and Crafting Station menus use
-  nearby Proximity Prompts. While these management menus are open, voluntary movement is locked,
+- Gold and Inventory/Shop buttons are always visible. Hold a nearby Proximity Prompt for one
+  second to open the Base, Shrine or Crafting Station menu. While open, voluntary movement is locked,
   as with Inventory, until the menu closes. Production and started crafting continue normally.
   In the Arena, tap the playfield to attack on mobile. A segmented ring around the Shield button
   shows remaining charges and progress toward the next block. Combat controls disappear outside
@@ -891,22 +890,23 @@ Keep these starting values configurable and validate their pacing in play.
 
 Every Base comes with **one permanent Crafting Station, ready to use from the first join**. It
 requires no purchase, construction, unlock, or Base build slot and cannot be sold or dismantled.
-Its Proximity Prompt opens recipes and its one active Equipment job. Crafting Equipment still
-costs the recipe's Gold and Materials. Launch has no waiting queue, station upgrades, additional
-stations, or Jobs Inventory tab. Recipe fields and Equipment definitions belong in [Technical
-Design](TECHNICAL_DESIGN.md#content-configuration).
+Its Proximity Prompt opens Weapons and Consumables. Every recipe starts as a question mark.
+Players can inspect the matching Material, Gold and time before committing. Finishing the first
+craft reveals that recipe permanently, even before collection. Buying or owning an item does
+not discover the recipe. Retained completed crafting receipts count toward discovery.
 
-Each of the six recipes produces one complete Sword & Shield in **60 seconds** once started.
-Ingredient production is a separate wait. Keep the duration configurable for each recipe.
-
-- Start spends the listed Materials and Gold and reserves one Equipment slot for the set plus
-  space for a Material refund. Other acquisitions cannot use that space. The menu explains the
-  reservation.
-- Cancel before completion for exactly the costs paid. Once due, the job completes instead:
-  Equipment is automatically granted and the station becomes idle, with no manual Claim step.
-- Jobs continue offline. Resolve due jobs on return before starting another. Reconnects and balance
-  changes cannot alter the recorded result, costs, timing, or capacity guarantee. Each job grants
-  its output or refund once, never both.
+- Both tabs share three slots. One job runs at a time in the order paid, including offline.
+  A weapon takes 60 seconds and produces one complete Sword & Shield. Each potion initially
+  takes 30 seconds and costs 20 Gold and three matching Materials. Keep these values configurable.
+- Confirmation spends the listed Materials and Gold and reserves room for a refund. Each weapon
+  also reserves one Equipment slot. Cancellation before the deadline returns the exact payment
+  and advances later jobs. Due jobs finish first. Reconnects and tuning changes preserve promises.
+- Finished items move into the Station Inbox and free queue space immediately. Refund reservations
+  end on completion. Equipment space stays reserved until collection. Collect checked copies or
+  collect all into Inventory once. Potions stack by type and use no Equipment slots.
+- The Inbox initially allows 60 entries, including space for paid jobs. Block new jobs at the
+  limit until the player collects items. Never drop a paid item. Jobs paid for under the original
+  automatic delivery rule still deliver directly to Inventory.
 
 Receipts, validation, and atomic resolution belong in [Technical
 Design](TECHNICAL_DESIGN.md#crafting-transactions).
@@ -962,25 +962,24 @@ are intended to develop element-specific base statistics; their detailed progres
   Shrine element must provide a reachable Stage 1 Equipment craft through its matching variant.
 - The element variant is chosen through its recipe and stays on the crafted item. Each crafted copy
   occupies an Equipment Inventory slot, including additional copies of the same item or variant.
-- The launch crafting catalogue has one **Sword & Shield** group. Choosing an element shows the
-  complete item's name, fixed rarity, preview, sword effect, and recipe requirements. Inventory
-  and active jobs identify the same named item, element, and rarity. Stage numbers stay hidden.
-  [UI Guidelines](UI_GUIDELINES.md) owns the presentation.
+- The Weapons tab has one recipe per elemental **Sword & Shield**. After discovery, previews
+  show the complete named set, element and fixed rarity. Info describes the sword effect.
+  Stage numbers stay hidden. [UI Guidelines](UI_GUIDELINES.md) owns the presentation.
 - Equipment variants do not introduce cosmetic Mythling variants.
 
 ### Consumables and expanded crafting — future updates
 
-The Consumables tab stays visible in Inventory with empty slots at launch.
-Future Combat Consumables are crafted, equipped in up to six optional Hotbar slots along the bottom
+The Station makes Ember Tonic, Tide Elixir, Moss Brew, Gale Flask, Dawn Tonic and Dusk Elixir.
+Collected potions appear in Inventory. Their effects are previews only. In a future update,
+Combat Consumables may be equipped in up to six optional Hotbar slots along the bottom
 of the screen, and consumed for temporary Arena buffs. They never occupy Equipment slots or change
 the Combat Loadout. Duration, inventory stack limits, buff stacking/refresh, effect limits, cooldowns,
 input bindings, and disconnect behavior must be settled before implementation; activation and expiry
 stay authoritative.
 Production/crafting Consumables are outside the approved scope.
 
-Waiting queues, station levels that expand queues, additional stations, and Consumable recipes
-arrive in future updates and must retain the launch job guarantees. Keep these crafting controls
-and the Hotbar out of the launch UI.
+Station upgrades and additional stations must retain the current job guarantees.
+Keep these future controls and the Hotbar out of the launch UI.
 
 ### Gold and duplication
 
@@ -1231,7 +1230,8 @@ work for it beyond using data-driven content patterns.
 ## 10. Player state and reliable actions
 
 Owned Mythlings and progression, Materials, Gold, Equipment/Loadout, Inventory upgrades, current
-Shop purchase allowances, Base/Shrine state, unlocks, and active Crafting Jobs persist. Offline
+Shop allowances, Base/Shrine state, unlocks, crafting queue, discoveries, uncollected items
+and collected potion stacks persist. Offline
 production and crafting follow their rules. Capture meters, Shield strength, guard state, immunity,
 elemental combat effects, and live contests are temporary; disconnect or server shutdown clears
 them. Reset follows the Base-spawn rule in player flow and clears that character's active and
@@ -1375,16 +1375,16 @@ checks belong in Technical Design and README.
    rarity-based production or XP multiplier.
    New captures at all three stages retain their caught form and start at level 1 with 0 XP.
    Evolution and reconnect retain earned levels/XP; Stage 3 still levels up to the normal cap.
-5. **Crafting:** start with near-full inventories; verify reservations, exact cancellation refunds,
-   automatic completion, and the completion/cancellation boundary. Repeat after reconnect and recipe
-   changes. Exactly one output/refund is granted and the station becomes available afterward.
-   All launch recipes start with a 60-second duration; existing jobs retain their recorded deadline.
-   Check all six recipes. Each costs 100 Gold and ten matching Materials, reserves one Equipment
+5. **Crafting:** queue three mixed jobs with near-full inventories and reject a fourth. Verify
+   reservations, exact cancellation refunds, advancing the queue, offline completion and the
+   completion/cancellation boundary. Reveal only completed recipes. Collect selected duplicates
+   and all remaining items exactly once, including after reconnect. Verify six potion recipes
+   and all six weapon recipes. Each weapon costs 100 Gold and ten matching Materials, reserves one Equipment
    slot, and delivers one complete set. Verify equal base sword statistics with the correct
    elemental effect, equal Shield gameplay values across variants, and the promised variant
    surviving completion, equip/unequip, reset, and reconnect.
    Repeated copies of the same named Equipment have the same configured rarity, consistent across
-   recipe preview, active job, completion feedback, and Inventory.
+   discovered recipe previews, the Inbox and Inventory.
    Reject new Stage 2 or later crafting/upgrading requests without spending costs or changing items.
 6. **Inventory and dismantling:** exercise allowed sales, final-copy Mythling sales, protected
    starter gear, partial collection, confirmed Material discard, and empty-Shrine removal. Invalid
@@ -1504,8 +1504,7 @@ checks belong in Technical Design and README.
   including any additional capacity and transfer rules.
 - Combat Consumable catalogue, six-slot Hotbar activation bindings, stacking/refresh behavior,
   cooldowns, and disconnect behavior.
-- Waiting-job queues, Crafting Station upgrade benefits, acquisition and placement of additional
-  stations outside Shrine build slots, and Consumable recipes.
+- Crafting Station upgrade benefits and placement of additional stations outside Shrine build slots.
 - Additional gamepad navigation and accessibility verification.
 - Mythling treats, combat health/attack, and a separate brawl/PvP mode.
 - Rare-Material acquisition, recipes, scarcity, and storage-unit costs, including whether a future

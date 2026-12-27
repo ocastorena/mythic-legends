@@ -86,6 +86,7 @@ local services: ServerTypes.Services = {
 		GetStation = CraftingService.GetStation,
 		StartJob = CraftingService.StartJob,
 		CancelJob = CraftingService.CancelJob,
+		CollectItems = CraftingService.CollectItems,
 	},
 	ShopService = {
 		GetShop = ShopService.GetShop,

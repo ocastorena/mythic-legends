@@ -191,6 +191,16 @@ function BaseRuntime.SpawnBaseFor(
 	station:SetAttribute("StationInstanceId", status.craftingStation.id)
 	station:SetAttribute("StationDefinitionId", status.craftingStation.craftingStationId)
 	station:SetAttribute("OwnerId", userId)
+	-- Older templates have only a forge light. Install the dedicated attachment on
+	-- the runtime copy, keeping the exact same binding for prompts and server access.
+	local path = stationDefinition.interactionAnchorPath
+	local mesh = WorldAccessUtil.ResolveAnchor(station, { table.unpack(path, 1, #path - 1) })
+	if mesh and mesh:IsA("BasePart") and not mesh:FindFirstChild(path[#path]) then
+		local anchor = Instance.new("Attachment")
+		anchor.Name = path[#path]
+		anchor.Position = stationDefinition.promptPosition
+		anchor.Parent = mesh
+	end
 
 	model:PivotTo(position)
 	applyBase(model, baseRecord, status, shrineAssets)
