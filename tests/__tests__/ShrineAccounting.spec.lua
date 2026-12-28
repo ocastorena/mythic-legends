@@ -403,6 +403,7 @@ describe("ShrineAccounting.SettleToDraft", function()
 		data = fixture()
 		data.base.shrines.second = copy(data.base.shrines.first)
 		data.base.shrines.second.id = "second"
+		data.base.buildSlotUpgrades = 1
 		data.base.shrines.second.buildSlotId = 2
 		expectRejected(data, 1)
 		data = fixture()
@@ -722,6 +723,7 @@ describe("ShrineAccounting.ChangeStorageToDraft", function()
 			data.base.shrines.first.stored = 10
 			data.base.shrines.second = copy(data.base.shrines.first)
 			data.base.shrines.second.id = "second"
+			data.base.buildSlotUpgrades = 1
 			data.base.shrines.second.buildSlotId = 2
 			data.base.shrines.second.workerIdsBySlot = {}
 			data.mythlings.extra = copy(data.mythlings.worker)
@@ -899,6 +901,7 @@ describe("ShrineAccounting.ChangeShrineLevelToDraft", function()
 			local data = fixture("test_fire_form")
 			data.base.shrines.second = copy(data.base.shrines.first)
 			data.base.shrines.second.id = "second"
+			data.base.buildSlotUpgrades = 1
 			data.base.shrines.second.buildSlotId = 2
 			data.base.shrines.second.workerIdsBySlot = {}
 			data.mythlings.extra = copy(data.mythlings.worker)
@@ -1081,6 +1084,7 @@ describe("ShrineAccounting.RemoveShrineToDraft", function()
 			local data = fixture("test_fire_form")
 			data.base.shrines.second = copy(data.base.shrines.first)
 			data.base.shrines.second.id = "second"
+			data.base.buildSlotUpgrades = 1
 			data.base.shrines.second.buildSlotId = 2
 			data.base.shrines.first.workerIdsBySlot = {}
 			data.mythlings.unassigned = copy(data.mythlings.worker)

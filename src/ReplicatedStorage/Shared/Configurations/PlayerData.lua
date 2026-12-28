@@ -8,7 +8,7 @@ return FreezeUtil.DeepFreeze({
 	-- namespace stable afterward; never copy, reset, or delete the earlier stores as part of release.
 	storeName = "MythicLegends_MVP_v1",
 	profileKeyPrefix = "Player_",
-	schemaVersion = 7,
+	schemaVersion = 8,
 	startingGold = 100,
 	starterEquipmentId = "wooden_sword_shield",
 	maxRequestReceipts = 64,

@@ -18,7 +18,7 @@ local StudioSamples = require(script.Parent.StudioSamples)
 
 local ProfileSchema = {}
 
-local LEGACY_SCHEMA_VERSIONS = { [4] = true, [5] = true, [6] = true }
+local LEGACY_SCHEMA_VERSIONS = { [4] = true, [5] = true, [6] = true, [7] = true }
 local LEGACY_BASE_VERSIONS = { [4] = true, [5] = true }
 
 type LegacyShrineRecord = {
@@ -268,6 +268,15 @@ function ProfileSchema.Prepare(
 		candidate.craftingStation = { id = id, craftingStationId = Bases.craftingStationId }
 	end
 
+	-- Schemas 4–7 started with two slots and allowed four purchases. Stage that full
+	-- capacity first so even unnumbered legacy Shrines can keep their original positions.
+	if isLegacyVersion then
+		local upgrades = candidate.buildSlotUpgrades
+		if type(upgrades) ~= "number" or upgrades < 0 or upgrades > 4 or upgrades % 1 ~= 0 then
+			return false, "InvalidBase"
+		end
+		candidate.buildSlotUpgrades = upgrades + 1
+	end
 	local unlockedSlots = BaseState.GetSlotLimits(candidate.buildSlotUpgrades)
 	if unlockedSlots == nil then
 		return false, "InvalidBase"
@@ -278,17 +287,29 @@ function ProfileSchema.Prepare(
 	if not stagedShrines or not originalShrines then
 		return false, "InvalidBase"
 	end
+	-- An unused, formerly free second slot now needs an unlock. Preserve occupied
+	-- second slots and every purchased expansion, even after dismantling a Shrine.
+	if isLegacyVersion and candidate.buildSlotUpgrades == 1 then
+		candidate.buildSlotUpgrades = 0
+		for _, shrine in stagedShrines do
+			if shrine.buildSlotId == 2 then
+				candidate.buildSlotUpgrades = 1
+				break
+			end
+		end
+	end
 	candidate.shrines = stagedShrines
 	if not BaseState.GetStatus(candidate) then
 		return false, "InvalidBase"
 	end
+	local predatesAccounting = data.version < 7
 	local productionValid, hadAccounting =
-		stageProduction(stagedShrines, data.mythlings, isLegacyVersion)
+		stageProduction(stagedShrines, data.mythlings, predatesAccounting)
 	if not productionValid then
 		return false, "InvalidShrineProduction"
 	end
 	local clock, clockError =
-		stageClock(data.productionClock, isLegacyVersion or isFresh, hadAccounting, timestamp)
+		stageClock(data.productionClock, predatesAccounting or isFresh, hadAccounting, timestamp)
 	if not clock then
 		return false, clockError
 	end

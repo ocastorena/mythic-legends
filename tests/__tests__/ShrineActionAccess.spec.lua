@@ -72,6 +72,7 @@ local function fixture(action: Action, useAccess: boolean?)
 			pendingXp = 0.3,
 		},
 	}
+	data.base.buildSlotUpgrades = 1
 	data.base.shrines = {
 		selected = {
 			id = "selected",

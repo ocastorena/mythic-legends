@@ -43,7 +43,7 @@ local function initializedData(version: number): Types.PlayerDoc
 		id = "retained-station",
 		craftingStationId = "basic_crafting_station",
 	}
-	if version == Configuration.schemaVersion then
+	if version >= 7 then
 		data.productionClock = {
 			lastAccruedAt = 1_000,
 			nextBatchAt = 1_000 + Production.batchIntervalSeconds,
@@ -127,6 +127,7 @@ describe("MVP ProfileSchema", function()
 			craftingStationId = "basic_crafting_station",
 		})
 		expect(first.base.buildSlotUpgrades).toBe(0)
+		expect(Projection.Build(first).base.status.unlockedShrineSlots).toBe(1)
 		expect(first.base.shrines).toEqual({})
 		expect(first.currency.gold).toBe(Configuration.startingGold)
 		expect(first.materials).toEqual({})
@@ -469,7 +470,7 @@ describe("MVP ProfileSchema", function()
 	)
 
 	it("migrates saved Salennu identities while retaining earnings and canonical copies", function()
-		for _, version in { 4, 5, 6, Configuration.schemaVersion } do
+		for _, version in { 4, 5, 6, 7, Configuration.schemaVersion } do
 			local raw = snapshot(initializedData(version))
 			raw.mythlings.saved_salennu = {
 				typeId = "dragon",
@@ -768,8 +769,8 @@ describe("MVP ProfileSchema", function()
 			local projection = Projection.Build(data)
 			expect(projection.base.status).toEqual({
 				usedShrineSlots = 1,
-				unlockedShrineSlots = 2,
-				maxShrineSlots = 6,
+				unlockedShrineSlots = 1,
+				maxShrineSlots = 2,
 				craftingStation = {
 					id = "retained-station",
 					craftingStationId = "basic_crafting_station",

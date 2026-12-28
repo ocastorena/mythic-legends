@@ -194,7 +194,7 @@ the player Base, its open sanctuary interior, and the shared look of the sky isl
 
 The six architectural influences for Mythic Legends are **Greek, Norse, Roman, Egyptian,
 Hindu, and Chinese** mythology and their associated architectural traditions. Blend them
-into one recognizable style across the Arena, its tunnels, the player Base, temple upgrades,
+into one recognizable style across the Arena, its bridges, the player Base, temple upgrades,
 the Shrine Bridge, and Shrine islands.
 
 Build the world around ancient ruins. Show their age through missing stone courses, broken
@@ -349,13 +349,13 @@ movesets remain open decisions.
 The Arena is an open-air, octagonal colosseum. Keep the eight spectator sections in tiered
 stands above the entrances, with fans cheering, clapping, and waving pennants. Frame the
 crowd with weathered stone arcades and leave the playing floor clear. Each Base connects
-to the Arena through an enclosed player tunnel spanning the gap between islands. The Shrine
+to the Arena by an open bridge spanning the gap between islands. The Shrine
 Bridge extends from the opposite side of the Base and serves the Shrine islands.
 
-Give wild Mythlings their own entrances that players can distinguish from the tunnels at a
+Give wild Mythlings their own entrances that players can distinguish from the bridges at a
 glance. Show each Mythling walking out onto the Arena floor and taking its place at its
 assigned spawn point. Keep these approaches clear of obstacles. The first concept places
-player tunnels at the middle of each side and Mythling entrances at the corners. Validate
+player bridges at the middle of each side and Mythling entrances at the corners. Validate
 the walk distance and timing against the refill deadline below before implementing it.
 
 ### Server population and spawn availability
@@ -773,15 +773,16 @@ spaces in roughly **24.2 working hours**, online or offline. This supports appro
 collection. Less-developed teams take longer and higher-level teams fill sooner; storage is not
 a fixed 24-hour timer or a crafting wait.
 
-New players have a Base with **one permanent Crafting Station and two empty build slots for Shrines
-only**, no Shrines/Mythlings/Materials, and configured starting Gold. The included Station uses no
-build slot. Building or rebuilding a level-1 Shrine costs **10 matching normal Materials** from
-Inventory. Shrine upgrades use Gold plus that Shrine's matching normal Material. Each Base
-expansion costs **Gold only** and permanently unlocks the next slot, up to **six unlocked slots
-in the MVP**. Unlocked slots persist through Shrine dismantling, character reset and reconnect.
+New players start with **one permanent Crafting Station and one unlocked Shrine slot**, no
+Shrines, Mythlings or Materials, and configured starting Gold. The Station uses no build slot.
+Stage 1 shows two islands. Slot 1 is ready to build on. Players can permanently unlock slot 2
+at the Base Altar for **10,000 Gold** even with slot 1 empty. The unlock grants an empty
+foundation. Building or rebuilding a level-1 Shrine costs **10 matching normal Materials**
+from Inventory. Shrine upgrades use Gold plus that Shrine's matching normal Material.
+Purchased slots persist through dismantling, character reset and reconnect.
 
 The [Sunwing temple](ENVIRONMENT_ART.md#player-base) stands on an octagonal island. Players
-approaching from the Arena tunnel pass the outdoor Crafting Station on the left. Inside,
+approaching from the Arena bridge pass the outdoor Crafting Station on the left. Inside,
 players spawn on the front-left compass facing the raised Base Altar at the rear left. Its
 **Manage Base** prompt lets the owner build or dismantle Shrines and expand the Base.
 The altar uses no build slot.
@@ -791,7 +792,9 @@ clear for future use. Each Shrine slot occupies its own octagonal island, with i
 in line with a branch of the bridge. On the map and in the world, read each pair from left
 to right while facing away from the temple along the bridge. Slots 1 and 2 are nearest the
 temple, 3 and 4 are in the middle, and 5 and 6 are farthest. Each island's biome follows
-the element of the Shrine built there.
+the element of the Shrine built there. Stage 1 ends at the first pair. The planned second
+and third stages extend the bridge to two and three pairs respectively. Slot purchases
+stay within the current layout. Returning players keep existing Shrines and paid expansions.
 
 Players may build one Shrine per element or choose duplicates. Select an empty unlocked slot,
 choose an element in **Build Shrine**, review the owned and required Materials, and confirm.
@@ -1067,7 +1070,8 @@ storage, and crafting values. Validate their combined pacing and capture through
 | Build or rebuild a basic level-1 Shrine | 10 matching normal Materials |
 | Upgrade a Shrine from level 1 to 2 | 1,000 Gold + 400 matching normal Materials |
 | Upgrade a Shrine from level 2 to 3 | 21,000 Gold + 1,000 matching normal Materials |
-| Unlock the third Shrine build slot | 10,000 Gold |
+| Unlock the second Shrine build slot | 10,000 Gold |
+| Unlock the third Shrine build slot on a larger Base | 10,000 Gold |
 | Unlock the fourth Shrine build slot | 50,000 Gold |
 | Unlock the fifth Shrine build slot | 150,000 Gold |
 | Unlock the sixth Shrine build slot | 500,000 Gold |
@@ -1301,8 +1305,8 @@ synchronization. Runtime tuning stays in shared configuration; pacing goals and 
 Verify the rules above through these release scenarios. These checks stay in the GDD; implementation
 checks belong in Technical Design and README.
 
-1. **New-player progression and recovery:** begin with the included Crafting Station and two empty
-   build slots for Shrines only. Keep a first capture, buy ten matching Materials in Shop for
+1. **New-player progression and recovery:** begin with the included Crafting Station and one
+   open Shrine slot. Keep a first capture, buy ten matching Materials in Shop for
    100 Gold and spend them on a matching Shrine. Complete collection, an Equipment recipe,
    a Shrine upgrade and evolution. Check actual costs against available capacity, then
    recover from ordinary selling/spending and having no Shrine or
@@ -1310,7 +1314,7 @@ checks belong in Technical Design and README.
    [early progression targets](#early-progression-targets) for crafting/evolution and the later
    [upgrade saving targets](#upgrade-saving-targets) with one Shrine and the included Station.
    The route charges no Station purchase cost; also check progression when the player
-   builds a second Shrine in the other starting slot.
+   unlocks slot 2 and builds a second Shrine there.
    Repeat the first-craft route for all six starting elements using their matching Stage 1 recipes.
    Verify the [initial economy values](#initial-economy-tuning), including four extra Common sales
    for the first craft's Gold cost while retaining the first worker and producing ten Materials.
@@ -1446,14 +1450,14 @@ checks belong in Technical Design and README.
    Collect online/offline Materials and sell selected whole quantities for the configured Gold
    amount. Verify retries cannot duplicate Gold, stale quantities are rejected, and sales never
    consume Shrine output or release crafting reservations. Discard still grants no Gold.
-   Build in slot 2 while slot 1 is empty. Verify the exact Material debit and chosen location
+   Unlock slot 2 for 10,000 Gold and build there while slot 1 is empty. Verify the exact Material debit and chosen location
    after reconnect. Occupied or locked destinations must consume nothing and leave slot 1 free.
    Dismantle from the altar with workers assigned. Confirm the workers keep all earned XP and
    become available in Inventory. Stored or newly completed output blocks removal until collected.
    Confirm individual Shrine removal still requires empty worker slots.
    Verify that only Shrines occupy Base build slots and two built Shrines leave the Station usable.
-   Buy slots 3–6 sequentially at the [configured Gold prices](#initial-economy-tuning) with no
-   Materials and duplicate-element Shrines. At the limit, another purchase spends nothing.
+   Check that a Stage 1 Base hides slots 3–6 and rejects further purchases. Verify larger
+   existing layouts keep purchased slots and accept duplicate-element Shrines.
    Dismantling, reset, reconnect and later price changes retain purchased slots. The permanent
    Station cannot be removed.
 7. **Shop:** buy each normal Material without its matching Shrine, and verify all six remain listed

@@ -240,6 +240,7 @@ describe("ShrineView", function()
 			}
 			f.data.mythlings.a_candidate.xp = 17
 			f.selected.workerIdsBySlot = { ["3"] = "assigned_epic", ["1"] = "assigned" }
+			f.data.base.buildSlotUpgrades = 1
 			local other = shrine("other", "fire_shrine", 2)
 			other.workerIdsBySlot = { ["1"] = "elsewhere" }
 			f.data.base.shrines = { other = other, selected = f.selected }

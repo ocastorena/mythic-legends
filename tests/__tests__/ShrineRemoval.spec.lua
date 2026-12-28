@@ -170,6 +170,7 @@ describe("ShrineRemoval", function()
 		data.mythlings.last = worker("mythling_0001")
 		data.mythlings.last.xp = 119
 		data.mythlings.worker.pendingXp = 0.25
+		data.base.buildSlotUpgrades = 1
 		local other = shrine("other", "fire_shrine", 2)
 		savedShrines(data).other = other
 		f.state.now = 1.5
@@ -380,6 +381,7 @@ describe("ShrineRemoval", function()
 	it("settles the whole ledger while preserving other Shrine identities and workers", function()
 		local f = fixture()
 		local data = f.profiles[f.first]
+		data.base.buildSlotUpgrades = 1
 		local other = shrine("other", "water_shrine", 2)
 		other.workerIdsBySlot = { ["1"] = "water" }
 		other.stored = 4
@@ -405,7 +407,7 @@ describe("ShrineRemoval", function()
 		function()
 			local f = fixture()
 			local data = f.profiles[f.first]
-			data.base.buildSlotUpgrades = 4
+			data.base.buildSlotUpgrades = 5
 			savedShrines(data).first.buildSlotId = 6
 			data.base.stands["1"] = {
 				production = {
@@ -454,6 +456,7 @@ describe("ShrineRemoval", function()
 		function()
 			local f = fixture()
 			local data = f.profiles[f.first]
+			data.base.buildSlotUpgrades = 1
 			savedShrines(data).other = shrine("other", "water_shrine", 2)
 			local request = dismantle(0, "original")
 			local removed = f.api.Dismantle(f.first, request)

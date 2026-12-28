@@ -29,13 +29,13 @@ local function status(base: Types.BaseRecord): Types.BaseStatus
 end
 
 describe("BaseState", function()
-	it("derives two starting Shrine slots and four sequential expansions up to six", function()
+	it("starts with one unlocked slot and retains the island pair for each saved unlock", function()
 		local base = freshBase()
-		for upgrade = 0, 4 do
-			base.buildSlotUpgrades = upgrade
+		for unlocked, maximum in { 2, 2, 4, 4, 6, 6 } do
+			base.buildSlotUpgrades = unlocked - 1
 			local result = status(base)
-			expect(result.unlockedShrineSlots).toBe(2 + upgrade)
-			expect(result.maxShrineSlots).toBe(6)
+			expect(result.unlockedShrineSlots).toBe(unlocked)
+			expect(result.maxShrineSlots).toBe(maximum)
 			expect(result.usedShrineSlots).toBe(0)
 		end
 	end)
@@ -48,6 +48,7 @@ describe("BaseState", function()
 				base.stands[tostring(index)] = {}
 			end
 			expect(status(base).usedShrineSlots).toBe(0)
+			base.buildSlotUpgrades = 1
 			base.shrines = {
 				first = { id = "first", shrineId = "fire_shrine", buildSlotId = 1, level = 1 },
 				second = { id = "second", shrineId = "water_shrine", buildSlotId = 2, level = 1 },
@@ -63,12 +64,12 @@ describe("BaseState", function()
 		result.craftingStation.id = "changed"
 		result.unlockedShrineSlots = 100
 		expect(status(base).craftingStation.id).toBe("station-one")
-		expect(status(base).unlockedShrineSlots).toBe(2)
+		expect(status(base).unlockedShrineSlots).toBe(1)
 		expect(base.buildSlotUpgrades).toBe(0)
 	end)
 
 	it("fails closed for malformed upgrades rather than granting or clamping capacity", function()
-		for _, value in { -1, 0.5, 5, math.huge, -math.huge, 0 / 0 } do
+		for _, value in { -1, 0.5, 6, math.huge, -math.huge, 0 / 0 } do
 			local base = freshBase()
 			base.buildSlotUpgrades = value
 			expect(BaseState.GetStatus(base)).toBeNil()
@@ -109,6 +110,8 @@ describe("BaseState", function()
 		end
 		expect(BaseState.GetStatus(base)).toBeNil()
 		base.buildSlotUpgrades = 1
+		expect(BaseState.GetStatus(base)).toBeNil()
+		base.buildSlotUpgrades = 2
 		expect(status(base).usedShrineSlots).toBe(3)
 	end)
 
@@ -125,7 +128,7 @@ describe("BaseState", function()
 
 	it("selects the lowest gap in unlocked slots, independently of map insertion order", function()
 		local base = freshBase()
-		base.buildSlotUpgrades = 2
+		base.buildSlotUpgrades = 3
 		base.shrines = {
 			last = { id = "last", shrineId = "fire_shrine", buildSlotId = 4, level = 1 },
 			first = { id = "first", shrineId = "fire_shrine", buildSlotId = 1, level = 1 },
@@ -139,6 +142,8 @@ describe("BaseState", function()
 			first = { id = "first", shrineId = "fire_shrine", buildSlotId = 1, level = 1 },
 			second = { id = "second", shrineId = "fire_shrine", buildSlotId = 2, level = 1 },
 		}
+		expect(BaseState.GetStatus(base)).toBeNil()
+		base.buildSlotUpgrades = 1
 		local slot, code = BaseState.GetLowestFreeShrineSlot(base)
 		expect(slot).toBeNil()
 		expect(code).toBe("BaseFull")

@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ShrineInteractions = require(ReplicatedStorage.Shared.Configurations.ShrineInteractions)
 
 local WorldAccessUtil = {}
-export type Slots = { [number]: { userId: number, base: Model } }
+export type Slots = { [number]: { userId: number, base: Model, restoreBridge: (() -> ())? } }
 
 function WorldAccessUtil.FindUniqueChild(parent: Instance, name: string): Instance?
 	local found: Instance? = nil

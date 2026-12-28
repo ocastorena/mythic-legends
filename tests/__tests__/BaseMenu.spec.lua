@@ -8,15 +8,15 @@ local Shared = require(ReplicatedStorage.Shared.Types)
 local BaseMenu = require(StarterPlayer.StarterPlayerScripts.Controllers.BaseMenu)
 local expect, it = JestGlobals.expect, JestGlobals.it
 
-local function fixture()
+local function fixture(locked: boolean?)
 	local view: Shared.BaseView = {
 		status = {
 			usedShrineSlots = 0,
-			unlockedShrineSlots = 2,
-			maxShrineSlots = 6,
+			unlockedShrineSlots = if locked then 1 else 2,
+			maxShrineSlots = 2,
 			craftingStation = { id = "station", craftingStationId = "basic_crafting_station" },
 		},
-		buildSlotUpgradeCount = 0,
+		buildSlotUpgradeCount = if locked then 0 else 1,
 		shrines = {},
 		buildOffers = {
 			{
@@ -27,13 +27,15 @@ local function fixture()
 				canBuild = true,
 			},
 		},
-		expansion = {
-			expectedUpgradeCount = 0,
-			goldCost = 456,
-			ownedGold = 500,
-			nextUnlockedSlots = 3,
-			canPurchase = true,
-		},
+		expansion = if locked
+			then {
+				expectedUpgradeCount = 0,
+				goldCost = 456,
+				ownedGold = 500,
+				nextUnlockedSlots = 2,
+				canPurchase = true,
+			}
+			else nil,
 	}
 	local state = {
 		view = view,
@@ -74,6 +76,9 @@ local function fixture()
 		end,
 		expandBase = function(request)
 			table.insert(state.expansions, request)
+			view.status.unlockedShrineSlots = 2
+			view.buildSlotUpgradeCount = 1
+			view.expansion = nil
 			return { ok = true, revision = 12 }
 		end,
 	})
@@ -124,11 +129,13 @@ end)
 it(
 	"keeps the selected slot and prices when a background checkpoint advances the revision",
 	function()
-		local state, session, open = fixture()
+		local state, session, open = fixture(true)
 		open()
 		task.wait()
+		expect(session.Build("fire_shrine", 2)).toBe(false)
 		state.confirmed = 14
 		expect(session.Expand()).toBe(true)
+		expect(session.Build("fire_shrine", 2)).toBe(false)
 		task.wait()
 		task.wait()
 		local expansion = state.expansions[1]
@@ -139,6 +146,8 @@ it(
 			expectedUpgradeCount = 0,
 			expectedGoldCost = 456,
 		})
+		expect(session.Expand()).toBe(false)
+		expect(session.Build("fire_shrine", 3)).toBe(false)
 		state.confirmed = 16
 		expect(session.Build("fire_shrine", 2)).toBe(true)
 		task.wait()
@@ -184,7 +193,7 @@ it("blocks unavailable slots, missing and disabled offers, and failed reads", fu
 end)
 
 it("refreshes the quote after expansion or lost replies without resubmitting", function()
-	local state, session, open = fixture()
+	local state, session, open = fixture(true)
 	open()
 	task.wait()
 	expect(session.Expand()).toBe(true)
@@ -202,7 +211,7 @@ it("refreshes the quote after expansion or lost replies without resubmitting", f
 	task.wait()
 	task.wait()
 	session.Destroy()
-	expect(state.events).toEqual({ "view", "Unlock-ok-3", "view", "Build-failed-1", "view" })
+	expect(state.events).toEqual({ "view", "Unlock-ok-2", "view", "Build-failed-1", "view" })
 	expect(state.builds[1].expectedRevision).toBe(12)
 	expect(#state.builds).toBe(1)
 	expect(#state.expansions).toBe(1)

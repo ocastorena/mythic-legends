@@ -27,7 +27,7 @@ local MATERIALS = {
 	"light_material",
 	"dark_material",
 }
-local GOLD_COSTS = { 10_000, 50_000, 150_000, 500_000 }
+local GOLD_COSTS = { 10_000, 10_000, 50_000, 150_000, 500_000 }
 
 local function copy<T>(value: T): T
 	return (HttpService:JSONDecode(HttpService:JSONEncode(value)) :: unknown) :: T
@@ -39,7 +39,7 @@ local function gameplay(data: Types.PlayerDoc): Types.PlayerDoc
 	return result
 end
 
-local function profile(): Types.PlayerDoc
+local function profile(upgrades: number?): Types.PlayerDoc
 	local data = copy(PlayerDataTemplate)
 	local prepared, problem = ProfileSchema.Prepare(data, function()
 		return "expansion_station"
@@ -67,6 +67,7 @@ local function profile(): Types.PlayerDoc
 			pendingXp = 0.25,
 		},
 	}
+	data.base.buildSlotUpgrades = upgrades or 0
 	data.base.shrines = {
 		first = {
 			id = "first",
@@ -78,16 +79,18 @@ local function profile(): Types.PlayerDoc
 			newWork = 0.01,
 			workerIdsBySlot = { ["1"] = "first" },
 		},
-		second = {
-			id = "second",
-			shrineId = "fire_shrine",
-			buildSlotId = 2,
-			level = 1,
-			stored = 200,
-			progress = 0.25,
-			newWork = 0.02,
-			workerIdsBySlot = { ["1"] = "second" },
-		},
+		second = if upgrades and upgrades > 0
+			then {
+				id = "second",
+				shrineId = "fire_shrine",
+				buildSlotId = 2,
+				level = 1,
+				stored = 200,
+				progress = 0.25,
+				newWork = 0.02,
+				workerIdsBySlot = { ["1"] = "second" },
+			}
+			else nil,
 	}
 	return data
 end
@@ -148,66 +151,64 @@ local function fixture(firstProfile: Types.PlayerDoc?, checkSlot: ((Player, numb
 end
 
 describe("BaseExpansionPurchase", function()
-	it("purchases exactly four sequential permanent slots using only Gold", function()
-		local f = fixture()
-		local data = f.profiles[f.first]
-		data.materials = {}
-		for count = 0, 3 do
-			expect(f.api.Expand(f.first, expand(count, "sequential", count))).toEqual({
-				ok = true,
-				revision = count + 1,
-				values = {
-					previousUpgradeCount = count,
-					upgradeCount = count + 1,
-					unlockedShrineSlots = count + 3,
-					maxShrineSlots = 6,
-					goldSpent = GOLD_COSTS[count + 1],
-				},
-			})
-			expect(data.base.buildSlotUpgrades).toBe(count + 1)
-			local status =
-				assert(BaseState.GetStatus(data.base), "[BaseExpansionPurchase.spec] Expected Base")
-			expect(status.unlockedShrineSlots).toBe(count + 3)
-			expect(status.usedShrineSlots).toBe(2)
-		end
-		expect(data.currency.gold).toBe(0)
-		expect(data.materials).toEqual({})
-		expect(f.state.operations).toEqual({
-			"Base.Expand",
-			"Base.Expand",
-			"Base.Expand",
-			"Base.Expand",
-		})
-		local before = gameplay(data)
-		expect(f.api.Expand(f.first, expand(4, "maximum", 4)).code).toBe("MaxBaseSlots")
-		expect(gameplay(data)).toEqual(before)
-	end)
-
 	it(
-		"allows expansion with duplicate-element Shrines or no Shrine and excludes the permanent Station",
+		"charges only for the second island in each available pair and rejects hidden slots",
 		function()
-			for _, empty in { false, true } do
-				local f = fixture()
+			for _, count in { 0, 2, 4 } do
+				local f = fixture(profile(count))
 				local data = f.profiles[f.first]
-				if empty then
-					data.base.shrines = {}
-				end
-				local station = data.base.craftingStation
-				local before = copy(data.base.shrines)
-				expect(f.api.Expand(f.first, expand(0, "layout")).ok).toBe(true)
-				expect(data.base.shrines).toEqual(before)
-				expect(data.base.craftingStation).toBe(station)
-				local status = assert(
-					BaseState.GetStatus(data.base),
-					"[BaseExpansionPurchase.spec] Expected Base"
+				data.materials = {}
+				local price = GOLD_COSTS[count + 1]
+				data.currency.gold = price
+				local maximum = count + 2
+				expect(f.api.Expand(f.first, expand(0, "unlock", count))).toEqual({
+					ok = true,
+					revision = 1,
+					values = {
+						previousUpgradeCount = count,
+						upgradeCount = count + 1,
+						unlockedShrineSlots = maximum,
+						maxShrineSlots = maximum,
+						goldSpent = price,
+					},
+				})
+				expect(data.base.buildSlotUpgrades).toBe(count + 1)
+				local status = assert(BaseState.GetStatus(data.base))
+				expect(status.unlockedShrineSlots).toBe(maximum)
+				expect(status.usedShrineSlots).toBe(if count == 0 then 1 else 2)
+				expect(data.currency.gold).toBe(0)
+				expect(data.materials).toEqual({})
+				expect(f.state.operations).toEqual({ "Base.Expand" })
+				-- Even a fully funded request with the next configured price cannot skip a stage.
+				data.currency.gold = 500_000
+				local before = gameplay(data)
+				expect(f.api.Expand(f.first, expand(1, "maximum", count + 1)).code).toBe(
+					"MaxBaseSlots"
 				)
-				expect(status.usedShrineSlots).toBe(if empty then 0 else 2)
-				expect(status.unlockedShrineSlots).toBe(3)
-				local slot = BaseState.GetLowestFreeShrineSlot(data.base)
-				expect(slot).toBe(if empty then 1 else 3)
+				expect(gameplay(data)).toEqual(before)
 			end
 		end
 	)
+
+	it("allows expansion on empty and duplicate-element layouts outside the Station", function()
+		for _, count in { 0, 2 } do
+			local f = fixture(profile(count))
+			local data = f.profiles[f.first]
+			if count == 0 then
+				data.base.shrines = {}
+			end
+			local station = data.base.craftingStation
+			local before = copy(data.base.shrines)
+			expect(f.api.Expand(f.first, expand(0, "layout", count)).ok).toBe(true)
+			expect(data.base.shrines).toEqual(before)
+			expect(data.base.craftingStation).toBe(station)
+			local status = assert(BaseState.GetStatus(data.base))
+			expect(status.usedShrineSlots).toBe(count)
+			expect(status.unlockedShrineSlots).toBe(count + 2)
+			local slot = BaseState.GetLowestFreeShrineSlot(data.base)
+			expect(slot).toBe(count + 1)
+		end
+	end)
 
 	it("rejects skipped or stale upgrade counts and a stale Gold price", function()
 		for _, failure in { "skip", "old", "gold" } do
@@ -238,7 +239,7 @@ describe("BaseExpansionPurchase", function()
 		local offer = BaseExpansionPurchase.ReadOffer(data)
 		expect(offer).toEqual({
 			expectedUpgradeCount = 0,
-			nextUnlockedSlots = 3,
+			nextUnlockedSlots = 2,
 			goldCost = 10_000,
 			ownedGold = 9_999,
 			canPurchase = false,
@@ -457,11 +458,11 @@ describe("BaseExpansionPurchase", function()
 		local after = gameplay(data)
 		missing = true
 		expect(f.api.Expand(f.first, repaired).replayed).toBe(true)
-		expect(f.api.Expand(f.first, expand(success.revision, "four", 1)).code).toBe(
-			"ShrineUnavailable"
+		expect(f.api.Expand(f.first, expand(success.revision, "hidden", 1)).code).toBe(
+			"MaxBaseSlots"
 		)
 		expect(gameplay(data)).toEqual(after)
-		expect(checked).toEqual({ { 1001, 3 }, { 1001, 3 }, { 1001, 4 } })
+		expect(checked).toEqual({ { 1001, 2 }, { 1001, 2 } })
 	end)
 
 	it("replays the original purchase without charging or unlocking another slot", function()
@@ -538,16 +539,18 @@ describe("BaseExpansionPurchase", function()
 				replayed = true,
 			})
 			expect(restored.state.callbackCalls).toBe(0)
-			expect(restored.api.Expand(restored.first, expand(1, "next", 1)).ok).toBe(true)
+			expect(restored.api.Expand(restored.first, expand(1, "next", 1)).code).toBe(
+				"MaxBaseSlots"
+			)
 			local data = restored.profiles[restored.first]
-			expect(data.base.buildSlotUpgrades).toBe(2)
+			expect(data.base.buildSlotUpgrades).toBe(1)
 			local status = assert(
 				BaseState.GetStatus(data.base),
 				"[BaseExpansionPurchase.spec] Expected restored Base"
 			)
-			expect(status.unlockedShrineSlots).toBe(4)
+			expect(status.unlockedShrineSlots).toBe(2)
 			expect(status.usedShrineSlots).toBe(0)
-			expect(data.currency.gold).toBe(650_000)
+			expect(data.currency.gold).toBe(700_000)
 			for _, materialId in MATERIALS do
 				expect(data.materials[materialId].total).toBe(500)
 			end

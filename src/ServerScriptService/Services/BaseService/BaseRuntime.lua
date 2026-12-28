@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local BaseState = require(ServerScriptService.Shared.BaseState)
+local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
 local CraftingStations = require(ReplicatedStorage.Shared.Configurations.CraftingStations)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ShrinePlacement = require(script.Parent.ShrinePlacement)
@@ -91,9 +92,7 @@ local function getPivotAboveStructuralBottom(model: Model): number
 	return model:GetPivot().Position.Y - modelBottomY
 end
 
--- The buildable surface of an island is its flat Collision.Grass cap. Its centre is the island's
--- true centre, which the island model's own pivot is not (the pivots sit on a clean ring
--- at radius 400 while the geometry is centred further out).
+-- The main platform's Grass cap stays centered even when Shrine rows change the bounds.
 local function getIslandSurface(island: Model): (Vector3, number)
 	local collision = island:FindFirstChild("Collision")
 	local grass = collision and collision:FindFirstChild("Grass")
@@ -113,11 +112,11 @@ local function getSlotPlacement(
 	model: Model,
 	baseIslands: Folder,
 	arena: BasePart
-): (CFrame?, string?)
+): (CFrame?, Model?, string?)
 	local islandName = "BaseIsland" .. (slotIndex - 1)
 	local island = baseIslands:FindFirstChild(islandName)
 	if not (island and island:IsA("Model")) then
-		return nil, `Missing island {islandName} for slot {slotIndex}`
+		return nil, nil, `Missing island {islandName} for slot {slotIndex}`
 	end
 
 	local surfaceCenter, surfaceTopY = getIslandSurface(island)
@@ -125,7 +124,55 @@ local function getSlotPlacement(
 
 	local pos = Vector3.new(surfaceCenter.X, y, surfaceCenter.Z)
 	local facing = Vector3.new(arena.Position.X, y, arena.Position.Z)
-	return CFrame.lookAt(pos, facing), nil
+	return CFrame.lookAt(pos, facing), island, nil
+end
+
+-- Only the first pair lives in the world. Extend the bridge for larger saved layouts
+-- before parenting the runtime Base. The end rail and two island guards move together.
+local function prepareLayout(
+	model: Model,
+	island: Model,
+	assets: Instance?,
+	capacity: number
+): (boolean, (() -> ())?)
+	local largest = Bases.shrineSlotsByStage[#Bases.shrineSlotsByStage]
+	for id = capacity + 1, largest do
+		local marker = WorldAccessUtil.ResolveShrineSlot(model, id)
+		if marker then
+			marker:Destroy()
+		end
+	end
+	local bridgeEnd = island:FindFirstChild("BridgeEnd")
+	if capacity == Bases.shrineSlotsByStage[1] or not bridgeEnd then
+		return true, nil
+	end
+	local extensions = assets and assets:FindFirstChild("ShrineExtensions")
+	if not extensions or not bridgeEnd:IsA("Model") then
+		return false, nil
+	end
+	local original = bridgeEnd:GetPivot()
+	local last = original
+	for i, limit in Bases.shrineSlotsByStage do
+		if i == 1 or limit > capacity then
+			continue
+		end
+		local pair = extensions:FindFirstChild(`Pair{i}`)
+		if not pair or not pair:IsA("Model") then
+			return false, nil
+		end
+		local extension = pair:Clone()
+		extension:PivotTo(model:GetPivot())
+		extension.Parent = model
+		local landing = extension:FindFirstChild("Landing")
+		if not landing or not landing:IsA("Model") then
+			return false, nil
+		end
+		last = landing:GetPivot()
+	end
+	bridgeEnd:PivotTo(last)
+	return true, function()
+		bridgeEnd:PivotTo(original)
+	end
 end
 
 function BaseRuntime.SpawnBaseFor(
@@ -167,8 +214,8 @@ function BaseRuntime.SpawnBaseFor(
 		return false, "Base model not found"
 	end
 	-- base position
-	local position, placementError = getSlotPlacement(slotIndex, model, baseIslands, arena)
-	if not position then
+	local position, island, placementError = getSlotPlacement(slotIndex, model, baseIslands, arena)
+	if not position or not island then
 		model:Destroy()
 		return false, placementError or "Could not get position"
 	end
@@ -203,10 +250,16 @@ function BaseRuntime.SpawnBaseFor(
 	end
 
 	model:PivotTo(position)
+	local ready, restoreBridge =
+		prepareLayout(model, island, baseModel and baseModel.Parent, status.maxShrineSlots)
+	if not ready then
+		model:Destroy()
+		return false, "Missing Shrine Bridge extension"
+	end
 	applyBase(model, baseRecord, status, shrineAssets)
 	model.Parent = basesFolder
 	-- update slots
-	slots[slotIndex] = { userId = userId, base = model }
+	slots[slotIndex] = { userId = userId, base = model, restoreBridge = restoreBridge }
 	return true, nil
 end
 
@@ -235,12 +288,20 @@ function BaseRuntime.TeleportToBaseSpawn(
 	return true, nil
 end
 
+function BaseRuntime.ClearSlot(slots: Slots, index: number)
+	local slot = slots[index]
+	if slot.restoreBridge then
+		slot.restoreBridge()
+	end
+	slot.base:Destroy()
+	slots[index] = nil
+end
+
 function BaseRuntime.RemoveBaseFor(player: Player, slots: Slots): (boolean, string?)
 	local userId = player.UserId
 	for i, slot in pairs(slots) do
 		if slot.userId == userId then
-			slot.base:Destroy()
-			slots[i] = nil
+			BaseRuntime.ClearSlot(slots, i)
 			return true, nil
 		end
 	end

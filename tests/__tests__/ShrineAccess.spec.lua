@@ -68,7 +68,7 @@ local function fixture()
 	local saved: Types.BaseRecord = {
 		stands = {},
 		shrines = shrines,
-		buildSlotUpgrades = 4,
+		buildSlotUpgrades = 5,
 		craftingStation = { id = "owned_station", craftingStationId = "basic_crafting_station" },
 	}
 	local slots: BaseRuntime.Slots = { [1] = { userId = 1001, base = base } }

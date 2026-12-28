@@ -68,6 +68,7 @@ local function profile(userId: number): Types.PlayerDoc
 	data.mythlings = { worker = worker("mythling_0001"), other = worker("mythling_0004") }
 	local first = shrine("first", "fire_shrine", 1)
 	first.workerIdsBySlot = { ["1"] = "worker" }
+	data.base.buildSlotUpgrades = 1
 	local second = shrine("second", "water_shrine", 2)
 	second.workerIdsBySlot = { ["1"] = "other" }
 	data.base.shrines = { first = first, second = second }
@@ -684,7 +685,7 @@ describe("MythlingEvolutionCommand", function()
 			data.materials.fire = { total = 17 }
 			data.currency.gold = 8_000
 			data.inventoryUpgrades = { materials = 1, mythlings = 2, equipment = 0 }
-			data.base.buildSlotUpgrades = 1
+			data.base.buildSlotUpgrades = 2
 			data.craftingJobs = {
 				active = {
 					status = "Active",

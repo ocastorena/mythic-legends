@@ -133,6 +133,7 @@ describe("Mythling capture inventory", function()
 			xp = 25,
 		}
 		f.data.mythlings.archived = table.clone(archived)
+		f.data.base.buildSlotUpgrades = 1
 		f.data.base.shrines = {
 			hearth = {
 				id = "hearth",

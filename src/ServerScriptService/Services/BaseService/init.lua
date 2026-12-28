@@ -567,9 +567,8 @@ function BaseService.Stop()
 	for player in playerTroves do
 		handlePlayerRemoving(player)
 	end
-	for index, slot in slots do
-		slot.base:Destroy()
-		slots[index] = nil
+	for index in slots do
+		BaseRuntime.ClearSlot(slots, index)
 	end
 	if requestLimiter then
 		requestLimiter:Clear()

@@ -263,6 +263,7 @@ describe("ShrineUpgradePurchase", function()
 		function()
 			local f = fixture()
 			local data = f.profiles[f.first]
+			data.base.buildSlotUpgrades = 1
 			local second = shrine("second", "water_shrine", 2)
 			second.workerIdsBySlot = { ["1"] = "water" }
 			savedShrines(data).second = second

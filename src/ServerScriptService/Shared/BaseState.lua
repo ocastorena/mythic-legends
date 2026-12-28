@@ -27,14 +27,17 @@ function BaseState.GetSlotLimits(upgrades: unknown): (number?, number?)
 	end
 
 	local unlocked = Configuration.initialShrineSlots
-	local maximum = unlocked
-	for index, grant in Configuration.buildSlotGrants do
-		maximum += grant
-		if index <= upgrades then
-			unlocked += grant
+	for index = 1, upgrades do
+		unlocked += Configuration.buildSlotGrants[index]
+	end
+	-- An unlock fills the current pair. It never opens the next stage. Existing
+	-- players retain the smallest layout that contains all of their unlocked slots.
+	for _, capacity in Configuration.shrineSlotsByStage do
+		if capacity >= unlocked then
+			return unlocked, capacity
 		end
 	end
-	return unlocked, maximum
+	return nil, nil
 end
 
 function BaseState.GetStatus(base: Types.BaseRecord): Types.BaseStatus?

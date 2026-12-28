@@ -28,10 +28,10 @@ local function fixture(): Shared.BaseView
 		status = {
 			usedShrineSlots = 1,
 			unlockedShrineSlots = 2,
-			maxShrineSlots = 6,
+			maxShrineSlots = 2,
 			craftingStation = { id = "station", craftingStationId = "basic_crafting_station" },
 		},
-		buildSlotUpgradeCount = 0,
+		buildSlotUpgradeCount = 1,
 		shrines = {
 			{
 				id = "first",

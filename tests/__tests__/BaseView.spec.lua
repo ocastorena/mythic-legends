@@ -28,7 +28,7 @@ local MATERIALS = {
 	"light_material",
 	"water_material",
 }
-local GOLD = { 10_000, 50_000, 150_000, 500_000 }
+local GOLD = { 10_000, 50_000, 500_000 }
 
 local function copy<T>(value: T): T
 	return (HttpService:JSONDecode(HttpService:JSONEncode(value)) :: unknown) :: T
@@ -148,8 +148,8 @@ describe("BaseView", function()
 		expect(view).toEqual({
 			status = {
 				usedShrineSlots = 0,
-				unlockedShrineSlots = 2,
-				maxShrineSlots = 6,
+				unlockedShrineSlots = 1,
+				maxShrineSlots = 2,
 				craftingStation = {
 					id = "base_station",
 					craftingStationId = "basic_crafting_station",
@@ -179,7 +179,7 @@ describe("BaseView", function()
 			expectedUpgradeCount = 0,
 			goldCost = 10_000,
 			ownedGold = 1_000_000,
-			nextUnlockedSlots = 3,
+			nextUnlockedSlots = 2,
 			canPurchase = true,
 		})
 		expect(f.data).toEqual(before)
@@ -193,53 +193,50 @@ describe("BaseView", function()
 		})
 	end)
 
-	it(
-		"quotes all four sequential purchases and removes the next offer at the permanent six-slot cap",
-		function()
+	it("quotes only the second island in each available pair and hides later offers", function()
+		for pair, price in GOLD do
 			local f = fixture()
-			local spent = 0
-			for count = 0, 3 do
-				local before = copy(f.data)
-				local result = f.api.Get(f.player)
-				local view = assert(result.view, "Expected sequential view")
-				local offer = assert(view.expansion, "Expected next expansion")
-				expect(result.revision).toBe(count)
-				expect(view.buildSlotUpgradeCount).toBe(count)
-				expect(view.status.unlockedShrineSlots).toBe(count + 2)
-				expect(view.status.usedShrineSlots).toBe(0)
-				expect(offer.expectedUpgradeCount).toBe(count)
-				expect(offer.goldCost).toBe(GOLD[count + 1])
-				expect(offer.ownedGold).toBe(1_000_000 - spent)
-				expect(offer.nextUnlockedSlots).toBe(count + 3)
-				expect(offer.canPurchase).toBe(true)
-				for _, build in view.buildOffers do
-					expect(build.ownedQuantity).toBe(1_000)
-				end
-				expect(f.data).toEqual(before)
-				expect(f.expand.Expand(f.player, expandRequest(offer, result.revision)).ok).toBe(
-					true
-				)
-				spent += GOLD[count + 1]
-			end
+			local count = (pair - 1) * 2
+			f.data.base.buildSlotUpgrades = count
 			local before = copy(f.data)
+			local result = f.api.Get(f.player)
+			local view = assert(result.view, "Expected Base view")
+			local offer = assert(view.expansion, "Expected next expansion")
+			expect(result.revision).toBe(0)
+			expect(view.buildSlotUpgradeCount).toBe(count)
+			expect(view.status.unlockedShrineSlots).toBe(count + 1)
+			expect(view.status.maxShrineSlots).toBe(count + 2)
+			expect(view.status.usedShrineSlots).toBe(0)
+			expect(offer.expectedUpgradeCount).toBe(count)
+			expect(offer.goldCost).toBe(price)
+			expect(offer.ownedGold).toBe(1_000_000)
+			expect(offer.nextUnlockedSlots).toBe(count + 2)
+			expect(offer.canPurchase).toBe(true)
+			for _, build in view.buildOffers do
+				expect(build.ownedQuantity).toBe(1_000)
+			end
+			expect(f.data).toEqual(before)
+			expect(f.expand.Expand(f.player, expandRequest(offer, result.revision)).ok).toBe(true)
+			local purchased = copy(f.data)
 			local full = getView(f.api, f.player)
-			expect(full.buildSlotUpgradeCount).toBe(4)
-			expect(full.status.unlockedShrineSlots).toBe(6)
+			expect(full.buildSlotUpgradeCount).toBe(count + 1)
+			expect(full.status.unlockedShrineSlots).toBe(count + 2)
 			expect(full.expansion).toBeNil()
 			expect(full.expansionCode).toBe("MaxBaseSlots")
-			for _, offer in full.buildOffers do
-				expect(offer.canBuild).toBe(true)
+			for _, build in full.buildOffers do
+				expect(build.canBuild).toBe(true)
 			end
-			expect(f.state.transactions).toBe(4)
+			expect(f.state.transactions).toBe(1)
 			expect(f.state.ids).toBe(0)
-			expect(f.data).toEqual(before)
+			expect(f.data).toEqual(purchased)
 		end
-	)
+	end)
 
 	it(
 		"sorts duplicate-element Shrines by build slot and excludes the permanent station from capacity",
 		function()
 			local f = fixture()
+			f.data.base.buildSlotUpgrades = 1
 			f.data.base.shrines = { alpha = shrine("alpha", 2), zeta = shrine("zeta", 1) }
 			local owned = assert(f.data.base.shrines, "Expected duplicate-element layout")
 			f.data.mythlings.retained_worker = {
@@ -288,11 +285,10 @@ describe("BaseView", function()
 				expect(other.build.Build(other.player, buildRequest(offer)).code).toBe("BaseFull")
 				expect(other.state.ids).toBe(0)
 			end
-			local expansion = assert(view.expansion, "Full occupancy must still permit expansion")
-			expect(expansion.canPurchase).toBe(true)
-			expect(expansion.goldCost).toBe(10_000)
+			expect(view.expansion).toBeNil()
+			expect(view.expansionCode).toBe("MaxBaseSlots")
 			expect(f.data).toEqual(before)
-			f.data.base.buildSlotUpgrades = 1
+			f.data.base.buildSlotUpgrades = 2
 			local expanded = getView(f.api, f.player)
 			for _, offer in expanded.buildOffers do
 				expect(offer.canBuild).toBe(true)
@@ -306,7 +302,8 @@ describe("BaseView", function()
 	it("matches mutation eligibility for Gold and collected Materials independently", function()
 		for _, enoughGold in { true, false } do
 			local f = fixture()
-			f.data.currency.gold = if enoughGold then 10_000 else 9_999
+			f.data.base.buildSlotUpgrades = 2
+			f.data.currency.gold = if enoughGold then 50_000 else 49_999
 			f.data.materials.fire_material = nil
 			f.data.base.shrines = { fire = shrine("fire", 1) }
 			f.data.craftingJobs = {
@@ -484,7 +481,7 @@ describe("BaseView", function()
 					code = "InvalidBaseState",
 					revision = 0,
 					change = function(data)
-						data.base.buildSlotUpgrades = 5
+						data.base.buildSlotUpgrades = 6
 					end,
 				},
 				{
@@ -552,7 +549,7 @@ describe("BaseView", function()
 			f.state.loaded = true
 			f.data.transactions = nil
 			expect(f.api.Get(f.player).revision).toBe(0)
-			f.data.base.buildSlotUpgrades = 4
+			f.data.base.buildSlotUpgrades = 5
 			local raw = f.data :: any
 			raw.currency.gold = "bad"
 			expect(f.api.Get(f.player)).toEqual({

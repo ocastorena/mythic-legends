@@ -55,8 +55,9 @@ descendants are preserved only at explicitly mixed-ownership containers.
   termination, and ends the session when the player leaves. At launch readiness, the approved
   one-time switch to `MythicLegends_v1` leaves both the old prototype and development stores
   untouched. Within whichever namespace is active, forward-only schema upgrades
-  add Base ownership, Shrine slots/levels, and schema-7 accounting before reconciliation; the old v2-to-v3
-  prototype migration is not invoked.
+  add Base ownership, Shrine slots and levels, schema-7 accounting and
+  [schema-8 slot unlocks](#schema-8-shrine-slot-unlocks) before reconciliation.
+  The old v2-to-v3 prototype migration stays inactive.
   Future target-schema changes still require explicit migrations; reconciliation alone is not a
   migration. Registered pure profile hooks settle canonical production before loaded-state
   publication, at online checkpoints, and before release. Studio uses an isolated, ephemeral mock
@@ -315,8 +316,8 @@ persistent profiles merely to display them.
 `MythicLegends_MVP_v1` namespace without migrating or overwriting the old
 `MythicLegends_PlayerData_v2` prototype store. Development remains on that namespace. When the
 experience is ready to launch, change the configured store once to `MythicLegends_v1`; do not make
-that change during ordinary development. The launch boundary starts fresh schema-7 profiles without
-reading, copying, deleting, or overwriting either earlier store. New launch profiles receive the
+that change during ordinary development. Launch creates fresh profiles in the current schema
+without reading, copying, deleting or overwriting either earlier store. New launch profiles receive the
 configured 100 Gold, protected starter identities, Inventory-upgrade defaults, empty crafting
 reservation bookkeeping, and private transaction state. This is a one-time release boundary, not a
 reset mechanism. Reconnects and future updates retain balances and ownership in
@@ -2175,13 +2176,27 @@ Production supplies the [altar and slot checks](#base-request-endpoints-and-worl
 
 The closed request carries `requestId`, `expectedRevision`, `expectedUpgradeCount` and
 `expectedGoldCost`. Resolve the next price from `Configurations.Bases.buildSlotUpgradeCosts`.
-The four unlocks cost 10,000/50,000/150,000/500,000 Gold. Each adds one slot to the initial two.
+New Bases start with slot 1 unlocked. Unlocking slot 2 costs **10,000 Gold** and gives the
+player an empty build site. Building a Shrine there is a separate action. Slots 3–6 retain
+configured prices of 10,000, 50,000, 150,000 and 500,000 Gold respectively.
 A legacy request with `expectedMaterialQuantity` may only replay a recorded receipt.
+
+`BaseState.GetSlotLimits` derives the unlocked count from the initial slot and sequential
+grants. It selects the smallest capacity in `Bases.shrineSlotsByStage` that fits those
+unlocks, preserving larger [migrated layouts](#schema-8-shrine-slot-unlocks).
+
+| Unlocked count | Visible island IDs | Expansion offer |
+| --- | --- | --- |
+| 1 or 2 | 1–2 | Slot 2 when only slot 1 is unlocked |
+| 3 or 4 | 1–4 | Slot 4 when three slots are unlocked |
+| 5 or 6 | 1–6 | Slot 6 when five slots are unlocked |
+
+An unlock cannot advance the Base to the next stage. A full Stage 1 Base has no offer for slot 3.
 
 Validate the schema, Base, Station, slot assignments, next world binding, current Gold balance
 and Inventory integrity in the same draft. Reject a stale count with `UpgradeCountChanged`,
-changed price with `PriceChanged`, insufficient funds with `InsufficientGold` and a fully
-expanded Base with `MaxBaseSlots`. No Materials or particular Shrine layout are required.
+changed price with `PriceChanged`, insufficient funds with `InsufficientGold` and a Base
+at its current stage limit with `MaxBaseSlots`. No Materials or particular Shrine layout are required.
 
 Debit only Gold, advance `base.buildSlotUpgrades` by one and commit the receipt together.
 Derive capacity from configuration and the purchase count. The new slot is empty. Preserve
@@ -2247,8 +2262,10 @@ Shrine instance, level and slot selected for dismantling. Consume the view on su
 refresh after a reply or uncertain result without automatically retrying. Closing the panel
 invalidates pending responses.
 
-Select a [slot on the island map](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Locations.lua)
-first. With an empty slot selected, **Build Shrine** opens the element picker.
+The [island map](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Locations.lua)
+shows one, two or three rows of two islands according to `status.maxShrineSlots`. Omit
+later rows from display and controller navigation. Select an unlocked empty slot to open
+the element picker with **Build Shrine**.
 [Offers](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Offers.lua) retains all six
 quotes and enables only integrated templates. Insufficient Materials disable confirmation.
 Only the next locked slot has a Gold unlock offer. Occupied slots offer **Dismantle Shrine**
@@ -2293,22 +2310,29 @@ profile reread. Automatic work never depends on proximity.
 ### Base placement
 
 Each island model in `Workspace.World.BaseIslands` (`BaseIsland0` through `BaseIsland7`)
-includes the octagonal main platform, rear Shrine Bridge and six neutral octagonal Shrine
-platforms. On assignment, `BaseRuntime` clones `ServerStorage.ServerAssets.Bases.BaseLevel1`
+includes the octagonal main platform, the rear Shrine Bridge with its first pair of
+octagonal Shrine islands and a movable `BridgeEnd`. On assignment, `BaseRuntime`
+clones `ServerStorage.ServerAssets.Bases.BaseLevel1`
 for the player. This template contains the temple, terraces, furnishings and interaction points.
 Placement uses the center of the main platform's `Collision.Grass`, adds `PlacementBottomOffset`
 to the top surface and faces the front entrance toward the Arena. Preserve these Studio bindings
 when syncing.
 
-The current placeholder uses the full Sunwing temple and all three island pairs at every
-capacity. The saved unlock count still controls which foundations and build actions appear.
-Keep the six slot IDs stable when adding stage-specific models.
+The Sunwing temple placeholder is shared across stages. Before placing the runtime Base
+in Workspace, the server removes every `ShrineSlots` marker beyond the current stage cap.
+For four islands it clones `ServerStorage.ServerAssets.Bases.ShrineExtensions.Pair2`
+into the assigned Base. For six it also clones `Pair3`. Each extension shares the Base pivot.
+Move `BridgeEnd` to the last extension's `Landing` pivot so the end rail and two island
+guards close the final row. On removal, restore the original `BridgeEnd` pivot and destroy
+the runtime Base with its extensions. Keep all six slot IDs stable across template changes.
 
-Each `World.Bridges.Bridge0` through `Bridge7` is a covered tunnel. The deck and rails are in
-the tunnel's `Collision` model. Island boundaries and walkway guards travel with the islands.
-The previous template, islands, bridges and corresponding invisible walls are archived
-together in `ServerStorage.Authoring.PreSunwingBases`. Restoring just the old walls would
-block the new routes.
+The eight open Arena bridges in `World.Bridges` use the original decks and parapets.
+Each `Bridge0` through `Bridge7` has matching rails in `World.InvisibleWalls.Bridges`.
+The main island centers sit 430 studs from the Arena center so the front edges overlap
+the bridge decks by about two studs. Island boundaries and Shrine Bridge guards travel
+with the islands. `ServerStorage.Authoring.PreSunwingBases` retains the original assets.
+`ServerStorage.Authoring.SunwingArenaTunnels` holds the retired tunnels and the island
+pivots for that layout.
 
 - Keep `Spawn` on the front-left compass facing the raised rear-left Base Altar. Attach
   `BasePromptAttachment` to `Collision.CentralAltar` within reach of the standing area in
@@ -2343,9 +2367,10 @@ slot and the Shrine template. A missing binding or required template returns `Sh
 without spending Gold or Materials. Each saved Shrine keeps its assigned slot even when its art
 is unavailable. `BaseRuntime` uses private `ShrinePlacement`
 to reconstruct the layout from committed state on spawn and refresh it after each fresh build,
-expansion, upgrade, or dismantle. An unlocked slot has a `Foundation`. Occupied slots expose
+expansion, upgrade, or dismantle. A visible locked island carries a decorative `Locked`
+seal under its marker. On unlock, remove the seal and add a `Foundation`. Occupied slots expose
 `ShrineInstanceId`, `ShrineDefinitionId`, and `ShrineLevel` for presentation and carry a
-`Shrine` clone when its template is available. Keep all six permanent anchors through changes.
+`Shrine` clone when its template is available. Keep the current stage's anchors through changes.
 
 After the Base enters Workspace, `BaseService` uses `ShrineWorkerDisplay` to reconcile each
 Shrine's numbered worker models with the committed `workerIdsBySlot` assignments. Repeat after
@@ -2941,9 +2966,8 @@ defines:
   structure. No Shrine production multiplier
   is needed for the MVP; validate the three-level limit, slot counts, increasing storage, and
   matching-Material costs before enabling construction or upgrades.
-- Base: two initial build slots usable only by Shrines, four sequential Gold-only expansions that
-  permanently grant one slot each, and a maximum of six unlocked slots for the MVP. Keep the
-  slot counts and Gold costs in configuration.
+- A new Base has one unlocked Shrine slot and a second visible slot available for purchase.
+  Configure stage capacities of two, four and six and a Gold price for each additional slot.
   The included permanent Crafting Station uses no build slot.
 - `CraftingStations` defines the model, interaction attachment path, local prompt offset and
   range. `Crafting` sets the queue, Inbox and resolved history limits.
@@ -3138,12 +3162,13 @@ launch configuration; valid IDs alone do not make them reachable.
 
 Verify all six level-1 builds and rebuilds require ten matching normal Materials. Starting
 Gold must buy that quantity from a fresh Shop allowance without selling the first capture.
-Validate two starting slots and one additional slot per Gold purchase, up to six unlocked.
+Validate one starting slot and one additional slot per Gold purchase within the current stage.
+After unlocking slot 2, verify that slot 3 stays hidden and the server refuses another purchase.
 Validate initial access to one permanent Station outside the Shrine-only build slots. Equipment
 recipes retain their Gold/Material costs. Check the first craft and evolution against the GDD's
 [early progression targets](GDD.md#early-progression-targets) using
-one Shrine and the included Station, with no Station purchase cost. Also check the route with two
-starting Shrines; the Station must remain usable when both build slots are occupied.
+one Shrine and the included Station, with no Station purchase cost. After unlocking slot 2,
+verify the Station remains usable with both slots occupied.
 Repeat this route for each first-Shrine element and its corresponding Stage 1 variant recipe;
 no route may require a second element's Material to reach that first craft.
 Baseline timing must work without rare captures. Derive the first
@@ -3179,8 +3204,8 @@ Recheck availability server-side and reject a stale selection without silently r
 Keep the current Max behavior for requests without a quantity.
 Validate the other categories' initial limits, both +12 grants, and
 independent maximums against the GDD's [Inventory limits](GDD.md#inventory-capacity-and-overflow).
-Initialize Base expansions at 10,000/50,000/150,000/500,000 Gold. Test each unlock without
-any Materials. At 100 per stack, the two Inventory upgrades per category
+Verify the [Base expansion prices](#atomic-base-expansion-command) without any Materials.
+Test retained larger layouts separately. At 100 per stack, the two Inventory upgrades per category
 occupy 6 and 12 slots before accounting for other holdings and reservations.
 Validate every required Material ID and quantity. An equal
 total quantity of substituted elements is not a valid payment. Purchases do not require owning
@@ -3420,6 +3445,25 @@ identity when present and preserve active-job links, promised result/finish, pai
 and reservations. Remove any legacy Station occupancy from the build-slot count without removing
 Shrines or jobs. No separate purchased-Station flag or construction receipt is required at launch.
 
+### Schema-8 Shrine slot unlocks
+
+Schema 8 keeps the existing store, profile keys and `base.buildSlotUpgrades` field.
+Zero upgrades now means only slot 1 is unlocked. Each additional unlock increments the count
+by one. Derive stage capacity at load time from [the slot rules](#atomic-base-expansion-command).
+
+For schemas 4–7, validate the former purchase count of zero through four and resolve the
+Shrine layout using its original two free slots plus purchases. This includes the deterministic
+assignment of unnumbered schema-4/5 Shrines. Then convert the saved count once.
+
+- With no purchases and slot 2 empty, keep the count at zero.
+- With no purchases and slot 2 occupied, record one unlock so the Shrine stays in place.
+  Dismantling it later leaves slot 2 unlocked.
+- With one through four purchases, add one to the count, even if every Shrine was dismantled.
+
+Stage the conversion on a detached candidate. Only after all validation succeeds may
+`ProfileSchema.Prepare` commit the new count and version. Preserve existing identities,
+production, balances and receipts. A schema-8 reconnect uses the recorded count directly.
+
 ### Schema-7 Shrine accounting foundation
 
 `ProfileSchema.Prepare(data, createStationId, now?)` adds the empty Shrine accounting foundation
@@ -3433,8 +3477,8 @@ cursor. Empty initialization grants no output or XP and introduces no pre-featur
 
 Preparation preserves existing valid complete accounting and clocks, Station/Shrine identities,
 and unrelated fields. Ambiguous partial accounting, invalid state, or existing Shrine accounting
-without its clock is rejected without rewriting earned state. Current schema-7 profiles must
-already contain the required fields; only a genuinely new empty template profile with its original
+without its clock is rejected without rewriting earned state. Schemas 7 and 8 require complete
+accounting. Only a genuinely new empty template profile with its original
 initialization sentinels may receive its first clock. Repeated preparation retains that clock.
 `BaseService.BuildShrine` initializes the four empty accounting fields inside its existing
 transaction without restarting or advancing the profile schedule.
@@ -3784,8 +3828,9 @@ Preserve model pivots, geometry transforms, attributes, tags, and effect attachm
 reorganizing. Character rigs, Equipment, and runtime Base templates retain their own service
 contracts rather than adopting the environment folder layout.
 
-Base placement reads `World.BaseIslands.BaseIsland<N>.Collision.Grass`; loading readiness checks
-the island's `Visuals` separately. The Arena's dedicated surfaces live under
+Base placement and nearby asset loading both use `World.BaseIslands.BaseIsland<N>.Collision.Grass`.
+Preload nearby authored island assets and the assigned runtime Base separately.
+The Arena's dedicated surfaces live under
 `World.Arena.Collision`, with its imported geometry under `World.Arena.Visuals.RBX_Arena_Root`
 and its floating foundation under `World.Arena.Visuals.FloatingIsland`. Its non-colliding gameplay
 boundary is `World.Arena.Markers.Bounds`; `MainServer` passes that BasePart as
@@ -3865,8 +3910,8 @@ remove each item when the implementation is aligned; these notes do not authoriz
 
 | Area | Current source | Target contract / required alignment |
 | --- | --- | --- |
-| Player document | [PlayerDataTemplate](../src/ServerStorage/Databases/PlayerDataTemplate.lua) uses schema 7 with initial Gold, Inventory upgrades, transactions, crafting reservations, and Base ownership; recurring Equipment/loadout defaults are empty. [ProfileSchema](../src/ServerScriptService/Services/DataService/ProfileSchema.lua) stages one-time protected starter grants only for clearly untouched initialization state, preserves established/ambiguous data and chosen empty slots, and retains the existing v4–v6 layout/accounting upgrades. New Crafting Jobs add versioned receipts without reconstructing legacy payment history. | Add remaining atomic feature mutations and replace prototype form consumers separately. Schema preparation awards no work and does not prove durable persistence. The deliberate fresh namespace is not permission to reset subsequent progress, regrant missing items, or invent job payments. |
-| Base foundation | [BaseState](../src/ServerScriptService/Shared/BaseState.lua) derives two initial Shrine-only slots and four configurable one-slot expansions from purchased state. Load initializes one free, unique Station identity; [BaseRuntime](../src/ServerScriptService/Services/BaseService/BaseRuntime.lua) binds it to the existing authored `PB_CraftingStation_Root` model. `base.status`, allowlisted `base.shrines`, and world attributes expose presentation state, not purchase authority; crafting validates the saved Station identity. | Preserve archived stand assignments and earned work during future migrations. |
+| Player document | [PlayerDataTemplate](../src/ServerStorage/Databases/PlayerDataTemplate.lua) uses schema 8 with initial Gold, Inventory upgrades, transactions, crafting reservations, and Base ownership; recurring Equipment/loadout defaults are empty. [ProfileSchema](../src/ServerScriptService/Services/DataService/ProfileSchema.lua) stages one-time protected starter grants only for clearly untouched initialization state, preserves established/ambiguous data and chosen empty slots, and [converts v4–v7 slot counts once](#schema-8-shrine-slot-unlocks) after the existing layout and accounting checks. New Crafting Jobs add versioned receipts without reconstructing legacy payment history. | Add remaining atomic feature mutations and replace prototype form consumers separately. Schema preparation awards no work and does not prove durable persistence. The deliberate fresh namespace is not permission to reset subsequent progress, regrant missing items, or invent job payments. |
+| Base foundation | [BaseState](../src/ServerScriptService/Shared/BaseState.lua) derives one free Shrine slot and a two-, four- or six-island layout from the saved unlock count. Load initializes one free, unique Station identity. [BaseRuntime](../src/ServerScriptService/Services/BaseService/BaseRuntime.lua) binds it to the existing authored `PB_CraftingStation_Root` model. `base.status`, allowlisted `base.shrines`, and world attributes expose presentation state, not purchase authority; crafting validates the saved Station identity. | Preserve archived stand assignments and earned work during future migrations. |
 | Base expansion and build offers | `BaseService.GetBase` uses private [BaseView](../src/ServerScriptService/Services/BaseService/BaseView.lua) to return detached capacity, owned Shrine summaries, six build offers, and the next expansion quote or explicit maximum state. [BaseRequests](../src/ServerScriptService/Services/BaseService/BaseRequests.lua) admits GetBase/BuildShrine/ExpandBase; [BaseAccess](../src/ServerScriptService/Services/BaseService/BaseAccess.lua) checks fresh actions against the caller's live Base and configured anchor. Owning modules share read-only eligibility and revision-bound payments; ExpandBase preserves layout, accounting, Station identity, and reservations. | The Base Altar opens **Manage Base**. Verify authorization, sequential purchases, and reconnects with the [Studio checks](../README.md#base-request-and-proximity-review). |
 | Shrine construction | [ShrineConstruction](../src/ServerScriptService/Services/BaseService/ShrineConstruction.lua), exposed through admitted `Network.Base.BuildShrine`, validates the selected slot and authored bindings before spending the configured ten matching Materials for a level-1 Shrine. Saved records contain identity, definition, slot, level, and empty `stored`/`progress`/`newWork`/`workerIdsBySlot` fields. Construction leaves the common clock unchanged; projection exposes only identity, definition, slot, and level. | [Base placement](#base-placement) supports Fire, Water and Earth. Integrate each remaining elemental template and menu choice before release. Verify that selected and restored slots match. |
 | Profile transactions and durability | [DataService](../src/ServerScriptService/Services/DataService/init.lua) supplies detached, non-yielding `Transact`/`Update` commits and bounded revision-bound receipts. [MutationPreparations](../src/ServerScriptService/Services/DataService/MutationPreparations.lua) resolves registered draft work before an admitted mutation with one shared timestamp and rollback boundary. [ProfileSettlements](../src/ServerScriptService/Services/DataService/ProfileSettlements.lua) runs Ready/Checkpoint/Release hooks before publication or finalization. `SaveNow` checkpoints before requesting ProfileStore's asynchronous save. | Base and loadout changes use transactions. Runtime success, an in-memory checkpoint, or `SaveNow == true` still does not prove durable persistence. Playtest real session/shutdown/save ordering. |

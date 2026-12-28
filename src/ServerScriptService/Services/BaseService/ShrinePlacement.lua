@@ -128,10 +128,14 @@ function ShrinePlacement.Refresh(
 	end
 	local folder = assets and WorldAccessUtil.FindUniqueChild(assets, "Biomes")
 	local biomes = if folder and folder:IsA("Folder") then folder else nil
-	-- Unlocking is permanent. Locked markers stay invisible until their expansion is purchased.
+	-- Locked islands have a decorative seal in the template. Unlocks are permanent.
 	for slotId = 1, status.unlockedShrineSlots do
 		local slot = WorldAccessUtil.ResolveShrineSlot(base, slotId)
 		if slot then
+			local seal = slot:FindFirstChild("Locked")
+			if seal then
+				seal:Destroy()
+			end
 			if not slot:FindFirstChild("Foundation") then
 				addFoundation(slot)
 			end

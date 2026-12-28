@@ -7,7 +7,7 @@ wings identify home. From the steps, a tall arch frames the route through it. In
 sunlit worktable, woven rugs and a screened sleeping terrace make it feel inhabited.
 
 Use this guide for environment concepts, models, materials and lighting. Carry the same
-construction and rendering style into the Arena, tunnels and Shrine islands. Give each
+construction and rendering style into the Arena, bridges and Shrine islands. Give each
 location its own landmark. The winged sun belongs to the Base.
 
 ## Reference set
@@ -65,7 +65,7 @@ colonnade. Keep the central arch clear and the residential areas below the skyli
 
 | View | What stays recognizable |
 | --- | --- |
-| From the Arena | The enclosed tunnel opens into the courtyard. The permanent Crafting Station sits at front left, with the orange tree and ruined arch opposite. |
+| From the Arena | Keep the bridge open so the temple is visible across the span. The permanent Crafting Station sits at front left, with the orange tree and ruined arch opposite. |
 | From the entrance | One open sanctuary. A clear level aisle connects the forecourt and rear Shrine Bridge. Use shallow steps, rugs and low screens to divide the room. |
 | From spawn | A flush jade and gold compass mosaic on the left faces the raised Base Altar. Keep a clear standing area on the red carpet at its front. The bridge is visible to the right. |
 | From the living area | A low worktable, pottery and scrolls occupy the lower right. A bed, desk and folding screen share the upper terrace. The table is domestic furniture. Crafting stays outside. |
@@ -82,7 +82,7 @@ Shrine's element. Repeated elements are valid.
 
 For the [Arena](GDD.md#arena-layout-and-arrival-concept), repeat stone courses, arch profiles,
 cedar and cloth across the octagonal colosseum. Keep the tiered crowd visible. Distinguish
-player tunnels from Mythling entrances by silhouette. For each Shrine, use its element to
+player bridges from Mythling entrances by silhouette. For each Shrine, use its element to
 shape the terrain and focal object while retaining familiar stone landings and clear approaches.
 
 ### Reusable concept brief

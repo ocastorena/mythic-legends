@@ -18,7 +18,7 @@ local expect = JestGlobals.expect
 local it = JestGlobals.it
 
 local NOW = 1_000
-local SUPPORTED_VERSIONS = { 4, 5, 6, 7 }
+local SUPPORTED_VERSIONS = { 4, 5, 6, 7, Configuration.schemaVersion }
 
 -- Dynamic copies permit malformed saved-data fixtures, including non-JSON finite-number failures.
 local function copy(value: any): any
@@ -70,6 +70,9 @@ local function savedData(version: number): any
 	}
 	data.base.shrines = { first = shrine("first", 1), second = shrine("second", 2) }
 	if version == Configuration.schemaVersion then
+		data.base.buildSlotUpgrades = 1
+	end
+	if version >= 7 then
 		data.productionClock = clock()
 		for _, record in data.base.shrines do
 			addAccounting(record)
@@ -110,6 +113,79 @@ local function expectRejected(data: any, expectedCode: string?)
 end
 
 describe("Shrine accounting persistence foundation", function()
+	it("locks only an unused second slot for profiles without old purchases", function()
+		for _, slot in { 0, 1, 2 } do
+			local data = savedData(7)
+			if slot ~= 1 then
+				data.base.shrines.first = nil
+			end
+			if slot ~= 2 then
+				data.base.shrines.second = nil
+			end
+			local expected = copy(data)
+			expected.version = Configuration.schemaVersion
+			expected.base.buildSlotUpgrades = if slot == 2 then 1 else 0
+
+			expect((ProfileSchema.Prepare(data, neverGenerate, NOW))).toBe(true)
+			expect(data).toEqual(expected)
+			local status = Projection.Build(data).base.status
+			expect(status.unlockedShrineSlots).toBe(if slot == 2 then 2 else 1)
+			expect(status.maxShrineSlots).toBe(2)
+			-- Dismantling a retained Shrine cannot remove its slot on the next load.
+			data.base.shrines = {}
+			expect((ProfileSchema.Prepare(data, neverGenerate, NOW + 10))).toBe(true)
+			expect(data.base.buildSlotUpgrades).toBe(expected.base.buildSlotUpgrades)
+		end
+	end)
+
+	it("translates every old purchase count once, even if all Shrines were dismantled", function()
+		for count = 1, 4 do
+			local data = savedData(7)
+			data.base.shrines = {}
+			data.base.buildSlotUpgrades = count
+			local expected = copy(data)
+			expected.version = Configuration.schemaVersion
+			expected.base.buildSlotUpgrades = count + 1
+			expect((ProfileSchema.Prepare(data, neverGenerate, NOW))).toBe(true)
+			expect(data).toEqual(expected)
+			expect(Projection.Build(data).base.status.unlockedShrineSlots).toBe(count + 2)
+			local reloaded = HttpService:JSONDecode(HttpService:JSONEncode(data))
+			expect((ProfileSchema.Prepare(reloaded, neverGenerate, NOW + 60))).toBe(true)
+			expect(reloaded).toEqual(expected)
+		end
+	end)
+
+	it("keeps legacy slot assignments when both starting Shrines lack slot IDs", function()
+		local data = savedData(5)
+		data.base.shrines.first.buildSlotId = nil
+		data.base.shrines.second.buildSlotId = nil
+		expect((ProfileSchema.Prepare(data, neverGenerate, NOW))).toBe(true)
+		expect(data.base.shrines.first.buildSlotId).toBe(1)
+		expect(data.base.shrines.second.buildSlotId).toBe(2)
+		expect(data.base.buildSlotUpgrades).toBe(1)
+	end)
+
+	it(
+		"rejects corrupt legacy purchases or accounting before applying the slot migration",
+		function()
+			for _, count in { -1, 0.5, 5, "1" } do
+				local data = savedData(7)
+				data.base.buildSlotUpgrades = count
+				expectRejected(data, "InvalidBase")
+			end
+			local data = savedData(7)
+			data.base.shrines.first = shrine("first", 1)
+			expectRejected(data, "InvalidShrineProduction")
+			data = savedData(7)
+			data.base.shrines = {}
+			data.productionClock = nil
+			expectRejected(data, "MissingProductionClock")
+			data = savedData(Configuration.schemaVersion)
+			data.base.buildSlotUpgrades = 0
+			expectRejected(data, "InvalidBase")
+		end
+	)
+
 	it("creates independent clocks once at fresh profile load without using lastLoginAt", function()
 		local first, second = copy(PlayerDataTemplate), copy(PlayerDataTemplate)
 		first.profile.lastLoginAt = 12
@@ -131,7 +207,7 @@ describe("Shrine accounting persistence foundation", function()
 	end)
 
 	for _, version in { 4, 5, 6 } do
-		it(`adds only empty accounting and a fresh clock to schema {version}`, function()
+		it(`preserves both occupied slots and adds empty accounting to schema {version}`, function()
 			local data = savedData(version)
 			data.profile.lastLoginAt = 1
 			data.currency.gold = 9876
@@ -153,6 +229,7 @@ describe("Shrine accounting persistence foundation", function()
 			data.base.shrines.first.futureField = { retained = true }
 			local expected = copy(data)
 			expected.version = Configuration.schemaVersion
+			expected.base.buildSlotUpgrades = 1
 			expected.productionClock = clock()
 			for _, record in expected.base.shrines do
 				addAccounting(record)
@@ -204,6 +281,7 @@ describe("Shrine accounting persistence foundation", function()
 					data.mythlings.kept, first.workerIdsBySlot, data.productionClock
 				local expected = copy(data)
 				expected.version = Configuration.schemaVersion
+				expected.base.buildSlotUpgrades = 1
 
 				expect((ProfileSchema.Prepare(data, neverGenerate, NOW))).toBe(true)
 				expect(data).toEqual(expected)
@@ -232,7 +310,7 @@ describe("Shrine accounting persistence foundation", function()
 	it(
 		"does not expose accounting fields, assignments, or the clock in the current projection",
 		function()
-			local data = savedData(7)
+			local data = savedData(Configuration.schemaVersion)
 			data.base.shrines.first.stored = 40
 			data.base.shrines.first.progress = 0.25
 			data.base.shrines.first.newWork = 0.5
@@ -255,7 +333,7 @@ describe("Shrine accounting persistence foundation", function()
 	it(
 		"does not recreate a lost clock on initialized current profiles, even with fresh sentinels",
 		function()
-			local data = savedData(7)
+			local data = savedData(Configuration.schemaVersion)
 			data.productionClock = nil
 			expectRejected(data, "MissingProductionClock")
 			data.base.shrines = {}
@@ -290,7 +368,7 @@ describe("Shrine accounting persistence foundation", function()
 	end
 
 	it("rejects missing accounting on an initialized current Shrine", function()
-		local data = savedData(7)
+		local data = savedData(Configuration.schemaVersion)
 		data.base.shrines.first = shrine("first", 1)
 		expectRejected(data, "InvalidShrineProduction")
 	end)
@@ -333,7 +411,7 @@ describe("Shrine accounting persistence foundation", function()
 	for _, field in { "stored", "progress", "newWork" } do
 		for _, invalid in invalidNumbers do
 			it(`rejects {invalid.label} {field} without erasing earned state`, function()
-				local data = savedData(7)
+				local data = savedData(Configuration.schemaVersion)
 				data.base.shrines.first[field] = invalid.value
 				expectRejected(data, "InvalidShrineProduction")
 			end)
@@ -341,10 +419,10 @@ describe("Shrine accounting persistence foundation", function()
 	end
 
 	it("requires whole stored Materials and unfinished progress below one", function()
-		local data = savedData(7)
+		local data = savedData(Configuration.schemaVersion)
 		data.base.shrines.first.stored = 1.5
 		expectRejected(data, "InvalidShrineProduction")
-		data = savedData(7)
+		data = savedData(Configuration.schemaVersion)
 		data.base.shrines.first.progress = 1
 		expectRejected(data, "InvalidShrineProduction")
 	end)
@@ -365,7 +443,7 @@ describe("Shrine accounting persistence foundation", function()
 	}
 	for _, invalid in invalidClocks do
 		it(`rejects a {invalid.label} existing accounting clock`, function()
-			local data = savedData(7)
+			local data = savedData(Configuration.schemaVersion)
 			data.productionClock = invalid.value
 			expectRejected(data)
 		end)
@@ -395,7 +473,7 @@ describe("Shrine accounting persistence foundation", function()
 	it(
 		"retains canonical slot assignments within each Shrine's unlocked worker capacity",
 		function()
-			local data = savedData(7)
+			local data = savedData(Configuration.schemaVersion)
 			data.base.shrines.first.level = 3
 			data.base.shrines.first.workerIdsBySlot = { ["1"] = "one", ["3"] = "three" }
 			data.base.shrines.second.workerIdsBySlot = { ["1"] = "other" }
@@ -411,7 +489,7 @@ describe("Shrine accounting persistence foundation", function()
 	local invalidSlots: { unknown } = { "0", "01", "1.0", "-1", "4", "two", 1 }
 	for _, rawSlot in invalidSlots do
 		it(`rejects noncanonical or unavailable worker slot {tostring(rawSlot)}`, function()
-			local data = savedData(7)
+			local data = savedData(Configuration.schemaVersion)
 			data.mythlings.kept = worker()
 			data.base.shrines.first.workerIdsBySlot = { [rawSlot :: any] = "kept" }
 			expectRejected(data)
@@ -419,7 +497,7 @@ describe("Shrine accounting persistence foundation", function()
 	end
 
 	it("rejects a numerically valid worker slot that is locked at the Shrine's level", function()
-		local data = savedData(7)
+		local data = savedData(Configuration.schemaVersion)
 		data.mythlings.kept = worker()
 		data.base.shrines.first.workerIdsBySlot = { ["2"] = "kept" }
 		expectRejected(data)
@@ -428,17 +506,17 @@ describe("Shrine accounting persistence foundation", function()
 	it("rejects malformed or unowned worker references", function()
 		local malformed: { unknown } = { false, 1, "", "not_owned" }
 		for _, value in malformed do
-			local data = savedData(7)
+			local data = savedData(Configuration.schemaVersion)
 			data.base.shrines.first.workerIdsBySlot = { ["1"] = value }
 			expectRejected(data)
 		end
-		local data = savedData(7)
+		local data = savedData(Configuration.schemaVersion)
 		data.base.shrines.first.workerIdsBySlot = "invalid"
 		expectRejected(data)
 	end)
 
 	it("rejects duplicate assignment within one Shrine and across different Shrines", function()
-		local data = savedData(7)
+		local data = savedData(Configuration.schemaVersion)
 		data.mythlings.kept = worker()
 		data.base.shrines.first.level = 2
 		data.base.shrines.first.workerIdsBySlot = { ["1"] = "kept", ["2"] = "kept" }
@@ -451,7 +529,7 @@ describe("Shrine accounting persistence foundation", function()
 	it(
 		"rejects simultaneous legacy stand and Shrine assignments without clearing either",
 		function()
-			local data = savedData(7)
+			local data = savedData(Configuration.schemaVersion)
 			data.mythlings.kept = worker()
 			data.mythlings.kept.standId = 1
 			data.base.stands["1"] = {}

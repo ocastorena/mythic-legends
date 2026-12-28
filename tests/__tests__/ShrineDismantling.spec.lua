@@ -78,7 +78,7 @@ local function fixture(count: number?): (ShrineAccrual.State, Types.BaseRecord)
 	return production,
 		{
 			stands = { retained_prototype = {} },
-			buildSlotUpgrades = math.max(0, (count or #ELEMENTS) - 2),
+			buildSlotUpgrades = math.max(0, (count or #ELEMENTS) - 1),
 			shrines = built,
 			craftingStation = {
 				id = "permanent_station",
@@ -183,8 +183,8 @@ describe("ShrineDismantling", function()
 	end)
 
 	it("retains every purchased slot and makes the freed lowest gap reusable", function()
-		for purchased = 0, 4 do
-			local production, base = fixture(purchased + 2)
+		for purchased, maximum in { 2, 4, 4, 6, 6 } do
+			local production, base = fixture(purchased + 1)
 			local result = dismantle(production, base, 0, request("water"))
 			local updated = baseAfter(base, result)
 			local status = assert(
@@ -192,9 +192,9 @@ describe("ShrineDismantling", function()
 				"[ShrineDismantling.spec] Expected valid Base status"
 			)
 			expect(updated.buildSlotUpgrades).toBe(purchased)
-			expect(status.unlockedShrineSlots).toBe(purchased + 2)
-			expect(status.usedShrineSlots).toBe(purchased + 1)
-			expect(status.maxShrineSlots).toBe(6)
+			expect(status.unlockedShrineSlots).toBe(purchased + 1)
+			expect(status.usedShrineSlots).toBe(purchased)
+			expect(status.maxShrineSlots).toBe(maximum)
 			local slot, slotError = BaseState.GetLowestFreeShrineSlot(updated)
 			expect(slot).toBe(2)
 			expect(slotError).toBeNil()
@@ -272,7 +272,7 @@ describe("ShrineDismantling", function()
 			"missing_station"
 		table.insert(cases, invalidStation)
 		local invalidUpgrade = copy(base)
-		invalidUpgrade.buildSlotUpgrades = 5
+		invalidUpgrade.buildSlotUpgrades = 6
 		table.insert(cases, invalidUpgrade)
 		local duplicateSlot = copy(base)
 		builtShrines(duplicateSlot).shrine_water.buildSlotId = 1

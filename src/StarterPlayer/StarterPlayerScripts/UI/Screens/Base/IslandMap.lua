@@ -7,7 +7,7 @@ local Primitives = require(Ui.Components.Panel.Primitives)
 local Theme = require(Ui.Theme)
 
 local WIDTH, HEIGHT = 440, 364
-local ROWS = { 262, 158, 54 }
+local BRIDGE_END = 308
 local CORNER_CUT = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 1),
 	NumberSequenceKeypoint.new(0.21, 1),
@@ -76,7 +76,7 @@ local function temple(map: Frame)
 	Theme.Pill(sun)
 end
 
-local function IslandMap(parent: Frame): { UDim2 }
+local function IslandMap(parent: Frame, slotCount: number): ({ UDim2 }, UDim2)
 	local map = shape(parent, "Islands", 220, 182, WIDTH, HEIGHT, "FFFFFF")
 	Theme.Corner(map, Theme.radius.cell)
 	local sea = Instance.new("UIGradient")
@@ -88,20 +88,28 @@ local function IslandMap(parent: Frame): { UDim2 }
 	sea.Parent = map
 
 	local positions: { UDim2 } = {}
-	shape(map, "ShrineBridge", 220, 175, 30, 266, "EAC68F")
-	shape(map, "Deck", 220, 175, 22, 266, "A48568")
-	for _, y in ROWS do
+	-- Space the visible pairs above the temple. End the bridge at the last junction.
+	local pairsShown = math.ceil(slotCount / 2)
+	local spacing = 312 / pairsShown
+	local top = spacing / 2 - 10
+	local middle = (BRIDGE_END + top) / 2
+	shape(map, "ShrineBridge", 220, middle, 30, BRIDGE_END - top, "EAC68F")
+	shape(map, "Deck", 220, middle, 22, BRIDGE_END - top, "A48568")
+	local width = math.min(176, spacing + 46)
+	local height = math.min(164, spacing - 8)
+	for row = pairsShown, 1, -1 do
+		local y = (row - 0.5) * spacing + 2
 		shape(map, "Branch", 220, y, 220, 20, "EAC68F")
 		shape(map, "Paving", 220, y, 220, 14, "A48568")
 		local junction = shape(map, "Junction", 220, y, 12, 12, "FFDA98")
 		Instance.new("UIAspectRatioConstraint").Parent = junction
 		junction.Rotation = 45
 		for _, x in { 110, 330 } do
-			table.insert(positions, island(map, x, y, 150, 96))
+			table.insert(positions, island(map, x, y, width, height))
 		end
 	end
 	temple(map)
-	return positions
+	return positions, UDim2.fromScale((width - 44) / WIDTH, (height - 12) / HEIGHT)
 end
 
 return IslandMap

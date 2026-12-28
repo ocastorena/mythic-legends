@@ -365,6 +365,7 @@ describe("ShrineAccounting.ReadSnapshot", function()
 			local data = fixture()
 			data.base.shrines.second = copy(data.base.shrines.first)
 			data.base.shrines.second.id = "second"
+			data.base.buildSlotUpgrades = 1
 			data.base.shrines.second.buildSlotId = 2
 			expectRejected(data, "InvalidAssignment")
 			data = fixture()

@@ -319,6 +319,7 @@ describe("ShrineWorkers", function()
 
 	it("never automatically moves or replaces assigned workers", function()
 		local data = profile(1001)
+		data.base.buildSlotUpgrades = 1
 		savedShrines(data).second = shrine("second", "fire_shrine", 2)
 		slots(savedShrines(data).first)["1"] = "worker"
 		local f = fixture(data)
@@ -462,6 +463,7 @@ describe("ShrineWorkers", function()
 		function()
 			local f = fixture()
 			local data = f.profiles[f.first]
+			data.base.buildSlotUpgrades = 1
 			savedShrines(data).second = shrine("second", "fire_shrine", 2)
 			slots(savedShrines(data).first)["1"] = "worker"
 			f.state.now = 1

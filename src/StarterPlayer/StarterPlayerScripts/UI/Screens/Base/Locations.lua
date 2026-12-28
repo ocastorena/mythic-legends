@@ -62,12 +62,11 @@ local function makeCard(
 	card.Selectable = not locked or nextSlot
 	card.Active = card.Selectable
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Size = UDim2.fromScale(0.24, 0.23)
 	card.BackgroundColor3 = Color3.fromHex("102337")
 	card.Parent = parent
 	local bounds = Instance.new("UISizeConstraint")
 	bounds.MinSize = Vector2.new(44, 44)
-	bounds.MaxSize = Vector2.new(100, 78)
+	bounds.MaxSize = Vector2.new(120, 100)
 	bounds.Parent = card
 	Theme.Corner(card, Theme.radius.cell)
 
@@ -118,7 +117,7 @@ function Locations.Bind(
 	preferred: number?,
 	selectSlot: (number) -> ()
 ): (number?) -> ()
-	local positions = IslandMap(parent)
+	local positions, cardSize = IslandMap(parent, view.status.maxShrineSlots)
 	local occupied: { [number]: Shared.BaseShrineView } = {}
 	for _, shrine in view.shrines do
 		occupied[shrine.buildSlotId] = shrine
@@ -149,6 +148,7 @@ function Locations.Bind(
 		local locked = id > view.status.unlockedShrineSlots
 		local card = makeCard(parent, id, occupied[id], locked, id == unlock)
 		card.Position = positions[id]
+		card.Size = cardSize
 		cards[id] = card
 		if not card.Selectable then
 			continue

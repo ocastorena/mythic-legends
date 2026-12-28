@@ -65,11 +65,12 @@ unless a feature-specific design explicitly overrides these conventions.
   selection feedback and actions. Use a single **Shrines** tab with an island map on the left,
   selected slot details on the right and one primary action at the bottom. Omit the secondary
   dropdown, Gold pill, map title and built count.
-- Draw the temple at the bottom of the map with the Shrine Bridge running upward. Center six
-  numbered cards on their octagonal islands in [world order](GDD.md#shrine-rules). Read each
-  pair left to right, from near (1–2) through middle (3–4) to far (5–6). Omit extra labels,
-  altar markers and bridge arrows. Initially two slots are open. Mark locked cards with a
-  padlock and occupied ones with their Shrine.
+- Draw the temple at the bottom of the map with the Shrine Bridge running upward. Show only
+  the pairs in the current layout, in [world order](GDD.md#shrine-rules). Stage 1 has one
+  pair with slot 1 open on the left and slot 2 locked on the right. The lock opens the
+  10,000 Gold unlock offer. Larger layouts add a middle (3–4) and far (5–6) pair.
+  End the bridge at the last visible pair. Mark locked cards with a padlock and occupied
+  ones with their Shrine.
 - Empty cards read **Slot 1**, **Slot 2** and so on, without a placeholder image. Center only
   the selected slot name above **Build Shrine** in the details column.
 - **Build Shrine** opens a modal with no location subtitle. Group the six gems under

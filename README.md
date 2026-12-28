@@ -500,25 +500,26 @@ do not establish live durable-save behaviour.
 
 The Base foundation keeps the same configured data namespace and adds Base state to schema-4 profiles
 without resetting Gold, Inventory, purchased upgrades, active-job bookkeeping, receipts, or legacy
-stand records. A Base starts with two Shrine-only slots and one free permanent Crafting Station.
+stand records. A Base starts with one unlocked Shrine slot and one free permanent Crafting Station.
+Schema 8 keeps occupied second slots and all purchased slots on older profiles.
 The Station keeps its identity across rebuilds and reconnects and occupies no Shrine slot.
-Capacity derives from the purchased expansion count and configuration (maximum six); it is not saved
-as a copied limit. The [Base interaction checks](#base-request-and-proximity-review) cover
+Capacity derives from the unlock count and the layout. Stage 1 allows two slots. Larger
+saved layouts retain four or six positions. The [Base interaction checks](#base-request-and-proximity-review) cover
 construction and expansion.
 
 After syncing source and starting a fresh play session, inspect the player's runtime Base attributes:
-`UsedShrineSlots = 0`, `UnlockedShrineSlots = 2`, `MaxShrineSlots = 6`. The existing
+`UsedShrineSlots = 0`, `UnlockedShrineSlots = 1`, `MaxShrineSlots = 2`. The existing
 `PB_CraftingStation_Root` should have `OwnerId`, `StationInstanceId`, and
 `StationDefinitionId = basic_crafting_station`. Reset should retain that identity. Check that
-the Base contains six `ShrineSlots` markers and no `Stands` folder or legacy prompts.
+the Base contains two `ShrineSlots` markers and no `Stands` folder or legacy prompts.
 
 Check the [Sunwing layout](docs/TECHNICAL_DESIGN.md#base-placement) on join and reset.
 You should spawn on the temple's front-left compass, facing the raised Base Altar. Check that
 its prompt appears only as you approach.
-Walk through all four entrances. From the covered Arena approach, check the Crafting Station
+Walk through all four entrances. From the open Arena bridge, check the Crafting Station
 on the left of the octagonal main island. Follow the center aisle through the rear door to the
-Shrine Bridge. Walk each branch onto its octagonal island without jumping. Compare the three
-pairs with the map, starting with slots 1 and 2 nearest the temple.
+Shrine Bridge. Walk each branch onto its octagonal island without jumping. Check the
+foundation on the left, the lock on the right and the rail at the end of the bridge.
 
 Hold **Manage Base**, **Manage Shrine** or **Craft** for one second at the corresponding
 interaction point. Releasing early should leave the menu closed.
@@ -532,7 +533,7 @@ Durability still requires a live save test.
 permanent Station identity and sorted Shrine summaries. Check `stored`, `workerCount` and
 `yieldPerHour` against the committed accounting snapshot. Each of six construction quotes shows
 its required and owned matching Materials. The next unlock quotes its Gold cost and the player's
-balance. At six unlocked slots, expect `MaxBaseSlots` and no further price.
+balance. At the current layout's limit, expect `MaxBaseSlots` and no further price.
 
 Reading the Base never settles work, allocates a Shrine ID, spends resources or requests a save.
 Real actions recheck their target, quote, access and affordability inside the transaction.
@@ -562,10 +563,10 @@ in the development place. Run the verification commands above, then playtest on 
 profile with a second player.
 
 1. Open **Manage Base** at your Base Altar. Check that the panel matches Inventory and Shop,
-   locks movement and denies the other player access. Verify the map shows two open slots and
-   four locked ones. Only slot 3 is available to unlock.
-2. Select slot 2 while slot 1 is empty. Check that only **Slot 2** and **Build Shrine** appear
-   in the details column. Open the modal. All six elements should appear with Fire, Water and
+   locks movement and denies the other player access. Only slots 1 and 2 should appear.
+2. Check that slot 1 is ready for building. Select slot 2, review the 10,000 Gold cost
+   and cancel. Confirm once with enough Gold and check for one debit and an empty foundation.
+   Open **Build Shrine** on slot 2. All six elements should appear with Fire, Water and
    Earth selectable. Switch between them and check the model, Material and balance for each.
    Check that **Confirm build** stays disabled with no Materials. Cancel and close.
 3. Open Shop, select the Fire Material, review ten units for 100 Gold and cancel. Verify that
@@ -573,9 +574,9 @@ profile with a second player.
    Return to slot 2, confirm the build and verify a single ten-Material debit with no Gold
    charge. Walk out the rear door and check for one Fire Shrine on the first island to the
    right. Verify its matching biome where available. Rejoin and check the same slot.
-4. Select slot 3 and review its Gold cost. Cancel, then test with enough Gold and no Materials.
-   Confirm the unlock and check that the new empty slot is selected, the Fire Shrine stays in
-   slot 2 and only slot 4 becomes eligible. Continue to six and verify there is no further offer.
+4. Check that Stage 1 still has two islands and no further offer. Restore a profile with
+   existing paid expansions. Verify the extra rows, stairs and end rail match that layout.
+   After the player leaves, check the next fresh player gets just the first pair.
 5. Select the occupied slot and check the model, level, location, storage, worker count, hourly
    Yield and lore. Assign a worker at the Shrine. At the altar, cancel **Dismantle Shrine**,
    test the stored-output block, collect at the Shrine, then confirm removal. Verify the worker

@@ -268,8 +268,27 @@ describe("ShrineConstruction", function()
 		expect(f.state.generated).toBe(0)
 	end)
 
-	it("keeps slot two on a fresh Base and binds that choice to the saved receipt", function()
-		local f = fixture(freshData(200), { "chosen" })
+	it("allows only slot one on a fresh Base and refuses hidden or locked islands", function()
+		local f = fixture(freshData(200), { "first" })
+		local before = gameplaySnapshot(f.state.data)
+		for slot = 2, 6 do
+			local request = buildRequest(slot - 2, "locked", "fire_shrine", 10, slot)
+			local result = f.api.Build(f.player, request)
+			expect(result.code).toBe(if slot == 2 then "BuildSlotLocked" else "InvalidRequest")
+		end
+		expect(gameplaySnapshot(f.state.data)).toEqual(before)
+		expect(f.state.generated).toBe(0)
+		local built = f.api.Build(f.player, buildRequest(5, "first", "fire_shrine"))
+		expect(assert(built.values).buildSlotId).toBe(1)
+		local full = f.api.Build(f.player, buildRequest(6, "second", "water_shrine"))
+		expect(full.code).toBe("BaseFull")
+		expect(f.state.generated).toBe(1)
+	end)
+
+	it("keeps the purchased second slot and binds that choice to the saved receipt", function()
+		local data = freshData(200)
+		data.base.buildSlotUpgrades = 1
+		local f = fixture(data, { "chosen" })
 		local request = buildRequest(0, "chosen", "fire_shrine", 10, 2)
 		local result = f.api.Build(f.player, request)
 		expect(result.ok).toBe(true)
@@ -295,6 +314,7 @@ describe("ShrineConstruction", function()
 
 	it("never substitutes another slot when a chosen slot is unavailable", function()
 		local f = fixture(freshData(300))
+		f.state.data.base.buildSlotUpgrades = 1
 		local first = buildRequest(0, "first", "fire_shrine", 10, 2)
 		expect(f.api.Build(f.player, first).ok).toBe(true)
 		local before = gameplaySnapshot(f.state.data)
@@ -302,8 +322,8 @@ describe("ShrineConstruction", function()
 		expect(f.api.Build(f.player, stale).code).toBe("StaleRevision")
 		local occupied = buildRequest(1, "occupied", "fire_shrine", 10, 2)
 		expect(f.api.Build(f.player, occupied).code).toBe("BuildSlotOccupied")
-		local locked = buildRequest(2, "locked", "fire_shrine", 10, 3)
-		expect(f.api.Build(f.player, locked).code).toBe("BuildSlotLocked")
+		local hidden = buildRequest(2, "hidden", "fire_shrine", 10, 3)
+		expect(f.api.Build(f.player, hidden).code).toBe("InvalidRequest")
 		local invalid = buildRequest(3, "invalid", "fire_shrine", 10, 7)
 		expect(f.api.Build(f.player, invalid).code).toBe("InvalidRequest")
 		expect(f.state.generated).toBe(1)
@@ -311,11 +331,11 @@ describe("ShrineConstruction", function()
 	end)
 
 	it("allows the last unlocked slot after every expansion even with earlier gaps", function()
-		for upgrades = 1, 4 do
+		for upgrades = 1, 5 do
 			local data = freshData(100)
 			data.base.buildSlotUpgrades = upgrades
 			local f = fixture(data, { "expanded" })
-			local slot = 2 + upgrades
+			local slot = 1 + upgrades
 			local request = buildRequest(0, "expanded", "fire_shrine", 10, slot)
 			expect(f.api.Build(f.player, request).ok).toBe(true)
 			local shrines = assert(data.base.shrines, "[ShrineConstruction.spec] Expected Shrines")
@@ -327,6 +347,7 @@ describe("ShrineConstruction", function()
 
 	it("checks the chosen world location before spending and skips it on replay", function()
 		local f = fixture()
+		f.state.data.base.buildSlotUpgrades = 1
 		local before = gameplaySnapshot(f.state.data)
 		local checks = 0
 		local api = ShrineConstruction.new(
@@ -350,8 +371,9 @@ describe("ShrineConstruction", function()
 		expect(gameplaySnapshot(f.state.data)).toEqual(before)
 	end)
 
-	it("allows duplicate elements and enforces the canonical two starting slots", function()
+	it("allows duplicate elements after buying slot two and enforces the stage cap", function()
 		local data = freshData(300)
+		data.base.buildSlotUpgrades = 1
 		data.base.stands["legacy"] = {}
 		local f = fixture(data, { "fire_one", "fire_two", "must_not_generate" })
 
@@ -385,7 +407,7 @@ describe("ShrineConstruction", function()
 
 	it("supports all six purchased slots before reporting the expanded Base full", function()
 		local data = freshData(700)
-		data.base.buildSlotUpgrades = 4
+		data.base.buildSlotUpgrades = 5
 		local generatedIds = {
 			"expanded_one",
 			"expanded_two",
@@ -418,6 +440,7 @@ describe("ShrineConstruction", function()
 
 	it("automatically fills the lowest free Shrine-slot hole", function()
 		local data = freshData(200)
+		data.base.buildSlotUpgrades = 1
 		data.base.shrines = {
 			existing = {
 				id = "existing",
@@ -487,6 +510,7 @@ describe("ShrineConstruction", function()
 
 	it("commits only one of two same-revision requests for the last free slot", function()
 		local data = freshData(300)
+		data.base.buildSlotUpgrades = 1
 		data.base.shrines = {
 			existing = {
 				id = "existing",
@@ -728,6 +752,7 @@ describe("ShrineConstruction", function()
 		expect(gameplaySnapshot(stationCollision)).toEqual(stationBefore)
 
 		local shrineCollision = freshData(200)
+		shrineCollision.base.buildSlotUpgrades = 1
 		shrineCollision.base.shrines = {
 			occupied = {
 				id = "occupied",

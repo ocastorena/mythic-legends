@@ -4,11 +4,13 @@
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 
 return FreezeUtil.DeepFreeze({
-	initialShrineSlots = 2,
+	initialShrineSlots = 1,
+	-- Only the first pair is available for new Bases. Keep larger saved layouts usable.
+	shrineSlotsByStage = { 2, 4, 6 },
 	-- Sequential purchased expansions; the permanent Station never uses these slots.
-	buildSlotGrants = { 1, 1, 1, 1 },
+	buildSlotGrants = { 1, 1, 1, 1, 1 },
 	-- Gold per additional slot, in purchase order.
-	buildSlotUpgradeCosts = { 10_000, 50_000, 150_000, 500_000 },
+	buildSlotUpgradeCosts = { 10_000, 10_000, 50_000, 150_000, 500_000 },
 	craftingStationId = "basic_crafting_station",
 	-- Shared by the main altar, individual Shrines and the Crafting Station.
 	menuPromptHoldSeconds = 1,
