@@ -1276,8 +1276,14 @@ protected. Featured delivery retains the exact definition/finish and never equip
 Get returns the read-only Shop result; Buy returns `{ transaction, shop? }`, adding a fresh Shop
 result only for expired/changed offers. Successful retries still replay after refresh. Quote revisions
 are transaction revisions. The Material quantity dialog submits the selected amount through
-`BuyOffer`. Test cancellation, shortage, expiry and double taps. A purchase should update stock,
-Inventory and Gold once. Building remains a separate confirmation at the altar.
+`BuyOffer`. Test cancellation, shortage and expiry. Building remains a separate confirmation at
+the altar.
+
+On a landscape phone, double-tap **Buy** about 250 ms apart with another Material card behind
+the button. Verify stock, Inventory and Gold change once and the grid stays open. Repeat with
+three quick taps. Once the grid returns, another card outside the button area should respond
+immediately. The card under **Buy** should respond 350 ms after confirmation or as soon as the
+grid returns if the server took longer. Closing and reopening the Shop clears the guard.
 
 Run the verification commands above for refresh boundaries, stale quotes, retry/reconnect behavior,
 exact delivery, old capacity, crafting reservations, numeric limits, rollback, request admission,

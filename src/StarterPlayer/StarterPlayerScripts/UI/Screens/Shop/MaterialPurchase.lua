@@ -17,6 +17,7 @@ local number = require(Inventory.MaterialDetails).Number
 local QuantityDialog = require(Inventory.QuantityDialog)
 
 local MaterialPurchase = {}
+local BUY_TAP_GUARD_SECONDS = 0.35
 local reasons: { [string]: string } = {
 	InsufficientStock = "Restocks at the next refresh.",
 	InsufficientGold = "Not enough Gold.",
@@ -41,6 +42,41 @@ function MaterialPurchase.Create(
 	local field, confirm, cancel = dialog.Quantity, dialog.Confirm, dialog.Cancel
 	local quote: Shared.ShopOfferView? = nil
 	local pending = false
+
+	-- A fast refresh can expose a different offer underneath the player's second tap.
+	-- Keep the guard behind the dialog and above the refreshed cards.
+	local guard = Instance.new("TextButton")
+	guard.Name = "BuyTapGuard"
+	guard.BackgroundTransparency = 1
+	guard.Text = ""
+	guard.AutoButtonColor = false
+	guard.Selectable = false
+	guard.Visible = false
+	guard.ZIndex = dialog.Root.ZIndex - 1
+	guard.Parent = gui
+	local guardTask: thread? = nil
+	local function clearTapGuard()
+		if guardTask then
+			task.cancel(guardTask)
+			guardTask = nil
+		end
+		guard.Visible = false
+	end
+	local function guardBuyTap()
+		clearTapGuard()
+		local position = confirm.AbsolutePosition - dialog.Root.AbsolutePosition
+		-- UIScale can leave fractional edges, but UDim offsets are whole pixels.
+		local origin = position:Floor()
+		local size = (position + confirm.AbsoluteSize):Ceil() - origin
+		guard.Position = UDim2.fromOffset(origin.X, origin.Y)
+		guard.Size = UDim2.fromOffset(size.X, size.Y)
+		guard.Visible = true
+		guardTask = task.delay(BUY_TAP_GUARD_SECONDS, function()
+			guardTask = nil
+			guard.Visible = false
+		end)
+	end
+
 	local function quantity(offer: Shared.ShopOfferView): number?
 		local value = if string.match(field.Text, "^%d+$") then tonumber(field.Text) else nil
 		if value and value >= 1 and value <= offer.maxPurchasable and not offer.purchaseCode then
@@ -182,6 +218,9 @@ function MaterialPurchase.Create(
 			pending = false
 			dismiss()
 			Toast.Show("Shop changed. Review the refreshed offer.")
+		elseif not Gallery.Gamepad() then
+			-- Count time spent waiting for the server toward the double-tap window.
+			guardBuyTap()
 		end
 	end)
 	return {
@@ -189,6 +228,7 @@ function MaterialPurchase.Create(
 		Cancel = cancel,
 		Open = open,
 		Close = close,
+		ClearTapGuard = clearTapGuard,
 		Dismiss = dismiss,
 		Fit = dialog.Fit,
 	}

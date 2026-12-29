@@ -173,6 +173,7 @@ local function Shop(
 		panel.Card.Interactable = true
 		focus(selected or selectedTab)
 	end)
+	table.insert(scope, purchase.ClearTapGuard)
 	local back = Panel.PrimaryButton(panel.Content, "Back", panel.rootScale, Theme.accent.cyan)
 	back.Name = "Back"
 	back.Size = UDim2.new(0.25, 0, 0, 44)
@@ -338,6 +339,9 @@ local function Shop(
 	end
 	local function show(tab: TextButton, animate: boolean)
 		purchase.Close()
+		if tab ~= selectedTab then
+			purchase.ClearTapGuard()
+		end
 		panel.Card.Interactable = true
 		removeOutgoing()
 		hidePreview()
@@ -439,6 +443,7 @@ local function Shop(
 		end,
 		onCloseStart = function()
 			purchase.Close()
+			purchase.ClearTapGuard()
 			props.shopView.Close()
 			stopClock()
 			removeOutgoing()
