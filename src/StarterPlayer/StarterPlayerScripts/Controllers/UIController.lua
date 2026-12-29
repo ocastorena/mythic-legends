@@ -97,7 +97,7 @@ function UIController.Start()
 	if not uiScope then
 		local scope = Fusion.scoped(Fusion)
 		uiScope = scope
-		local shopView = ShopView.new()
+		local shopView = ShopView.new(nil, nil, nil, LocalData.Peek)
 		lifetime:Add(shopView.Destroy)
 		local baseMenu = BaseMenu.new(LocalData.Peek)
 		lifetime:Add(function()

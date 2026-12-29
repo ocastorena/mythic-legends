@@ -36,7 +36,8 @@ end
 function ShopView.new(
 	request: (() -> Shared.ShopViewResult)?,
 	clock: (() -> number)?,
-	purchase: ((Shared.BuyShopOfferRequest) -> Shared.BuyShopOfferResult)?
+	purchase: ((Shared.BuyShopOfferRequest) -> Shared.BuyShopOfferResult)?,
+	peek: ((string) -> unknown)?
 )
 	local read = request or getShop
 	local send = purchase or buyOffer
@@ -126,9 +127,14 @@ function ShopView.new(
 		then
 			return false
 		end
+		-- Checkpoints can advance the profile while the player reviews the same offer.
+		local latest = if peek then peek("transactionRevision") else nil
+		local revision = if type(latest) == "number"
+			then math.max(quote.revision, latest)
+			else quote.revision
 		local payload: Shared.BuyShopOfferRequest = {
-			requestId = `{quote.revision}:{HttpService:GenerateGUID(false)}`,
-			expectedRevision = quote.revision,
+			requestId = `{revision}:{HttpService:GenerateGUID(false)}`,
+			expectedRevision = revision,
 			periodId = view.periodId,
 			offerId = offer.offerId,
 			offerRevision = offer.offerRevision,

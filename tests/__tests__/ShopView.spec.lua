@@ -132,6 +132,49 @@ it("submits the displayed Material quote and exact affordable quantity only once
 	expect(sent[1].quantity).toBe(5)
 end)
 
+it("keeps the selected Material and quantity across profile checkpoints", function()
+	local confirmed = 41
+	local sent: { Shared.BuyShopOfferRequest } = {}
+	local shown: { Shared.ShopOfferView } = {}
+	local session = ShopView.new(function()
+		local result = materials(2)
+		result.revision = if #sent == 0 then 41 else 45
+		return result
+	end, function()
+		return 7201
+	end, function(request)
+		table.insert(sent, request)
+		return { transaction = { ok = true, revision = request.expectedRevision + 1 } }
+	end, function(key)
+		return if key == "transactionRevision" then confirmed else nil
+	end)
+	session.Open(function(view)
+		table.insert(shown, assert(view, "Missing Material view").offers[1])
+	end)
+	task.wait()
+	local first = shown[1]
+	confirmed = 44
+	local function done() end
+	expect(session.Buy(first, 3, done)).toBe(true)
+	expect(session.Buy(first, 3, done)).toBe(false)
+	task.wait()
+	task.wait()
+	-- The next Shop read has advanced before the corresponding State update arrives.
+	expect(session.Buy(shown[2], 1, done)).toBe(true)
+	task.wait()
+	session.Destroy()
+
+	expect(#sent).toBe(2)
+	expect(sent[1].expectedRevision).toBe(44)
+	expect(string.sub(sent[1].requestId, 1, 3)).toBe("44:")
+	expect(sent[1].periodId).toBe(2)
+	expect(sent[1].offerId).toBe(first.offerId)
+	expect(sent[1].offerRevision).toBe(first.offerRevision)
+	expect(sent[1].quantity).toBe(3)
+	expect(sent[2].expectedRevision).toBe(45)
+	expect(string.sub(sent[2].requestId, 1, 3)).toBe("45:")
+end)
+
 it("uses the server's replacement offer without repeating a stale purchase", function()
 	local reads, submitted = 0, 0
 	local now = 1

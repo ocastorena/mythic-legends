@@ -2926,9 +2926,10 @@ already-admitted request and is separate from the recorded result, including whe
 view itself fails. Replayed expired/changed rejections also receive current quotes; successful
 replays and responses with other codes construct no extra view. No response rewrites a receipt.
 
-The Shop view's `revision` is the persistent transaction revision used as `expectedRevision` on
-purchases. It is not the State channel's packet sequence; projected `transactionRevision` is the
-corresponding value. State updates confirm owned balances/items. No raw profile, purchase ledger,
+At confirmation, the Shop uses the newer of the view's `revision` and the projected
+`transactionRevision` for both `expectedRevision` and the request ID prefix. A profile checkpoint
+can advance this value while the dialog is open. The selected period, offer ID, offer revision
+and quantity remain fixed. State updates confirm owned balances/items. No raw profile, purchase ledger,
 crafting receipt, or transaction history is exposed. Inventory upgrade quotes remain read-only here;
 `InventoryService.UpgradeCapacity` retains its separate mutation contract. The
 [Shop screen](../src/StarterPlayer/StarterPlayerScripts/UI/Screens/Shop/init.lua) reads
