@@ -2,6 +2,8 @@
 
 **Base Temple v1.0 · Approved exterior and restoration stages**
 
+**Crafting Station v1.0 · Approved Open Smithy (B)**
+
 **Sunwing v1.0 · Sanctuary interior, island layout and shared environment style**
 
 The player lives in a restored sky temple. From the Arena, the jade dome and changing
@@ -18,6 +20,10 @@ Open `mythic-legends-assets/design-system/environment/` in iCloud Drive.
 For the [Base Temple exterior](#player-base), use
 `base-temple-v1.0/references/01-base-temple-stages.png`. This sheet replaces Sunwing
 views 01 and 02 for all three stages. The original Sunwing pack remains intact.
+
+For the [Crafting Station](#crafting-station), use
+`crafting-station-v1.0/references/01-open-smithy.svg`. This replaces the small workshop
+depiction in Sunwing view 06. Keep its location in that view.
 
 For other subjects, use `sunwing-v1.0/Sunwing-Environment-Art.pdf` and the following
 PNGs in `sunwing-v1.0/references/`. Where the old exterior appears, use those views
@@ -88,6 +94,14 @@ Restore the temple independently of the Shrines. Keep the spawn, altar, entrance
 bridge aligned across upgrades. Show one, two and three pairs of island
 positions respectively. Individual unlocks are separate. Each island reflects its built
 Shrine's element. Repeated elements are valid.
+
+### Crafting Station
+
+Use the same open smithy at every temple stage. A gold hammer sign marks the center
+of the swept jade roof. Lavender trim, cedar posts and carved sandstone feet connect
+it to the temple. Keep the front open so players can see the anvil and reach the bench
+from the forecourt. Place the lit hearth at the back left and the sword and round
+shield on the right. Keep the hand hammer on the bench beside the anvil.
 
 ## Applying the style
 

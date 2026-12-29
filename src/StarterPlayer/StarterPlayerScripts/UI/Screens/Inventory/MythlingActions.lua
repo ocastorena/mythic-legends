@@ -148,7 +148,7 @@ function Actions.Create(
 				quote = {
 					name = "EvolveMythling" :: "EvolveMythling",
 					request = {
-						requestId = HttpService:GenerateGUID(false),
+						requestId = `{revision}:{HttpService:GenerateGUID(false)}`,
 						expectedRevision = revision,
 						workerId = id,
 						expectedFormId = entry.typeId,

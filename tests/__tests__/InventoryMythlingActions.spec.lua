@@ -8,15 +8,14 @@ local Types = require(Client.Types)
 local Actions = require(Client.UI.Screens.Inventory.MythlingActions)
 local expect, it = JestGlobals.expect, JestGlobals.it
 
-it("submits one revision-bound sale for the selected Mythling on repeated confirmation", function()
+local function confirmTwice(
+	kind: "Sell" | "Evolve",
+	entry: Shared.MythlingEntry,
+	assigned: boolean
+): Types.MythlingAction
 	local gui = Instance.new("ScreenGui")
 	local source = Instance.new("TextButton")
 	source.Parent = gui
-	local entry: Shared.MythlingEntry = {
-		typeId = "mythling_0007",
-		variantId = "regular",
-		claimedAt = 0,
-	}
 	local state: { [string]: unknown } = {
 		transactionRevision = 17,
 		mythlings = { selected = entry, other = table.clone(entry) },
@@ -43,18 +42,38 @@ it("submits one revision-bound sale for the selected Mythling on repeated confir
 		end
 	)
 
-	actions.Show("Sell", "selected", entry, false, source)
+	actions.Show(kind, "selected", entry, assigned, source)
 	handlers.ConfirmButton()
 	handlers.ConfirmButton()
 	gui:Destroy()
 
 	expect(#sent).toBe(1)
-	local action = sent[1]
-	assert(action.name == "SellMythling", "Expected a Mythling sale")
-	local request = action.request
+	local request = sent[1].request
 	expect(request.expectedRevision).toBe(17)
 	expect(string.match(request.requestId, "^17:.+") ~= nil).toBe(true)
 	expect(request.workerId).toBe("selected")
 	expect(request.expectedFormId).toBe(entry.typeId)
-	expect(request.expectedGoldValue).toBe(25)
+	return sent[1]
+end
+
+it("submits one revision-bound sale for the selected Mythling on repeated confirmation", function()
+	local action = confirmTwice("Sell", {
+		typeId = "mythling_0007",
+		variantId = "regular",
+		claimedAt = 0,
+	}, false)
+	assert(action.name == "SellMythling", "Expected a Mythling sale")
+	expect(action.request.expectedGoldValue).toBe(25)
+end)
+
+it("submits one revision-bound evolution for the selected assigned Mythling", function()
+	local action = confirmTwice("Evolve", {
+		typeId = "mythling_0001",
+		variantId = "regular",
+		claimedAt = 0,
+		level = 6,
+		xp = 42,
+	}, true)
+	assert(action.name == "EvolveMythling", "Expected a Mythling evolution")
+	expect(action.request.expectedTargetFormId).toBe("mythling_0002")
 end)
