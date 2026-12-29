@@ -15,7 +15,7 @@ JestGlobals.afterAll(function()
 	art:Destroy()
 end)
 
-it("switches between Fire, Water and Earth previews and recovers from missing art", function()
+it("switches between supported Shrine previews and recovers from missing art", function()
 	-- The disposable test place has no authored assets.
 	assert(not ReplicatedStorage:FindFirstChild("Assets"), "Expected a disposable test place")
 	ShrinePreview(art, "water_shrine")
@@ -25,7 +25,7 @@ it("switches between Fire, Water and Earth previews and recovers from missing ar
 	local shrines = Instance.new("Folder")
 	shrines.Name = "Shrines"
 	shrines.Parent = assets
-	for _, element in { "Fire", "Water", "Earth" } do
+	for _, element in { "Fire", "Water", "Earth", "Air" } do
 		local model = Instance.new("Model")
 		model.Name = `{element}ShrineLevel1`
 		model.Parent = shrines
@@ -47,8 +47,11 @@ it("switches between Fire, Water and Earth previews and recovers from missing ar
 	ShrinePreview(art, "earth_shrine")
 	expect(art:FindFirstChild("Fire", true)).toBeNil()
 	expect(art:FindFirstChild("Earth", true) ~= nil).toBe(true)
-	ShrinePreview(art, "water_shrine")
+	ShrinePreview(art, "air_shrine")
 	expect(art:FindFirstChild("Earth", true)).toBeNil()
+	expect(art:FindFirstChild("Air", true) ~= nil).toBe(true)
+	ShrinePreview(art, "water_shrine")
+	expect(art:FindFirstChild("Air", true)).toBeNil()
 	expect(art:FindFirstChild("Water", true) ~= nil).toBe(true)
 	expect(#art:GetChildren()).toBe(1)
 end)

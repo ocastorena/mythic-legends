@@ -145,7 +145,7 @@ local function createFixture(stationKind: "Model" | "Folder" | "Missing"): Fixtu
 	basesFolder.Name = "Bases"
 
 	local shrineAssets = track(Instance.new("Folder"))
-	for _, element in { "Fire", "Water", "Earth" } do
+	for _, element in { "Fire", "Water", "Earth", "Air" } do
 		local template = Instance.new("Model")
 		template.Name = `{element}ShrineLevel1`
 		template.Parent = shrineAssets
@@ -455,7 +455,7 @@ describe("BaseRuntime", function()
 			local shrines: { [string]: Types.ShrineRecord } = {
 				a = { id = "a", shrineId = "fire_shrine", buildSlotId = 1, level = 1 },
 				b = { id = "b", shrineId = "fire_shrine", buildSlotId = 6, level = 3 },
-				c = { id = "c", shrineId = "air_shrine", buildSlotId = 4, level = 1 },
+				c = { id = "c", shrineId = "light_shrine", buildSlotId = 4, level = 1 },
 			}
 			record.shrines = shrines
 			expect(BaseRuntime.RefreshCapacity(base, record, f.shrineAssets)).toBe(true)
@@ -539,15 +539,16 @@ describe("BaseRuntime", function()
 		expect(getSlot(base, 2):FindFirstChild("Biome")).toBeNil()
 	end)
 
-	it("restores Water, Fire and Earth and keeps other Shrines when Fire is dismantled", function()
+	it("restores all supported Shrines and keeps the others when Fire is dismantled", function()
 		local fixture = createFixture("Model")
 		local slots: Slots = {}
 		local record = savedBase()
-		record.buildSlotUpgrades = 2
+		record.buildSlotUpgrades = 3
 		record.shrines = {
 			water = { id = "water", shrineId = "water_shrine", buildSlotId = 1, level = 3 },
 			fire = { id = "fire", shrineId = "fire_shrine", buildSlotId = 2, level = 1 },
 			earth = { id = "earth", shrineId = "earth_shrine", buildSlotId = 3, level = 2 },
+			air = { id = "air", shrineId = "air_shrine", buildSlotId = 4, level = 1 },
 		}
 		expect((spawn(fakePlayer(47), slots, fixture, record))).toBe(true)
 		local base = slots[1].base
@@ -555,19 +556,25 @@ describe("BaseRuntime", function()
 		local water = assert(first:FindFirstChild("Shrine"))
 		local fire = assert(second:FindFirstChild("Shrine"))
 		local earth = assert(third:FindFirstChild("Shrine"))
+		local fourth = getSlot(base, 4)
+		local air = assert(fourth:FindFirstChild("Shrine"))
 		expect(first:GetAttribute("ShrineDefinitionId")).toBe("water_shrine")
 		expect(first:GetAttribute("ShrineLevel")).toBe(3)
 		expect(third:GetAttribute("ShrineDefinitionId")).toBe("earth_shrine")
 		expect(third:GetAttribute("ShrineLevel")).toBe(2)
+		expect(fourth:GetAttribute("ShrineDefinitionId")).toBe("air_shrine")
+		expect(fourth:GetAttribute("ShrineLevel")).toBe(1)
 		expect(water:FindFirstChild("Water") ~= nil).toBe(true)
 		expect(fire:FindFirstChild("Fire") ~= nil).toBe(true)
 		expect(earth:FindFirstChild("Earth") ~= nil).toBe(true)
+		expect(air:FindFirstChild("Air") ~= nil).toBe(true)
 		local effect = assert(water:FindFirstChildWhichIsA("ParticleEmitter", true))
 		assert(record.shrines).fire = nil
 		expect(BaseRuntime.RefreshCapacity(base, record, fixture.shrineAssets)).toBe(true)
 		expect(second:FindFirstChild("Shrine")).toBeNil()
 		expect(first:FindFirstChild("Shrine")).toBe(water)
 		expect(third:FindFirstChild("Shrine")).toBe(earth)
+		expect(fourth:FindFirstChild("Shrine")).toBe(air)
 		expect(effect:IsDescendantOf(water)).toBe(true)
 	end)
 
@@ -580,11 +587,12 @@ describe("BaseRuntime", function()
 		expect(ready()).toBe(true)
 		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "water_shrine", 2)).toBe(true)
 		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "earth_shrine", 2)).toBe(true)
+		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "air_shrine", 2)).toBe(true)
 		assert(f.shrineAssets:FindFirstChild("WaterShrineLevel1")):Destroy()
 		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "water_shrine", 2)).toBe(false)
 		expect(ready()).toBe(true)
 		expect(ShrinePlacement.CanBuild(f.template, nil, "fire_shrine", 2)).toBe(false)
-		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "air_shrine", 2)).toBe(false)
+		expect(ShrinePlacement.CanBuild(f.template, f.shrineAssets, "light_shrine", 2)).toBe(false)
 		slot.Anchored = false
 		expect(ready()).toBe(false)
 		slot.Anchored = true

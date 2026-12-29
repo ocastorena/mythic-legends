@@ -37,6 +37,11 @@ function Production.Rate(value: number, omitUnit: boolean?): string
 	return if omitUnit then amount else amount .. "/hr"
 end
 
+function Production.WorkerDescription(element: Shared.Element): string
+	local article = if element == "Air" or element == "Earth" then "an" else "a"
+	return `{article} {element} Mythling`
+end
+
 function Production.Experience(worker: Shared.ShrineWorkerView): (string, number)
 	if worker.level >= Progression.levelCap then
 		return "Max level", 1
@@ -135,7 +140,7 @@ function Production.Create(stats: Stats)
 		status.Text = if view.stored >= view.storageCapacity
 			then "Full · Collect to resume work and XP"
 			elseif view.isProducing then "Next Material"
-			else `Paused · Assign a {view.element} Mythling`
+			else `Paused · Assign {Production.WorkerDescription(view.element)}`
 		value.Text = if view.isProducing and seconds then estimate(seconds) else ""
 		value.TextColor3 = Theme.tabIcon.materials
 	end

@@ -1406,6 +1406,14 @@ and the extra perches. [ShrineWorkerPads](../src/ReplicatedStorage/Shared/Config
 owns the offsets. Evolved forms reuse their last bound ancestor until their own rig is
 available. No new art, animation uploads, template edits or place publication.
 
+The Air Shrine uses Fiffi's existing regular rig and Idle animation in unpublished
+version 4065. In a Studio sample session, assigning Fiffi through **Manage Shrine**
+placed it over the left platform. Its Yield rose from 12.24 to 12.36 Air Materials
+per hour on reaching level 4. Removing and reassigning Fiffi preserved XP and
+unfinished work. Collecting one Air Material moved it from the basin to Inventory.
+A separate display check verified all three positions and idle loops as the Shrine
+unlocked the right and upper perches.
+
 ## Updating this registry
 
 For each new binding, update the roster row and add a per-form record using the fields above.

@@ -160,15 +160,18 @@ it("adds perches at upgrade time and maintains a worker through evolution and re
 	expect(shrine:FindFirstChild("WorkerPad2")).toBe(pad)
 end)
 
-it("keeps Spriglet on the built-in left pad as Earth unlocks right and upper pads", function()
-	local base, shrine, data, workers, assets = fixture("earth_shrine", "mythling_0007", 1)
-	model(assets, "Spriglet")
+local function checkUpgradedPads(shrineId: string, form: string, rig: string)
+	local base, shrine, data, workers, assets = fixture(shrineId, form, 1)
+	model(assets, rig)
 	Display.Refresh(base, data, assets)
 	local first = shrine:FindFirstChild("Worker1")
-	assert(first and first:IsA("Model"), "Missing Earth worker")
-	expect(first:FindFirstChild("Spriglet_Skin") ~= nil).toBe(true)
+	assert(first and first:IsA("Model"), "Missing first worker")
+	expect(first:FindFirstChild(rig .. "_Skin") ~= nil).toBe(true)
 	local pivot = shrine:GetPivot()
-	expect(pivot:ToObjectSpace(first:GetPivot()).X).toBeGreaterThan(0)
+	local pose = pivot:ToObjectSpace(first:GetPivot())
+	expect(pose.X).toBeGreaterThan(0)
+	local expected = Layouts[shrineId].pads[1].pose.Position * 1.5
+	expect((pose.Position - expected).Magnitude).toBeLessThan(0.001)
 	expect(shrine:FindFirstChild("WorkerPad1")).toBeNil()
 	expect(shrine:FindFirstChild("WorkerPad2")).toBeNil()
 
@@ -176,7 +179,7 @@ it("keeps Spriglet on the built-in left pad as Earth unlocks right and upper pad
 	record.level = 2
 	Display.Refresh(base, data, assets)
 	local right = assert(shrine:FindFirstChild("WorkerPad2")):FindFirstChild("Surface")
-	assert(right and right:IsA("Part"), "Missing right Earth platform")
+	assert(right and right:IsA("Part"), "Missing right platform")
 	expect(pivot:PointToObjectSpace(right.Position).X).toBeLessThan(0)
 	expect(right.CanCollide).toBe(false)
 	expect(shrine:FindFirstChild("WorkerPad3")).toBeNil()
@@ -186,11 +189,19 @@ it("keeps Spriglet on the built-in left pad as Earth unlocks right and upper pad
 	Display.Refresh(base, data, assets)
 	local upper = assert(shrine:FindFirstChild("WorkerPad3")):FindFirstChild("Surface")
 	local third = shrine:FindFirstChild("Worker3")
-	assert(upper and upper:IsA("Part"), "Missing upper Earth platform")
-	assert(third and third:IsA("Model"), "Missing upper Earth worker")
+	assert(upper and upper:IsA("Part"), "Missing upper platform")
+	assert(third and third:IsA("Model"), "Missing upper worker")
 	expect(upper.Position.Y).toBeGreaterThan(right.Position.Y)
 	expect(third:GetPivot().Y).toBeCloseTo(upper.Position.Y + upper.Size.X / 2, 4)
 	expect(shrine:FindFirstChild("Worker1")).toBe(first)
+end
+
+it("keeps Spriglet on the built-in left pad as Earth unlocks right and upper pads", function()
+	checkUpgradedPads("earth_shrine", "mythling_0007", "Spriglet")
+end)
+
+it("keeps Fiffi on the built-in left pad as Air unlocks right and upper pads", function()
+	checkUpgradedPads("air_shrine", "mythling_0010", "Fiffi")
 end)
 
 it("keeps a Water assignment while its model is unavailable and shows it when restored", function()

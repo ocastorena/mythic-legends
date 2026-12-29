@@ -74,8 +74,8 @@ unless a feature-specific design explicitly overrides these conventions.
 - Empty cards read **Slot 1**, **Slot 2** and so on, without a placeholder image. Center only
   the selected slot name above **Build Shrine** in the details column.
 - **Build Shrine** opens a modal with no location subtitle. Group the six gems under
-  **Choose an element**. Dim unavailable models and exclude them from selection. Fire, Water and
-  Earth are available. Preview the chosen Shrine, matching Material cost, owned quantity and
+  **Choose an element**. Dim unavailable models and exclude them from selection. Fire, Water,
+  Earth and Air are available. Preview the chosen Shrine, matching Material cost, owned quantity and
   remaining balance or shortage. Keep **Confirm build** disabled when short. Buying Materials
   is a separate Shop action. Never substitute a Shop link or buy on the player's behalf.
 - Only the next locked slot can be selected. Center its Gold unlock cost above **Unlock slot N**.
@@ -88,7 +88,7 @@ unless a feature-specific design explicitly overrides these conventions.
   and direct the player to collect it at the Shrine.
 - Selecting a slot or element never submits a request. Only an explicit confirmation may
   submit once. If the target or quote changes, refresh and require another confirmation.
-- A built Fire, Water or Earth Shrine offers its owner **Manage Shrine** at the Shrine itself. Use the
+- A built Fire, Water, Earth or Air Shrine offers its owner **Manage Shrine** at the Shrine. Use the
   **Manage Base** panel and responsive layout without tabs. The Shrine model is the map.
   Overlay one card per unlocked Mythling slot and a ready count on the lower basin. Selecting
   a card changes the right column and its single bottom action. Opening the menu or tapping

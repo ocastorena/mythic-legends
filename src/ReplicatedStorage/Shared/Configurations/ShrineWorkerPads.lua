@@ -54,6 +54,20 @@ local layouts: { [string]: Layout } = {
 		trim = Color3.fromHex("f1a122"),
 		top = Color3.fromHex("ffe3ba"),
 	},
+	air_shrine = {
+		pads = {
+			{ pose = CFrame.new(1.96, 4.844, 1.911) * CFrame.Angles(0, math.rad(14), 0) },
+			{
+				pose = CFrame.new(-4.8, 5.35, -0.3) * CFrame.Angles(0, math.rad(-14), 0),
+				supportBaseY = 2.7,
+			},
+			-- The right perch rests in the cloud. Keep the upper column behind the blades.
+			{ pose = CFrame.new(-0.6, 10.7, 5.1), supportBaseY = 0 },
+		},
+		stone = Color3.fromHex("7479b0"),
+		trim = Color3.fromHex("f1a122"),
+		top = Color3.fromHex("ffe3ba"),
+	},
 }
 
 return FreezeUtil.DeepFreeze(layouts)

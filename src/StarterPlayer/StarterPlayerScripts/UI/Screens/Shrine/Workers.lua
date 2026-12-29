@@ -251,9 +251,10 @@ function Workers.Create(gui: ScreenGui, submit: (number, string) -> boolean, res
 			end
 		end
 		scroll.Visible = #cards > 0
+		local workerDescription = Production.WorkerDescription(view.element)
 		hint.Text = if scroll.Visible
-			then `Select a {view.element} Mythling for slot {target}.`
-			else `Catch a {view.element} Mythling in the Arena or unassign one from another Shrine.`
+			then `Select {workerDescription} for slot {target}.`
+			else `Catch {workerDescription} in the Arena or unassign one from another Shrine.`
 		Gallery.Link(cards, COLUMNS, cancel, nil)
 		choose(view, retained)
 		fit()

@@ -21,6 +21,7 @@ return FreezeUtil.DeepFreeze({
 		fire_shrine = "FireShrineLevel1",
 		water_shrine = "WaterShrineLevel1",
 		earth_shrine = "EarthShrineLevel1",
+		air_shrine = "AirShrineLevel1",
 	} :: { [string]: string },
 	-- ShrineWorkerPads positions and perch dimensions were measured at this model scale.
 	shrinePadReferenceScale = 12,

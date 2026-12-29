@@ -558,7 +558,7 @@ Read access precedes projection; mutation access is inside the transaction after
 admission. Exact retries return their recorded result after reset, relocation, or Base removal,
 without refreshing world attributes. Fresh denied actions roll back payment and preparation together.
 
-Use the [authored Base and Fire, Water and Earth Shrine templates](docs/TECHNICAL_DESIGN.md#base-placement)
+Use the [authored Base and Shrine templates](docs/TECHNICAL_DESIGN.md#base-placement)
 in the development place. Run the verification commands above, then playtest on a disposable
 profile with a second player.
 
@@ -566,8 +566,8 @@ profile with a second player.
    locks movement and denies the other player access. Only slots 1 and 2 should appear.
 2. Check that slot 1 is ready for building. Select slot 2, review the 10,000 Gold cost
    and cancel. Confirm once with enough Gold and check for one debit and an empty foundation.
-   Open **Build Shrine** on slot 2. All six elements should appear with Fire, Water and
-   Earth selectable. Switch between them and check the model, Material and balance for each.
+   Open **Build Shrine** on slot 2. All six elements should appear with Fire, Water, Earth
+   and Air selectable. Switch between them and check the model, Material and balance for each.
    Check that **Confirm build** stays disabled with no Materials. Cancel and close.
 3. Open Shop, select the Fire Material, review ten units for 100 Gold and cancel. Verify that
    nothing changed. Confirm the purchase once and check Inventory, Gold and personal stock.
@@ -803,7 +803,7 @@ The tool is outside both Rojo builds.
 
 - Tap **Collect** on the screen, press **F**, or press **RB/R1** at each basin. Check for
   one receipt per Shrine, no menu, and five more of each Material in Inventory after the loop.
-- Where a management model is available (Fire, Water, Earth), hold **Manage Shrine**,
+- Where a management model is available (Fire, Water, Earth, Air), hold **Manage Shrine**,
   **E** or **X/Square** for one second. Releasing early should cancel. Double-tapping
   Collect should neither begin a Manage hold nor give a second grant.
 - Open Inventory with **Y/Triangle** near a full Shrine. **RB/R1** should change tabs
@@ -812,7 +812,7 @@ The tool is outside both Rojo builds.
 ### Shrine menu playtest
 
 On a disposable profile, [build two Shrines](#base-request-and-proximity-review) in separate slots.
-Test Fire, Water and Earth across two runs and obtain a matching Mythling for each. Run the
+Test Fire, Water, Earth and Air across two runs and obtain a matching Mythling for each. Run the
 [Shrine menu](docs/TECHNICAL_DESIGN.md#shrine-menu) checks for each pair. Alternate between them
 and verify that the prompt, model, details, worker list and output Material switch
 together. Water's floating droplet and waterfall and Earth's glow and pollen belong only on
