@@ -8,21 +8,31 @@ local Types = require(Client.Types)
 local Actions = require(Client.UI.Screens.Inventory.MythlingActions)
 local expect, it = JestGlobals.expect, JestGlobals.it
 
-local function confirmTwice(
-	kind: "Sell" | "Evolve",
-	entry: Shared.MythlingEntry,
-	assigned: boolean
-): Types.MythlingAction
+local function fixture(kind: "Sell" | "Evolve")
+	local root = Instance.new("Folder")
 	local gui = Instance.new("ScreenGui")
+	gui.Parent = root
 	local source = Instance.new("TextButton")
 	source.Parent = gui
-	local state: { [string]: unknown } = {
+	local entry: Shared.MythlingEntry = {
+		typeId = "mythling_0001",
+		variantId = "regular",
+		claimedAt = 0,
+		level = 6,
+		xp = 42,
+	}
+	local slots: { [string]: number } = {}
+	if kind == "Evolve" then
+		slots.selected = 1
+	end
+	local state = {
 		transactionRevision = 17,
 		mythlings = { selected = entry, other = table.clone(entry) },
+		mythlingShrineSlots = slots,
 	}
 	local data = {
 		Peek = function(key: string)
-			return state[key]
+			return (state :: { [string]: unknown })[key]
 		end,
 	}
 	local sent: { Types.MythlingAction } = {}
@@ -42,38 +52,83 @@ local function confirmTwice(
 		end
 	)
 
-	actions.Show(kind, "selected", entry, assigned, source)
-	handlers.ConfirmButton()
-	handlers.ConfirmButton()
-	gui:Destroy()
+	actions.Show(kind, "selected", entry, slots.selected ~= nil, source)
+	local function refreshPreview()
+		actions.RefreshEvolution(state.mythlings)
+		return (gui:FindFirstChild("Body", true) :: TextLabel).Text
+	end
+	local function confirmTwice()
+		handlers.ConfirmButton()
+		handlers.ConfirmButton()
+		root:Destroy()
+		return sent
+	end
+	return state, confirmTwice, handlers.CancelButton, refreshPreview
+end
 
+local function onlyAction(sent: { Types.MythlingAction }, revision: number): Types.MythlingAction
 	expect(#sent).toBe(1)
 	local request = sent[1].request
-	expect(request.expectedRevision).toBe(17)
-	expect(string.match(request.requestId, "^17:.+") ~= nil).toBe(true)
+	expect(request.expectedRevision).toBe(revision)
+	expect(string.match(request.requestId, "^%d+:")).toBe(`{revision}:`)
 	expect(request.workerId).toBe("selected")
-	expect(request.expectedFormId).toBe(entry.typeId)
+	expect(request.expectedFormId).toBe("mythling_0001")
 	return sent[1]
 end
 
-it("submits one revision-bound sale for the selected Mythling on repeated confirmation", function()
-	local action = confirmTwice("Sell", {
-		typeId = "mythling_0007",
-		variantId = "regular",
-		claimedAt = 0,
-	}, false)
+it("sells only the quoted copy using the revision at confirmation", function()
+	local state, confirm = fixture("Sell")
+	state.transactionRevision = 20
+	local action = onlyAction(confirm(), 20)
 	assert(action.name == "SellMythling", "Expected a Mythling sale")
 	expect(action.request.expectedGoldValue).toBe(25)
 end)
 
-it("submits one revision-bound evolution for the selected assigned Mythling", function()
-	local action = confirmTwice("Evolve", {
-		typeId = "mythling_0001",
-		variantId = "regular",
-		claimedAt = 0,
-		level = 6,
-		xp = 42,
-	}, true)
+it("allows an assigned Mythling to earn XP across checkpoints before evolving", function()
+	local state, confirm, _, refresh = fixture("Evolve")
+	state.transactionRevision = 19
+	state.mythlings.selected.xp = 102
+	expect(refresh()).toContain("Keep level 6 and 102 XP.")
+	local action = onlyAction(confirm(), 19)
 	assert(action.name == "EvolveMythling", "Expected a Mythling evolution")
 	expect(action.request.expectedTargetFormId).toBe("mythling_0002")
 end)
+
+it("refreshes both Yield rates when a working Mythling levels up during confirmation", function()
+	local state, confirm, _, refresh = fixture("Evolve")
+	state.transactionRevision += 1
+	state.mythlings.selected.level = 7
+	state.mythlings.selected.xp = 3
+	local preview = refresh()
+	expect(preview).toContain("12.72/hr → 19.08/hr")
+	expect(preview).toContain("Keep level 7 and 3 XP.")
+	onlyAction(confirm(), 18)
+end)
+
+it("blocks a sale when the selected copy has been assigned", function()
+	local state, confirm = fixture("Sell")
+	state.transactionRevision += 1
+	state.mythlingShrineSlots.selected = 2
+	expect(#confirm()).toBe(0)
+end)
+
+it("does not evolve a copy that no longer meets the level requirement", function()
+	local state, confirm = fixture("Evolve")
+	state.mythlings.selected.level = 5
+	expect(#confirm()).toBe(0)
+end)
+
+for _, kind in { "Sell" :: "Sell", "Evolve" :: "Evolve" } do
+	it(`rejects {kind} if the selected copy changed form`, function()
+		local state, confirm = fixture(kind)
+		state.transactionRevision += 1
+		state.mythlings.selected.typeId = "mythling_0002"
+		expect(#confirm()).toBe(0)
+	end)
+
+	it(`ignores {kind} after cancellation`, function()
+		local _, confirm, cancel = fixture(kind)
+		cancel()
+		expect(#confirm()).toBe(0)
+	end)
+end

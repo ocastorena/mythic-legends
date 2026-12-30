@@ -2,7 +2,6 @@
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/MaterialQuantity
 
 local GuiService = game:GetService("GuiService")
-local HttpService = game:GetService("HttpService")
 local Definitions = require(game:GetService("ReplicatedStorage").Shared.Configurations.Materials)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
@@ -13,8 +12,9 @@ local Gallery = require(script.Parent.Gallery)
 local number = require(script.Parent.MaterialDetails).Number
 
 local QuantityDialog = require(script.Parent.QuantityDialog)
+local newRequest = require(script.Parent.InventoryRequest)
 local MaterialQuantity = {}
-type Quote = { id: string, owned: number, price: number?, revision: number, source: GuiButton }
+type Quote = { id: string, owned: number, price: number?, source: GuiButton }
 
 function MaterialQuantity.Create(
 	gui: ScreenGui,
@@ -144,7 +144,6 @@ function MaterialQuantity.Create(
 			id = id,
 			owned = entry.total,
 			price = if sale then meta.sellGold else nil,
-			revision = revision,
 			source = source,
 		}
 		local visual = Theme.Element(meta.element)
@@ -167,23 +166,27 @@ function MaterialQuantity.Create(
 		end
 		local materials = data.Peek("materials")
 		local entry = materials and materials[q.id]
+		local meta = Definitions[q.id]
+		local request = newRequest(data)
 		if
-			not entry
+			not request
+			or not entry
 			or entry.total ~= q.owned
-			or q.revision ~= data.Peek("transactionRevision")
+			or not meta
+			or not meta.launchEnabled
+			or (q.price ~= nil and q.price ~= meta.sellGold)
 		then
 			close()
 			Toast.Show("Inventory changed. Review the quantity again.")
 			return
 		end
-		local requestId = `{q.revision}:{HttpService:GenerateGUID(false)}`
 		local action: Types.MaterialAction
 		if q.price then
 			action = {
 				name = "SellMaterial" :: "SellMaterial",
 				request = {
-					requestId = requestId,
-					expectedRevision = q.revision,
+					requestId = request.requestId,
+					expectedRevision = request.expectedRevision,
 					materialId = q.id,
 					quantity = value,
 					expectedOwnedQuantity = q.owned,
@@ -194,8 +197,8 @@ function MaterialQuantity.Create(
 			action = {
 				name = "DiscardMaterial" :: "DiscardMaterial",
 				request = {
-					requestId = requestId,
-					expectedRevision = q.revision,
+					requestId = request.requestId,
+					expectedRevision = request.expectedRevision,
 					materialId = q.id,
 					quantity = value,
 					expectedOwnedQuantity = q.owned,

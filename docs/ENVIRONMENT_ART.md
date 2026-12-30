@@ -4,6 +4,10 @@
 
 **Crafting Station v1.0 · Approved Open Smithy (B)**
 
+**Arena v1.0 · Approved wingless colosseum (D + A) and entrance layout**
+
+**Water Foundry v1.0 · Approved mechanism and appearance for all levels**
+
 **Sunwing v1.0 · Sanctuary interior, island layout and shared environment style**
 
 The player lives in a restored sky temple. From the Arena, the jade dome and changing
@@ -24,6 +28,15 @@ views 01 and 02 for all three stages. The original Sunwing pack remains intact.
 For the [Crafting Station](#crafting-station), use
 `crafting-station-v1.0/references/01-open-smithy.svg`. This replaces the small workshop
 depiction in Sunwing view 06. Keep its location in that view.
+
+For the [Arena](#arena), use `arena-v1.0/references/01-arena-isometric.png` for the
+architecture and `arena-v1.0/references/02-arena-top-down.png` for entrance placement.
+Together they replace earlier Arena studies, including the two-gate version.
+
+For the [Water Foundry](#water-foundry), use
+`water-foundry-v1.0/references/01-water-foundry.png`. This view replaces the waterwheel
+studies and the earlier version with no visible connection from the pool to the flask.
+Sunwing view 06 still guides island placement.
 
 For other subjects, use `sunwing-v1.0/Sunwing-Environment-Art.pdf` and the following
 PNGs in `sunwing-v1.0/references/`. Where the old exterior appears, use those views
@@ -103,12 +116,43 @@ it to the temple. Keep the front open so players can see the anvil and reach the
 from the forecourt. Place the lit hearth at the back left and the sword and round
 shield on the right. Keep the hand hammer on the bench beside the anvil.
 
-## Applying the style
+## Arena
 
-For the [Arena](GDD.md#arena-layout-and-arrival-concept), repeat stone courses, arch profiles,
-cedar and cloth across the octagonal colosseum. Keep the tiered crowd visible. Distinguish
-player bridges from Mythling entrances by silhouette. For each Shrine, use its element to
-shape the terrain and focal object while retaining familiar stone landings and clear approaches.
+Keep the open-air octagon wingless. Sloping sandstone supports with luminous gold
+carvings frame the lower arches. Fluted columns carry weathered arcades above the
+eight tiered spectator sections. Repeat the jade and gold diamond pattern on the
+stepped foundation and gate lintels. Keep the pale court clear inside its gold border.
+
+- **Eight player bridges** meet the midpoints of the eight sides. Each open span
+  leads through a broad arch with a swept jade roof, banners and paired braziers.
+- **Eight Mythling entrances** face the court from the corners, one between each
+  pair of player gates. Use low rectangular openings with mint-lit thresholds.
+
+Use the [Arena layout and arrival rules](GDD.md#arena-layout-and-arrival-concept)
+to check player routes, creature travel time and Capture Ring clearance in a blockout.
+
+## Elemental Foundries
+
+Create **one Foundry model per element** and reuse it at every level. Keep the
+footprint, production mechanism and collection box unchanged. Each upgrade adds
+one Mythling slot. Show that change with a matching platform, following the
+[Shrine assignment layout](GDD.md#shrine-rules). Facing the Foundry, the first
+platform is on the left, the second on the right and the third above the basin.
+
+Use the element to shape the terrain and machinery. Keep the stone landing clear
+and the front of the collection box visible with all three Mythlings present.
+Place the element icon only on the front of the box.
+
+### Water Foundry
+
+Keep the water path visible from the spring on the right to the collection box
+at the front. A short intake connects the pool to the flask. A clear pipe carries
+water up to the brass valve above the raised glass basin. Leave space between the
+fluted columns to see a crystal form in the mold and slide down the chute.
+The approved view shows the machine alone. Check the upper Mythling platform
+against the pipe and nozzle when sizing the model.
+
+## Applying the style
 
 ### Reusable concept brief
 

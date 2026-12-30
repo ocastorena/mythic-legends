@@ -2,9 +2,9 @@
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Inventory/EquipmentActions
 
 local GuiService = game:GetService("GuiService")
-local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
+local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
@@ -13,7 +13,9 @@ local Toast = require(Ui.State.ToastBus)
 local MenuState = require(Ui.State.MenuState)
 local ConfirmationLayout = require(script.Parent.ConfirmationLayout)
 local Details = require(script.Parent.EquipmentDetails)
+local newRequest = require(script.Parent.InventoryRequest)
 local Actions = {}
+type SaleQuote = { id: string, definitionId: string, finishId: string?, gold: number }
 
 function Actions.Create(
 	gui: ScreenGui,
@@ -50,7 +52,7 @@ function Actions.Create(
 	local selected: string? = nil
 	local item: Shared.ResolvedEquipment? = nil
 	local equipped = false
-	local quote: Shared.SellEquipmentRequest? = nil
+	local quote: SaleQuote? = nil
 	local restore: TextButton? = nil
 	local returnToPrimary = false
 	local session = controller.BindEquipmentView(function(pending)
@@ -115,25 +117,22 @@ function Actions.Create(
 			focus()
 		end
 	end
-	local function revision(): number?
-		local value = data.Peek("transactionRevision")
-		if type(value) == "number" then
-			return value
-		end
-		Toast.Show("Waiting for inventory to sync.")
-		return nil
-	end
 	click(details.Primary, function()
-		local id, gear, version = selected, item, revision()
-		if not id or not gear or not version or modal.Root.Visible then
+		local id, gear = selected, item
+		if not id or not gear or modal.Root.Visible then
+			return
+		end
+		local request = newRequest(data)
+		if not request then
+			Toast.Show("Waiting for inventory to sync.")
 			return
 		end
 		if equipped then
 			session.Submit({
 				name = "UnequipEquipment",
 				request = {
-					requestId = `{version}:{HttpService:GenerateGUID(false)}`,
-					expectedRevision = version,
+					requestId = request.requestId,
+					expectedRevision = request.expectedRevision,
 					slot = "PrimaryWeapon",
 					expectedInstanceId = id,
 				},
@@ -143,8 +142,8 @@ function Actions.Create(
 		session.Submit({
 			name = "EquipEquipment",
 			request = {
-				requestId = `{version}:{HttpService:GenerateGUID(false)}`,
-				expectedRevision = version,
+				requestId = request.requestId,
+				expectedRevision = request.expectedRevision,
 				instanceId = id,
 				expectedDefinitionId = gear.definitionId,
 				expectedFinishId = gear.finishId,
@@ -152,25 +151,20 @@ function Actions.Create(
 		})
 	end)
 	local function sell()
-		local id, gear, version = selected, item, revision()
-		if
-			not id
-			or not gear
-			or not version
-			or equipped
-			or Details.IsStarter(gear)
-			or not gear.sellGold
-		then
+		local id, gear = selected, item
+		if not id or not gear or equipped or Details.IsStarter(gear) or not gear.sellGold then
+			return
+		end
+		if type(data.Peek("transactionRevision")) ~= "number" then
+			Toast.Show("Waiting for inventory to sync.")
 			return
 		end
 		local gold = gear.sellGold
 		quote = {
-			requestId = `{version}:{HttpService:GenerateGUID(false)}`,
-			expectedRevision = version,
-			instanceId = id,
-			expectedDefinitionId = gear.definitionId,
-			expectedFinishId = gear.finishId,
-			expectedGold = gold,
+			id = id,
+			definitionId = gear.definitionId,
+			finishId = gear.finishId,
+			gold = gold,
 		}
 		modal.TitleLabel.Text = "Sell equipment?"
 		body.Text = `Sell {gear.displayName} for {gold} Gold? This cannot be undone.`
@@ -180,20 +174,44 @@ function Actions.Create(
 	end
 	click(cancel, close)
 	click(confirm, function()
-		local request = quote
-		if not request or not modal.Root.Visible then
+		local sale = quote
+		if not sale or not modal.Root.Visible then
 			return
 		end
 		close()
+		local owned = data.Peek("equipment")
+		local entry = owned and owned[sale.id]
+		local gear = entry and Catalog.Resolve(entry.definitionId, entry.finishId)
+		local loadout: Shared.CombatLoadout? = data.Peek("combatLoadout")
+		local request = newRequest(data)
 		if
-			request.instanceId ~= selected
+			not request
+			or sale.id ~= selected
+			or not gear
+			or Details.IsStarter(gear)
+			or gear.definitionId ~= sale.definitionId
+			or gear.finishId ~= sale.finishId
+			or gear.sellGold ~= sale.gold
 			or equipped
-			or request.expectedRevision ~= data.Peek("transactionRevision")
+			or not loadout
+			or loadout.primaryWeaponInstanceId == sale.id
+			or loadout.secondaryWeaponInstanceId == sale.id
+			or loadout.shieldInstanceId == sale.id
 		then
 			Toast.Show("Inventory changed. Review this item again.")
 			return
 		end
-		session.Submit({ name = "SellEquipment", request = request })
+		session.Submit({
+			name = "SellEquipment",
+			request = {
+				requestId = request.requestId,
+				expectedRevision = request.expectedRevision,
+				instanceId = sale.id,
+				expectedDefinitionId = sale.definitionId,
+				expectedFinishId = sale.finishId,
+				expectedGold = sale.gold,
+			},
+		})
 	end)
 	return {
 		Sell = sell,

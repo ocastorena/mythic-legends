@@ -17,7 +17,7 @@ An em dash means unconfirmed or unassigned.
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
 | mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
-| mythling_0002 | Fire | 2 | Rare | — | Catalogue only |
+| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Body approved. Head, beak and neck in review. No Studio binding. |
 | mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
@@ -1061,6 +1061,67 @@ and verified that both packed maps matched their PNGs byte for byte. Rechecked
 the 96 UV islands, 9,964 triangles and 21 expression positions. The unpainted
 file and session are in `archive/backups/` as `Spriglet-before-texture.blend`
 and `Spriglet-before-texture-session.blend`.
+
+### Flarecrest
+
+**Neck refinement in review, 2026-12-29.** The open, unsaved Blender scene
+has a fuller throat and a smoother transition from the nape into the
+shoulders. The cream bib follows the chest into the underside of the jaw.
+Eight of the 921 retained body vertices on the editable half moved along
+the shared neck rim. The remaining 913, face and beak stayed fixed.
+
+`Flarecrest_Skin` remains one connected mesh with one preview material and
+6,990 evaluated triangles. Checked closure, winding and self-intersections.
+A temporary deformation test found no intersections or zero-area triangles
+in 25 combinations of head turn (±20°) and tilt (±12°). No rig or animation
+was added. The feather collar is pending. No exports or Studio changes.
+
+**Head and beak rebuild before neck refinement, 2026-12-29.**
+`Flarecrest_Skin` was one connected mesh with a live X Mirror
+and one preview material. The crown now uses a quad grid. Three short
+feathers on each side taper into a smooth central nape. The eyelids,
+cheeks, hooked beak, nostrils, mouth lining and tongue share the surface.
+All 921 retained body vertices on the editable half match the approved body.
+
+Verified 3,497 evaluated vertices, 3,422 quads, 146 triangles and no n-gons
+(6,990 triangles after triangulation). Dimensions are 0.725 × 1.554 × 0.967 m
+in Blender XYZ. Checked symmetry, all 12 toe contacts, closed geometry and
+consistent winding. No duplicate vertices, zero-area triangles or detected
+self-intersections. A temporary jaw test passed at 21 positions from open
+to closed. The review pose stays open. The crest, collar, shoulder feathers,
+tail, final surfacing and rig remain pending. No export or Studio upload.
+
+**Terracotta references approved, 2026-12-29.** The field guide and two
+concept sheets are in `fire-evolution-line/references/`. Use
+`Flarecrest-Head-Terracotta-Review.png` for the face and nape and
+`Flarecrest-Full-Body-Terracotta-Review.png` for proportions. Each shows
+front, left, back and three-quarter views. The sheets establish the nape
+and staggered side feathers beyond the guide's single angle.
+
+**Superseded head and beak study, 2026-12-29.** The previous version
+had one connected `Flarecrest_Skin` with 6,688 evaluated triangles and one
+preview material. The raised brows, taller amber eyes, feathered cheeks,
+throat, beak, mouth lining and tongue share the body surface. Checked the
+expression from the front, in profile and at the field guide angle. All 921
+retained body vertices on the editable half match the approved body exactly.
+The model measures 0.725 × 1.564 × 0.943 m in Blender XYZ. Verified symmetry,
+closed geometry, consistent winding and all 12 toe contacts. A temporary
+open-to-closed jaw test found no intersections or zero-area triangles at 21
+sampled positions. The model remains in the open-beak pose without controls.
+The crest, collar, shoulder feathers, tail and final surfacing are pending.
+No rig, animations, exports or Roblox uploads yet.
+
+**Approved body, 2026-12-29.** Fire Rare, `mythling_0002`. In
+`fire-evolution-line/fire-evolution-line.blend`, collection `02 - Flarecrest`,
+`Flarecrest_Skin` follows the middle illustration in
+`references/Mythlings-Fire-Field-Guide.pdf`. No existing Flarecrest import was
+available. The hand-modeled torso, legs and paws use one live X Mirror modifier
+and one temporary vertex-color material.
+
+The evaluated body measured 0.725 × 1.175 × 0.656 m in Blender XYZ and had
+3,752 triangles in one closed surface. All 12 toes touched Z = 0. Checks found
+no self-intersections, duplicate vertices, inconsistent winding or zero-area
+triangles.
 
 ### Sparcub
 

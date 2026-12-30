@@ -128,6 +128,7 @@ function Mythlings.Create(
 	})
 	local function refresh(reset: boolean)
 		local owned: { [string]: Shared.MythlingEntry } = data.Peek("mythlings") or {}
+		actions.RefreshEvolution(owned)
 		slots = data.Peek("mythlingShrineSlots") or {}
 		local selected = if reset then nil else list:GetSelectedId()
 		local focused = GuiService.SelectedObject

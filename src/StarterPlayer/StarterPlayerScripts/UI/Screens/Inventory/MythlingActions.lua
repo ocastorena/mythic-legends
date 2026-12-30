@@ -3,7 +3,6 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
-local HttpService = game:GetService("HttpService")
 local Config = ReplicatedStorage.Shared.Configurations
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Forms = require(Config.MythlingForms)
@@ -18,8 +17,67 @@ local ElementIcon = require(Ui.Components.ElementIcon)
 local Panel = require(Ui.Components.Panel)
 local ConfirmationLayout = require(script.Parent.ConfirmationLayout)
 local Details = require(script.Parent.MythlingDetails)
+local newRequest = require(script.Parent.InventoryRequest)
 
 local Actions = {}
+type Quote =
+	{ kind: "Sell", id: string, formId: string, gold: number }
+	| { kind: "Evolve", id: string, formId: string, target: string }
+
+local function evolutionPreview(entry: Shared.MythlingEntry, target: string): string
+	local level, xp = entry.level or 1, math.floor(entry.xp or 0)
+	local from, to = Forms[entry.typeId], Forms[target]
+	local currentRate, nextRate = Details.Rate(entry.typeId, level), Details.Rate(target, level)
+	return `Yield   {currentRate} → {nextRate}\nSale value   {from.sale.gold} → {to.sale.gold} Gold\nKeep level {level} and {xp} XP.`
+end
+
+local function confirmedAction(data: Types.LocalDataApi, quote: Quote): Types.MythlingAction?
+	local owned = data.Peek("mythlings")
+	local entry: Shared.MythlingEntry? = owned and owned[quote.id]
+	local form = Forms[quote.formId]
+	if not entry or entry.legacyPrototype or entry.typeId ~= quote.formId or not form then
+		return nil
+	end
+	local request = newRequest(data)
+	if not request then
+		return nil
+	end
+	if quote.kind == "Sell" then
+		local slots = data.Peek("mythlingShrineSlots")
+		if not slots or slots[quote.id] or entry.standId or form.sale.gold ~= quote.gold then
+			return nil
+		end
+		return {
+			name = "SellMythling",
+			request = {
+				requestId = request.requestId,
+				expectedRevision = request.expectedRevision,
+				workerId = quote.id,
+				expectedFormId = quote.formId,
+				expectedGoldValue = quote.gold,
+			},
+		}
+	end
+	local evolution = form.evolution
+	if
+		not evolution
+		or evolution.targetFormId ~= quote.target
+		or (entry.level or 1) < evolution.requiredLevel
+	then
+		return nil
+	end
+	return {
+		name = "EvolveMythling",
+		request = {
+			requestId = request.requestId,
+			expectedRevision = request.expectedRevision,
+			workerId = quote.id,
+			expectedFormId = quote.formId,
+			expectedTargetFormId = quote.target,
+		},
+	}
+end
+
 function Actions.Create(
 	gui: ScreenGui,
 	data: Types.LocalDataApi,
@@ -49,7 +107,7 @@ function Actions.Create(
 	local block = modal.Root:FindFirstChild("Blocker") :: TextButton
 	block.Selectable = false
 	ConfirmationLayout.BindConfirmation(gui, modal)
-	local quote: Types.MythlingAction? = nil
+	local quote: Quote? = nil
 	local pending = false
 	local focusRequested = false
 	local returnFocus: GuiObject? = nil
@@ -79,6 +137,16 @@ function Actions.Create(
 	local function focus()
 		focusRequested = true
 		GuiService.SelectedObject = cancel
+	end
+	local function refreshEvolution(owned: { [string]: Shared.MythlingEntry })
+		local selected = quote
+		if not selected or selected.kind ~= "Evolve" then
+			return
+		end
+		local entry = owned[selected.id]
+		if entry and not entry.legacyPrototype and entry.typeId == selected.formId then
+			body.Text = evolutionPreview(entry, selected.target)
+		end
 	end
 	local function show(
 		kind: string,
@@ -118,16 +186,7 @@ function Actions.Create(
 					then "Unassign this Mythling before selling it."
 					else `Permanently remove this copy for {gold} Gold? This cannot be undone.`
 				if not assigned then
-					quote = {
-						name = "SellMythling" :: "SellMythling",
-						request = {
-							requestId = `{revision}:{HttpService:GenerateGUID(false)}`,
-							expectedRevision = revision,
-							workerId = id,
-							expectedFormId = entry.typeId,
-							expectedGoldValue = gold,
-						},
-					}
+					quote = { kind = "Sell", id = id, formId = entry.typeId, gold = gold }
 					confirm.Text = `Sell for {gold} Gold`
 					Panel.SetButtonEnabled(confirm, true, Theme.accent.red)
 				end
@@ -139,22 +198,8 @@ function Actions.Create(
 					nextForm.element,
 					`{Details.Name(target)}  •  {nextForm.rarity}  •  Level {form.evolution.requiredLevel} required`
 				)
-				body.Text = `Yield   {Details.Rate(entry.typeId, level)} → {Details.Rate(
-					target,
-					level
-				)}\nSale value   {form.sale.gold} → {nextForm.sale.gold} Gold\nKeep level {level} and {math.floor(
-					entry.xp or 0
-				)} XP.`
-				quote = {
-					name = "EvolveMythling" :: "EvolveMythling",
-					request = {
-						requestId = `{revision}:{HttpService:GenerateGUID(false)}`,
-						expectedRevision = revision,
-						workerId = id,
-						expectedFormId = entry.typeId,
-						expectedTargetFormId = target,
-					},
-				}
+				body.Text = evolutionPreview(entry, target)
+				quote = { kind = "Evolve", id = id, formId = entry.typeId, target = target }
 				confirm.Text = "Evolve"
 				Panel.SetButtonEnabled(confirm, true, Theme.accent.gold)
 			end
@@ -173,18 +218,12 @@ function Actions.Create(
 	end
 
 	click(confirm, function()
-		local action = quote
-		if pending or not action or not modal.Root.Visible then
+		local selected = quote
+		if pending or not selected or not modal.Root.Visible then
 			return
 		end
-		local request = action.request
-		local owned = data.Peek("mythlings")
-		local entry = owned and owned[request.workerId]
-		if
-			not entry
-			or entry.typeId ~= request.expectedFormId
-			or request.expectedRevision ~= data.Peek("transactionRevision")
-		then
+		local action = confirmedAction(data, selected)
+		if not action then
 			close()
 			Toast.Show("Inventory changed. Review this Mythling again.")
 			return
@@ -201,8 +240,8 @@ function Actions.Create(
 		close()
 		if ok then
 			Toast.Show(
-				if action.name == "SellMythling"
-					then `Sold for {Forms[request.expectedFormId].sale.gold} Gold.`
+				if selected.kind == "Sell"
+					then `Sold for {selected.gold} Gold.`
 					else "Mythling evolved."
 			)
 		elseif code == "WorkerAlreadyAssigned" then
@@ -211,6 +250,12 @@ function Actions.Create(
 			Toast.Show("Could not confirm. Check your inventory and try again.")
 		end
 	end)
-	return { Show = show, Close = close, Root = modal.Root, Focus = focus }
+	return {
+		Show = show,
+		RefreshEvolution = refreshEvolution,
+		Close = close,
+		Root = modal.Root,
+		Focus = focus,
+	}
 end
 return Actions
