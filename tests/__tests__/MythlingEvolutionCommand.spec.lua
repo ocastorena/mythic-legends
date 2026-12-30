@@ -32,7 +32,7 @@ end
 local function worker(formId: string, level: number?): Types.MythlingEntry
 	return {
 		typeId = formId,
-		variantId = "retained_variant",
+		variantId = "regular",
 		claimedAt = 25,
 		level = level or 6,
 		xp = 0,
@@ -106,6 +106,7 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 		now = 0,
 		active = true,
 		available = true,
+		disabledForm = nil :: string?,
 		loseSessionAfterCallback = false,
 		inCallback = false,
 		clockCalls = 0,
@@ -144,6 +145,8 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 		state.clockCalls += 1
 		assert(state.inCallback, "[MythlingEvolutionCommand.spec] Clock must be inside transaction")
 		return if clockOverride then clockOverride() else state.now
+	end, function(formId, variantId)
+		return formId ~= state.disabledForm and variantId == "regular"
 	end)
 	return {
 		first = first,
@@ -156,7 +159,53 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 end
 
 describe("MythlingEvolutionCommand", function()
-	it("supports both free consecutive evolutions in each of the six launch chains", function()
+	it("blocks an unavailable source or variant without touching assigned work", function()
+		for _, mode in { "form", "variant" } do
+			local f = fixture()
+			local data = f.profiles[f.first]
+			if mode == "form" then
+				f.state.disabledForm = "mythling_0001"
+			else
+				data.mythlings.worker.variantId = "retired"
+			end
+			f.state.now = 60
+			local before = gameplay(data)
+			expect(f.api.Evolve(f.first, evolve(0, "source")).code).toBe("MythlingUnavailable")
+			expect(gameplay(data)).toEqual(before)
+		end
+	end)
+
+	it("checks only the next named form and honors receipts across availability changes", function()
+		local f = fixture()
+		local data = f.profiles[f.first]
+		data.mythlings.worker.level = 40
+		f.state.now = 60
+		f.state.disabledForm = "mythling_0002"
+		local before = gameplay(data)
+		local blocked = evolve(0, "blocked")
+		expect(f.api.Evolve(f.first, blocked)).toEqual({
+			ok = false,
+			code = "EvolutionUnavailable",
+			revision = 1,
+		})
+		expect(gameplay(data)).toEqual(before)
+
+		f.state.disabledForm = "mythling_0003"
+		expect(f.api.Evolve(f.first, blocked).replayed).toBe(true)
+		expect(gameplay(data)).toEqual(before)
+		local accepted = evolve(1, "enabled")
+		expect(f.api.Evolve(f.first, accepted).ok).toBe(true)
+		expect(data.mythlings.worker.typeId).toBe("mythling_0002")
+		expect(data.mythlings.worker.xp).toBe(60)
+		local after = gameplay(data)
+		local final = evolve(2, "final", "mythling_0002", "mythling_0003")
+		expect(f.api.Evolve(f.first, final).code).toBe("EvolutionUnavailable")
+		f.state.disabledForm = "mythling_0002"
+		expect(f.api.Evolve(f.first, accepted).replayed).toBe(true)
+		expect(gameplay(data)).toEqual(after)
+	end)
+
+	it("supports both free consecutive evolutions when all six chains are ready", function()
 		for elementIndex, element in { "fire", "water", "earth", "air", "light", "dark" } do
 			local data = profile(1001)
 			local firstForm = string.format("mythling_%04d", (elementIndex - 1) * 3 + 1)

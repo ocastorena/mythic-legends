@@ -6,30 +6,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Config = ReplicatedStorage.Shared.Configurations
 local Bases = require(Config.Bases)
-local Forms = require(Config.MythlingForms)
-local Mythlings = require(Config.Mythlings)
 local Shrines = require(Config.Shrines)
 local Layouts = require(Config.ShrineWorkerPads)
 local Types = require(ReplicatedStorage.Shared.Types)
 local MythlingAnimation = require(ServerScriptService.Shared.MythlingAnimation)
+local MythlingAvailability = require(ServerScriptService.Shared.MythlingAvailability)
 local WorldAccessUtil = require(script.Parent.WorldAccessUtil)
 
 local ShrineWorkerDisplay = {}
-
--- Later forms without their own art keep the last bound rig in their evolution chain.
-local rigs: { [string]: Types.MythlingDef } = {}
-for id, definition in Mythlings do
-	local current = id
-	while not rigs[current] do
-		rigs[current] = definition
-		local form = Forms[current]
-		local nextForm = form and form.evolution and form.evolution.targetFormId
-		if not nextForm or Mythlings[nextForm] then
-			break
-		end
-		current = nextForm
-	end
-end
 
 local function nonblocking(part: BasePart)
 	part.CanCollide = false
@@ -84,30 +68,22 @@ local function displayWorker(
 	entry: Types.MythlingEntry?,
 	assets: Folder?
 )
-	local rig = if entry then rigs[entry.typeId] else nil
-	local variant = if rig and entry then rig.variants[entry.variantId] else nil
+	local template = if entry and not entry.legacyPrototype
+		then MythlingAvailability.GetTemplate(entry.typeId, assets, entry.variantId)
+		else nil
 	local existing = shrine:FindFirstChild(name)
 	if existing then
 		if
-			variant
+			template
 			and entry
-			and existing:GetAttribute("Rig") == variant.model
+			and existing:GetAttribute("Rig") == template.Name
 			and existing:GetAttribute("Variant") == entry.variantId
 		then
 			return
 		end
 		existing:Destroy()
 	end
-	if not entry or not assets or not variant then
-		return
-	end
-	local template = assets:FindFirstChild(variant.model)
-	if
-		not template
-		or not template:IsA("Model")
-		or not template.Archivable
-		or not template.PrimaryPart
-	then
+	if not entry or not template then
 		return
 	end
 	local model = template:Clone()
@@ -117,7 +93,7 @@ local function displayWorker(
 		return
 	end
 	model.Name = name
-	model:SetAttribute("Rig", variant.model)
+	model:SetAttribute("Rig", template.Name)
 	model:SetAttribute("Variant", entry.variantId)
 	root.Anchored = true
 	for _, part in model:GetDescendants() do

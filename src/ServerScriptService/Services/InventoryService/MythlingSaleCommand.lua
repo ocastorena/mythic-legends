@@ -8,6 +8,7 @@ local ServerTypes = require(ServerScriptService.Shared.Types)
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local MythlingForms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
+local MythlingAvailability = require(ServerScriptService.Shared.MythlingAvailability)
 local ShrineAccounting = require(ServerScriptService.Shared.ShrineAccounting)
 local ShrineAccrual = require(ServerScriptService.Shared.ShrineAccrual)
 local GoldCreditUtil = require(ServerScriptService.Shared.GoldCreditUtil)
@@ -109,7 +110,8 @@ end
 
 function MythlingSaleCommand.new(
 	DataService: DataSource,
-	clock: (() -> number)?
+	clock: (() -> number)?,
+	isAvailable: ((string, string?) -> boolean)?
 ): MythlingSaleCommand
 	assert(
 		type(DataService) == "table"
@@ -120,6 +122,7 @@ function MythlingSaleCommand.new(
 	local now = clock or function(): number
 		return workspace:GetServerTimeNow()
 	end
+	local available = isAvailable or MythlingAvailability.IsAvailable
 	local api = {}
 
 	function api.Sell(
@@ -151,6 +154,10 @@ function MythlingSaleCommand.new(
 				timestamp,
 				request.workerId,
 				function(state, time, metadata, production, progression)
+					local owned = draft.mythlings[request.workerId]
+					if not available(owned.typeId, owned.variantId) then
+						return nil, "MythlingUnavailable"
+					end
 					local definitions = saleMetadata(metadata)
 					if not definitions then
 						return nil, "InvalidSaleDefinition"

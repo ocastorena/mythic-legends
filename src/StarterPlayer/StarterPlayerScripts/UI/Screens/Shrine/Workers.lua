@@ -215,6 +215,7 @@ function Workers.Create(gui: ScreenGui, submit: (number, string) -> boolean, res
 			or not slot
 			or slot.slotId ~= target
 			or slot.worker
+			or slot.unavailableWorkerId
 		then
 			dialog.Dismiss()
 			return
@@ -263,7 +264,8 @@ function Workers.Create(gui: ScreenGui, submit: (number, string) -> boolean, res
 		end
 	end
 	local function open(view: Shared.ShrineView, slotId: number)
-		if current or not view.slots[slotId] or view.slots[slotId].worker then
+		local slot = view.slots[slotId]
+		if current or not slot or slot.worker or slot.unavailableWorkerId then
 			return
 		end
 		target = slotId

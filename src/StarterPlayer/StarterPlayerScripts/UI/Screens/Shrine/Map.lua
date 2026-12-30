@@ -77,12 +77,18 @@ local function slot(parent: Frame, id: number, root: number)
 		Theme.Pill(bar)
 	end
 
+	local assigned = label(card, "Assignment", 15)
+	assigned.Text = "Assigned"
+	assigned.Size = UDim2.fromScale(0.9, 1)
+	assigned.Position = UDim2.fromScale(0.05, 0)
 	local shownForm: string? = nil
 	return card,
-		function(worker: Shared.ShrineWorkerView?, element: Shared.Element)
-			plus.Visible = not worker
+		function(data: Shared.ShrineSlotView, element: Shared.Element)
+			local worker = data.worker
+			assigned.Visible = data.unavailableWorkerId ~= nil
+			plus.Visible = not worker and not assigned.Visible
 			portrait.Visible = worker ~= nil
-			check.Visible = worker ~= nil
+			check.Visible = not plus.Visible
 			level.Visible = worker ~= nil
 			if worker then
 				level.Text = `Lv. {worker.level}`
@@ -177,7 +183,7 @@ function Map.Create(
 	local output, showOutput = basin(markers)
 	bind(output, "Basin")
 	local cards: { ImageButton } = {}
-	local draw: { (Shared.ShrineWorkerView?, Shared.Element) -> () } = {}
+	local draw: { (Shared.ShrineSlotView, Shared.Element) -> () } = {}
 	for id in POSITIONS do
 		local card, show = slot(markers, id, panel.rootScale)
 		cards[id] = card
@@ -229,11 +235,13 @@ function Map.Create(
 			local data = view.slots[id]
 			card.Visible = data ~= nil
 			if data then
-				draw[id](data.worker, view.element)
+				draw[id](data, view.element)
 				highlight(
 					card,
 					selection == id,
-					if data.worker then Theme.tabIcon.consumables else Theme.textColors.dim
+					if data.worker or data.unavailableWorkerId
+						then Theme.tabIcon.consumables
+						else Theme.textColors.dim
 				)
 			end
 		end

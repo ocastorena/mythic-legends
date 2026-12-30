@@ -184,7 +184,10 @@ local function fixture(action: Action, useAccess: boolean?)
 		return state.now
 	end
 	local checkAccess = if useAccess == false then nil else access
-	local workers = ShrineWorkers.new(source, clock, checkAccess)
+	local function available(formId: string, variantId: string?): boolean
+		return formId == "mythling_0001" and variantId == "retained_variant"
+	end
+	local workers = ShrineWorkers.new(source, clock, checkAccess, available)
 	local upgrade = ShrineUpgradePurchase.new(source, clock, checkAccess)
 	local removal = ShrineRemoval.new(source, clock, checkAccess)
 	local collection = ShrineCollector.new(source, clock, checkAccess)
@@ -207,7 +210,7 @@ local function fixture(action: Action, useAccess: boolean?)
 		player = player,
 		state = state,
 		execute = execute,
-		view = ShrineView.new(source, checkAccess),
+		view = ShrineView.new(source, checkAccess, available),
 	}
 end
 

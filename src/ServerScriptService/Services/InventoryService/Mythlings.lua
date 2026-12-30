@@ -66,10 +66,11 @@ end
 
 function Mythlings.Init(
 	serviceContext: ServerTypes.Context,
-	sessions: ServerTypes.InventorySessions
+	sessions: ServerTypes.InventorySessions,
+	isAvailable: ((string, string?) -> boolean)?
 )
 	DataService = serviceContext.Services.DataService
-	captureGrant = CaptureGrant.new(DataService)
+	captureGrant = CaptureGrant.new(DataService, nil, nil, isAvailable)
 	sessionsByUserId = sessions
 end
 
@@ -97,12 +98,7 @@ function Mythlings.SaveWon(player: Player, params: { typeId: string, variantId: 
 		return nil
 	end
 
-	-- An Arena template binding identifies the visual. CaptureGrant resolves the caught
-	-- form against the launch catalogue without inheriting prototype ownership flags.
-	local result = grant.Grant(player, {
-		typeId = params.typeId,
-		variantId = params.variantId,
-	})
+	local result = grant.Grant(player, params)
 	local instanceId = result.values and result.values.instanceId
 	if not result.ok or type(instanceId) ~= "string" then
 		return nil

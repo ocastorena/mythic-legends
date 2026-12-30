@@ -195,6 +195,22 @@ it("sends only a confirmed candidate and removes only the selected occupant", fu
 	expect(state.events).toEqual({ "fire-a", "Assign:ok", "fire-a", "Remove:ok", "fire-a" })
 end)
 
+it("only allows exact removal from a slot with a hidden worker", function()
+	local state, session, view, open, _, cleanup = fixture()
+	view.slots[1].unavailableWorkerId = "saved-worker"
+	open()
+	task.wait()
+	expect(session.Assign(1, "worker-a")).toBe(false)
+	expect(session.Remove(1, "worker-a")).toBe(false)
+	expect(session.Remove(1, "saved-worker")).toBe(true)
+	task.wait()
+	task.wait()
+	cleanup()
+	expect(#state.assigns).toBe(0)
+	expect(#state.removals).toBe(1)
+	expect(state.removals[1].expectedWorkerId).toBe("saved-worker")
+end)
+
 it("binds exact whole transfers to the server-confirmed Material and available room", function()
 	local state, session, view, open, _, cleanup = fixture()
 	open()

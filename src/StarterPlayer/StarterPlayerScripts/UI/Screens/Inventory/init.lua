@@ -297,7 +297,11 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 			if selectedTab == equipmentTab and (key == "equipment" or key == "combatLoadout") then
 				equipment.Overflow.Close()
 				equipment.Refresh(false)
-			elseif key == "mythlings" or key == "mythlingShrineSlots" then
+			elseif
+				key == "mythlings"
+				or key == "mythlingShrineSlots"
+				or key == "availableMythlingForms"
+			then
 				mythlings.Overflow.Close()
 				mythlings.Refresh(false)
 			elseif key == "consumables" or key == "craftedConsumables" then

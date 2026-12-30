@@ -340,6 +340,10 @@ Run the static suite and runtime tests above for catalogue and invalid-fixture c
 a fresh Studio session should draw from Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp.
 Archived Axolotl and Satyr retain Inventory definitions. New captures of the six active forms can
 work at matching Shrines. Saved copies marked `legacyPrototype = true` remain ineligible.
+Only the six verified Common forms are released. Check that their Inventory cards and Info
+panels omit **Evolve** and evolution requirements, including at levels 6 and 40. Confirm that
+leveling, Yield, assignment and sales still work. A direct request for an unreleased target
+should return `EvolutionUnavailable` and leave the worker and its earnings intact.
 Canonical capture grants, Shrine commands, evolution, and Mythling sales consume the relevant
 metadata directly. Explicit profile preparation adapts saved
 Salennu `dragon` identities without changing earned state, production rules, namespace, or schema
@@ -353,8 +357,8 @@ then selects one group and one equally likely form using independent rolls. The 
 drives live selection using `prototypeFormIds` and `prototypeRarityWeights`. Each initial or
 replacement roll gives Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp a one-in-six chance each.
 The full 18-form roster remains inactive. The service validates both policies before startup.
-Missing groups cannot silently redistribute their probability. Sorted IDs establish deterministic intervals, not encoded rarity
-or player-facing ordering.
+The Arena warns and skips unavailable forms before drawing from the remaining rarity groups.
+With no playable templates, capture stays closed. Sorted IDs establish deterministic intervals.
 
 `SpawnLifetimeUtil` requires a positive rarity default and validates every configured override.
 An override takes precedence; invalid values reject instead of falling back. Effective lifetime
@@ -372,16 +376,14 @@ owned record, or capture/production value is changed. See the
 
 ### Canonical capture-grant review
 
-The existing server-only `InventoryService.SaveWonMythling(player, params)` boundary now accepts
-the 18 canonical launch forms through private `CaptureGrant`. A successful grant retains the exact
+The server-only `InventoryService.SaveWonMythling(player, params)` boundary accepts only
+released forms through private `CaptureGrant`. A successful grant retains the exact
 caught form and creates one owned instance with level 1, XP 0, and explicit pending XP 0. It grants
 no Luck, Trait, copied rarity/Yield/sale value, automatic assignment, or Gold. Existing progression
 and inactive legacy records remain unchanged.
 
-The private closed selection is `{ typeId, variantId, legacyPrototype? }`; the optional boolean
-provenance is trusted server input. Canonical grants omit it and accept only the retained `"regular"`
-sentinel. The Arena wrapper forwards only the caught form and variant, so a verified model binding
-cannot mark a new worker as a legacy copy. The grant validates supported
+The private closed selection is `{ typeId, variantId }`. New grants require the `"regular"`
+variant and reject legacy provenance. The grant validates supported
 form/variant IDs, current-schema owned state, owned-instance identity, server time, and available
 Mythling capacity. Ownership creation and the repeated capacity check share one `DataService.Update`
 transaction. ClaimService owns the non-yielding contest resolution

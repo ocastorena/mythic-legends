@@ -302,9 +302,16 @@ describe("ShrineUpgradePurchase", function()
 		function()
 			local f = fixture()
 			local data = f.profiles[f.first]
-			local workers = ShrineWorkers.new(f.dataSource, function()
-				return f.state.now
-			end)
+			local workers = ShrineWorkers.new(
+				f.dataSource,
+				function()
+					return f.state.now
+				end,
+				nil,
+				function()
+					return true
+				end
+			)
 			local collector = ShrineCollector.new(f.dataSource, function()
 				return f.state.now
 			end)

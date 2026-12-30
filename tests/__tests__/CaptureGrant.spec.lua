@@ -10,7 +10,6 @@ local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ServerTypes = require(ServerScriptService.Shared.Types)
 local MythlingForms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
-local PrototypeMythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
 local CaptureGrant = require(ServerScriptService.Services.InventoryService.CaptureGrant)
 local ShrineWorkers = require(ServerScriptService.Services.BaseService.ShrineWorkers)
 local ProfileProduction = require(ServerScriptService.Services.ProductionService.ProfileProduction)
@@ -58,7 +57,8 @@ end
 local function fixture(
 	count: number?,
 	clockOverride: (() -> number)?,
-	createIdOverride: (() -> string)?
+	createIdOverride: (() -> string)?,
+	isAvailable: ((string, string?) -> boolean)?
 )
 	local player = (table.freeze({ UserId = 1001 }) :: unknown) :: Player
 	local data = profile(count or 0)
@@ -122,6 +122,8 @@ local function fixture(
 		state.idCalls += 1
 		assert(state.inCallback, "[CaptureGrant.spec] ID must run inside transaction")
 		return if createIdOverride then createIdOverride() else `new_{state.idCalls}`
+	end, isAvailable or function(formId: string, variantId: string?)
+		return MythlingForms[formId] ~= nil and variantId == "regular"
 	end)
 	return { player = player, data = data, state = state, dataSource = dataSource, api = api }
 end
@@ -136,7 +138,7 @@ end
 
 describe("CaptureGrant", function()
 	it(
-		"grants every canonical form at level 1 with complete zero-XP accounting and no bonus fields",
+		"grants each enabled form at level 1 with complete zero-XP accounting and no bonus fields",
 		function()
 			local count = 0
 			for formId in MythlingForms do
@@ -166,51 +168,28 @@ describe("CaptureGrant", function()
 		end
 	)
 
-	it(
-		"temporarily accepts only configured prototype forms and their configured variants",
-		function()
-			for formId, definition in PrototypeMythlings do
-				for variantId in definition.variants do
-					local f = fixture()
-					local legacyPrototype = if MythlingForms[formId] then true else nil
-					expect(f.api.Grant(f.player, {
-						typeId = formId,
-						variantId = variantId,
-						legacyPrototype = legacyPrototype,
-					}).ok).toBe(true)
-					expect(f.data.mythlings.new_1).toEqual({
-						typeId = formId,
-						variantId = variantId,
-						claimedAt = 50.25,
-						legacyPrototype = legacyPrototype,
-						level = 1,
-						xp = 0,
-						pendingXp = 0,
-					})
-				end
-			end
+	it("rechecks the caught form inside the grant before allocating an identity", function()
+		local ready = true
+		local f = fixture(1, nil, nil, function(formId, variantId)
+			return ready and formId == "mythling_0001" and variantId == "regular"
+		end)
+		f.state.beforeUpdate = function()
+			ready = false
 		end
-	)
+		local before = gameplay(f.data)
+		expect(grant(f.api, f.player).code).toBe("MythlingUnavailable")
+		expect(gameplay(f.data)).toEqual(before)
+		expect(f.state.clockCalls).toBe(0)
+		expect(f.state.idCalls).toBe(0)
+	end)
 
-	it(
-		"keeps canonical and explicit prototype grants distinct under the same Fire form ID",
-		function()
-			local f = fixture()
-			expect(grant(f.api, f.player).ok).toBe(true)
-			expect(f.api.Grant(f.player, {
-				typeId = "mythling_0001",
-				variantId = "regular",
-				legacyPrototype = true,
-			}).ok).toBe(true)
-			expect(f.data.mythlings.new_1.typeId).toBe("mythling_0001")
-			expect(f.data.mythlings.new_1.legacyPrototype).toBeNil()
-			expect(f.data.mythlings.new_2.typeId).toBe("mythling_0001")
-			expect(f.data.mythlings.new_2.legacyPrototype).toBe(true)
-			expect(f.data.mythlings.new_2.level).toBe(1)
-			expect(f.data.mythlings.new_2.xp).toBe(0)
-			expect(f.data.mythlings.new_2.pendingXp).toBe(0)
-		end
-	)
+	it("rejects catalogue-only forms even with a valid capture payload", function()
+		local f = fixture(1)
+		local api = CaptureGrant.new(f.dataSource)
+		local before = gameplay(f.data)
+		expect(grant(api, f.player, "mythling_0002").code).toBe("MythlingUnavailable")
+		expect(gameplay(f.data)).toEqual(before)
+	end)
 
 	it(
 		"never resets trained owned progression or activates retained legacy Luck and Traits",
@@ -238,30 +217,26 @@ describe("CaptureGrant", function()
 		end
 	)
 
-	it(
-		"rejects unknown definitions, canonical cosmetic variants, and unconfigured prototype variants",
-		function()
-			for _, request in
-				{
-					{ typeId = "unknown_form", variantId = "regular", code = "InvalidMythling" },
-					{ typeId = "mythling_0001", variantId = "shiny", code = "InvalidVariant" },
-					{ typeId = "dragon", variantId = "regular", code = "InvalidMythling" },
-				}
-			do
-				local f = fixture()
-				local before = gameplay(f.data)
-				expect(
-					f.api.Grant(
-						f.player,
-						{ typeId = request.typeId, variantId = request.variantId }
-					).code
-				).toBe(request.code)
-				expect(gameplay(f.data)).toEqual(before)
-				expect(f.state.clockCalls).toBe(0)
-				expect(f.state.idCalls).toBe(0)
-			end
+	it("rejects unknown definitions, cosmetic variants and retired prototypes", function()
+		for _, request in
+			{
+				{ typeId = "unknown_form", variantId = "regular", code = "InvalidMythling" },
+				{ typeId = "mythling_0001", variantId = "shiny", code = "InvalidVariant" },
+				{ typeId = "dragon", variantId = "regular", code = "InvalidMythling" },
+				{ typeId = "axolotl", variantId = "regular", code = "InvalidMythling" },
+				{ typeId = "satyr", variantId = "regular", code = "InvalidMythling" },
+			}
+		do
+			local f = fixture()
+			local before = gameplay(f.data)
+			expect(
+				f.api.Grant(f.player, { typeId = request.typeId, variantId = request.variantId }).code
+			).toBe(request.code)
+			expect(gameplay(f.data)).toEqual(before)
+			expect(f.state.clockCalls).toBe(0)
+			expect(f.state.idCalls).toBe(0)
 		end
-	)
+	end)
 
 	it(
 		"accepts only a closed two-ID request and rejects client-supplied progression or payout",
@@ -297,7 +272,7 @@ describe("CaptureGrant", function()
 					table.insert(invalid, request)
 				end
 			end
-			for _, value in { "true", 1, {} } do
+			for _, value in { true, false, "true", 1, {} } do
 				local request: any = {
 					typeId = "mythling_0001",
 					variantId = "regular",
@@ -498,9 +473,16 @@ describe("CaptureGrant", function()
 			end).ok).toBe(true)
 			expect(f.data.mythlings.new_1.level).toBe(1)
 			expect(f.data.mythlings.new_1.xp).toBe(0)
-			local workers = ShrineWorkers.new(f.dataSource, function()
-				return 10
-			end)
+			local workers = ShrineWorkers.new(
+				f.dataSource,
+				function()
+					return 10
+				end,
+				nil,
+				function(formId, variantId)
+					return formId == "mythling_0001" and variantId == "regular"
+				end
+			)
 			expect(workers.Assign(f.player, {
 				requestId = "2:assign",
 				expectedRevision = 2,

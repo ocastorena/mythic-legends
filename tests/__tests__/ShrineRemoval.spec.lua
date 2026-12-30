@@ -186,9 +186,16 @@ describe("ShrineRemoval", function()
 		expect(data.mythlings.worker.pendingXp).toBe(0.5)
 		expect(f.state.baseAccessChecks).toBe(1)
 
-		local workers = ShrineWorkers.new(f.dataSource, function()
-			return f.state.now
-		end)
+		local workers = ShrineWorkers.new(
+			f.dataSource,
+			function()
+				return f.state.now
+			end,
+			nil,
+			function()
+				return true
+			end
+		)
 		expect(workers.Assign(f.first, {
 			requestId = "1:assign-again",
 			expectedRevision = 1,

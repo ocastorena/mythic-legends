@@ -159,6 +159,9 @@ local function captureFixture()
 		assert(state.inCallback, "[SpawnSelectionIntegration.spec] ID outside transaction")
 		state.ids += 1
 		return `caught_{state.ids}`
+	end, function(formId)
+		-- Exercise the complete future roster independently of asset release.
+		return MythlingForms[formId] ~= nil
 	end)
 	return { player = player, data = data, state = state, grant = grant }
 end

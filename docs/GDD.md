@@ -156,6 +156,12 @@ The MVP has **one Mythling chain per element**: Fire, Water, Earth, Air, Light, 
 chain has three distinct forms: **Stage 1 (base form) → Stage 2 (first evolution) → Stage 3 (final
 evolution)**. This is **six chains and 18 forms**, with no branching or fourth stage at launch.
 
+During development, release each named form only after its own art, animations and gameplay
+integration are verified. An evolution becomes available when both the current form and its
+immediate target are released and the level requirement is met. Later links can open separately.
+Keep leveling and Shrine work active while the next form is in production. Enabling a form for
+wild encounters is a separate decision.
+
 All six chains use this specific launch mapping, rather than a universal stage-to-rarity rule:
 
 | Internal Mythling stage | Rarity | Acquisition |

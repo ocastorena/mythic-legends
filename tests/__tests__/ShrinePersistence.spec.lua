@@ -319,7 +319,11 @@ describe("Shrine accounting persistence foundation", function()
 			expect((ProfileSchema.Prepare(data, neverGenerate, NOW))).toBe(true)
 			local projection = Projection.Build(data)
 			expect(projection.productionClock).toBeNil()
-			expect(projection.mythlingShrineSlots).toEqual({ kept = 1 })
+			expect(projection.mythlingShrineSlots).toEqual({})
+			expect(projection.mythlings.kept).toBeNil()
+			expect(projection.inventoryCapacity.mythlings.used).toBe(1)
+			expect(data.base.shrines.first.workerIdsBySlot["1"]).toBe("kept")
+			expect(data.mythlings.kept).toEqual(worker())
 			expect(projection.base.shrines.first).toEqual({
 				id = "first",
 				shrineId = "fire_shrine",

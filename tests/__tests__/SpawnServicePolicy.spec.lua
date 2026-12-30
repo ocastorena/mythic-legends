@@ -24,6 +24,7 @@ local describe, it, expect, afterEach, jest =
 	JestGlobals.jest
 local serviceModule = ServerScriptService.Services.MythlingSpawnService
 local selectionModule = serviceModule.SpawnSelection
+local availabilityModule = ServerScriptService.Shared.MythlingAvailability
 local lifetimeModule = serviceModule.SpawnLifetimeUtil
 local logModule = ServerScriptService.Infrastructure.LogUtil
 local cleanup: { () -> () } = {}
@@ -69,6 +70,18 @@ local function fixture()
 		retuneOnActivation = nil :: number?,
 		errors = {} :: { string },
 	}
+	-- The disposable place has no authored meshes. Keep the service's roster and
+	-- template lookups real while substituting the binding check for these stand-ins.
+	jest.mock(availabilityModule, function()
+		return {
+			GetTemplate = function(formId: string, folder: Instance)
+				local binding = Mythlings[formId]
+				return if binding
+					then folder:FindFirstChild(binding.variants.regular.model)
+					else nil
+			end,
+		}
+	end)
 	jest.mock(selectionModule, function()
 		return {
 			Build = function(forms: unknown, weights: unknown): (SpawnSelection.Pool?, string?)
@@ -159,11 +172,38 @@ afterEach(function()
 	end
 	table.clear(cleanup)
 	jest.unmock(selectionModule)
+	jest.unmock(availabilityModule)
 	jest.unmock(lifetimeModule)
 	jest.unmock(logModule)
 end)
 
 describe("MythlingSpawnService policy integration", function()
+	it("excludes missing templates and empty rarities before filling all contests", function()
+		local f = fixture()
+		assert(f.context.Instances.MythlingAssets:FindFirstChild("Sparcub")):Destroy()
+		table.insert(f.tuning.prototypeFormIds, "mythling_0002")
+		f.tuning.prototypeRarityWeights.Rare = 10
+		f.service.Init(f.context)
+		f.service.Start()
+		expect(f.service.IsCaptureReady()).toBe(true)
+		expect(#f.models:GetChildren()).toBe(f.tuning.targetActive)
+		expect(f.state.builds[2].weights).toEqual({ Common = 100 })
+		for _, entry in f.service.GetActiveMythlings() do
+			expect(entry.typeId).toBe("mythling_0004")
+		end
+	end)
+
+	it("leaves capture closed if no verified template remains", function()
+		local f = fixture()
+		f.context.Instances.MythlingAssets:ClearAllChildren()
+		f.service.Init(f.context)
+		f.service.Start()
+		expect(f.service.IsCaptureReady()).toBe(false)
+		expect(f.models:GetAttribute("RefillFailed")).toBe(true)
+		expect(#f.state.chosenPools).toBe(0)
+		expect(#f.models:GetChildren()).toBe(0)
+	end)
+
 	it(
 		"validates both catalogues before spawning and explicitly selects the prototype pool",
 		function()
@@ -181,7 +221,7 @@ describe("MythlingSpawnService policy integration", function()
 				mythling_0016 = Mythlings.mythling_0016,
 			}
 			expect(f.state.builds[2].forms).toEqual(active)
-			expect(f.state.builds[2].weights).toBe(f.tuning.prototypeRarityWeights)
+			expect(f.state.builds[2].weights).toEqual(f.tuning.prototypeRarityWeights)
 			expect(f.state.validations).toEqual({
 				{ forms = MythlingForms, rateField = "captureProgressPerSecond" },
 				{ forms = active, rateField = "fillRate" },

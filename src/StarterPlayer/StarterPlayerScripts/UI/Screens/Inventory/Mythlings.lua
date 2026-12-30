@@ -119,7 +119,7 @@ function Mythlings.Create(
 			end)
 		end,
 		onSelect = function(id, entry)
-			details.Show(id, entry, slots[id])
+			details.Show(id, entry, slots[id], data.Peek("availableMythlingForms"))
 			linkDetails()
 			if active then
 				tab.NextSelectionDown = list:GetSelectedCard() or tab
@@ -128,7 +128,8 @@ function Mythlings.Create(
 	})
 	local function refresh(reset: boolean)
 		local owned: { [string]: Shared.MythlingEntry } = data.Peek("mythlings") or {}
-		actions.RefreshEvolution(owned)
+		local available: { [string]: boolean } = data.Peek("availableMythlingForms") or {}
+		actions.Refresh()
 		slots = data.Peek("mythlingShrineSlots") or {}
 		local selected = if reset then nil else list:GetSelectedId()
 		local focused = GuiService.SelectedObject
@@ -137,8 +138,10 @@ function Mythlings.Create(
 			scroll.CanvasPosition = Vector2.zero
 		end
 		local ids: { string } = {}
-		for id in owned do
-			table.insert(ids, id)
+		for id, entry in owned do
+			if available[entry.typeId] == true then
+				table.insert(ids, id)
+			end
 		end
 		table.sort(ids, function(a, b)
 			local first, second = owned[a], owned[b]
@@ -167,6 +170,8 @@ function Mythlings.Create(
 		scroll.CanvasPosition = position
 		if not details.Root.Visible and focused and focused:IsDescendantOf(details.Root) then
 			focus(tab)
+		elseif focused == details.Evolve and not details.Evolve.Selectable then
+			focus(details.Info)
 		elseif focusId then
 			focus(list:GetCard(focusId) or list:GetSelectedCard() or tab)
 		end
@@ -178,7 +183,7 @@ function Mythlings.Create(
 	actions.Root.SelectionBehaviorLeft = Enum.SelectionBehavior.Stop
 	actions.Root.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 
-	local function showAction(kind: string)
+	local function showAction(kind: "Sell" | "Evolve")
 		local id = list:GetSelectedId()
 		local entry = id and list:GetData(id)
 		if id and entry then

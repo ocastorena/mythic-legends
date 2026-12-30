@@ -420,9 +420,12 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Dismiss it with **…**, Back or an outside tap. An outside tap only dismisses the dropdown.
   Hide **…** when no secondary action is available and let the primary button fill the row.
   Changing selection, switching tabs or closing Inventory dismisses the dropdown.
-- Mythlings with a next form show **Evolve**, disabled until eligible. Show the required
-  level in **Info** alongside the description and next-level Yield. Only unassigned,
+- Only show released Mythlings. When the immediate next form is also released, show **Evolve**
+  disabled until eligible and the required level in **Info**. Otherwise omit the action, level
+  hint and preview. Keep the description, level, XP and next-level Yield. Only unassigned,
   sellable copies offer **Sell** in the menu.
+- A saved Shrine assignment whose form is unavailable shows **Assigned** and **Unassign Mythling**
+  with a warning that the worker cannot be reassigned yet. Omit its identity, portrait and model.
 - Equipment uses **Equip** or **Unequip** with **Sell** in the menu when eligible.
   Materials use **Sell** with **Discard** in the menu. Keep the existing confirmations.
 - Show collected potion stacks in Consumables, with their descriptions and effects in **Info**.

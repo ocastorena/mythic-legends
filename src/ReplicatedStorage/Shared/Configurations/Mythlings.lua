@@ -13,6 +13,7 @@ local darkCommon = forms.mythling_0016
 
 local Mythlings: { [string]: Types.MythlingDef } = {
 	mythling_0001 = {
+		launchEnabled = true,
 		displayName = "Sparcub",
 		rarity = fireCommon.rarity,
 		sizeClass = "S",
@@ -43,6 +44,7 @@ local Mythlings: { [string]: Types.MythlingDef } = {
 		},
 	},
 	mythling_0004 = {
+		launchEnabled = true,
 		displayName = "Plipole",
 		rarity = waterCommon.rarity,
 		sizeClass = "S",
@@ -72,6 +74,7 @@ local Mythlings: { [string]: Types.MythlingDef } = {
 		},
 	},
 	mythling_0007 = {
+		launchEnabled = true,
 		displayName = "Spriglet",
 		rarity = earthCommon.rarity,
 		sizeClass = "S",
@@ -101,6 +104,7 @@ local Mythlings: { [string]: Types.MythlingDef } = {
 		},
 	},
 	mythling_0010 = {
+		launchEnabled = true,
 		displayName = "Fiffi",
 		rarity = airCommon.rarity,
 		sizeClass = "S",
@@ -130,6 +134,7 @@ local Mythlings: { [string]: Types.MythlingDef } = {
 		},
 	},
 	mythling_0013 = {
+		launchEnabled = true,
 		displayName = "Glimpup",
 		rarity = lightCommon.rarity,
 		sizeClass = "S",
@@ -159,6 +164,7 @@ local Mythlings: { [string]: Types.MythlingDef } = {
 		},
 	},
 	mythling_0016 = {
+		launchEnabled = true,
 		displayName = "Mewisp",
 		rarity = darkCommon.rarity,
 		sizeClass = "S",

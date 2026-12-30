@@ -11,10 +11,10 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Inventory = require(ReplicatedStorage.Shared.Configurations.Inventory)
 local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
 local MythlingForms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
-local PrototypeMythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
 local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
+local MythlingAvailability = require(ServerScriptService.Shared.MythlingAvailability)
 
-export type Params = { typeId: string, variantId: string, legacyPrototype: boolean? }
+export type Params = { typeId: string, variantId: string }
 export type DataSource = {
 	GetLoadedData: (Player) -> Types.PlayerDoc?,
 	Update: (Player, string, ServerTypes.ProfileMutation) -> Types.TransactionResult,
@@ -24,7 +24,7 @@ export type CaptureGrant = {
 }
 
 local CaptureGrant = {}
-local REQUEST_FIELDS = { typeId = true, variantId = true, legacyPrototype = true }
+local REQUEST_FIELDS = { typeId = true, variantId = true }
 
 local function isId(value: unknown): boolean
 	return type(value) == "string" and #value > 0 and #value <= 128
@@ -69,13 +69,9 @@ local function parseParams(value: unknown): Params?
 	if not isId(fields.typeId) or not isId(fields.variantId) then
 		return nil
 	end
-	if fields.legacyPrototype ~= nil and type(fields.legacyPrototype) ~= "boolean" then
-		return nil
-	end
 	return {
 		typeId = fields.typeId :: string,
 		variantId = fields.variantId :: string,
-		legacyPrototype = fields.legacyPrototype :: boolean?,
 	}
 end
 
@@ -107,28 +103,11 @@ local function validateInventory(data: Types.PlayerDoc): string?
 	return nil
 end
 
-local function validateDefinition(params: Params): string?
-	-- Explicit prototype compatibility remains separate from ordinary Arena grants.
-	local prototype = PrototypeMythlings[params.typeId]
-	if params.legacyPrototype == true then
-		if not prototype then
-			return "InvalidMythling"
-		end
-		return if prototype.variants[params.variantId] then nil else "InvalidVariant"
-	end
-	if MythlingForms[params.typeId] then
-		return if params.variantId == "regular" then nil else "InvalidVariant"
-	end
-	if not prototype then
-		return "InvalidMythling"
-	end
-	return if prototype.variants[params.variantId] then nil else "InvalidVariant"
-end
-
 function CaptureGrant.new(
 	DataService: DataSource,
 	clock: (() -> number)?,
-	createId: (() -> string)?
+	createId: (() -> string)?,
+	isAvailable: ((string, string?) -> boolean)?
 ): CaptureGrant
 	assert(
 		type(DataService) == "table"
@@ -143,6 +122,7 @@ function CaptureGrant.new(
 		or function(): string
 			return `myth_{HttpService:GenerateGUID(false)}`
 		end
+	local available = isAvailable or MythlingAvailability.IsAvailable
 	local api = {}
 
 	function api.Grant(player: Player, rawParams: Params): Types.TransactionResult
@@ -161,9 +141,14 @@ function CaptureGrant.new(
 			if inventoryError then
 				return { ok = false, code = inventoryError }
 			end
-			local definitionError = validateDefinition(params)
-			if definitionError then
-				return { ok = false, code = definitionError }
+			if not MythlingForms[params.typeId] then
+				return { ok = false, code = "InvalidMythling" }
+			end
+			if params.variantId ~= "regular" then
+				return { ok = false, code = "InvalidVariant" }
+			end
+			if not available(params.typeId, params.variantId) then
+				return { ok = false, code = "MythlingUnavailable" }
 			end
 			local capacity = InventoryCapacity.GetUsage(draft, "mythlings")
 			if capacity.used >= capacity.limit then
@@ -183,7 +168,6 @@ function CaptureGrant.new(
 				typeId = params.typeId,
 				variantId = params.variantId,
 				claimedAt = timestamp,
-				legacyPrototype = params.legacyPrototype,
 				level = 1,
 				xp = 0,
 				pendingXp = 0,

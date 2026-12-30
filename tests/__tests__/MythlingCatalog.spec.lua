@@ -14,6 +14,7 @@ local MythlingSpawns = require(ReplicatedStorage.Shared.Configurations.MythlingS
 local Production = require(ReplicatedStorage.Shared.Configurations.Production)
 local Shrines = require(ReplicatedStorage.Shared.Configurations.Shrines)
 local MythlingCatalogUtil = require(ServerScriptService.Shared.MythlingCatalogUtil)
+local MythlingAvailability = require(ServerScriptService.Shared.MythlingAvailability)
 local MythlingProgressionUtil = require(ServerScriptService.Shared.MythlingProgressionUtil)
 local ShrineAccrual = require(ServerScriptService.Shared.ShrineAccrual)
 local MythlingEvolution = require(ServerScriptService.Services.InventoryService.MythlingEvolution)
@@ -185,6 +186,7 @@ describe("Launch Mythling form catalogue", function()
 	it("binds each active form to a distinct portrait and all three animation clips", function()
 		local portraits: { [string]: boolean } = {}
 		for _, formId in MythlingSpawns.prototypeFormIds do
+			expect(Mythlings[formId].launchEnabled).toBe(true)
 			local regular = Mythlings[formId].variants.regular
 			local assets = assert(regular.assetIds, "Missing active model assets")
 			expect(regular.thumbnail:match("^rbxassetid://[1-9]%d*$")).never.toBeNil()
@@ -195,6 +197,22 @@ describe("Launch Mythling form catalogue", function()
 			expect(assets.walkingAnimation).never.toBeNil()
 			expect(assets.happyAnimation).never.toBeNil()
 		end
+	end)
+
+	it("keeps archived forms and incomplete templates out of the playable roster", function()
+		expect(Mythlings.axolotl.launchEnabled).never.toBe(true)
+		expect(Mythlings.satyr.launchEnabled).never.toBe(true)
+		local folder = Instance.new("Folder")
+		local model = Instance.new("Model")
+		model.Name = "Sparcub"
+		local part = Instance.new("MeshPart")
+		part.Parent = model
+		model.PrimaryPart = part
+		model.Parent = folder
+		for formId in MythlingForms do
+			expect(MythlingAvailability.GetTemplate(formId, folder, "regular")).toBeNil()
+		end
+		folder:Destroy()
 	end)
 
 	it("retains four-minute rarity lifetimes with no named-form overrides", function()

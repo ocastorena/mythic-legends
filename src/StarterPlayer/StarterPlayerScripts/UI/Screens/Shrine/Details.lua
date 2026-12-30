@@ -42,7 +42,19 @@ local function placeholder(parent: Frame)
 	heading.Text = "Empty"
 	heading.TextXAlignment = Enum.TextXAlignment.Center
 	heading.FontFace = Theme.font.heavy
-	return empty
+	local notice = Mythling.Label(empty, "UnassignNotice", 16, nil)
+	notice.Size = UDim2.new(1, -24, 0.5, 0)
+	notice.Position = UDim2.new(0, 12, 0.5, 0)
+	notice.TextWrapped = true
+	notice.TextXAlignment = Enum.TextXAlignment.Center
+	notice.TextYAlignment = Enum.TextYAlignment.Top
+	notice.Text = "If removed, this Mythling can’t be reassigned yet."
+	return empty,
+		function(assigned: boolean)
+			heading.Text = if assigned then "Assigned" else "Empty"
+			heading.Size = UDim2.fromScale(1, if assigned then 0.6 else 1)
+			notice.Visible = assigned
+		end
 end
 
 function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
@@ -62,7 +74,7 @@ function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
 	local info, action = details.InfoButton, details.Primary
 	local production = Production.Create(details)
 	local subtitle = ElementIcon.Bind(details.Subtitle)
-	local empty = placeholder(details.Root)
+	local empty, showSlot = placeholder(details.Root)
 	local rarity = Mythling.Label(details.Hero, "Rarity", 15, nil)
 	local maximum = Mythling.Label(details.Body, "MaximumLevel", 16, mint)
 	maximum.Text = "Maximum Shrine level"
@@ -144,6 +156,7 @@ function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
 		local slot = if type(target) == "number" then view.slots[target] else nil
 		local worker = if slot then slot.worker else nil
 		empty.Visible = type(target) == "number" and worker == nil
+		showSlot(slot ~= nil and slot.unavailableWorkerId ~= nil)
 		details.Hero.Visible = not empty.Visible
 		if target ~= "Shrine" then
 			details.Statistics.Visible = not empty.Visible
@@ -184,6 +197,9 @@ function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
 				ElementIcon.Set(details.Art, view.element)
 			end
 			production.ShowWorker(view, worker)
+			action.Text = "Unassign Mythling"
+			Panel.SetButtonEnabled(action, true, gold)
+		elseif slot and slot.unavailableWorkerId then
 			action.Text = "Unassign Mythling"
 			Panel.SetButtonEnabled(action, true, gold)
 		else

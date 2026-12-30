@@ -469,11 +469,15 @@ describe("ShrineAccounting.SettleToDraft", function()
 		function()
 			local data = fixture()
 			data.mythlings.worker.pendingXp = 0.5
+			data.mythlings.worker.variantId = "regular"
 			data.mythlings.worker.futureVisibleField = "retained"
 			local expected = copy(data.mythlings.worker)
 			expected.pendingXp = nil
-			local projection = Projection.Build(data)
+			local projection = Projection.Build(data, nil, function(id)
+				return id == data.mythlings.worker.typeId
+			end)
 			expect(projection.mythlings.worker).toEqual(expected)
+			expect(projection.mythlingShrineSlots.worker).toBe(data.base.shrines.first.buildSlotId)
 			expect(projection.productionClock).toBeNil()
 			expect(projection.base.shrines.first.stored).toBeNil()
 			expect(projection.mythlings.worker).never.toBe(data.mythlings.worker)

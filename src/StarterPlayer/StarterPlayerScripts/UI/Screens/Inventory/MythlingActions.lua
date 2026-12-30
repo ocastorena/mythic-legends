@@ -6,7 +6,6 @@ local GuiService = game:GetService("GuiService")
 local Config = ReplicatedStorage.Shared.Configurations
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Forms = require(Config.MythlingForms)
-local Art = require(Config.Mythlings)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Toast = require(Ui.State.ToastBus)
@@ -31,11 +30,41 @@ local function evolutionPreview(entry: Shared.MythlingEntry, target: string): st
 	return `Yield   {currentRate} → {nextRate}\nSale value   {from.sale.gold} → {to.sale.gold} Gold\nKeep level {level} and {xp} XP.`
 end
 
-local function confirmedAction(data: Types.LocalDataApi, quote: Quote): Types.MythlingAction?
+local function quotedEntry(data: Types.LocalDataApi, quote: Quote): Shared.MythlingEntry?
 	local owned = data.Peek("mythlings")
 	local entry: Shared.MythlingEntry? = owned and owned[quote.id]
 	local form = Forms[quote.formId]
 	if not entry or entry.legacyPrototype or entry.typeId ~= quote.formId or not form then
+		return nil
+	end
+	local available = data.Peek("availableMythlingForms")
+	if quote.kind == "Sell" then
+		local slots = data.Peek("mythlingShrineSlots")
+		if
+			not available
+			or available[quote.formId] ~= true
+			or not slots
+			or slots[quote.id]
+			or entry.standId
+			or form.sale.gold ~= quote.gold
+		then
+			return nil
+		end
+	else
+		local evolution = Details.Evolution(entry, available)
+		if
+			not evolution
+			or evolution.targetFormId ~= quote.target
+			or (entry.level or 1) < evolution.requiredLevel
+		then
+			return nil
+		end
+	end
+	return entry
+end
+
+local function confirmedAction(data: Types.LocalDataApi, quote: Quote): Types.MythlingAction?
+	if not quotedEntry(data, quote) then
 		return nil
 	end
 	local request = newRequest(data)
@@ -43,10 +72,6 @@ local function confirmedAction(data: Types.LocalDataApi, quote: Quote): Types.My
 		return nil
 	end
 	if quote.kind == "Sell" then
-		local slots = data.Peek("mythlingShrineSlots")
-		if not slots or slots[quote.id] or entry.standId or form.sale.gold ~= quote.gold then
-			return nil
-		end
 		return {
 			name = "SellMythling",
 			request = {
@@ -57,14 +82,6 @@ local function confirmedAction(data: Types.LocalDataApi, quote: Quote): Types.My
 				expectedGoldValue = quote.gold,
 			},
 		}
-	end
-	local evolution = form.evolution
-	if
-		not evolution
-		or evolution.targetFormId ~= quote.target
-		or (entry.level or 1) < evolution.requiredLevel
-	then
-		return nil
 	end
 	return {
 		name = "EvolveMythling",
@@ -138,71 +155,75 @@ function Actions.Create(
 		focusRequested = true
 		GuiService.SelectedObject = cancel
 	end
-	local function refreshEvolution(owned: { [string]: Shared.MythlingEntry })
+	local function refresh()
 		local selected = quote
-		if not selected or selected.kind ~= "Evolve" then
+		if not selected then
 			return
 		end
-		local entry = owned[selected.id]
-		if entry and not entry.legacyPrototype and entry.typeId == selected.formId then
+		local entry = quotedEntry(data, selected)
+		if not entry then
+			close()
+		elseif selected.kind == "Evolve" then
 			body.Text = evolutionPreview(entry, selected.target)
 		end
 	end
 	local function show(
-		kind: string,
+		kind: "Sell" | "Evolve",
 		id: string,
 		entry: Shared.MythlingEntry,
 		assigned: boolean,
 		source: GuiButton
 	)
-		if pending then
+		local available = data.Peek("availableMythlingForms")
+		local form = Forms[entry.typeId]
+		if
+			pending
+			or not form
+			or entry.legacyPrototype
+			or not available
+			or available[entry.typeId] ~= true
+		then
 			return
 		end
-		local form = Forms[entry.typeId]
-		local meta = Art[entry.typeId]
 		local name = Details.Name(entry.typeId)
 		local level = entry.level or 1
+		local evolution = Details.Evolution(entry, available)
+		if kind == "Evolve" and (not evolution or level < evolution.requiredLevel) then
+			return
+		end
 		local revision = data.Peek("transactionRevision")
 		quote = nil
 		modal.TitleLabel.Text = name
 		modal.IconDisc.Image = Details.Image(entry) or ""
 		modal.IconDisc.BackgroundColor3 = Theme.surface.cell.color
-		setSubtitle(
-			if form then form.element else nil,
-			if form
-				then `{form.element}  •  {form.rarity}  •  Level {level}`
-				else (meta and meta.rarity or "")
-		)
-		body.Text = if meta then meta.description else ""
+		setSubtitle(form.element, `{form.element}  •  {form.rarity}  •  Level {level}`)
 		confirm.Visible = false
 		cancel.Text = "Close"
-		if form and not entry.legacyPrototype then
-			if type(revision) ~= "number" then
-				body.Text = "Waiting for inventory to sync."
-			elseif kind == "Sell" then
-				local gold = form.sale.gold
-				modal.TitleLabel.Text = `Sell {name}?`
-				body.Text = if assigned
-					then "Unassign this Mythling before selling it."
-					else `Permanently remove this copy for {gold} Gold? This cannot be undone.`
-				if not assigned then
-					quote = { kind = "Sell", id = id, formId = entry.typeId, gold = gold }
-					confirm.Text = `Sell for {gold} Gold`
-					Panel.SetButtonEnabled(confirm, true, Theme.accent.red)
-				end
-			elseif form.evolution and level >= form.evolution.requiredLevel then
-				local target = form.evolution.targetFormId
-				local nextForm = Forms[target]
-				modal.TitleLabel.Text = `Evolve {name}?`
-				setSubtitle(
-					nextForm.element,
-					`{Details.Name(target)}  •  {nextForm.rarity}  •  Level {form.evolution.requiredLevel} required`
-				)
-				body.Text = evolutionPreview(entry, target)
-				quote = { kind = "Evolve", id = id, formId = entry.typeId, target = target }
-				confirm.Text = "Evolve"
-				Panel.SetButtonEnabled(confirm, true, Theme.accent.gold)
+		if type(revision) ~= "number" then
+			body.Text = "Waiting for inventory to sync."
+		elseif kind == "Sell" then
+			local gold = form.sale.gold
+			modal.TitleLabel.Text = `Sell {name}?`
+			body.Text = if assigned
+				then "Unassign this Mythling before selling it."
+				else `Permanently remove this copy for {gold} Gold? This cannot be undone.`
+			if not assigned then
+				quote = { kind = "Sell", id = id, formId = entry.typeId, gold = gold }
+				confirm.Text = `Sell for {gold} Gold`
+				Panel.SetButtonEnabled(confirm, true, Theme.accent.red)
 			end
+		elseif evolution then
+			local target = evolution.targetFormId
+			local nextForm = Forms[target]
+			modal.TitleLabel.Text = `Evolve {name}?`
+			setSubtitle(
+				nextForm.element,
+				`{Details.Name(target)}  •  {nextForm.rarity}  •  Level {evolution.requiredLevel} required`
+			)
+			body.Text = evolutionPreview(entry, target)
+			quote = { kind = "Evolve", id = id, formId = entry.typeId, target = target }
+			confirm.Text = "Evolve"
+			Panel.SetButtonEnabled(confirm, true, Theme.accent.gold)
 		end
 		if quote then
 			confirm.Visible = true
@@ -252,7 +273,7 @@ function Actions.Create(
 	end)
 	return {
 		Show = show,
-		RefreshEvolution = refreshEvolution,
+		Refresh = refresh,
 		Close = close,
 		Root = modal.Root,
 		Focus = focus,

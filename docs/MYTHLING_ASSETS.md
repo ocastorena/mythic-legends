@@ -17,7 +17,7 @@ An em dash means unconfirmed or unassigned.
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
 | mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
-| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Revised body, stance and feather collar in review. No Studio binding. |
+| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Head crest in review. No Studio binding. |
 | mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
@@ -1064,13 +1064,29 @@ and `Spriglet-before-texture-session.blend`.
 
 ### Flarecrest
 
-**Revised body and stance in review, 2026-12-29.** The open, unsaved
-Blender scene has a narrower stance with the paws closer under the shoulders
+**Head crest in review, 2026-12-29.** Two gold feathers rise from a shared
+point above the brows. The taller feather arches over the lower one, which
+extends farther back. Both grow directly from the crown on `Flarecrest_Skin`.
+The slight sideways sweep follows the front view of the terracotta sheet.
+The working mesh now includes both sides of the body so the crest can be
+asymmetric. The previous half mesh and its live Mirror remain available
+in memory as `Flarecrest • Pre-crest mirror` during this unsaved session.
+
+The crest adds 876 triangles. Verified one closed, connected mesh with
+4,223 vertices, 4,115 quads, 212 triangles and no n-gons (8,442 triangles
+after triangulation). Blender XYZ dimensions are 0.856 × 1.513 × 1.260 m.
+The body and collar vertices stayed fixed. Winding and paw contact passed.
+No self-intersections or zero-area triangles at rest or in 25 temporary
+head poses. One preview material. Shoulder plumes, tail and final surfacing
+remain pending. No rig, export or Studio changes.
+
+**Approved body, stance and collar, 2026-12-29.** The revised model
+has a narrower stance with the paws closer under the shoulders
 and hips. The rib cage is fuller and the back curves into the haunches.
 Mean lower leg diameters measured across 16 directions just above the paws
 are 0.201 m in front and 0.203 m in back. The head and collar kept their shape.
 
-`Flarecrest_Skin` measures 0.856 × 1.513 × 0.962 m in Blender XYZ. Verified
+Before the crest, `Flarecrest_Skin` measured 0.856 × 1.513 × 0.962 m. Verified
 one closed, connected mesh with 7,566 evaluated triangles, symmetric geometry,
 consistent winding and 26 ground contacts per paw. No intersections or
 zero-area triangles at rest or in temporary tests of 25 leg poses and 25
@@ -1083,8 +1099,7 @@ outward and forward.
 **Feather collar and neck smoothing, 2026-12-29.** Two broad navy feathers
 meet in a V below the cream throat and sweep back over the shoulders.
 The collar shares edge loops with the neck and chest. Smoothed the throat,
-nape and upper shoulders
-while preserving the approved face and beak.
+nape and upper shoulders while preserving the approved face and beak.
 
 `Flarecrest_Skin` remains one connected, closed mesh with a live X Mirror
 and one preview material. The collar adds 576 triangles for 7,566 total.
@@ -1493,8 +1508,12 @@ Idle track while the owned form advanced to `mythling_0002`.
 
 A separate three-worker test on both Shrine meshes verified ground pivots, idle playback
 and the extra perches. [ShrineWorkerPads](../src/ReplicatedStorage/Shared/Configurations/ShrineWorkerPads.lua)
-owns the offsets. Evolved forms reuse their last bound ancestor until their own rig is
-available. No new art, animation uploads, template edits or place publication.
+owns the offsets. These tests predate the per-form availability check.
+
+**Current availability check.** Studio Play verified the six active bindings and no available
+evolution targets. An assigned Sparcub used its own rig. A temporary profile simulating a saved
+`mythling_0002` kept the assignment, earned work and XP without displaying Sparcub in its place.
+Unassignment freed the slot and preserved the owned copy. No art, asset IDs or templates changed.
 
 The Air Shrine uses Fiffi's existing regular rig and Idle animation in unpublished
 version 4065. In a Studio sample session, assigning Fiffi through **Manage Shrine**

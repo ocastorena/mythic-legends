@@ -7,6 +7,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerTypes = require(ServerScriptService.Shared.Types)
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local MythlingAvailability = require(ServerScriptService.Shared.MythlingAvailability)
 local ShrineAccounting = require(ServerScriptService.Shared.ShrineAccounting)
 local ShrineAssignments = require(script.Parent.ShrineAssignments)
 
@@ -96,7 +97,8 @@ end
 function ShrineWorkers.new(
 	DataService: DataSource,
 	clock: (() -> number)?,
-	checkAccess: ((Player, Types.PlayerDoc, string) -> string?)?
+	checkAccess: ((Player, Types.PlayerDoc, string) -> string?)?,
+	isAvailable: ((string, string?) -> boolean)?
 ): ShrineWorkers
 	assert(
 		type(DataService) == "table"
@@ -107,6 +109,7 @@ function ShrineWorkers.new(
 	local now = clock or function(): number
 		return workspace:GetServerTimeNow()
 	end
+	local available = isAvailable or MythlingAvailability.IsAvailable
 	local api = {}
 
 	local function run(player: Player, rawRequest: unknown, action: Action): Types.TransactionResult
@@ -143,6 +146,16 @@ function ShrineWorkers.new(
 				timestamp,
 				function(state, time, metadata, production, progression)
 					if action == "Assign" then
+						local worker = state.workers[request.workerId]
+						if
+							worker
+							and not available(
+								worker.formId,
+								draft.mythlings[request.workerId].variantId
+							)
+						then
+							return nil, "MythlingUnavailable"
+						end
 						return ShrineAssignments.Assign(state, time, {
 							workerId = request.workerId,
 							shrineInstanceId = request.shrineInstanceId,

@@ -64,6 +64,19 @@ function Details.Image(entry: Types.MythlingEntry): string?
 	return Details.Portrait(entry.typeId, entry.variantId)
 end
 
+-- Catalogue links can exist before the server has released the next form.
+function Details.Evolution(
+	entry: Types.MythlingEntry,
+	available: { [string]: boolean }?
+): Types.MythlingEvolutionDefinition?
+	if entry.legacyPrototype or not available or available[entry.typeId] ~= true then
+		return nil
+	end
+	local form = Forms[entry.typeId]
+	local link = form and form.evolution
+	return if link and available[link.targetFormId] == true then link else nil
+end
+
 function Details.Rate(id: string, level: number): string
 	local form = Forms[id]
 	local multiplier = 1
@@ -153,7 +166,12 @@ function Details.Create(parent: GuiObject)
 		end
 	end
 
-	local function show(instanceId: string, entry: Types.MythlingEntry, slot: number?)
+	local function show(
+		instanceId: string,
+		entry: Types.MythlingEntry,
+		slot: number?,
+		available: { [string]: boolean }?
+	)
 		local id = entry.typeId
 		local form, metadata = Forms[id], Art[id]
 		local affinity = if form then form.element else nil
@@ -171,7 +189,7 @@ function Details.Create(parent: GuiObject)
 				and not capped
 			then `Level {current + 1} yield  ·  {Details.Rate(id, current + 1)}`
 			else nil
-		local evolution = if form and not entry.legacyPrototype then form.evolution else nil
+		local evolution = Details.Evolution(entry, available)
 		local description = if metadata then metadata.description else Details.Name(id)
 		if evolution then
 			description = `Evolves at level {evolution.requiredLevel}.\n{description}`

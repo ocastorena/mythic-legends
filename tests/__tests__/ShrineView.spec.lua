@@ -87,7 +87,7 @@ local function shrine(id: string, shrineId: string, slot: number): Types.ShrineR
 	}
 end
 
-local function fixture()
+local function fixture(isAvailable: ((string, string?) -> boolean)?)
 	local data = copy(PlayerDataTemplate)
 	local state = { loaded = true, reads = 0, ids = 0, protectedCalls = 0 }
 	assert(ProfileSchema.Prepare(data, function()
@@ -119,7 +119,9 @@ local function fixture()
 		player = player,
 		selected = selected,
 		state = state,
-		api = ShrineView.new(source),
+		api = ShrineView.new(source, nil, isAvailable or function()
+			return true
+		end),
 	}
 end
 
@@ -141,6 +143,31 @@ local function exactKeys(value: unknown, expected: { string })
 end
 
 describe("ShrineView", function()
+	it("omits unavailable candidates and keeps only the assigned ID needed for removal", function()
+		local f = fixture(function(formId, variantId)
+			return formId == "mythling_0001" and variantId == "regular"
+		end)
+		f.data.mythlings = {
+			assigned = worker("mythling_0002", 6),
+			hidden = worker("mythling_0003"),
+			retired = worker("mythling_0001"),
+			active = worker("mythling_0001"),
+		}
+		f.data.mythlings.active.variantId = "regular"
+		f.data.mythlings.hidden.variantId = "regular"
+		f.data.mythlings.assigned.variantId = "regular"
+		f.selected.workerIdsBySlot = { ["1"] = "assigned" }
+		local before = copy(f.data)
+		local view = get(f.api, f.player)
+		expect(view.slots).toEqual({ { slotId = 1, unavailableWorkerId = "assigned" } })
+		expect(#view.availableWorkers).toBe(1)
+		expect(view.availableWorkers[1].workerId).toBe("active")
+		expect(view.isProducing).toBe(true)
+		expect(view.yieldPerHour).toBeCloseTo(18 * 1.05, 8)
+		expect(view.dismantleCode).toBe("ShrineOccupied")
+		expect(f.data).toEqual(before)
+	end)
+
 	it(
 		"projects all six definitions and three levels with configured level-scaled worker Yield",
 		function()

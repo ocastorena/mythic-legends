@@ -100,8 +100,11 @@ or retiming. See [ClaimEscort.lua](../src/ServerScriptService/Services/MythlingS
   See the [Plipole setup](../README.md#plipole-studio-template). Local template edits can be lost
   on package replacement.
 - Bind the model, thumbnail and asset IDs in [Mythlings.lua](../src/ReplicatedStorage/Shared/Configurations/Mythlings.lua).
-  Preserve existing saves, form IDs, capture rules and production paths. Keep unfinished forms
-  out of [MythlingSpawns.lua](../src/ReplicatedStorage/Shared/Configurations/MythlingSpawns.lua).
+  Preserve existing saves, form IDs, capture rules and production paths. Set `launchEnabled`
+  only after verifying the exact form, including the texture IDs, thumbnail, all three animations
+  and Shrine placement in Studio. This also releases any eligible evolution into that form.
+  Wild spawning requires a separate entry in
+  [MythlingSpawns.lua](../src/ReplicatedStorage/Shared/Configurations/MythlingSpawns.lua).
   Change roster membership only when requested. Keep the launch catalogue independent.
 - Inspect the actual textured mesh and animations in Studio. Check ground contact, loop seams,
   event counts, track cleanup, thumbnail loading and stand placement. For Arena integration,

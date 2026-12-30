@@ -326,7 +326,7 @@ its name.
 
 The four prototype stands are retired. Keep saved `base.stands`, Mythling `standId` links,
 `legacyPrototype` flags, and earned output intact. The private state projection omits the stand
-ledgers and retains `standId` on linked Mythlings. Inventory labels those assignments **Retired**.
+ledgers and hides prototype copies. Inventory labels stand links on visible copies **Retired**.
 Players cannot place workers on retired stands, collect from them, or earn additional stand output.
 Converting assignments or balances to the Shrine system requires a separate migration.
 
@@ -1317,20 +1317,13 @@ same target in quiet and full servers; player count does not scale availability.
 ClaimService, not a client-selectable acquisition or retryable purchase command. The existing
 Inventory session must still refer to the player's loaded owned-Mythling collection. Private
 `InventoryService.CaptureGrant` validates the closed selection payload and resolves the form from
-the canonical launch catalogue or the retained known prototype definitions; arbitrary unknown
-form IDs are rejected. The server creates the owned-instance ID and acquisition timestamp rather
-than accepting either from the selection payload.
+the canonical launch catalogue. The server creates the owned-instance ID and acquisition timestamp.
 
-The private selection is `{ typeId, variantId, legacyPrototype? }`, with nonempty IDs of at most
-128 bytes, an optional boolean provenance flag, and no extra fields or metatable. This is trusted
-server input, never a client-selected acquisition mode. Without `legacyPrototype = true`, canonical
-forms take precedence and accept only `variantId = "regular"`, the existing save schema's ordinary
-sentinel; it creates no cosmetic option or prototype model mapping. Explicit prototype provenance
-requires an actual configured prototype form and variant. The live Inventory wrapper forwards
-only `typeId` and `variantId`. New captures of Sparcub, Plipole, Spriglet, Fiffi, Glimpup and
-Mewisp use their permanent launch definitions and qualify for matching Shrine work.
-Other known, non-overlapping prototype IDs retain their compatibility path. Private
-`CaptureGrant.new(dataSource, clock?, createId?).Grant(player, params)` returns the normal transaction
+The private selection is `{ typeId, variantId }`, with nonempty IDs of at most 128 bytes and
+no extra fields or metatable. Accept only `variantId = "regular"` and recheck
+[Mythling availability](#mythling-availability) inside the transaction. Reject retired IDs,
+unreleased forms and legacy provenance. New captures qualify for matching Shrine work. Private
+`CaptureGrant.new(dataSource, clock?, createId?, isAvailable?).Grant(player, params)` returns the normal transaction
 result with `values.instanceId` on success; the public wrapper retains its `string?` result.
 
 Use one `DataService.Update` with operation `CaptureMythling` to recheck the current derived Mythling
@@ -1346,7 +1339,7 @@ IDs/records and form IDs. Optional Mythling capacity-upgrade state must be a val
 purchase count, never coerced from malformed data. Sample `workspace:GetServerTimeNow()` only inside
 the transaction after these state, definition, and capacity checks; the default identity generator
 then supplies a `myth_`-prefixed GUID. Reject nonfinite/negative time or a malformed/colliding generated
-ID. Tests may inject those two dependencies; throwing/yielding callbacks retain the transaction
+ID. Tests may inject the clock, ID generator and availability check. Throwing or yielding callbacks retain the transaction
 engine's rollback guarantees.
 Adding a new unassigned worker changes no prior production input and grants no earlier work/XP.
 
@@ -1717,8 +1710,10 @@ maximum Shrine levels, element and Material ID, whole `stored` output and config
 in Inventory, including at maximum level. They exclude output still in the Shrine.
 `slots` lists only unlocked numeric slot IDs in order, with optional worker summaries containing
 owned ID, form ID, XP level, confirmed XP, and derived Yield. `availableWorkers` is sorted by owned
-ID and contains matching-element canonical workers not assigned anywhere; choosing one still requires
-an empty unlocked slot. Opaque retained prototypes are excluded without being deleted or converted.
+ID and contains released, matching-element canonical workers not assigned anywhere. Choosing one
+still requires an empty unlocked slot. An unavailable assigned form exposes only its opaque
+`unavailableWorkerId` for exact removal. Keep its production in aggregate estimates and omit
+its model. Retained prototypes are excluded without being deleted or converted.
 No internal form stage, inactive Luck/Trait data, pending XP, raw work accumulator, clock cursor,
 receipt, or arbitrary saved field is exposed.
 
@@ -1915,13 +1910,15 @@ operation as `Inventory.EvolveMythling` and derives a length-delimited signature
 identity, expected current form, and expected target. These expected IDs detect stale selections;
 callers cannot supply eligibility, progression, metadata, accounting, or time.
 
-Private `InventoryService/MythlingEvolutionCommand.new(DataService, clock?)` implements `Evolve`
+Private `InventoryService/MythlingEvolutionCommand.new(DataService, clock?, isAvailable?)` implements `Evolve`
 using `DataService.GetLoadedData` and `Transact`. Read the clock exactly once inside the transaction
 callback, then call `Shared.ShrineAccounting.ChangeWorkerFormToDraft` with the selected worker and
 target and the private `MythlingEvolution.Evolve` reducer. The default clock is
 `workspace:GetServerTimeNow()`; tests may inject it. Extend the shared accounting metadata with the
-canonical `MythlingForms` evolution links, keeping each configured target and required level. Do
-not call standalone settlement or mutate the form in a second transaction.
+canonical `MythlingForms` evolution links, keeping each configured target and required level.
+Before applying the reducer, reject an unavailable current form with `MythlingUnavailable`
+or an unreleased immediate target with `EvolutionUnavailable`. A replay returns the original
+receipt. Do not call standalone settlement or mutate the form in a second transaction.
 
 The reducer validates the chain and expected forms, then settles the whole profile under the old
 form before checking the resulting level against the configured requirement. Due XP may make the
@@ -3279,6 +3276,26 @@ validation, and activation boundaries, not live roster activation, map arrival, 
 refill performance, or durable capture delivery. Approved model/radius bindings and those live
 checks remain release requirements. No GUI or authored asset is changed by this policy integration.
 
+### Mythling availability
+
+`ServerScriptService.Shared.MythlingAvailability` resolves the exact regular template for each
+canonical form. It requires `launchEnabled = true` in `Configurations.Mythlings`, a name and
+description, matching rarity, portrait and asset references, and a cloneable Studio rig with
+the configured mesh, a root bone, regular surface, AnimationController and matching Idle,
+Walking and Happy clips. Verify texture IDs and playback in Studio before activation.
+Game scripts cannot inspect the texture properties directly.
+
+Inventory receives `availableMythlingForms`, a server-derived map of released IDs, including
+unowned targets. A release applies to a single form. Evolution requires the source and its
+direct target. Arena selection additionally requires roster membership in
+`MythlingSpawns.prototypeFormIds`. Filter unavailable bindings before selection, omit empty
+rarity groups and keep capture closed if no forms remain. Recheck the template at spawn.
+
+Apply the same rule to capture grants, Studio samples, sales, new Shrine assignments and
+worker displays. Hide unavailable copies and their assignment locations from Inventory.
+Preserve their saved ownership, capacity usage, assignments and earnings. The accounting
+ledger always resolves the full catalogue. No availability flags are saved.
+
 ### Launch Mythling form catalogue
 
 `Shared.Configurations.MythlingForms` is the read-only business catalogue for the 18 launch forms,
@@ -3943,7 +3960,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | Material sales and discard | `InventoryService.SellMaterial`/`DiscardMaterial` and their matching admitted Inventory endpoints delegate to private [MaterialDisposalCommand](../src/ServerScriptService/Services/InventoryService/MaterialDisposalCommand.lua). One revision-bound `DataService.Transact` validates the exact owned quantity and configured sale quote, removes only the selected owned amount, and grants sale Gold or zero for discard. Receipts prevent repeated removal/payment, and [GoldCreditUtil](../src/ServerScriptService/Shared/GoldCreditUtil.lua) protects recorded cancellation headroom. | Add player-facing confirmation and verify connected-player dispatch and durable retention separately. Only enabled normal Materials are eligible; valid over-capacity inventories can recover space. The command never consumes reservations or uncollected output; shared preparation may resolve due jobs atomically before it. |
 | Inventory capacity | Server-shared [InventoryCapacity](../src/ServerScriptService/Shared/InventoryCapacity.lua) derives category limits, per-type 100-unit stacks, and active job reservations. `InventoryService.UpgradeCapacity` and its admitted Inventory endpoint delegate to [CapacityUpgradePurchase](../src/ServerScriptService/Services/InventoryService/CapacityUpgradePurchase.lua), atomically purchasing the selected category's next +12 slots with Gold and the fixed six-Material mix. [UpgradePaymentUtil](../src/ServerScriptService/Shared/UpgradePaymentUtil.lua) checks Inventory upgrade payments, including ingredient capacity before the grant and preserved refunds. | Add player-facing integration and validate connected-player dispatch/durable retention. Crafting consumes the same reservation accounting; capacity purchases themselves do not grant output or spend a reservation. No GUI, schema migration, Shop allowance use, or refresh reset is added. |
 | Mythling form catalogue | [MythlingForms](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua) defines 18 permanent neutral IDs, six complete launch chains, and explicit Yield, sale, capture, rarity, and evolution metadata. [MythlingCatalogUtil](../src/ServerScriptService/Shared/MythlingCatalogUtil.lua) validates the business catalogue; spawn initialization also compiles its configured 75/20/5 selection pool and validates every form's capture/lifetime policy. Canonical grants, Shrine commands, evolution, and sales consume these IDs. See [spawn selection and lifetime policy](#arena-spawn-selection-and-lifetime-policy). | Finalize creative names/concepts/assets and bind the live canonical pool separately. Validated asset-independent selection and lifetimes do not activate launch models or replace the active Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp templates. No model/radius substitution or menu is supplied; ownership changes remain transactional. |
-| Capture grants | Server-only `InventoryService.SaveWonMythling` retains its loaded Inventory-session gate and delegates to private [CaptureGrant](../src/ServerScriptService/Services/InventoryService/CaptureGrant.lua). It validates supported selection, generated identity/time, and capacity before granting the exact canonical form at level 1, XP 0, and pending XP 0 through `DataService.Update`. No Luck/Trait roll or static metadata is copied into the new record; configured prototype captures remain supported temporarily. | ClaimService supplies contest-level award uniqueness; the grant is not a retryable client endpoint. Canonical model bindings and live spawn selection remain separate work; Salennu identity compatibility is documented above. Validate connected-player capture and durable saves; injected/serialized tests and asynchronous save requests do not establish them. No GUI, remote, or schema migration is added. |
+| Capture grants | Server-only `InventoryService.SaveWonMythling` retains its loaded Inventory-session gate and delegates to private [CaptureGrant](../src/ServerScriptService/Services/InventoryService/CaptureGrant.lua). It validates supported selection, generated identity/time, and capacity before granting the exact canonical form at level 1, XP 0, and pending XP 0 through `DataService.Update`. Only [released forms](#mythling-availability) qualify. Preserve existing prototype copies without issuing new ones. | ClaimService supplies contest-level award uniqueness; the grant is not a retryable client endpoint. Canonical model bindings and live spawn selection remain separate work; Salennu identity compatibility is documented above. Validate connected-player capture and durable saves; injected/serialized tests and asynchronous save requests do not establish them. No GUI, remote, or schema migration is added. |
 | Mythling production | [ProductionLedger](../src/ServerScriptService/Shared/ProductionLedger.lua) supports legacy save migration. Canonical [ProfileProduction](../src/ServerScriptService/Services/ProductionService/ProfileProduction.lua) settles Ready/Checkpoint/Release through shared [ShrineAccounting](../src/ServerScriptService/Shared/ShrineAccounting.lua), with [ProfileCheckpoints](../src/ServerScriptService/Services/ProductionService/ProfileCheckpoints.lua) initially scheduling loaded-profile checkpoints every 30 seconds. Server-only `SettleShrines` and atomic assignment/collection/upgrade/dismantling/evolution/sale commands use the same accounting engine in their own transactions. | Integrate remaining features and player-facing views separately. Keep settlement and input changes in one draft. Preserve archived stand records and inactive Luck/Traits. The private clock and pending XP stay out of projection. Mock/serialized tests and asynchronous save requests do not establish live durable persistence; validate join/leave/shutdown and reconnect behavior in play. |
 | Shrine management view | `BaseService.GetShrine` and its admitted Base endpoint use [ShrineView](../src/ServerScriptService/Services/BaseService/ShrineView.lua) and the shared read-only accounting snapshot to return detached worker slots/candidates, committed storage/progress and nominal production estimates, collection room, upgrade quotes, and dismantle eligibility. World access follows revision/request validation and precedes projection; the read never settles or saves. | The [Shrine menu](#shrine-menu) reads this view on open and refreshes it after actions and production checkpoints. Real actions settle and revalidate after the preview. Private work and XP ledgers stay on the server. |
 | Shrine assignment | `BaseService.AssignShrineWorker`/`RemoveShrineWorker` and their admitted Base endpoints delegate to private [ShrineWorkers](../src/ServerScriptService/Services/BaseService/ShrineWorkers.lua). It uses [ShrineAssignments](../src/ServerScriptService/Services/BaseService/ShrineAssignments.lua) and the shared adapter to check fresh world access, settle, and mutate canonical state in one revision-bound transaction. Explicit unassignment, empty matching slots, stable slot identities, expected-worker checks, and duplicate-safe receipts are enforced. | The Shrine map targets an exact slot and owned copy for assignment and removal. Preserve legacy stand ownership and prevent double production. |

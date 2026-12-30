@@ -8,6 +8,8 @@ local Potions = require(Shared.Configurations.StudioPotions)
 local Recipes = require(Shared.Configurations.EquipmentRecipes)
 local EquipmentReadiness = require(Shared.EquipmentReadiness)
 local Materials = require(Shared.Configurations.Materials)
+local MythlingAvailability =
+	require(game:GetService("ServerScriptService").Shared.MythlingAvailability)
 
 local StudioSamples = {}
 
@@ -33,6 +35,9 @@ function StudioSamples.Add(data: Types.PlayerDoc, now: number)
 		end
 	end
 	for index, sample in Samples.mythlings do
+		if not MythlingAvailability.IsAvailable(sample.typeId, "regular") then
+			continue
+		end
 		data.mythlings[`studio_{sample.typeId}`] = {
 			typeId = sample.typeId,
 			variantId = "regular",

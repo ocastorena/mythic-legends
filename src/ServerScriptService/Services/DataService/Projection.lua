@@ -6,6 +6,10 @@ local EquipmentReadiness = require(game:GetService("ReplicatedStorage").Shared.E
 local Materials = require(game:GetService("ReplicatedStorage").Shared.Configurations.Materials)
 local BaseState = require(game:GetService("ServerScriptService").Shared.BaseState)
 local InventoryCapacity = require(game:GetService("ServerScriptService").Shared.InventoryCapacity)
+local MythlingAvailability =
+	require(game:GetService("ServerScriptService").Shared.MythlingAvailability)
+local MythlingForms =
+	require(game:GetService("ReplicatedStorage").Shared.Configurations.MythlingForms)
 local Projection = {}
 
 local function clone(value: any): any
@@ -21,7 +25,8 @@ end
 
 function Projection.Build(
 	data: Types.PlayerDoc,
-	isEquipmentAvailable: ((string, string?) -> boolean)?
+	isEquipmentAvailable: ((string, string?) -> boolean)?,
+	isMythlingAvailable: ((string, string?) -> boolean)?
 ): { [string]: any }
 	-- At the slot limit, matching stacks may still have space. Expose only usable
 	-- quantities, never private job records or the ingredients reserved for refunds.
@@ -35,8 +40,24 @@ function Projection.Build(
 		end
 		materialUsage.roomById = room
 	end
+	-- Include unowned targets so Inventory can offer a released next form. Never replicate
+	-- the private templates or derive release from XP, wild spawn odds or a saved copy.
+	local isAvailable = isMythlingAvailable or MythlingAvailability.IsAvailable
+	local availableMythlingForms: { [string]: boolean } = {}
+	for formId in MythlingForms do
+		if isAvailable(formId, "regular") then
+			availableMythlingForms[formId] = true
+		end
+	end
 	local mythlings = {}
 	for id, entry in data.mythlings do
+		if
+			entry.legacyPrototype
+			or entry.variantId ~= "regular"
+			or not availableMythlingForms[entry.typeId]
+		then
+			continue
+		end
 		local visible = table.clone(entry)
 		visible.pendingXp = nil
 		mythlings[id] = visible
@@ -83,6 +104,7 @@ function Projection.Build(
 			shieldInstanceId = visible(loadout.shieldInstanceId),
 		},
 		mythlings = mythlings,
+		availableMythlingForms = availableMythlingForms,
 		mythlingShrineSlots = mythlingShrineSlots,
 		base = {
 			status = BaseState.GetStatus(data.base),

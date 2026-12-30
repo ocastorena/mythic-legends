@@ -10,6 +10,7 @@ local Progression = require(ReplicatedStorage.Shared.Configurations.MythlingProg
 local ShrineAccounting = require(ServerScriptService.Shared.ShrineAccounting)
 local ShrineAccrual = require(ServerScriptService.Shared.ShrineAccrual)
 local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
+local MythlingAvailability = require(ServerScriptService.Shared.MythlingAvailability)
 local MythlingProgressionUtil = require(ServerScriptService.Shared.MythlingProgressionUtil)
 local ShrineUpgradePurchase = require(script.Parent.ShrineUpgradePurchase)
 
@@ -53,7 +54,11 @@ local function parseRequest(raw: unknown): string?
 	return if type(id) == "string" and #id > 0 and #id <= 128 then id else nil
 end
 
-local function project(data: Types.PlayerDoc, id: string): (Types.ShrineView?, string?)
+local function project(
+	data: Types.PlayerDoc,
+	id: string,
+	isAvailable: (string, string?) -> boolean
+): (Types.ShrineView?, string?)
 	local snapshot, problem = ShrineAccounting.ReadSnapshot(data)
 	if not snapshot then
 		return nil, problem
@@ -86,8 +91,11 @@ local function project(data: Types.PlayerDoc, id: string): (Types.ShrineView?, s
 			assigned[workerId] = true
 		end
 	end
-	local function workerView(workerId: string): Types.ShrineWorkerView
+	local function workerView(workerId: string): Types.ShrineWorkerView?
 		local worker = state.workers[workerId]
+		if not isAvailable(worker.formId, data.mythlings[workerId].variantId) then
+			return nil
+		end
 		return {
 			workerId = workerId,
 			formId = worker.formId,
@@ -104,7 +112,12 @@ local function project(data: Types.PlayerDoc, id: string): (Types.ShrineView?, s
 	for slotId = 1, level.workerSlots do
 		local workerId = shrine.workerIdsBySlot[tostring(slotId)]
 		local worker = if workerId then workerView(workerId) else nil
-		table.insert(slots, { slotId = slotId, worker = worker })
+		-- Keep the opaque ID for exact unassignment without exposing an unfinished form.
+		table.insert(slots, {
+			slotId = slotId,
+			worker = worker,
+			unavailableWorkerId = if worker then nil else workerId,
+		})
 	end
 	local available: { Types.ShrineWorkerView } = {}
 	for workerId, worker in state.workers do
@@ -112,7 +125,10 @@ local function project(data: Types.PlayerDoc, id: string): (Types.ShrineView?, s
 			not assigned[workerId]
 			and metadata.forms[worker.formId].element == definition.element
 		then
-			table.insert(available, workerView(workerId))
+			local candidate = workerView(workerId)
+			if candidate then
+				table.insert(available, candidate)
+			end
 		end
 	end
 	table.sort(available, function(left: Types.ShrineWorkerView, right: Types.ShrineWorkerView)
@@ -163,7 +179,8 @@ end
 
 function ShrineView.new(
 	DataService: DataSource,
-	checkAccess: ((Player, Types.PlayerDoc, string) -> string?)?
+	checkAccess: ((Player, Types.PlayerDoc, string) -> string?)?,
+	isAvailable: ((string, string?) -> boolean)?
 ): ShrineView
 	assert(
 		type(DataService) == "table" and type(DataService.GetLoadedData) == "function",
@@ -187,7 +204,7 @@ function ShrineView.new(
 		if accessProblem then
 			return { ok = false, code = accessProblem, revision = revision }
 		end
-		local view, problem = project(data, id)
+		local view, problem = project(data, id, isAvailable or MythlingAvailability.IsAvailable)
 		if not view then
 			return { ok = false, code = problem, revision = revision }
 		end

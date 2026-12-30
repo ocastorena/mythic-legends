@@ -108,6 +108,37 @@ end)
 
 describe("Projection.Build", function()
 	it(
+		"publishes released targets independently of saved copies and hides unavailable workers",
+		function()
+			local data = freshData()
+			data.mythlings.current = {
+				typeId = "mythling_0001",
+				variantId = "regular",
+				claimedAt = 10,
+				level = 6,
+				xp = 150,
+			}
+			data.mythlings.old = table.clone(data.mythlings.current)
+			data.mythlings.old.legacyPrototype = true
+			data.mythlings.unreleased = table.clone(data.mythlings.current)
+			data.mythlings.unreleased.typeId = "mythling_0003"
+			data.mythlings.other = table.clone(data.mythlings.current)
+			data.mythlings.other.variantId = "retired"
+			local saved = snapshot(data)
+			local view = Projection.Build(data, nil, function(id, variant)
+				return variant == "regular" and (id == "mythling_0001" or id == "mythling_0002")
+			end)
+			expect(view.availableMythlingForms).toEqual({
+				mythling_0001 = true,
+				mythling_0002 = true,
+			})
+			expect(view.mythlings).toEqual({ current = data.mythlings.current })
+			expect(view.inventoryCapacity.mythlings.used).toBe(4)
+			expect(data).toEqual(saved)
+		end
+	)
+
+	it(
 		"hides unavailable equipment and its selection while retaining ownership and capacity",
 		function()
 			local data = freshData()

@@ -8,6 +8,7 @@ local ServerTypes = require(ServerScriptService.Shared.Types)
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local MythlingForms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
+local MythlingAvailability = require(ServerScriptService.Shared.MythlingAvailability)
 local ShrineAccounting = require(ServerScriptService.Shared.ShrineAccounting)
 local ShrineAccrual = require(ServerScriptService.Shared.ShrineAccrual)
 local MythlingEvolution = require(script.Parent.MythlingEvolution)
@@ -107,7 +108,8 @@ end
 
 function MythlingEvolutionCommand.new(
 	DataService: DataSource,
-	clock: (() -> number)?
+	clock: (() -> number)?,
+	isAvailable: ((string, string?) -> boolean)?
 ): MythlingEvolutionCommand
 	assert(
 		type(DataService) == "table"
@@ -118,6 +120,7 @@ function MythlingEvolutionCommand.new(
 	local now = clock or function(): number
 		return workspace:GetServerTimeNow()
 	end
+	local available = isAvailable or MythlingAvailability.IsAvailable
 	local api = {}
 
 	function api.Evolve(
@@ -148,6 +151,15 @@ function MythlingEvolutionCommand.new(
 				request.workerId,
 				request.expectedTargetFormId,
 				function(state, time, metadata, production, progression)
+					-- Accounting verified canonical ownership. Only the immediate link must be live.
+					local owned = draft.mythlings[request.workerId]
+					if not available(owned.typeId, owned.variantId) then
+						return nil, "MythlingUnavailable"
+					end
+					local link = MythlingForms[owned.typeId].evolution
+					if link and not available(link.targetFormId, owned.variantId) then
+						return nil, "EvolutionUnavailable"
+					end
 					local definitions = evolutionMetadata(metadata)
 					if not definitions then
 						return nil, "InvalidEvolutionDefinition"

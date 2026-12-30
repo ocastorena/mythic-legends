@@ -23,6 +23,11 @@ local describe = JestGlobals.describe
 local expect = JestGlobals.expect
 local it = JestGlobals.it
 
+-- The isolated place has no authored templates. Supply the active Arena roster as a fixture.
+local function available(formId: string, variantId: string?): boolean
+	return table.find(MythlingSpawns.prototypeFormIds, formId) ~= nil and variantId == "regular"
+end
+
 local function fixture(count: number, upgradeLevel: number?)
 	-- The module uses Player only as a UserId token for these injected callbacks.
 	local player = (table.freeze({ UserId = 6142 }) :: unknown) :: Player
@@ -104,7 +109,7 @@ local function fixture(count: number, upgradeLevel: number?)
 	-- Init reads only DataService; no live service, profile, or remote is involved.
 	local context = ({ Services = { DataService = dataService } } :: unknown) :: ServerTypes.Context
 	local sessions: ServerTypes.InventorySessions = { [player.UserId] = { mythlings = owned } }
-	Mythlings.Init(context, sessions)
+	Mythlings.Init(context, sessions, available)
 	return state, dataService
 end
 
@@ -155,14 +160,14 @@ describe("Mythling capture inventory", function()
 			expect(f.data.mythlings[id].legacyPrototype).toBeNil()
 		end
 		local sparcub = caught.mythling_0001
-		local reader = ShrineView.new(dataService)
+		local reader = ShrineView.new(dataService, nil, available)
 		local preview = reader.Get(f.player, { shrineInstanceId = "hearth" })
 		local view = assert(preview.view, "[MythlingCapture.spec] Expected Shrine view")
 		expect(#view.availableWorkers).toBe(1)
 		expect(view.availableWorkers[1].workerId).toBe(sparcub)
 		local workers = ShrineWorkers.new(dataService, function()
 			return 100
-		end)
+		end, nil, available)
 		local assigned = workers.Assign(f.player, {
 			requestId = `{preview.revision}:assign`,
 			expectedRevision = preview.revision,
@@ -197,7 +202,7 @@ describe("Mythling capture inventory", function()
 			expect(prepared).toBe(true)
 			Mythlings.LoadPlayer(f.player)
 			expect(Mythlings.GetCapacity(f.player)).toEqual({ used = 2, limit = 24 })
-			local visible = Projection.Build(f.data).mythlings
+			local visible = Projection.Build(f.data, nil, available).mythlings
 			expect(visible[first].level).toBe(6)
 			expect(visible[first].xp).toBe(75)
 			expect(visible[second].level).toBe(1)
@@ -272,7 +277,7 @@ describe("Mythling capture inventory", function()
 		-- Old saves retain opaque Luck/Trait fields outside the new-grant record shape.
 		f.data.mythlings.legacy = (legacy :: unknown) :: Types.MythlingEntry
 		local before = snapshot(f.data.mythlings)
-		for _, typeId in { "mythling_0001", "mythling_0002", "mythling_0003" } do
+		for _, typeId in { "mythling_0001", "mythling_0004", "mythling_0007" } do
 			local id = Mythlings.SaveWon(f.player, { typeId = typeId, variantId = "regular" })
 			assert(id, "[MythlingCapture.spec] Expected a successful grant")
 			local granted = f.data.mythlings[id]
@@ -292,6 +297,18 @@ describe("Mythling capture inventory", function()
 		expect(f.data.mythlings.legacy.xp).toBeNil()
 		expect(f.dirtyCalls).toBe(3)
 		expect(f.saveCalls).toBe(3)
+	end)
+
+	it("does not grant or request a save for unavailable or archived captures", function()
+		local f = fixture(1)
+		local before = snapshot(f.data.mythlings)
+		for _, typeId in { "mythling_0002", "mythling_0003", "axolotl", "satyr" } do
+			expect(Mythlings.SaveWon(f.player, { typeId = typeId, variantId = "regular" })).toBeNil()
+		end
+		local archived = { typeId = "mythling_0001", variantId = "regular", legacyPrototype = true }
+		expect(Mythlings.SaveWon(f.player, archived)).toBeNil()
+		expect(f.data.mythlings).toEqual(before)
+		expect(f.saveCalls).toBe(0)
 	end)
 
 	it("rejects a missing loaded profile without changing the retained session", function()

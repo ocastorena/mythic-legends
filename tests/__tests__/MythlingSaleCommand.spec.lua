@@ -35,7 +35,7 @@ end
 local function worker(formId: string): Types.MythlingEntry
 	return {
 		typeId = formId,
-		variantId = "retained_variant",
+		variantId = "regular",
 		claimedAt = 25,
 		level = 6,
 		xp = 0,
@@ -103,6 +103,7 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 		now = 0,
 		active = true,
 		available = true,
+		disabledForm = nil :: string?,
 		loseSessionAfterCallback = false,
 		inCallback = false,
 		clockCalls = 0,
@@ -141,6 +142,8 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 		state.clockCalls += 1
 		assert(state.inCallback, "[MythlingSaleCommand.spec] Clock must be inside transaction")
 		return if clockOverride then clockOverride() else state.now
+	end, function(formId, variantId)
+		return formId ~= state.disabledForm and variantId == "regular"
 	end)
 	return {
 		first = first,
@@ -153,7 +156,30 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 end
 
 describe("MythlingSaleCommand", function()
-	it("sells all 18 launch forms for their configured 25, 100, or 300 Gold", function()
+	it("preserves unavailable copies, Gold and work even for an exact sale quote", function()
+		for _, mode in { "form", "variant", "prototype" } do
+			local f = fixture()
+			local data = f.profiles[f.first]
+			if mode == "form" then
+				f.state.disabledForm = "mythling_0001"
+			elseif mode == "variant" then
+				data.mythlings.worker.variantId = "retired"
+			else
+				data.mythlings.worker.legacyPrototype = true
+			end
+			f.state.now = 60
+			local before = gameplay(data)
+			local request = sell(0, "hidden")
+			expect(f.api.Sell(f.first, request).code).toBe(
+				if mode == "prototype" then "WorkerNotOwned" else "MythlingUnavailable"
+			)
+			f.state.disabledForm = nil
+			expect(f.api.Sell(f.first, request).replayed).toBe(true)
+			expect(gameplay(data)).toEqual(before)
+		end
+	end)
+
+	it("sells all 18 launch forms when ready for their configured 25, 100, or 300 Gold", function()
 		for elementIndex = 1, 6 do
 			for stage, gold in { 25, 100, 300 } do
 				local f = fixture()
@@ -297,6 +323,8 @@ describe("MythlingSaleCommand", function()
 			local f = fixture()
 			local evolution = MythlingEvolutionCommand.new(f.dataSource, function()
 				return 0
+			end, function(_, variantId)
+				return variantId == "regular"
 			end)
 			expect(evolution.Evolve(f.first, {
 				requestId = "0:evolve",

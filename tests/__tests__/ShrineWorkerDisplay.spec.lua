@@ -10,8 +10,27 @@ local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
 local Layouts = require(ReplicatedStorage.Shared.Configurations.ShrineWorkerPads)
+local Mythlings = require(ReplicatedStorage.Shared.Configurations.Mythlings)
 local PlayerDataTemplate = require(ServerStorage.Databases.PlayerDataTemplate)
+
+-- Use simple pad-placement models in the disposable place without authored meshes or clips.
+local availability = ServerScriptService.Shared.MythlingAvailability
+JestGlobals.jest.mock(availability, function()
+	return {
+		GetTemplate = function(formId: string, assets: Instance?, variantId: string?): Model?
+			local form = Mythlings[formId]
+			if not assets or not form or variantId ~= "regular" then
+				return nil
+			end
+			local template = assets:FindFirstChild(form.variants.regular.model)
+			return if template and template:IsA("Model") then template else nil
+		end,
+	}
+end)
 local Display = require(ServerScriptService.Services.BaseService.ShrineWorkerDisplay)
+JestGlobals.afterAll(function()
+	JestGlobals.jest.unmock(availability)
+end)
 
 local afterEach = JestGlobals.afterEach
 local expect = JestGlobals.expect
@@ -123,7 +142,7 @@ it("restores duplicate Fire Mythlings in their saved slots on a rotated Shrine",
 	expect(shrine:FindFirstChild("Worker3")).toBe(third)
 end)
 
-it("adds perches at upgrade time and maintains a worker through evolution and removal", function()
+it("adds perches on upgrade and clears the old rig for an unavailable evolved form", function()
 	local base, shrine, data, workers, assets = fixture("fire_shrine", "mythling_0001", 1)
 	model(assets, "Sparcub")
 	Display.Refresh(base, data, assets)
@@ -152,7 +171,9 @@ it("adds perches at upgrade time and maintains a worker through evolution and re
 
 	data.mythlings.second.typeId = "mythling_0002"
 	Display.Refresh(base, data, assets)
-	expect(shrine:FindFirstChild("Worker2")).toBeDefined()
+	expect(shrine:FindFirstChild("Worker2")).toBeNil()
+	expect(shrine:FindFirstChild("Worker1")).toBe(first)
+	expect(workers["2"]).toBe("second")
 	expect(data.mythlings.second.typeId).toBe("mythling_0002")
 	workers["2"] = nil
 	Display.Refresh(base, data, assets)
@@ -214,6 +235,14 @@ it("keeps a Water assignment while its model is unavailable and shows it when re
 	Display.Refresh(base, data, assets)
 	local clone = assert(shrine:FindFirstChild("Worker1"), "Missing Water worker")
 	expect(clone:FindFirstChild("Plipole_Skin")).toBeDefined()
-	shrine:Destroy()
+	data.mythlings.first.variantId = "retired"
+	Display.Refresh(base, data, assets)
+	expect(shrine:FindFirstChild("Worker1")).toBeNil()
+	expect(workers["1"]).toBe("first")
 	expect(clone.Parent).toBeNil()
+	data.mythlings.first.variantId = "regular"
+	Display.Refresh(base, data, assets)
+	local restored = assert(shrine:FindFirstChild("Worker1"))
+	shrine:Destroy()
+	expect(restored.Parent).toBeNil()
 end)

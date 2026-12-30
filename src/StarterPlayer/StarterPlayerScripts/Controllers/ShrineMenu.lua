@@ -201,11 +201,12 @@ function ShrineMenu.new(data: Types.LocalDataApi, requests: Transport?): Types.S
 		if not slot or slot.slotId ~= slotId then
 			return false
 		end
+		local occupant = if slot.worker then slot.worker.workerId else slot.unavailableWorkerId
 		if action == "Assign" then
-			if slot.worker or not available(view, workerId) then
+			if occupant or not available(view, workerId) then
 				return false
 			end
-		elseif not slot.worker or slot.worker.workerId ~= workerId then
+		elseif occupant ~= workerId then
 			return false
 		end
 		return submit(session, action, function(id, expected)

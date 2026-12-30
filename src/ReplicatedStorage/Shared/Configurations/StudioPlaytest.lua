@@ -9,7 +9,7 @@ return FreezeUtil.DeepFreeze({
 	materialQuantity = 75,
 	-- Show two full stacks and a partial stack while leaving room for collection.
 	materialOverrides = { fire_material = 235 } :: { [string]: number },
-	-- A mix of new, nearly ready, and evolution-ready workers with authored portraits.
+	-- Sample released workers at different XP levels, including both evolution thresholds.
 	mythlings = {
 		{ typeId = "mythling_0001", level = 6, xp = 0 },
 		{ typeId = "mythling_0004", level = 5, xp = 540 },

@@ -139,8 +139,9 @@ local function Shrine(
 			end
 		else
 			local slot = snapshot.slots[selection]
-			if slot.worker then
-				lock(session.Remove(slot.slotId, slot.worker.workerId))
+			local occupant = if slot.worker then slot.worker.workerId else slot.unavailableWorkerId
+			if occupant then
+				lock(session.Remove(slot.slotId, occupant))
 			else
 				panel.Card.Interactable = false
 				workers.Open(snapshot, slot.slotId)

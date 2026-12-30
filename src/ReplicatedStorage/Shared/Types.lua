@@ -110,8 +110,9 @@ export type MythlingFormDef = {
 	sale: MythlingSaleDefinition,
 }
 
--- Retained prototype metadata, keyed by existing saved typeId; not the launch form catalogue.
+-- Presentation bindings, including archived definitions retained for existing saves.
 export type MythlingDef = {
+	launchEnabled: boolean?,
 	displayName: string,
 	rarity: string,
 	sizeClass: string,
@@ -421,7 +422,11 @@ export type ShrineWorkerView = {
 	xp: number,
 	yieldPerHour: number,
 }
-export type ShrineSlotView = { slotId: number, worker: ShrineWorkerView? }
+export type ShrineSlotView = {
+	slotId: number,
+	worker: ShrineWorkerView?,
+	unavailableWorkerId: string?,
+}
 export type ShrineUpgradeOffer = {
 	expectedLevel: number,
 	level: number,

@@ -119,6 +119,7 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 		now = 0,
 		active = true,
 		available = true,
+		unavailableForm = nil :: string?,
 		loseSessionAfterCallback = false,
 		inCallback = false,
 		clockCalls = 0,
@@ -153,15 +154,46 @@ local function fixture(firstProfile: Types.PlayerDoc?, clockOverride: (() -> num
 			end)
 		end,
 	}
-	local api = ShrineWorkers.new(dataSource, function(): number
-		state.clockCalls += 1
-		assert(state.inCallback, "[ShrineWorkers.spec] Clock must be sampled inside transaction")
-		return if clockOverride then clockOverride() else state.now
-	end)
+	local api = ShrineWorkers.new(
+		dataSource,
+		function(): number
+			state.clockCalls += 1
+			assert(
+				state.inCallback,
+				"[ShrineWorkers.spec] Clock must be sampled inside transaction"
+			)
+			return if clockOverride then clockOverride() else state.now
+		end,
+		nil,
+		function(formId, variantId)
+			return formId ~= state.unavailableForm and variantId == "retained_variant"
+		end
+	)
 	return { first = first, second = second, profiles = profiles, state = state, api = api }
 end
 
 describe("ShrineWorkers", function()
+	it(
+		"keeps earned work when freeing a hidden assignment and rejects assigning it again",
+		function()
+			local f = fixture()
+			local data = f.profiles[f.first]
+			local request = assign(0, "first", "replacement")
+			local assigned = f.api.Assign(f.first, request)
+			expect(assigned.ok).toBe(true)
+			f.state.unavailableForm = "mythling_0003"
+			f.state.now = 5
+			expect(f.api.Assign(f.first, request).replayed).toBe(true)
+			expect(f.api.Remove(f.first, remove(1, "free", "replacement")).ok).toBe(true)
+			expect(data.mythlings.replacement.xp).toBe(5)
+			expect(savedShrines(data).first.progress).toBeCloseTo(32 * 5 / 3_600, 8)
+			local before = gameplay(data)
+			local blocked = f.api.Assign(f.first, assign(2, "again", "replacement"))
+			expect(blocked.code).toBe("MythlingUnavailable")
+			expect(gameplay(data)).toEqual(before)
+		end
+	)
+
 	it("assigns and removes matching workers for all six real launch elements", function()
 		for _, content in
 			{

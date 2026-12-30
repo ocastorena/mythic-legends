@@ -338,6 +338,8 @@ describe("sales preserve crafting Gold refunds", function()
 				local dataSource, player = source(data)
 				local api = MythlingSaleCommand.new(dataSource, function()
 					return 30
+				end, function(formId, variantId)
+					return formId == "mythling_0001" and variantId == "regular"
 				end)
 				local result = api.Sell(player, {
 					requestId = "0:refund-safe-mythling",

@@ -10,6 +10,8 @@
 
 **Fire Foundry v1.0 · Approved Option A with a separate glass chamber**
 
+**Earth Foundry v1.0 · Approved A + B design with living roots splitting a geode**
+
 **Sunwing v1.0 · Sanctuary interior, island layout and shared environment style**
 
 The player lives in a restored sky temple. From the Arena, the jade dome and changing
@@ -43,6 +45,10 @@ Sunwing view 06 still guides island placement.
 For the [Fire Foundry](#fire-foundry), use
 `fire-foundry-v1.0/references/01-fire-foundry.png`. This view replaces the open
 bowl, windowed boiler and tilting crucible studies.
+
+For the [Earth Foundry](#earth-foundry), use
+`earth-foundry-v1.0/references/01-earth-foundry.png`. This view replaces the four
+individual Earth Foundry studies.
 
 For other subjects, use `sunwing-v1.0/Sunwing-Environment-Art.pdf` and the following
 PNGs in `sunwing-v1.0/references/`. Where the old exterior appears, use those views
@@ -165,6 +171,14 @@ red roof and the small pressure tank on the right. A glowing pipe runs from the
 opaque boiler to a separate glass chamber above the collection chute. Keep the
 forming crystal visible through the glass and the Fire icon on the box below.
 Match the Water Foundry’s stone base and gold fittings across all levels.
+
+### Earth Foundry
+
+The roots of one windswept tree grip a geode and pull it apart over curved gold
+supports. Keep the glowing green seam and suspended stone fragments visible
+between the halves. Mineral energy flows through a funnel into the glass chamber
+below, where a crystal forms above the collection chute. Keep the twin-leaf
+Earth icon on the front of the box.
 
 ## Applying the style
 

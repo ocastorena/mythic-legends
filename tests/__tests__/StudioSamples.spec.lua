@@ -9,6 +9,17 @@ local Types = require(Shared.Types)
 local PlayerData = require(Shared.Configurations.PlayerData)
 local Catalog = require(Shared.EquipmentCatalog)
 local Template = require(game:GetService("ServerStorage").Databases.PlayerDataTemplate)
+local Mythlings = require(Shared.Configurations.Mythlings)
+local unavailable: string? = nil
+JestGlobals.jest.mock(Server.Shared.MythlingAvailability, function()
+	return {
+		IsAvailable = function(id: string, variant: string)
+			return variant == "regular"
+				and id ~= unavailable
+				and Mythlings[id].launchEnabled == true
+		end,
+	}
+end)
 local ProfileSchema = require(Server.Services.DataService.ProfileSchema)
 local StudioSamples = require(Server.Services.DataService.StudioSamples)
 local Production = require(Server.Services.ProductionService.ProfileProduction)
@@ -28,6 +39,16 @@ local function prepare(data: Types.PlayerDoc, enabled: boolean)
 end
 
 describe("Studio sample profiles", function()
+	it("skips a sample whose released form lost its binding", function()
+		local data = fresh()
+		unavailable = "mythling_0001"
+		prepare(data, true)
+		unavailable = nil
+		expect(data.mythlings.studio_mythling_0001).toBeNil()
+		expect(Capacity.GetUsage(data, "mythlings").used).toBe(5)
+		expect(data.mythlings.studio_mythling_0016.level).toBe(40)
+	end)
+
 	it("enables samples only for Studio and honors a fresh-account override", function()
 		expect(StudioSamples.Enabled(true, nil)).toBe(true)
 		expect(StudioSamples.Enabled(true, true)).toBe(true)

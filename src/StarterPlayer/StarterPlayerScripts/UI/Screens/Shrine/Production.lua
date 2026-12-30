@@ -125,7 +125,7 @@ function Production.Create(stats: Stats)
 		else
 			local count = 0
 			for _, slot in view.slots do
-				if slot.worker then
+				if slot.worker or slot.unavailableWorkerId then
 					count += 1
 				end
 			end

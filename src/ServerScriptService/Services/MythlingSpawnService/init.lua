@@ -18,6 +18,7 @@ local SpawnPopulation = require(script.SpawnPopulation)
 local SpawnSelection = require(script.SpawnSelection)
 local SpawnLifetimeUtil = require(script.SpawnLifetimeUtil)
 local MythlingForms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
+local MythlingAvailability = require(ServerScriptService.Shared.MythlingAvailability)
 
 local MythlingSpawnService = {}
 local CLAIM_VISUAL_GRACE_SECONDS = 0.6
@@ -288,16 +289,10 @@ local function spawnAttempt(attempt: SpawnPopulation.Attempt): (boolean, string)
 	then
 		return false, "invalid form radius/capture rates, or lifetime leaves no arrival time"
 	end
-	local regular = definition.variants.regular
-	local template = regular
-		and serviceContext.Instances.MythlingAssets:FindFirstChild(regular.model)
-	if
-		not template
-		or not template:IsA("Model")
-		or not template.PrimaryPart
-		or not template.Archivable
-	then
-		return false, "missing/non-cloneable model or PrimaryPart for configured regular variant"
+	local template =
+		MythlingAvailability.GetTemplate(typeId, serviceContext.Instances.MythlingAssets, "regular")
+	if not template then
+		return false, "unavailable Mythling template"
 	end
 	local position = findPosition(definition.zoneRadius)
 	if not position then
@@ -523,32 +518,53 @@ function MythlingSpawnService.Init(context: ServerTypes.Context)
 		validLaunchLifetimes,
 		`[MythlingSpawnService] Invalid launch lifetimes: {launchLifetimeProblem}`
 	)
+	-- Wild eligibility is a separate opt-in. Filter before rolling so a missing binding
+	-- cannot strand a pending contest on an unspawnable form.
+	assert(#cfg.prototypeFormIds > 0, "[MythlingSpawnService] Empty prototype roster")
 	local activeForms: { [string]: Types.MythlingDef } = {}
+	local seen: { [string]: boolean } = {}
+	local weights = table.clone(cfg.prototypeRarityWeights)
 	for _, formId in cfg.prototypeFormIds do
-		local definition = context.Configurations.Mythlings[formId]
-		assert(definition, `[MythlingSpawnService] Unknown prototype form: {formId}`)
-		assert(not activeForms[formId], `[MythlingSpawnService] Duplicate prototype form: {formId}`)
-		activeForms[formId] = definition
+		local form = MythlingForms[formId]
+		assert(form, `[MythlingSpawnService] Unknown prototype form: {formId}`)
+		assert(not seen[formId], `[MythlingSpawnService] Duplicate prototype form: {formId}`)
+		seen[formId] = true
+		if
+			MythlingAvailability.GetTemplate(formId, context.Instances.MythlingAssets, "regular")
+		then
+			activeForms[formId] = context.Configurations.Mythlings[formId]
+		else
+			weights[form.rarity] = nil
+			log.warn(`Skipping unavailable Arena form {formId}`)
+		end
 	end
-	local prototypePool, prototypeProblem =
-		SpawnSelection.Build(activeForms, cfg.prototypeRarityWeights)
-	assert(prototypePool, `[MythlingSpawnService] Invalid prototype selection: {prototypeProblem}`)
-	local validPrototypeLifetimes, prototypeLifetimeProblem =
-		SpawnLifetimeUtil.Validate(activeForms, cfg, "fillRate")
-	assert(
-		validPrototypeLifetimes,
-		`[MythlingSpawnService] Invalid prototype lifetimes: {prototypeLifetimeProblem}`
-	)
-	selection = prototypePool
+	for _, definition in activeForms do
+		weights[definition.rarity] = cfg.prototypeRarityWeights[definition.rarity]
+	end
+	selection = nil
+	if next(activeForms) then
+		local prototypePool, prototypeProblem = SpawnSelection.Build(activeForms, weights)
+		assert(
+			prototypePool,
+			`[MythlingSpawnService] Invalid prototype selection: {prototypeProblem}`
+		)
+		local validPrototypeLifetimes, prototypeLifetimeProblem =
+			SpawnLifetimeUtil.Validate(activeForms, cfg, "fillRate")
+		assert(
+			validPrototypeLifetimes,
+			`[MythlingSpawnService] Invalid prototype lifetimes: {prototypeLifetimeProblem}`
+		)
+		selection = prototypePool
+	end
 	context.Instances.Mythlings:SetAttribute("CaptureReady", false)
-	context.Instances.Mythlings:SetAttribute("RefillFailed", false)
+	context.Instances.Mythlings:SetAttribute("RefillFailed", selection == nil)
 	context.Instances.Mythlings:SetAttribute("LastRefillSeconds", 0)
 	context.Instances.Mythlings:SetAttribute("MaxRefillSeconds", 0)
 	context.Instances.Mythlings:SetAttribute("RefillDeadlineMisses", 0)
 end
 
 function MythlingSpawnService.Start()
-	if not lifecycle:Start() then
+	if not selection or not lifecycle:Start() then
 		return
 	end
 	refill()
