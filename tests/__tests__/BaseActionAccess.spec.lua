@@ -112,15 +112,18 @@ local function fixture(useAccess: boolean?)
 		return state.accessCode
 	end
 	local checkAccess = if useAccess == false then nil else access
+	local function available(id: string)
+		return id == "fire_shrine"
+	end
 	return {
 		data = data,
 		player = player,
 		state = state,
-		view = BaseView.new(source, checkAccess),
+		view = BaseView.new(source, checkAccess, available),
 		build = ShrineConstruction.new(source, function()
 			state.ids += 1
 			return `new_shrine_{state.ids}`
-		end, checkAccess),
+		end, checkAccess, nil, available),
 		expand = BaseExpansionPurchase.new(source, checkAccess),
 	}
 end

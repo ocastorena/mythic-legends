@@ -74,9 +74,10 @@ unless a feature-specific design explicitly overrides these conventions.
   ones with their Shrine.
 - Empty cards read **Slot 1**, **Slot 2** and so on, without a placeholder image. Center only
   the selected slot name above **Build Shrine** in the details column.
-- **Build Shrine** opens a modal with no location subtitle. Group the six gems under
-  **Choose an element**. Dim unavailable models and exclude them from selection. Fire, Water,
-  Earth and Air are available. Preview the chosen Shrine, matching Material cost, owned quantity and
+- **Build Shrine** opens a modal with no location subtitle. Evenly space only the released
+  choices under **Choose an element**. Currently these are Fire, Water, Earth and Air.
+  Hide the build action if no Shrines are available. Keep the slot and unlock controls.
+  Preview the chosen Shrine, matching Material cost, owned quantity and
   remaining balance or shortage. Keep **Confirm build** disabled when short. Buying Materials
   is a separate Shop action. Never substitute a Shop link or buy on the player's behalf.
 - Only the next locked slot can be selected. Center its Gold unlock cost above **Unlock slot N**.

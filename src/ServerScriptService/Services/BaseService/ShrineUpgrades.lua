@@ -88,9 +88,10 @@ local function parseRequest(rawRequest: unknown): Request?
 	}
 end
 
-local function hasValidUpgradePath(
-	definition: ShrineAccrual.ShrineDefinition & { maxLevel: number }
-): boolean
+function ShrineUpgrades.HasValidUpgradePath(definition: {
+	maxLevel: number,
+	levels: { [number]: Types.ShrineLevelDef },
+}): boolean
 	if
 		not isPlainTable(definition)
 		or not isWhole(definition.maxLevel)
@@ -164,7 +165,7 @@ local function nextLevel(
 	level: number,
 	definition: ShrineAccrual.ShrineDefinition & { maxLevel: number }
 ): (number?, string?)
-	if not hasValidUpgradePath(definition) or level > definition.maxLevel then
+	if not ShrineUpgrades.HasValidUpgradePath(definition) or level > definition.maxLevel then
 		return nil, "InvalidUpgradeConfiguration"
 	end
 	if level == definition.maxLevel then

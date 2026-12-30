@@ -12,6 +12,7 @@ local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
 local Materials = require(ReplicatedStorage.Shared.Configurations.Materials)
 local Shrines = require(ReplicatedStorage.Shared.Configurations.Shrines)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ShrineReadiness = require(script.Parent.ShrineReadiness)
 
 local ShrineConstruction = {}
 
@@ -128,10 +129,16 @@ local function reject(code: string, revision: number): Types.TransactionResult
 	return { ok = false, code = code, revision = revision }
 end
 
-local function getDefinition(shrineId: string): Types.ShrineDef?
+local function getDefinition(
+	shrineId: string,
+	isAvailable: (string) -> boolean
+): (Types.ShrineDef?, string?)
 	local definition = Shrines[shrineId]
 	if not definition then
-		return nil
+		return nil, "InvalidShrine"
+	end
+	if not isAvailable(shrineId) then
+		return nil, "ShrineUnavailable"
 	end
 	local cost = definition.buildMaterialQuantity
 	local material = Materials[definition.materialId]
@@ -148,9 +155,9 @@ local function getDefinition(shrineId: string): Types.ShrineDef?
 		or not whole(definition.maxLevel)
 		or initialLevel > definition.maxLevel
 	then
-		return nil
+		return nil, "InvalidShrine"
 	end
-	return definition
+	return definition, nil
 end
 
 local function resolveBuildSlot(base: Types.BaseRecord, requestedSlot: number?): (number?, string?)
@@ -198,11 +205,13 @@ end
 
 function ShrineConstruction.ReadOffer(
 	data: Types.PlayerDoc,
-	shrineId: string
+	shrineId: string,
+	isAvailable: ((string) -> boolean)?
 ): (Types.ShrineBuildOffer?, string?)
-	local definition = getDefinition(shrineId)
+	local definition, definitionError =
+		getDefinition(shrineId, isAvailable or ShrineReadiness.IsAvailable)
 	if not definition then
-		return nil, "InvalidShrine"
+		return nil, definitionError
 	end
 	local _, owned, problem = buildEligibility(data, definition, nil)
 	if not owned or (problem and problem ~= "BaseFull" and problem ~= "InsufficientMaterials") then
@@ -223,7 +232,8 @@ function ShrineConstruction.new(
 	DataService: DataSource,
 	makeId: (() -> string)?,
 	checkAccess: ((Player, Types.PlayerDoc) -> string?)?,
-	checkPlacement: ((Player, string, number) -> string?)?
+	checkPlacement: ((Player, string, number) -> string?)?,
+	isAvailable: ((string) -> boolean)?
 ): ShrineConstruction
 	assert(type(DataService) == "table", "[BaseService.ShrineConstruction] DataService required")
 	assert(
@@ -272,9 +282,10 @@ function ShrineConstruction.new(
 			if accessProblem then
 				return { ok = false, code = accessProblem }
 			end
-			local definition = getDefinition(request.shrineId)
+			local definition, definitionError =
+				getDefinition(request.shrineId, isAvailable or ShrineReadiness.IsAvailable)
 			if not definition then
-				return { ok = false, code = "InvalidShrine" }
+				return { ok = false, code = definitionError }
 			end
 			local cost = definition.buildMaterialQuantity
 			local initialLevel = definition.initialLevel

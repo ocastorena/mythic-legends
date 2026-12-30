@@ -198,10 +198,11 @@ the player Base, its open sanctuary interior, and the shared look of the sky isl
 
 #### Architectural influences
 
-The six architectural influences for Mythic Legends are **Greek, Norse, Roman, Egyptian,
-Hindu, and Chinese** mythology and their associated architectural traditions. Blend them
-into one recognizable style across the Arena, its bridges, the player Base, temple upgrades,
-the Shrine Bridge, and Shrine islands.
+Draw on **Greek, Norse, Roman, Egyptian, Hindu, Chinese, Aztec and Maya** architectural
+traditions. Fuse them into one recognizable style across the Arena, bridges, player Base,
+temple upgrades and elemental islands. Follow the [80/20 visual balance](ENVIRONMENT_ART.md#architectural-fusion)
+of monumental forms and guardian details. Aztec-inspired terraces and Maya-inspired
+geometric bands can share the same supports and stone courses as the arches above them.
 
 Build the world around ancient ruins. Show their age through missing stone courses, broken
 columns, weathered metals, and patches of vegetation. Preserve clear routes through the ruins.

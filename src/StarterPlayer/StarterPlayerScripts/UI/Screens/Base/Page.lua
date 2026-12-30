@@ -20,6 +20,7 @@ local Primitives = require(Ui.Components.Panel.Primitives)
 local ButtonUtil = require(Ui.ButtonUtil)
 local Theme = require(Ui.Theme)
 local Locations = require(script.Parent.Locations)
+local Offers = require(script.Parent.Offers)
 local Dialog = require(script.Parent.Dialog)
 
 local Page = {}
@@ -123,6 +124,7 @@ function Page.Create(
 		end
 	end
 	local occupied: { [number]: Shared.BaseShrineView } = {}
+	local offers = Offers.List(view)
 	for _, shrine in view.shrines do
 		occupied[shrine.buildSlotId] = shrine
 	end
@@ -142,6 +144,7 @@ function Page.Create(
 		details.Hero.Visible = owned ~= nil
 		info.Visible = owned ~= nil
 		info.Selectable = owned ~= nil
+		action.Visible = owned ~= nil or expansion ~= nil or #offers > 0
 		action.NextSelectionUp = if owned then info else tab
 		if owned then
 			mode = "Dismantle"
@@ -166,7 +169,7 @@ function Page.Create(
 			action.Text = if expansion then `Unlock slot {slot}` else "Build Shrine"
 			Panel.SetButtonEnabled(
 				action,
-				true,
+				action.Visible,
 				if expansion then Theme.tabIcon.upgrades else Theme.accent.gold
 			)
 		end
@@ -174,14 +177,15 @@ function Page.Create(
 	Locations.Bind(map, view, tab, info, action, selection.slot, selectSlot)
 	ButtonUtil.HookClick(action, function()
 		local slot = selection.slot
-		if not slot or dialog or not root.Interactable or not gui.Enabled then
+		if not slot or dialog or not action.Active or not root.Interactable or not gui.Enabled then
 			return
 		end
 		local command = mode
 		root.Interactable = false
 		tab.Interactable = false
 		local modal = Dialog.Open(gui, {
-			view = view,
+			offers = offers,
+			expansion = view.expansion,
 			slot = slot,
 			action = command,
 			owned = occupied[slot],

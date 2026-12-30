@@ -20,7 +20,6 @@ local Gallery = require(Inventory.Gallery)
 local number = require(Inventory.MaterialDetails).Number
 local ShrinePreview = require(script.Parent.Parent.ShrinePreview)
 local Locations = require(script.Parent.Locations)
-local Offers = require(script.Parent.Offers)
 local Picker = require(script.Parent.Picker)
 
 local Dialog = {}
@@ -31,7 +30,8 @@ export type Handle = {
 	Focus: () -> GuiButton,
 }
 type Props = {
-	view: Shared.BaseView,
+	offers: { Shared.ShrineBuildOffer },
+	expansion: Shared.BaseExpansionOffer?,
 	slot: number,
 	action: Types.BaseAction,
 	owned: Shared.BaseShrineView?,
@@ -194,7 +194,7 @@ function Dialog.Open(gui: ScreenGui, props: Props): Handle
 			card,
 			cancel,
 			confirm,
-			Offers.List(props.view),
+			props.offers,
 			props.preferred,
 			function(offer)
 				selectedId = if offer then offer.shrineId else nil
@@ -210,8 +210,6 @@ function Dialog.Open(gui: ScreenGui, props: Props): Handle
 						if offer.materialQuantity == 1 then unit else unit .. "s",
 						meta.element
 					)
-				else
-					subtitle.Text = "Choose an available element"
 				end
 				enable(
 					offer ~= nil
@@ -236,7 +234,7 @@ function Dialog.Open(gui: ScreenGui, props: Props): Handle
 			return y + rows.Size.Y.Offset
 		end
 	elseif props.action == "Unlock" then
-		local quote = assert(props.view.expansion, "Unlock requires a slot price")
+		local quote = assert(props.expansion, "Unlock requires a slot price")
 		title.Text = `Unlock slot {slot}`
 		subtitle.Text = `{Locations.Name(slot)} · Permanent`
 		confirm.Text = if quote.canPurchase then "Confirm unlock" else "Not enough Gold"

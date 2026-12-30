@@ -483,6 +483,7 @@ export type ShrineLevelDef = {
 
 -- Static construction, output, and level metadata; never copied into owned Shrine records.
 export type ShrineDef = {
+	launchEnabled: boolean?,
 	displayName: string,
 	element: Element,
 	materialId: string,

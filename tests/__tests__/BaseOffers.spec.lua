@@ -5,10 +5,24 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Shared = require(ReplicatedStorage.Shared.Types)
-local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
 local Shrines = require(ReplicatedStorage.Shared.Configurations.Shrines)
-local Offers = require(StarterPlayer.StarterPlayerScripts.UI.Screens.Base.Offers)
+local Ui = StarterPlayer.StarterPlayerScripts.UI
+local Offers = require(Ui.Screens.Base.Offers)
 local expect, it = JestGlobals.expect, JestGlobals.it
+
+-- Drive the actual picker without the authored click sound.
+local clicks: { [GuiButton]: () -> () } = {}
+JestGlobals.jest.mock(Ui.ButtonUtil, function()
+	return {
+		HookClick = function(button: GuiButton, handler: () -> ())
+			clicks[button] = handler
+		end,
+	}
+end)
+local Picker = require(Ui.Screens.Base.Picker)
+JestGlobals.afterAll(function()
+	JestGlobals.jest.unmock(Ui.ButtonUtil)
+end)
 
 local function fixture(): Shared.BaseView
 	local offers: { Shared.ShrineBuildOffer } = {}
@@ -47,7 +61,7 @@ local function fixture(): Shared.BaseView
 	}
 end
 
-it("lists all six quoted Shrines in element order without changing the server view", function()
+it("lists released Shrines in element order without changing the server view", function()
 	local view = fixture()
 	local options = Offers.List(view)
 	local expected = {
@@ -55,53 +69,40 @@ it("lists all six quoted Shrines in element order without changing the server vi
 		"water_shrine",
 		"earth_shrine",
 		"air_shrine",
-		"light_shrine",
-		"dark_shrine",
 	}
 	expect(#options).toBe(#expected)
 	for index, id in expected do
-		expect(options[index].offer.shrineId).toBe(id)
-		local isAvailable = id ~= "light_shrine" and id ~= "dark_shrine"
-		expect(options[index].available).toBe(isAvailable)
+		expect(options[index].shrineId).toBe(id)
+		expect(options[index].materialId).toBe(Shrines[id].materialId)
+		expect(options[index].materialQuantity).toBe(Shrines[id].buildMaterialQuantity)
 	end
 	expect(view.buildOffers[1].shrineId).toBe("air_shrine")
-	expect(Offers.Selected(options, nil)).toBe(options[1].offer)
-	expect(Bases.shrineTemplates.water_shrine).toBe("WaterShrineLevel1")
-	local water = assert(Offers.Selected(options, "water_shrine"))
-	expect(water.materialId).toBe("water_material")
-	expect(water.materialQuantity).toBe(Shrines.water_shrine.buildMaterialQuantity)
-	expect(Bases.shrineTemplates.earth_shrine).toBe("EarthShrineLevel1")
-	local earth = assert(Offers.Selected(options, "earth_shrine"))
-	expect(earth.materialId).toBe("earth_material")
-	expect(earth.materialQuantity).toBe(Shrines.earth_shrine.buildMaterialQuantity)
-	expect(Bases.shrineTemplates.air_shrine).toBe("AirShrineLevel1")
-	local air = assert(Offers.Selected(options, "air_shrine"))
-	expect(air.materialId).toBe("air_material")
-	expect(air.materialQuantity).toBe(Shrines.air_shrine.buildMaterialQuantity)
+	expect(Offers.Selected(options, nil)).toBe(options[1])
+	expect(Offers.Selected(options, "light_shrine")).toBeNil()
+	expect(Offers.Selected(options, "dark_shrine")).toBeNil()
 end)
 
 it("keeps model readiness distinct from price, occupancy and an existing copy", function()
 	local view = fixture()
-	local models = { fire_shrine = "Fire", water_shrine = "Water" }
-	local fire = assert(Offers.Selected(Offers.List(view, models), "fire_shrine"))
+	local fire = assert(Offers.Selected(Offers.List(view), "fire_shrine"))
 	expect(fire.canBuild).toBe(true)
 	for _, reason in { "InsufficientMaterials", "BaseFull" } do
 		fire.materialQuantity = 153
 		fire.canBuild = false
 		fire.buildCode = reason
-		local options = Offers.List(view, models)
-		expect(options[1].available).toBe(true)
+		local options = Offers.List(view)
 		local selected = assert(Offers.Selected(options, "fire_shrine"))
 		expect(selected.materialQuantity).toBe(153)
 		expect(selected.canBuild).toBe(false)
 		expect(selected.buildCode).toBe(reason)
-		expect(Offers.Selected(options, "water_shrine")).toBe(options[2].offer)
+		expect(Offers.Selected(options, "water_shrine")).toBe(options[2])
 	end
 end)
 
 it("never replaces a disabled, removed or unknown selection with a different Shrine", function()
 	local view = fixture()
-	local models = { fire_shrine = "", water_shrine = "Water", unknown = "Unknown" }
+	local water = assert(Offers.Selected(Offers.List(view), "water_shrine"))
+	view.buildOffers = { water }
 	table.insert(view.buildOffers, {
 		shrineId = "unknown",
 		materialId = "unknown",
@@ -109,14 +110,59 @@ it("never replaces a disabled, removed or unknown selection with a different Shr
 		ownedQuantity = 1,
 		canBuild = true,
 	})
-	local options = Offers.List(view, models)
-	expect(#options).toBe(6)
-	expect(Offers.Selected(options, nil)).toBe(options[2].offer)
+	local options = Offers.List(view)
+	expect(#options).toBe(1)
+	expect(Offers.Selected(options, nil)).toBe(water)
 	expect(Offers.Selected(options, "fire_shrine")).toBeNil()
 	expect(Offers.Selected(options, "earth_shrine")).toBeNil()
 	expect(Offers.Selected(options, "unknown")).toBeNil()
-	view.buildOffers = { options[1].offer }
-	local refreshed = Offers.List(view, { fire_shrine = "Fire", water_shrine = "Water" })
+	view.buildOffers = {}
+	local refreshed = Offers.List(view)
 	expect(Offers.Selected(refreshed, "water_shrine")).toBeNil()
-	expect(Offers.Selected(Offers.List(view, {}), nil)).toBeNil()
+	expect(Offers.Selected(refreshed, nil)).toBeNil()
 end)
+
+it(
+	"spaces just the four ready gems and keeps a stale choice unselected until activation",
+	function()
+		local frame = Instance.new("Frame")
+		local cancel, confirm = Instance.new("TextButton"), Instance.new("TextButton")
+		cancel.Parent, confirm.Parent = frame, frame
+		local options = Offers.List(fixture())
+		local chosen: Shared.ShrineBuildOffer? = nil
+		local row, focus = Picker.Create(
+			frame,
+			cancel,
+			confirm,
+			options,
+			"light_shrine",
+			function(offer)
+				chosen = offer
+				confirm.Selectable = offer ~= nil and offer.canBuild
+			end
+		)
+		expect(chosen).toBeNil()
+		expect(confirm.Selectable).toBe(false)
+		expect(row:FindFirstChild("Light")).toBeNil()
+		expect(row:FindFirstChild("Dark")).toBeNil()
+		local buttons: { ImageButton } = {}
+		for index, element in { "Fire", "Water", "Earth", "Air" } do
+			local button = row:FindFirstChild(element) :: ImageButton
+			buttons[index] = button
+			expect(button.Size.X.Scale).toBe(0.25)
+			expect(button.Position.X.Scale).toBe((index - 1) / 4)
+			expect(button.NextSelectionDown).toBe(cancel)
+			if index > 1 then
+				expect(button.NextSelectionLeft).toBe(buttons[index - 1])
+				expect(buttons[index - 1].NextSelectionRight).toBe(button)
+			end
+		end
+		expect(focus()).toBe(buttons[1])
+		clicks[buttons[4]]()
+		expect(chosen).toBe(options[4])
+		expect(confirm.NextSelectionUp).toBe(buttons[4])
+		expect(buttons[4].NextSelectionDown).toBe(confirm)
+		table.clear(clicks)
+		frame:Destroy()
+	end
+)

@@ -10,8 +10,8 @@ local WorldAccessUtil = require(script.Parent.WorldAccessUtil)
 
 local ShrinePlacement = {}
 
-local function getTemplate(assets: Folder?, name: string?): Model?
-	if not assets or not name then
+function ShrinePlacement.GetTemplate(assets: Folder?, name: string?): Model?
+	if not assets or not name or name == "" then
 		return nil
 	end
 	local model = WorldAccessUtil.FindUniqueChild(assets, name)
@@ -23,6 +23,14 @@ local function getTemplate(assets: Folder?, name: string?): Model?
 		if child:IsA("BasePart") then
 			if not child.Anchored or not child.Archivable then
 				return nil
+			end
+			-- Cloning skips the entire subtree of a non-archivable container.
+			local parent = child.Parent
+			while parent and parent ~= model do
+				if not parent.Archivable then
+					return nil
+				end
+				parent = parent.Parent
 			end
 			hasGeometry = true
 		end
@@ -38,7 +46,7 @@ function ShrinePlacement.CanBuild(
 	slotId: number
 ): boolean
 	return WorldAccessUtil.ResolveShrineSlot(base, slotId) ~= nil
-		and getTemplate(assets, Bases.shrineTemplates[shrineId]) ~= nil
+		and ShrinePlacement.GetTemplate(assets, Bases.shrineTemplates[shrineId]) ~= nil
 end
 
 local function addFoundation(slot: BasePart)
@@ -69,7 +77,7 @@ local function placeModel(
 	if slot:FindFirstChild(name) then
 		return
 	end
-	local template = getTemplate(assets, templateName)
+	local template = ShrinePlacement.GetTemplate(assets, templateName)
 	if template then
 		local clone = template:Clone()
 		clone.Name = name

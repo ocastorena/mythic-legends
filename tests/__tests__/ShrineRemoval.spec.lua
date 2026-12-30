@@ -468,9 +468,17 @@ describe("ShrineRemoval", function()
 			local request = dismantle(0, "original")
 			local removed = f.api.Dismantle(f.first, request)
 			expect(removed.ok).toBe(true)
-			local construction = ShrineConstruction.new(f.dataSource, function()
-				return "replacement"
-			end)
+			local construction = ShrineConstruction.new(
+				f.dataSource,
+				function()
+					return "replacement"
+				end,
+				nil,
+				nil,
+				function(id)
+					return id == "earth_shrine"
+				end
+			)
 			data.materials.earth_material = { total = 10 }
 			expect(construction.Build(f.first, {
 				requestId = "1:rebuild",

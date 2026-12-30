@@ -1,6 +1,6 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/UI/Screens/Base/Picker
--- Model readiness controls selection. The selected offer controls purchase eligibility.
+-- Every quoted element can be previewed, including those the player cannot yet afford.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
@@ -18,7 +18,7 @@ function Picker.Create(
 	parent: Frame,
 	cancel: TextButton,
 	confirm: TextButton,
-	options: { Offers.Option },
+	options: { Shared.ShrineBuildOffer },
 	preferred: string?,
 	onChange: (Shared.ShrineBuildOffer?) -> ()
 )
@@ -31,38 +31,29 @@ function Picker.Create(
 	local function choose(selected: Shared.ShrineBuildOffer?)
 		onChange(selected)
 		for i, button in buttons do
-			local chosen = selected ~= nil and options[i].offer == selected
+			local chosen = options[i] == selected
 			if chosen then
 				current = button
 			end
 			button.NextSelectionDown = if confirm.Selectable then confirm else cancel
 			rings[i].Enabled = chosen
 			marks[i].Visible = chosen
-			Theme.Paint(
-				button,
-				if chosen
-					then Theme.surface.cellSelected
-					elseif button.Active then Theme.surface.cell
-					else Theme.surface.cellLocked
-			)
-			labels[i].TextColor3 = if chosen
-				then Theme.accent.gold
-				elseif button.Active then Theme.textColors.strong
-				else Theme.textColors.dim
+			Theme.Paint(button, if chosen then Theme.surface.cellSelected else Theme.surface.cell)
+			labels[i].TextColor3 = if chosen then Theme.accent.gold else Theme.textColors.strong
 		end
 		cancel.NextSelectionUp = current
 		confirm.NextSelectionUp = current
 	end
 
 	local previous: ImageButton? = nil
-	for i, option in options do
-		local element = Shrines[option.offer.shrineId].element
+	for i, offer in options do
+		local element = Shrines[offer.shrineId].element
 		local button = Instance.new("ImageButton")
 		button.Name = element
 		button.Image = ""
 		button.AutoButtonColor = false
-		button.Active = option.available
-		button.Selectable = option.available
+		button.Active = true
+		button.Selectable = true
 		button.Size = UDim2.new(1 / #options, -7, 1, 0)
 		button.Position = UDim2.new((i - 1) / #options, 3, 0, 0)
 		button.Parent = row
@@ -91,21 +82,19 @@ function Picker.Create(
 		Theme.Pill(mark)
 		marks[i] = mark
 		rings[i] = Theme.Ring(button, Theme.accent.gold, 2)
-		if option.available then
-			button.NextSelectionLeft = previous or button
-			button.NextSelectionUp = button
-			button.NextSelectionRight = button
-			if previous then
-				previous.NextSelectionRight = button
-			end
-			previous = button
-			ButtonUtil.HookClick(button, function()
-				choose(option.offer)
-			end)
-		else
-			icon.ImageTransparency = 0.6
+		button.NextSelectionLeft = previous or button
+		button.NextSelectionUp = button
+		button.NextSelectionRight = button
+		if previous then
+			previous.NextSelectionRight = button
 		end
+		previous = button
+		ButtonUtil.HookClick(button, function()
+			choose(offer)
+		end)
 	end
+	-- A vanished preference leaves the quote blank. Keep the picker reachable by gamepad.
+	current = buttons[1] or cancel
 	choose(Offers.Selected(options, preferred))
 	return row, function(): GuiButton
 		return current

@@ -1,5 +1,10 @@
 # Mythic Legends environment art
 
+The illustrated **Mythic Legends Art Bible v1.0** lives in the iCloud asset library
+under `design-system/art-bible-v1.0/`. Open `Mythic-Legends-Art-Bible.pdf` for a
+portable copy or `Mythic-Legends-Art-Bible.html` beside the design system for the
+editable guide. Use the [80/20 rule](#architectural-fusion) when extending a design.
+
 **Base Temple v1.0 · Approved exterior and restoration stages**
 
 **Crafting Station v1.0 · Approved Open Smithy (B)**
@@ -11,6 +16,12 @@
 **Fire Foundry v1.0 · Approved Option A with a separate glass chamber**
 
 **Earth Foundry v1.0 · Approved A + B design with living roots splitting a geode**
+
+**Air Foundry v1.0 · Approved curved sails and floating silver crystal**
+
+**Light Foundry v1.0 · Approved crystalline obelisk and four floating mirrors**
+
+**Dark Foundry v1.0 · Approved refined C with a clamped obsidian spike in a ground rift**
 
 **Sunwing v1.0 · Sanctuary interior, island layout and shared environment style**
 
@@ -50,6 +61,19 @@ For the [Earth Foundry](#earth-foundry), use
 `earth-foundry-v1.0/references/01-earth-foundry.png`. This view replaces the four
 individual Earth Foundry studies.
 
+For the [Air Foundry](#air-foundry), use
+`air-foundry-v1.0/references/01-air-foundry.png`. This view replaces the version
+with a weather arrow above the sails.
+
+For the [Light Foundry](#light-foundry), use
+`light-foundry-v1.0/references/01-light-foundry.png` for the obelisk, mirror
+placement and path of the sunlight.
+
+For the [Dark Foundry](#dark-foundry), use
+`dark-foundry-v1.0/references/01-dark-foundry.png` for the spike, clamping
+mechanism, sealed conduit and offset crystal chamber. This replaces the earlier
+rift studies and the preliminary version of C.
+
 For other subjects, use `sunwing-v1.0/Sunwing-Environment-Art.pdf` and the following
 PNGs in `sunwing-v1.0/references/`. Where the old exterior appears, use those views
 only for the interior or layout details listed here.
@@ -67,15 +91,36 @@ earlier paint studies and rough Studio models remain available as design history
 Sunwing pack is unavailable, the interior originals live under
 `base/concepts/temple-architecture/sunwing-temple/sanctuary-interior/` in the asset library.
 
+## Architectural fusion
+
+Use **80% monumental architecture and 20% guardian detail** as a guide to visual
+emphasis. The proportions describe what catches the eye. They do not assign
+percentages to cultures, colors, surface area or triangle counts.
+
+- **Monumental structure (80%).** Establish the stepped foundation, tapered supports,
+  broad opening and roofline first. Hide the carvings and check that a player on a
+  phone can still identify the building and the way in.
+- **Guardian detail (20%).** Concentrate figurative carving at a landmark. On the
+  final Base Temple, the paired feathered guardians sit above the falls and frame
+  the open approach. A simpler asset can use less ornament. Keep the Arena
+  wingless and the Foundries free of animal faces.
+
+Fuse the [architectural influences](GDD.md#architectural-influences) within
+the same construction. For example, use Aztec-inspired stepped terraces and
+Maya-inspired recessed geometric bands on a single foundation. Continue the
+band through an Egyptian-style tapered pier into a Roman arch. A Greek fluted
+shaft can rise from a Hindu-inspired lotus foot. A Norse interlace can follow
+the joint of a cedar brace beneath swept Chinese eaves. Choose the details
+that clarify how a structure fits together. Keep the stone courses and trim
+consistent from one side to the next.
+
 ## Shape, color and light
 
 - **Shape first.** Build bold, low-poly silhouettes with broad, flat color planes, stepped
   profiles and visibly faceted curves. Leave clean openings between forms. Group foliage
   into angular masses. Cut cloth into a few folds with a strong outer contour.
-- **One architectural tradition.** Combine the [six influences](GDD.md#architectural-influences)
-  in the construction. A Greek fluted shaft can sit on a Hindu lotus foot beside a Roman
-  wedge-stone arch. Egyptian tapered pylons frame the sun. Interlaced Norse cedar braces
-  support Chinese bracketed eaves. Repeat a few parts wherever they serve the building.
+- **One architectural tradition.** Apply [architectural fusion](#architectural-fusion)
+  to the approach, side walls and roof as one continuous structure.
 - **Light texture.** Pick out large block joints, a chipped corner, a repaired metal seam or
   one tapered woodgrain cut. Leave most faces quiet. Gather moss, fallen stones and vines
   around broken edges, away from paths. Avoid fine noise, all-over cracks, realistic grain,
@@ -83,8 +128,9 @@ Sunwing pack is unavailable, the interior originals live under
 - **Light guides movement.** Use warm directional sun, clear planes of shade, deep plum
   recesses and small amber lamps. Slit windows cast long angular bands across stone.
   Preserve the contrast between lit floor, shaded columns and bright exits. Keep glow local.
-- **Color has a job.** Cream limestone carries paths and columns. Coral defines supports,
-  cedar frames openings, jade crowns the roof, and gold picks out landmarks and routes.
+- **Color has a job.** Blend warm sandstone and warm gray stone in closely related values.
+  Use limestone on steps and columns, lavender along trim, cedar around openings,
+  jade on roofs and gold at landmarks and routes. Keep coral local to the sanctuary.
   Use saffron cloth, green foliage and turquoise water sparingly. Stone and shade should
   separate the [element colors](GDD.md#element-palettes) from the architecture.
 
@@ -180,6 +226,32 @@ between the halves. Mineral energy flows through a funnel into the glass chamber
 below, where a crystal forms above the collection chute. Keep the twin-leaf
 Earth icon on the front of the box.
 
+### Air Foundry
+
+A single silver crystal floats above the gold hub of the curved sails. Omit the
+arrow and its mount. Keep the rotor suspended above the glass chamber so the
+white spiral of wind is visible beneath the lower prism. Use silver shadows
+and pale cyan highlights on the crystals. Place the three-gust Air icon only
+on the front of the collection box.
+
+### Light Foundry
+
+Four floating mirrors rotate to track the sun and focus their beams on a single
+core inside the crystalline obelisk. Keep the core bright and the beams narrow.
+One beam travels straight down into the glass chamber where a golden crystal
+forms. Place the eight-ray Light icon only on the front of the collection box.
+
+### Dark Foundry
+
+Seat the point of the obsidian spike in the cracked floor on the left. Bolt a
+segmented iron rim around the rift. Two stepped stone braces support the iron
+collar and its brass handwheel. Violet seams lead from the fissure to the collar.
+One clear pipe carries energy into the lid of the glass chamber on the right.
+Leave the contact point visible beside the chamber. A violet crystal forms
+above the short chute into the collection box. Place the Dark crescent and its
+separate star only on the front of the box. Check the wheel, pipe and sightline
+to the rift with all three Mythlings in place.
+
 ## Applying the style
 
 ### Reusable concept brief
@@ -187,8 +259,10 @@ Earth icon on the front of the box.
 > Design [subject] from [camera position] using the approved Mythic Legends reference
 > for that subject. For the temple exterior, match the requested stage in Base Temple v1.0.
 > Make [landmark] recognizable on a phone and keep [route] clear. Build ancient sky ruins
-> with clean low-poly facets, large areas of solid color, warm limestone, coral supports,
-> cedar, jade and restrained gold. Show age through a few block seams, chipped silhouettes
+> with clean low-poly facets, warm sandstone and gray stone, cedar, jade and restrained
+> gold. Fuse stepped terraces and recessed fretwork with the supporting piers.
+> Give monumental forms 80% of the visual emphasis and reserve 20% for guardian
+> details where appropriate. Show age through a few block seams, chipped silhouettes
 > and clustered greenery. Use warm directional light, crisp shadows and a bright readable
 > exit. Match the reference's material detail and scale. Omit text and interface elements.
 

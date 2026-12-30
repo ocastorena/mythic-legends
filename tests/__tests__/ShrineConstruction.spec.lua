@@ -87,6 +87,11 @@ local function shrineCount(data: Types.PlayerDoc): number
 	return count
 end
 
+-- Simulate completed bindings for catalogue-wide construction and accounting tests.
+local function available(shrineId: string): boolean
+	return Shrines[shrineId] ~= nil
+end
+
 local function fixture(data: Types.PlayerDoc?, generatedIds: { string }?)
 	local player = (table.freeze({}) :: unknown) :: Player
 	local state = {
@@ -110,11 +115,31 @@ local function fixture(data: Types.PlayerDoc?, generatedIds: { string }?)
 	local api = ShrineConstruction.new(dataSource, function(): string
 		state.generated += 1
 		return state.generatedIds[state.generated] or `generated_{state.generated}`
-	end)
+	end, nil, nil, available)
 	return { player = player, state = state, dataSource = dataSource, api = api }
 end
 
 describe("ShrineConstruction", function()
+	it("rejects direct Light and Dark builds with a free slot and enough Materials", function()
+		for _, id in { "light_shrine", "dark_shrine" } do
+			local f = fixture()
+			local before = gameplaySnapshot(f.state.data)
+			local offer, problem = ShrineConstruction.ReadOffer(f.state.data, id)
+			expect(offer).toBeNil()
+			expect(problem).toBe("ShrineUnavailable")
+			local command = ShrineConstruction.new(f.dataSource, function(): string
+				error("unreleased Shrines cannot allocate an ID")
+			end)
+			local request = buildRequest(0, "unreleased", id, 10, 1)
+			expect(command.Build(f.player, request)).toEqual({
+				ok = false,
+				code = "ShrineUnavailable",
+				revision = 1,
+			})
+			expect(gameplaySnapshot(f.state.data)).toEqual(before)
+		end
+	end)
+
 	it("builds each level-1 Shrine from a single Shop allowance with the starting Gold", function()
 		for index, shrineId in SHRINE_IDS do
 			local instanceId = `shrine_instance_{index}`
@@ -128,7 +153,7 @@ describe("ShrineConstruction", function()
 			expect(definition.buildMaterialQuantity).toBe(10)
 			expect(definition.initialLevel).toBe(1)
 			expect(data.currency.gold).toBe(100)
-			local empty = assert(ShrineConstruction.ReadOffer(data, shrineId))
+			local empty = assert(ShrineConstruction.ReadOffer(data, shrineId, available))
 			expect(empty.canBuild).toBe(false)
 			expect(empty.buildCode).toBe("InsufficientMaterials")
 
@@ -156,7 +181,7 @@ describe("ShrineConstruction", function()
 			})
 			expect(purchase.ok).toBe(true)
 			expect(f.state.data.currency.gold).toBe(0)
-			local funded = assert(ShrineConstruction.ReadOffer(data, shrineId))
+			local funded = assert(ShrineConstruction.ReadOffer(data, shrineId, available))
 			expect(funded.canBuild).toBe(true)
 			expect(funded.ownedQuantity).toBe(10)
 			local result = f.api.Build(
@@ -362,7 +387,8 @@ describe("ShrineConstruction", function()
 				expect(shrineId).toBe("fire_shrine")
 				expect(slot).toBe(2)
 				return "ShrineUnavailable"
-			end
+			end,
+			available
 		)
 		local request = buildRequest(0, "unavailable", "fire_shrine", 10, 2)
 		expect(api.Build(f.player, request).code).toBe("ShrineUnavailable")
@@ -463,16 +489,24 @@ describe("ShrineConstruction", function()
 		expect(shrines.existing.buildSlotId).toBe(2)
 	end)
 
-	it("replays the same build with the same instance ID and without charging twice", function()
+	it("replays the paid build after it becomes unavailable without charging twice", function()
 		local f = fixture(freshData(200), { "stable_shrine", "must_not_generate" })
 		local request = buildRequest(0, "replay", "air_shrine")
 
 		local first = f.api.Build(f.player, request)
 		local replayGeneratorCalls = 0
-		local replayApi = ShrineConstruction.new(f.dataSource, function(): string
-			replayGeneratorCalls += 1
-			error("a replay must never generate a second instance ID")
-		end)
+		local replayApi = ShrineConstruction.new(
+			f.dataSource,
+			function(): string
+				replayGeneratorCalls += 1
+				error("a replay must never generate a second instance ID")
+			end,
+			nil,
+			nil,
+			function()
+				return false
+			end
+		)
 		local replay = replayApi.Build(f.player, request)
 
 		expect(first.ok).toBe(true)
@@ -667,7 +701,7 @@ describe("ShrineConstruction", function()
 		local failingApi = ShrineConstruction.new(failing.dataSource, function(): string
 			failingCalls += 1
 			error("intentional generator failure")
-		end)
+		end, nil, nil, available)
 
 		expect(failingApi.Build(failing.player, buildRequest(0, "generator-error", "fire_shrine"))).toEqual({
 			ok = false,
@@ -684,7 +718,7 @@ describe("ShrineConstruction", function()
 			yieldingCalls += 1
 			coroutine.yield()
 			return "late_id"
-		end)
+		end, nil, nil, available)
 
 		expect(
 			yieldingApi.Build(yielding.player, buildRequest(0, "generator-yield", "fire_shrine"))

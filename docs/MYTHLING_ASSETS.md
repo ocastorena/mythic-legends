@@ -17,7 +17,7 @@ An em dash means unconfirmed or unassigned.
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
 | mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
-| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Head crest in review. No Studio binding. |
+| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Body balance in review. No Studio binding. |
 | mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
@@ -1064,7 +1064,33 @@ and `Spriglet-before-texture-session.blend`.
 
 ### Flarecrest
 
-**Head crest in review, 2026-12-29.** Two gold feathers rise from a shared
+**Body balance in review, 2026-12-29.** Moved the shoulders about 0.04 m,
+the ribs 0.07 m and the hips 0.11 m toward the head. Reshaped the back and
+legs around the fixed paw positions. The head, crest and all four paws stayed
+in place. The previous mesh is available as `Flarecrest • Before forward balance`
+in the unsaved session.
+
+Verified that `Flarecrest_Skin` remains one closed, connected mesh with
+8,890 triangles, unchanged face layout, symmetric body and 26 ground contacts
+per paw. Dimensions and material count are unchanged. No intersections or
+zero-area triangles at rest or in 25 temporary head poses and 25 temporary
+leg poses. No rig, export or Studio changes.
+
+**Neck and legs, 2026-12-29.** Narrowed the neck by about 18%
+at the collar and fitted the navy feathers to the new outline. Rounded the
+upper legs and tapered the lower legs into the paws. Added local edge loops
+around the bends and softened the red color transition at each joint.
+The crest, toes and all 26 ground contacts per paw stayed fixed.
+
+Verified one closed, connected `Flarecrest_Skin` with one preview material,
+4,447 vertices, 4,339 quads and 212 triangular faces (8,890 triangles after
+triangulation). Blender XYZ dimensions are 0.856 × 1.511 × 1.260 m. Checked
+winding and symmetry below the crest. No self-intersections or zero-area
+triangles at rest or in 25 temporary head poses and 25 temporary leg poses.
+The earlier mesh remains in memory as `Flarecrest • Before neck and leg shaping`
+in the unsaved Blender session. No rig, export or Studio changes.
+
+**Head crest, 2026-12-29.** Two gold feathers rise from a shared
 point above the brows. The taller feather arches over the lower one, which
 extends farther back. Both grow directly from the crown on `Flarecrest_Skin`.
 The slight sideways sweep follows the front view of the terracotta sheet.

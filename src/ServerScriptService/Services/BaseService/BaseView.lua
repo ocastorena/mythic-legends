@@ -44,7 +44,10 @@ local function currentRevision(data: Types.PlayerDoc): number
 	return -1
 end
 
-local function project(data: Types.PlayerDoc): (Types.BaseView?, string?)
+local function project(
+	data: Types.PlayerDoc,
+	isAvailable: ((string) -> boolean)?
+): (Types.BaseView?, string?)
 	if data.version ~= PlayerData.schemaVersion then
 		return nil, "UnsupportedVersion"
 	end
@@ -111,7 +114,10 @@ local function project(data: Types.PlayerDoc): (Types.BaseView?, string?)
 	table.sort(ids)
 	local offers: { Types.ShrineBuildOffer } = {}
 	for _, id in ids do
-		local offer, problem = ShrineConstruction.ReadOffer(data, id)
+		local offer, problem = ShrineConstruction.ReadOffer(data, id, isAvailable)
+		if problem == "ShrineUnavailable" then
+			continue
+		end
 		if not offer then
 			return nil, problem
 		end
@@ -134,7 +140,8 @@ end
 
 function BaseView.new(
 	DataService: DataSource,
-	checkAccess: ((Player, Types.PlayerDoc) -> string?)?
+	checkAccess: ((Player, Types.PlayerDoc) -> string?)?,
+	isAvailable: ((string) -> boolean)?
 ): BaseView
 	assert(
 		type(DataService) == "table" and type(DataService.GetLoadedData) == "function",
@@ -154,7 +161,7 @@ function BaseView.new(
 		if accessProblem then
 			return { ok = false, code = accessProblem, revision = revision }
 		end
-		local view, problem = project(data)
+		local view, problem = project(data, isAvailable)
 		if not view then
 			return { ok = false, code = problem, revision = revision }
 		end

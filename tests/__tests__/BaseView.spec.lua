@@ -34,7 +34,7 @@ local function copy<T>(value: T): T
 	return (HttpService:JSONDecode(HttpService:JSONEncode(value)) :: unknown) :: T
 end
 
-local function shrine(id: string, slot: number)
+local function shrine(id: string, slot: number): Types.ShrineRecord
 	return {
 		id = id,
 		shrineId = "fire_shrine",
@@ -47,7 +47,11 @@ local function shrine(id: string, slot: number)
 	}
 end
 
-local function fixture(saved: Types.PlayerDoc?, prepareDue: boolean?)
+local function fixture(
+	saved: Types.PlayerDoc?,
+	prepareDue: boolean?,
+	isAvailable: ((string) -> boolean)?
+)
 	local data = saved or copy(PlayerDataTemplate)
 	if not saved then
 		assert(ProfileSchema.Prepare(data, function()
@@ -94,15 +98,19 @@ local function fixture(saved: Types.PlayerDoc?, prepareDue: boolean?)
 			error("Base views must not save profiles")
 		end,
 	}
+	-- Exercise all six catalogue quotes independently of the authored place by default.
+	local available = isAvailable or function(_shrineId: string)
+		return true
+	end
 	return {
 		data = data,
 		player = player,
 		state = state,
-		api = BaseView.new(source),
+		api = BaseView.new(source, nil, available),
 		build = ShrineConstruction.new(source, function()
 			state.ids += 1
 			return `new_shrine_{state.ids}`
-		end),
+		end, nil, nil, available),
 		expand = BaseExpansionPurchase.new(source),
 	}
 end
@@ -136,6 +144,85 @@ local function expandRequest(
 end
 
 describe("BaseView", function()
+	it(
+		"offers only released Shrines while retaining the exact occupied slot and worker earnings",
+		function()
+			local f = fixture(nil, nil, function(id)
+				return id ~= "light_shrine" and id ~= "dark_shrine"
+			end)
+			local retained = shrine("retained", 1)
+			retained.shrineId = "light_shrine"
+			retained.workerIdsBySlot = { ["1"] = "worker" }
+			f.data.base.shrines = { retained = retained }
+			f.data.mythlings.worker = {
+				typeId = "mythling_0013",
+				variantId = "regular",
+				claimedAt = 0,
+				level = 51,
+				xp = 123,
+				pendingXp = 0,
+			}
+			local before = copy(f.data)
+			local view = getView(f.api, f.player)
+			local ids = {}
+			for _, offer in view.buildOffers do
+				table.insert(ids, offer.shrineId)
+				expect(offer.buildCode).toBe("BaseFull")
+			end
+			expect(ids).toEqual({ "air_shrine", "earth_shrine", "fire_shrine", "water_shrine" })
+			expect(view.status.usedShrineSlots).toBe(1)
+			expect(view.shrines).toEqual({
+				{
+					id = "retained",
+					shrineId = "light_shrine",
+					buildSlotId = 1,
+					level = 1,
+					stored = 123,
+					workerCount = 1,
+					yieldPerHour = 18,
+				},
+			})
+			expect(f.data).toEqual(before)
+		end
+	)
+
+	it("keeps Base management usable when no Shrines are ready", function()
+		local f = fixture(nil, nil, function()
+			return false
+		end)
+		local view = getView(f.api, f.player)
+		expect(view.buildOffers).toEqual({})
+		expect(view.status.usedShrineSlots).toBe(0)
+		expect(view.expansion).toBeDefined()
+	end)
+
+	it("rechecks availability after a valid quote and preserves that rejection on retry", function()
+		local ready = true
+		local f = fixture(nil, nil, function(id)
+			return ready and id == "water_shrine"
+		end)
+		local offer = getView(f.api, f.player).buildOffers[1]
+		expect(offer.canBuild).toBe(true)
+		local request = buildRequest(offer)
+		local before = copy(f.data.materials)
+		ready = false
+		expect(f.build.Build(f.player, request)).toEqual({
+			ok = false,
+			code = "ShrineUnavailable",
+			revision = 1,
+		})
+		ready = true
+		expect(f.build.Build(f.player, request)).toEqual({
+			ok = false,
+			code = "ShrineUnavailable",
+			revision = 1,
+			replayed = true,
+		})
+		expect(f.data.base.shrines).toEqual({})
+		expect(f.data.materials).toEqual(before)
+		expect(f.state.ids).toBe(0)
+	end)
+
 	it("returns six sorted Material quotes and a detached Gold expansion without writes", function()
 		local f = fixture()
 		local raw = f.data :: any

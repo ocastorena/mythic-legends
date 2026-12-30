@@ -10,6 +10,7 @@ local Bases = require(ReplicatedStorage.Shared.Configurations.Bases)
 local Stations = require(ReplicatedStorage.Shared.Configurations.CraftingStations)
 local BaseRuntime = require(ServerScriptService.Services.BaseService.BaseRuntime)
 local ShrinePlacement = require(ServerScriptService.Services.BaseService.ShrinePlacement)
+local ShrineReadiness = require(ServerScriptService.Services.BaseService.ShrineReadiness)
 local WorldAccess = require(ServerScriptService.Services.BaseService.WorldAccessUtil)
 local CraftingPrompt =
 	require(game:GetService("StarterPlayer").StarterPlayerScripts.Controllers.CraftingPrompt)
@@ -576,6 +577,36 @@ describe("BaseRuntime", function()
 		expect(third:FindFirstChild("Shrine")).toBe(earth)
 		expect(fourth:FindFirstChild("Shrine")).toBe(air)
 		expect(effect:IsDescendantOf(water)).toBe(true)
+	end)
+
+	it("releases only the four complete Shrine bindings with both models present", function()
+		local assets = createFixture("Model").shrineAssets
+		local previews = track(assets:Clone())
+		for _, id in { "fire_shrine", "water_shrine", "earth_shrine", "air_shrine" } do
+			expect(ShrineReadiness.IsReady(id, assets, previews)).toBe(true)
+			expect(ShrineReadiness.IsReady(id, assets, nil)).toBe(false)
+			expect(ShrineReadiness.IsReady(id, nil, previews)).toBe(false)
+		end
+		for _, id in { "light_shrine", "dark_shrine", "unknown" } do
+			expect(ShrineReadiness.IsReady(id, assets, previews)).toBe(false)
+		end
+	end)
+
+	it("withdraws just the affected offer if a preview stops being cloneable", function()
+		local assets = createFixture("Model").shrineAssets
+		local previews = track(assets:Clone())
+		local model = assert(previews:FindFirstChild("WaterShrineLevel1"))
+		local part = assert(model:FindFirstChildWhichIsA("BasePart"))
+		local group = Instance.new("Folder")
+		group.Parent = model
+		part.Parent = group
+		group.Archivable = false
+		expect(ShrineReadiness.IsReady("water_shrine", assets, previews)).toBe(false)
+		expect(ShrineReadiness.IsReady("fire_shrine", assets, previews)).toBe(true)
+		group.Archivable = true
+		expect(ShrineReadiness.IsReady("water_shrine", assets, previews)).toBe(true)
+		model:Clone().Parent = previews
+		expect(ShrineReadiness.IsReady("water_shrine", assets, previews)).toBe(false)
 	end)
 
 	it("requires usable art and an anchored, unambiguous destination for construction", function()

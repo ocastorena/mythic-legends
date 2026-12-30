@@ -2238,14 +2238,21 @@ The detached, allowlisted view contains:
 - `buildSlotUpgradeCount` and `shrines` sorted by slot then ID. Each Shrine has `id`, `shrineId`,
   `buildSlotId`, `level`, `stored`, `workerCount` and `yieldPerHour`. Use one committed
   `ShrineAccounting.ReadSnapshot` and derive nominal Yield with `ShrineAccrual.ReadProduction`.
-- `buildOffers` sorted by definition ID. Each offer has `shrineId`, `materialId`,
+- `buildOffers` for available Shrines sorted by definition ID. Each offer has `shrineId`, `materialId`,
   `materialQuantity`, `ownedQuantity`, `canBuild` and optional `buildCode` (`BaseFull` or
   `InsufficientMaterials`).
 - The next `expansion` contains `expectedUpgradeCount`, `goldCost`, `ownedGold`,
   `nextUnlockedSlots`, `canPurchase` and optional `purchaseCode`. Maximum capacity omits the
   offer and sets `expansionCode = "MaxBaseSlots"`.
 
-`ShrineConstruction.ReadOffer` checks free slots and owned Inventory Materials.
+`ShrineConstruction.ReadOffer` and fresh build transactions share `BaseService.ShrineReadiness`.
+Require `launchEnabled = true` on the Shrine definition, a valid upgrade path, worker positions
+for every level and a unique, cloneable, anchored model in both the world and preview folders.
+Omit unavailable offers and reject a new build with `ShrineUnavailable` before spending or
+allocating an ID. Keep saved Shrines, their occupied slots, assignments and earnings independent
+of release status. All six Material definitions remain active.
+
+`ShrineConstruction.ReadOffer` also checks free slots and owned Inventory Materials.
 `BaseExpansionPurchase.ReadOffer` checks progression and Gold. Each purchase rechecks the
 specific slot and [world binding](#base-placement). Malformed data fails the whole view.
 
@@ -2352,8 +2359,8 @@ pivots for that layout.
 - Keep `FireShrineLevel1`, `WaterShrineLevel1`, `EarthShrineLevel1` and `AirShrineLevel1` under
   `ServerStorage.ServerAssets.Shrines` with a bottom-center pivot and local −Z front.
   `Configurations.Bases.shrineTemplates` maps `fire_shrine`, `water_shrine`, `earth_shrine` and
-  `air_shrine` to these models across all levels. The build picker and
-  world prompts use the same mapping. Other elements stay unavailable until their art is ready.
+  `air_shrine` to these models across all levels. Verify the matching previews and
+  `ShrineWorkerPads` layout in Studio before enabling each new Shrine.
 - The world templates use model scale 18. Keep all three MeshParts in each template
   anchored and collidable with touch events disabled. The menu previews under
   `ReplicatedStorage.Assets.Shrines` stay noncolliding at scale 1. World effects, including the
@@ -3953,7 +3960,7 @@ remove each item when the implementation is aligned; these notes do not authoriz
 | --- | --- | --- |
 | Player document | [PlayerDataTemplate](../src/ServerStorage/Databases/PlayerDataTemplate.lua) uses schema 8 with initial Gold, Inventory upgrades, transactions, crafting reservations, and Base ownership; recurring Equipment/loadout defaults are empty. [ProfileSchema](../src/ServerScriptService/Services/DataService/ProfileSchema.lua) stages one-time protected starter grants only for clearly untouched initialization state, preserves established/ambiguous data and chosen empty slots, and [converts v4–v7 slot counts once](#schema-8-shrine-slot-unlocks) after the existing layout and accounting checks. New Crafting Jobs add versioned receipts without reconstructing legacy payment history. | Add remaining atomic feature mutations and replace prototype form consumers separately. Schema preparation awards no work and does not prove durable persistence. The deliberate fresh namespace is not permission to reset subsequent progress, regrant missing items, or invent job payments. |
 | Base foundation | [BaseState](../src/ServerScriptService/Shared/BaseState.lua) derives one free Shrine slot and a two-, four- or six-island layout from the saved unlock count. Load initializes one free, unique Station identity. [BaseRuntime](../src/ServerScriptService/Services/BaseService/BaseRuntime.lua) binds it to the existing authored `PB_CraftingStation_Root` model. `base.status`, allowlisted `base.shrines`, and world attributes expose presentation state, not purchase authority; crafting validates the saved Station identity. | Preserve archived stand assignments and earned work during future migrations. |
-| Base expansion and build offers | `BaseService.GetBase` uses private [BaseView](../src/ServerScriptService/Services/BaseService/BaseView.lua) to return detached capacity, owned Shrine summaries, six build offers, and the next expansion quote or explicit maximum state. [BaseRequests](../src/ServerScriptService/Services/BaseService/BaseRequests.lua) admits GetBase/BuildShrine/ExpandBase; [BaseAccess](../src/ServerScriptService/Services/BaseService/BaseAccess.lua) checks fresh actions against the caller's live Base and configured anchor. Owning modules share read-only eligibility and revision-bound payments; ExpandBase preserves layout, accounting, Station identity, and reservations. | The Base Altar opens **Manage Base**. Verify authorization, sequential purchases, and reconnects with the [Studio checks](../README.md#base-request-and-proximity-review). |
+| Base expansion and build offers | `BaseService.GetBase` uses private [BaseView](../src/ServerScriptService/Services/BaseService/BaseView.lua) to return detached capacity, owned Shrine summaries, available build offers, and the next expansion quote or explicit maximum state. [BaseRequests](../src/ServerScriptService/Services/BaseService/BaseRequests.lua) admits GetBase/BuildShrine/ExpandBase; [BaseAccess](../src/ServerScriptService/Services/BaseService/BaseAccess.lua) checks fresh actions against the caller's live Base and configured anchor. Owning modules share read-only eligibility and revision-bound payments; ExpandBase preserves layout, accounting, Station identity, and reservations. | The Base Altar opens **Manage Base**. Verify authorization, sequential purchases, and reconnects with the [Studio checks](../README.md#base-request-and-proximity-review). |
 | Shrine construction | [ShrineConstruction](../src/ServerScriptService/Services/BaseService/ShrineConstruction.lua), exposed through admitted `Network.Base.BuildShrine`, validates the selected slot and authored bindings before spending the configured ten matching Materials for a level-1 Shrine. Saved records contain identity, definition, slot, level, and empty `stored`/`progress`/`newWork`/`workerIdsBySlot` fields. Construction leaves the common clock unchanged; projection exposes only identity, definition, slot, and level. | [Base placement](#base-placement) supports Fire, Water, Earth and Air. Integrate each remaining elemental template and menu choice before release. Verify that selected and restored slots match. |
 | Profile transactions and durability | [DataService](../src/ServerScriptService/Services/DataService/init.lua) supplies detached, non-yielding `Transact`/`Update` commits and bounded revision-bound receipts. [MutationPreparations](../src/ServerScriptService/Services/DataService/MutationPreparations.lua) resolves registered draft work before an admitted mutation with one shared timestamp and rollback boundary. [ProfileSettlements](../src/ServerScriptService/Services/DataService/ProfileSettlements.lua) runs Ready/Checkpoint/Release hooks before publication or finalization. `SaveNow` checkpoints before requesting ProfileStore's asynchronous save. | Base and loadout changes use transactions. Runtime success, an in-memory checkpoint, or `SaveNow == true` still does not prove durable persistence. Playtest real session/shutdown/save ordering. |
 | Material catalogue | [Materials](../src/ReplicatedStorage/Shared/Configurations/Materials.lua) contains six launch-enabled element-based IDs, configured 10/2-Gold buy/sell prices, and the shared 100-unit stack limit. [Shrines](../src/ReplicatedStorage/Shared/Configurations/Shrines.lua) maps each output to its matching Material. [MaterialCatalogUtil](../src/ServerScriptService/Shared/MaterialCatalogUtil.lua) validates the catalogue before server services start. Prototype Material metadata remains with `launchEnabled = false`; prototype runtime paths are unchanged. | Final display names remain open. The six gemstone icons are shared across the UI. Canonical production, collection, construction, paid upgrades, Material sale/discard, Shop and crafting commands use these references. Metadata alone adds none of those actions. |

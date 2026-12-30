@@ -533,18 +533,18 @@ Durability still requires a live save test.
 
 `BaseService.GetBase(player)` returns the loaded transaction revision, derived Base capacity,
 permanent Station identity and sorted Shrine summaries. Check `stored`, `workerCount` and
-`yieldPerHour` against the committed accounting snapshot. Each of six construction quotes shows
+`yieldPerHour` against the committed accounting snapshot. Each available construction quote shows
 its required and owned matching Materials. The next unlock quotes its Gold cost and the player's
 balance. At the current layout's limit, expect `MaxBaseSlots` and no further price.
 
 Reading the Base never settles work, allocates a Shrine ID, spends resources or requests a save.
 Real actions recheck their target, quote, access and affordability inside the transaction.
 
-Run the verification commands above for all six build choices, every sequential expansion and cap,
+Run the verification commands above for released build choices, every sequential expansion and cap,
 same-snapshot quote/action parity, reservation pressure, retained over-capacity holdings, strict
 state validation, projection isolation, and service admission. See the
-[read-view contract](docs/TECHNICAL_DESIGN.md#base-management-read-view). The six catalogue
-quotes are independent of which Shrine models are currently available in the authored place.
+[read-view contract](docs/TECHNICAL_DESIGN.md#base-management-read-view). Test all six catalogue
+entries with fixtures. In Studio, a missing world model or preview should remove only its offer.
 
 ### Base request and proximity review
 
@@ -568,8 +568,8 @@ profile with a second player.
    locks movement and denies the other player access. Only slots 1 and 2 should appear.
 2. Check that slot 1 is ready for building. Select slot 2, review the 10,000 Gold cost
    and cancel. Confirm once with enough Gold and check for one debit and an empty foundation.
-   Open **Build Shrine** on slot 2. All six elements should appear with Fire, Water, Earth
-   and Air selectable. Switch between them and check the model, Material and balance for each.
+   Open **Build Shrine** on slot 2. Only Fire, Water, Earth and Air should appear. Switch
+   between them and check the model, Material and balance for each.
    Check that **Confirm build** stays disabled with no Materials. Cancel and close.
 3. Open Shop, select the Fire Material, review ten units for 100 Gold and cancel. Verify that
    nothing changed. Confirm the purchase once and check Inventory, Gold and personal stock.
@@ -653,7 +653,10 @@ adds no GUI, remote, timer, Shop refresh, model, or schema migration. See the
 `BaseService.BuildShrine(player, request)` uses the six elemental definitions in
 `Shared.Configurations.Shrines`. Each build or rebuild costs ten matching normal Materials
 from Inventory and starts at level 1. Duplicate elements are allowed. Players can build
-without an owned Mythling. Only Fire has an integrated model in **Manage Base**.
+without an owned Mythling. New builds require a released Shrine with its world model,
+preview and worker positions for every level. Light and Dark requests should return
+`ShrineUnavailable` without spending Materials or occupying a slot. Keep all six Materials
+in the Shop and preserve stored output and assigned workers on older saves.
 
 The menu sends `requestId` (`<expectedRevision>:<unique token>`), `expectedRevision`, `shrineId`,
 `expectedMaterialId`, `expectedMaterialQuantity` and the selected numeric `buildSlotId`.
