@@ -108,6 +108,21 @@ end)
 
 describe("Projection.Build", function()
 	it(
+		"hides unavailable equipment and its selection while retaining ownership and capacity",
+		function()
+			local data = freshData()
+			data.equipment.archived = { definitionId = "elemental_sword_shield", finishId = "fire" }
+			data.combatLoadout.primaryWeaponInstanceId = "archived"
+			local view = Projection.Build(data)
+			expect(view.equipment.archived).toBeNil()
+			expect(view.combatLoadout.primaryWeaponInstanceId).toBeNil()
+			expect(view.inventoryCapacity.equipment.used).toBe(2)
+			expect(data.equipment.archived.finishId).toBe("fire")
+			expect(data.combatLoadout.primaryWeaponInstanceId).toBe("archived")
+		end
+	)
+
+	it(
 		"returns detached public state without private profile, jobs, receipts, or starter flags",
 		function()
 			local data = freshData()
@@ -131,7 +146,9 @@ describe("Projection.Build", function()
 				},
 			}
 
-			local projection = Projection.Build(data)
+			local projection = Projection.Build(data, function()
+				return true
+			end)
 			expect(projection.transactionRevision).toBe(7)
 			expect(projection.profile).toBeNil()
 			expect(projection.transactions).toBeNil()

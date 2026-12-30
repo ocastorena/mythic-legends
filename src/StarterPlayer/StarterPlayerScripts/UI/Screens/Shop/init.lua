@@ -96,9 +96,16 @@ local function Shop(
 	)
 
 	panel.Columns.Visible = false
-	local layoutHeader = Header.Bind(panel, responsiveScale, PANEL_NAME)
-	local tabs = { panel.Tabs.Materials, panel.Tabs.Featured, panel.Tabs.Upgrades }
-	local selectedTab = panel.Tabs.Featured
+	local featured = panel.Tabs.Featured
+	featured.Visible = false
+	featured.Selectable = false
+	local layoutHeader, tabs = Header.Bind(panel, responsiveScale, PANEL_NAME)
+	local selectedTab = panel.Tabs.Materials
+	local function setFeatured(visible: boolean)
+		featured.Visible = visible
+		featured.Selectable = visible
+		layoutHeader()
+	end
 	local view: Shared.ShopView? = nil
 	local loading = false
 	local unavailable = false
@@ -267,16 +274,13 @@ local function Shop(
 			empty.Icon.Image = icon.Image
 			empty.Icon.ImageColor3 = icon.ImageColor3
 			empty.IconDisc.BackgroundColor3 = icon.ImageColor3
-			local noFeatured = view ~= nil and tab == panel.Tabs.Featured
 			empty.TitleLabel.Text = if loading
 				then "Loading Shop…"
 				elseif maxed then "Maximum Inventory capacity"
-				elseif noFeatured then "No Featured offers this refresh"
 				else "Shop unavailable"
 			empty.BodyLabel.Text = if loading
 				then ""
 				elseif maxed then "All Inventory upgrades purchased."
-				elseif noFeatured then "New offers arrive at the next refresh."
 				else "Reopen the Shop to try again."
 			return root
 		end
@@ -377,7 +381,7 @@ local function Shop(
 		end
 	end
 	local function selectTab(tab: TextButton)
-		if purchase.Root.Visible then
+		if purchase.Root.Visible or not tab.Visible then
 			return
 		end
 		if tab == selectedTab then
@@ -390,7 +394,7 @@ local function Shop(
 			show(tab, true)
 		end
 	end
-	for _, tab in tabs do
+	for _, tab in panel.Tabs do
 		ButtonUtil.HookClick(tab, function()
 			selectTab(tab)
 		end)
@@ -433,12 +437,23 @@ local function Shop(
 			loading = true
 			unavailable = false
 			view = nil
-			show(panel.Tabs.Featured, false)
+			setFeatured(false)
+			show(panel.Tabs.Materials, false)
 			props.shopView.Open(function(snapshot)
+				local initial = loading
 				loading = false
 				unavailable = snapshot == nil
 				view = snapshot or view
-				show(selectedTab, false)
+				setFeatured(
+					snapshot ~= nil and #Offers.List("Featured", snapshot, props.localData) > 0
+				)
+				local target = if initial
+						and featured.Visible
+						and selectedTab == panel.Tabs.Materials
+					then featured
+					elseif selectedTab.Visible then selectedTab
+					else panel.Tabs.Materials
+				show(target, false)
 			end)
 		end,
 		onCloseStart = function()

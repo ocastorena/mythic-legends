@@ -81,6 +81,9 @@ local function fixture(saved: Types.PlayerDoc?)
 		operations = {} :: { string },
 	}
 	local jobs = CraftingJobs.new({
+		isEquipmentAvailable = function()
+			return true
+		end,
 		createId = function(prefix: string): string
 			if state.idMode == "error" then
 				error("[CraftingCommands.spec] Injected ID failure")

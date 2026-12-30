@@ -312,6 +312,9 @@ describe("DataService profile lifecycle", function()
 			expect(f.second.profile.Data.shop).toEqual(saved)
 			local now = 6 * 3_600 + 1
 			local shop = ShopCommands.new(f.api, {
+				isEquipmentAvailable = function()
+					return true
+				end,
 				clock = function()
 					return now
 				end,
@@ -406,9 +409,7 @@ describe("DataService profile lifecycle", function()
 			})
 			expect(data.currency.gold).toBe(100)
 			expect(data.materials.fire_material).toBeNil()
-			expect(f.state.packets[1].values.equipment.promised_sword).toEqual(
-				data.equipment.promised_sword
-			)
+			expect(f.state.packets[1].values.equipment.promised_sword).toBeNil()
 			expect(f.state.packets[1].values.craftingJobs).toBeNil()
 			local retained = copy(savedJobs.retained)
 			expect(f.api.Checkpoint(f.player).ok).toBe(true)

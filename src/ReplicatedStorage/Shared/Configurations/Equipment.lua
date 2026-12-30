@@ -194,6 +194,17 @@ Equipment.definitions.elemental_shield = elementalShield
 
 -- One inventory identity points to both existing combat profiles. The finish selects
 -- the matching sword and shield together, without introducing another combat tuning table.
+-- Release each finish only after its full set is approved. Shared model bindings alone
+-- must never enable the other finishes.
+local enabledElementalSets: { [string]: boolean } = {
+	fire = false,
+	water = false,
+	earth = false,
+	air = false,
+	light = false,
+	dark = false,
+}
+
 local function swordAndShield(
 	swordId: string,
 	shieldId: string,
@@ -215,6 +226,7 @@ local function swordAndShield(
 		for id, finish in sword.finishes do
 			local variant = table.clone(finish)
 			variant.displayName = finish.displayName .. " & Shield"
+			variant.launchEnabled = enabledElementalSets[id] == true
 			finishes[id] = variant
 		end
 		set.finishes = finishes
@@ -227,6 +239,7 @@ Equipment.definitions.wooden_sword_shield = swordAndShield(
 	"wooden_shield",
 	"A dependable starter sword and shield for attacking and guarding in the Arena."
 )
+Equipment.definitions.wooden_sword_shield.launchEnabled = true
 Equipment.definitions.elemental_sword_shield = swordAndShield(
 	"elemental_sword",
 	"elemental_shield",

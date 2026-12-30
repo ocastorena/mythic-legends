@@ -56,6 +56,9 @@ local function fixture(recipes: { [string]: Types.EquipmentRecipe }?)
 	end
 	local ids: { string } = {}
 	local jobs = CraftingJobs.new({
+		isEquipmentAvailable = function()
+			return true
+		end,
 		recipes = recipes,
 		createId = function(prefix: string): string
 			local id = `{prefix}_{#ids + 1}`
@@ -74,6 +77,79 @@ local function onlyJob(data: Types.PlayerDoc): (string, Types.CraftingJob)
 end
 
 describe("CraftingJobs", function()
+	it("hides inactive sets before and after discovery and rejects their exact quotes", function()
+		local f = fixture()
+		f.data.discoveredRecipes = { elemental_sword_shield_fire = true }
+		local live = CraftingJobs.new()
+		local before = copy(f.data)
+		local view = assert(live.ReadStation(f.data, 0, "craft_station"))
+		expect(#view.recipes).toBe(6)
+		for _, row in view.recipes do
+			expect(row.resultKind).toBe("Consumable")
+		end
+		for id in Recipes do
+			expect(live.StartToDraft(f.data, 0, request(id)).code).toBe("InvalidRecipe")
+		end
+		expect(f.data).toEqual(before)
+		expect(live.StartToDraft(f.data, 0, request("ember_tonic")).ok).toBe(true)
+	end)
+
+	it(
+		"shows and starts only the available finish from a partially released recipe list",
+		function()
+			local f = fixture()
+			local jobs = CraftingJobs.new({
+				recipes = Recipes,
+				isEquipmentAvailable = function(id, finish)
+					return id == "elemental_sword_shield" and finish == "water"
+				end,
+			})
+			local view = assert(jobs.ReadStation(f.data, 0, "craft_station"))
+			expect(#view.recipes).toBe(1)
+			expect(view.recipes[1].recipeId).toBe("elemental_sword_shield_water")
+			expect(jobs.StartToDraft(f.data, 0, request()).code).toBe("InvalidRecipe")
+			expect(jobs.StartToDraft(f.data, 0, request(view.recipes[1].recipeId)).ok).toBe(true)
+		end
+	)
+
+	it("keeps the refund and deadline available for a hidden paid job", function()
+		local f = fixture()
+		expect(f.jobs.StartToDraft(f.data, 0, request()).ok).toBe(true)
+		local live = CraftingJobs.new()
+		local view = assert(live.ReadStation(f.data, 20, "craft_station"))
+		local job = assert(view.activeJob, "Expected a cancellable job")
+		expect(job.recipeId).toBe("")
+		expect(job.resultDefinitionId).toBe("")
+		expect(job.resultFinishId).toBe("")
+		expect(job.canCancel).toBe(true)
+		expect(job.remainingSeconds).toBe(40)
+		expect(live.CancelToDraft(f.data, 20, job.jobId).ok).toBe(true)
+		expect(f.data.currency.gold).toBe(1000)
+		expect(f.data.materials.fire_material.total).toBe(100)
+	end)
+
+	it("preserves hidden paid output while collecting other Inbox items", function()
+		local f = fixture()
+		expect(f.jobs.StartToDraft(f.data, 0, request()).ok).toBe(true)
+		local id, job = onlyJob(f.data)
+		local outputId = assert(job.receipt, "Expected a paid receipt").result.instanceIds[1]
+		local live = CraftingJobs.new()
+		expect(live.StartToDraft(f.data, 1, request("ember_tonic")).ok).toBe(true)
+		expect(live.SettleDueToDraft(f.data, 90).ok).toBe(true)
+		local view = assert(live.ReadStation(f.data, 90, "craft_station"))
+		expect(#view.inbox).toBe(1)
+		local potion = view.inbox[1]
+		expect(potion.resultKind).toBe("Consumable")
+		expect(live.CollectToDraft(f.data, 90, { potion.jobId, id }).code).toBe("InboxChanged")
+		expect(live.CollectToDraft(f.data, 90, { potion.jobId }).ok).toBe(true)
+		expect(job.status).toBe("Ready")
+		expect(job.reservations.equipment).toBe(1)
+		expect(f.data.equipment[outputId]).toBeNil()
+		expect(f.jobs.CollectToDraft(f.data, 90, { id }).ok).toBe(true)
+		expect(f.data.equipment[outputId].finishId).toBe("fire")
+		expect(job.reservations.equipment).toBe(0)
+	end)
+
 	it(
 		"starts every launch recipe with exact costs, promised IDs, and both reservations",
 		function()
@@ -202,7 +278,12 @@ describe("CraftingJobs", function()
 			local id, job = onlyJob(f.data)
 			local receipt = assert(job.receipt, "[CraftingJobs.spec] Expected receipt")
 			local beforeReceipt = copy(receipt)
-			local changed = CraftingJobs.new({ recipes = {} })
+			local changed = CraftingJobs.new({
+				recipes = {},
+				isEquipmentAvailable = function()
+					return true
+				end,
+			})
 			local result = if cancel
 				then changed.CancelToDraft(f.data, 50, id)
 				else changed.SettleDueToDraft(f.data, 70)
@@ -398,6 +479,9 @@ describe("CraftingJobs", function()
 		for _, id in { "starter_wooden_sword", "", string.rep("x", 129) } do
 			local f = fixture()
 			local jobs = CraftingJobs.new({
+				isEquipmentAvailable = function()
+					return true
+				end,
 				createId = function(_prefix: string): string
 					return id
 				end,

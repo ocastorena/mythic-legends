@@ -154,7 +154,7 @@ again. Verify that neither trigger starts combat in Inventory or outside the Are
 
 Press **Y/Triangle** for Inventory and **X/Square** for Shop. Try switching
 between them, pressing the same button again to close, and backing out with
-**B/Circle**. Shop should focus Featured. Move right and press **A/Cross** for
+**B/Circle**. Shop should focus Materials when Featured is hidden. Move right and press **A/Cross** for
 Upgrades. Near a Shrine, the Shop shortcut icon should disappear while its prompt
 uses X/Square. Hold to interact, back out and leave prompt range to restore Shop.
 
@@ -168,8 +168,8 @@ Check that this first press leaves the loadout unchanged. From a Material card,
 press A twice to open Sell with Cancel focused. Press B to return to Sell, B
 again to restore the same card, then B to close. Check empty slots are skipped.
 
-In Shop, use Down or A on the active tab to reach its offers. Inspect the Featured set
-and a capacity upgrade with A. From a Material card, A opens the quantity dialog with
+In Shop, use Down or A on the active tab to reach its offers. Inspect a capacity upgrade
+and any available Featured set with A. From a Material card, A opens the quantity dialog with
 Cancel focused. Verify that B restores the selected card and a second B closes the
 Shop. Only an explicit purchase can change Gold, stock or ownership. Repeat with touch
 and controller input in the same session.
@@ -286,7 +286,7 @@ defaults to samples. The switch takes effect when the next Studio server starts.
 
 | StudioSampleData | Gold | Mythlings | Materials | Equipment |
 | --- | ---: | --- | --- | --- |
-| On (default) | 25,000 | Six at levels 1–40 | 235 Fire, 75 of each other normal type | Wooden Sword & Shield and six elemental sets |
+| On (default) | 25,000 | Six at levels 1–40 | 235 Fire, 75 of each other normal type | Wooden Sword & Shield |
 | Off | 100 | None | None | Wooden Sword & Shield |
 
 Both modes equip the protected wooden set. Each test player has an independent temporary
@@ -301,10 +301,9 @@ These preview slots affect only Studio samples. Collected potions stack separate
 Potion use and combat effects remain deferred. Fresh-account mode starts with no potions.
 
 To check controller navigation, use the Xbox preset and open Inventory with samples enabled.
-Cycle tabs with the bumpers. Move from the wooden set to Sol Sword & Shield without pressing A.
-The details should show the Light effect, attack and block costs, and Equip. Select Vulcan Sword
-& Shield and verify that one press moves the check mark to that card. Switch tabs and return,
-then equip the protected wooden set again. Repeat with a Mythling, potion and Material, checking that the
+Cycle tabs with the bumpers. While elemental sets are incomplete, verify that only the
+protected wooden set appears in Equipment. Switch tabs and return, then unequip and re-equip it.
+Repeat with a Mythling, potion and Material, checking that the
 preview follows focus and canceling each dialog leaves inventory and assignments unchanged.
 
 Studio uses ProfileStore's isolated mock. Published servers ignore this switch. The automated
@@ -433,8 +432,8 @@ and VFX consumers retain the wooden-only compatibility map.
 Crafted model bindings and thumbnails are explicitly empty while assets remain undecided. There is
 no wooden-model fallback or saved-stat copy. Server elemental-effect logic is implemented
 below, but crafted combat still needs approved assets and live verification.
-Crafting, Shop delivery, and atomic loadout commands consume this catalogue, but unbound crafted items
-cannot pass the server's mounted-Equipment action checks. See the
+Enable a finish in `enabledElementalSets` only after verifying both models. Until then, check
+that Inventory, Featured, crafting and Studio samples all omit it. See the
 [catalogue contract](docs/TECHNICAL_DESIGN.md#launch-equipment-catalogue).
 
 ### Starter initialization and atomic loadout review
@@ -468,8 +467,9 @@ accounting rules below.
 
 In Inventory, check that a new player has one protected Wooden Sword & Shield card and uses one
 of 12 Equipment slots. Tap Unequip to clear both mounts. Tap Equip to restore both. With sample
-items, switch between sets and verify one check mark, no hand picker, and no sale action on the
-equipped set. Selling a spare set should release one slot and pay its combined price once.
+items, verify that incomplete sets leave both wooden mounts intact. An older save with an
+incomplete set equipped must allow switching back to the wooden set. Selling a spare set
+should release one slot and pay its combined price once.
 
 Run the verification commands above for one-time defaults, retained/ambiguous saves, empty-slot
 reconnects, stale/replayed commands, compatibility, mount identity, rollback, and cross-endpoint
@@ -1194,23 +1194,22 @@ with a controller and a narrow touch viewport.
 1. Within four studs of your permanent Station, hold **Craft** for one second. Check that
    opening the menu locks movement, that **X** restores it and that another player's Station offers
    no prompt. The Station occupies no Shrine slot.
-2. Check **Weapons** and **Consumables**. Each tab has six recipes. Unknown results appear
-   as question marks with visible costs, even when you already own the item. Each Sword &
-   Shield is one weapon costing 100 Gold and ten matching Materials for 60 seconds. Each
-   potion costs 20 Gold and three matching Materials for 30 seconds.
-3. Queue two identical potions and one weapon. Verify the bar stays under the tabs, the
+2. Check the six **Consumables** recipes. While no elemental set is available, confirm the
+   **Weapons** tab and its question marks are absent. An undiscovered potion shows its cost
+   of 20 Gold and three matching Materials and its 30-second craft time.
+3. Queue two identical potions and one different potion. Verify the bar stays under the tabs, the
    counter changes from **0 / 3** to **3 / 3** and a fourth start is disabled. Check that
    costs are paid immediately and only the first job progresses. Close and reopen the menu
    while the queue runs.
 4. Verify each result appears in the **Inbox** beside **X** when its timer finishes. Its
    recipe should become visible then, before collection. Check the revealed item's effect
-   in **Info**. The finished weapon still reserves space in Inventory.
+   in **Info**.
 5. On a phone, check that opening the Inbox dims only the rounded Station panel without
    drawing a rectangle at the safe area edges. Tap outside to dismiss it and check the panel
    returns to its usual brightness. Reopen it and check that **Collect** starts disabled.
    Select one of the duplicate potions,
-   verify its checkmark and collect it. The other copy and weapon should remain. Use
-   **Collect All** and verify two potions and one additional weapon in Inventory overall.
+   verify its checkmark and collect it. The other two potions should remain. Use
+   **Collect All** and verify three additional potions in Inventory overall.
    The equipped weapon should stay unchanged.
 6. Start another job for a fresh recipe. Cancel before completion and check that the exact
    payment returns, the recipe stays hidden and any waiting job moves forward. Repeat with
@@ -1263,6 +1262,7 @@ a client-selected result or price. All six Materials remain listed after selling
 
 The initial schedule uses Unix epoch zero and hourly boundaries. Featured rotates Fire, Water,
 Earth, Air, Light, Dark, with one matching Sword & Shield at 300 Gold per player per hour.
+If the scheduled set is unavailable, the Shop omits Featured and keeps the same refresh time.
 Each normal Material has ten personal units per hour at its configured buy price. Reconnects,
 server changes, catalogue revisions, Base size, and Inventory upgrades do not replenish stock;
 missed allowances never accumulate. Publish future catalogue changes at a shared period boundary.

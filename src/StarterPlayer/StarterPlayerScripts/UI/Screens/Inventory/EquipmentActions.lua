@@ -15,6 +15,7 @@ local ConfirmationLayout = require(script.Parent.ConfirmationLayout)
 local Details = require(script.Parent.EquipmentDetails)
 local newRequest = require(script.Parent.InventoryRequest)
 local Actions = {}
+local CHANGED = "Inventory changed. Review your equipment again."
 type SaleQuote = { id: string, definitionId: string, finishId: string?, gold: number }
 
 function Actions.Create(
@@ -26,7 +27,8 @@ function Actions.Create(
 		More: TextButton,
 		Pending: (boolean) -> (),
 	},
-	click: (GuiButton, () -> ()) -> ()
+	click: (GuiButton, () -> ()) -> (),
+	isAvailable: (string, string?) -> boolean
 )
 	local modal = Panel.CreateModal({
 		parent = gui,
@@ -65,6 +67,7 @@ function Actions.Create(
 			and returnToPrimary
 			and selected
 			and gui.Enabled
+			and details.Primary.Selectable
 			and details.Primary:IsDescendantOf(gui)
 		then
 			GuiService.SelectedObject = details.Primary
@@ -75,7 +78,7 @@ function Actions.Create(
 			Toast.Show(
 				if code == "RateLimited"
 					then "Wait a moment and try again."
-					elseif code == "NotEquippable" then "This item cannot be equipped yet."
+					elseif code == "EquipmentNotReady" or code == "NotEquippable" then CHANGED
 					else "Equipment could not be updated. Check your inventory and try again."
 			)
 		end
@@ -122,6 +125,10 @@ function Actions.Create(
 		if not id or not gear or modal.Root.Visible then
 			return
 		end
+		if not equipped and not isAvailable(gear.definitionId, gear.finishId) then
+			Toast.Show(CHANGED)
+			return
+		end
 		local request = newRequest(data)
 		if not request then
 			Toast.Show("Waiting for inventory to sync.")
@@ -153,6 +160,10 @@ function Actions.Create(
 	local function sell()
 		local id, gear = selected, item
 		if not id or not gear or equipped or Details.IsStarter(gear) or not gear.sellGold then
+			return
+		end
+		if not isAvailable(gear.definitionId, gear.finishId) then
+			Toast.Show(CHANGED)
 			return
 		end
 		if type(data.Peek("transactionRevision")) ~= "number" then
@@ -188,6 +199,7 @@ function Actions.Create(
 			not request
 			or sale.id ~= selected
 			or not gear
+			or not isAvailable(gear.definitionId, gear.finishId)
 			or Details.IsStarter(gear)
 			or gear.definitionId ~= sale.definitionId
 			or gear.finishId ~= sale.finishId

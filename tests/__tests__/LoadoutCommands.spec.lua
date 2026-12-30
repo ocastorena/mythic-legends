@@ -99,6 +99,8 @@ local function fixture(saved: Types.PlayerDoc?, resolver: LoadoutCommands.Resolv
 		loseSessionAfterCallback = false,
 		transactionCalls = 0,
 		callbackCalls = 0,
+		blockedFinish = nil :: string?,
+		readinessChecks = 0,
 		operations = {} :: { string },
 	}
 	local source: LoadoutCommands.DataSource = {
@@ -127,11 +129,15 @@ local function fixture(saved: Types.PlayerDoc?, resolver: LoadoutCommands.Resolv
 			end)
 		end,
 	}
+	local function isReady(item: Types.ResolvedEquipment): boolean
+		state.readinessChecks += 1
+		return state.blockedFinish == nil or item.finishId ~= state.blockedFinish
+	end
 	return {
 		player = player,
 		data = data,
 		state = state,
-		api = LoadoutCommands.new(source, resolver),
+		api = LoadoutCommands.new(source, isReady, resolver),
 	}
 end
 
@@ -196,7 +202,55 @@ describe("LoadoutCommands", function()
 		end
 	end)
 
-	it("equips all six sets without changing ownership, economics, or progression", function()
+	it("keeps the loadout intact and replays the rejection after a set becomes ready", function()
+		local f = fixture()
+		f.state.blockedFinish = "fire"
+		local before = gameplay(f.data)
+		local request = equip(0, "blocked")
+		expect(f.api.Equip(f.player, request)).toEqual({
+			ok = false,
+			code = "EquipmentNotReady",
+			revision = 1,
+		})
+		expect(gameplay(f.data)).toEqual(before)
+		f.state.blockedFinish = nil
+		expect(f.api.Equip(f.player, request)).toEqual({
+			ok = false,
+			code = "EquipmentNotReady",
+			revision = 1,
+			replayed = true,
+		})
+		expect(f.state.readinessChecks).toBe(1)
+		expect(gameplay(f.data)).toEqual(before)
+		expect(f.api.Equip(f.player, equip(1, "ready")).ok).toBe(true)
+		expect(f.data.combatLoadout.primaryWeaponInstanceId).toBe("selected")
+	end)
+
+	it("allows removing or replacing an unavailable saved set without losing it", function()
+		for _, replace in { false, true } do
+			local f = fixture()
+			f.state.blockedFinish = "fire"
+			f.data.combatLoadout.primaryWeaponInstanceId = "selected"
+			local before = gameplay(f.data)
+			if replace then
+				local request = equip(0, "starter")
+				request.instanceId = "starter_wooden_sword"
+				request.expectedDefinitionId = "wooden_sword_shield"
+				request.expectedFinishId = nil
+				expect(f.api.Equip(f.player, request).ok).toBe(true)
+				before.combatLoadout.primaryWeaponInstanceId = request.instanceId
+			else
+				local request = unequip(0, "recover")
+				request.expectedInstanceId = "selected"
+				expect(f.api.Unequip(f.player, request).ok).toBe(true)
+				expect(f.state.readinessChecks).toBe(0)
+				before.combatLoadout.primaryWeaponInstanceId = nil
+			end
+			expect(gameplay(f.data)).toEqual(before)
+		end
+	end)
+
+	it("equips all six ready sets without changing ownership, economics, or progression", function()
 		for _, finishId in FINISHES do
 			local f = fixture()
 			f.data.equipment.selected.finishId = finishId
@@ -320,6 +374,7 @@ describe("LoadoutCommands", function()
 				case.mutate(f.data, request)
 				local before = gameplay(f.data)
 				expect(f.api.Equip(f.player, request).code).toBe(case.code)
+				expect(f.state.readinessChecks).toBe(0)
 				expect(gameplay(f.data)).toEqual(before)
 			end
 		end

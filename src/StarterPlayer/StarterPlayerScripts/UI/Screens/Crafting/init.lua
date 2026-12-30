@@ -32,6 +32,7 @@ local errors: { [string]: string } = {
 	QueueFull = "Your crafting queue is full.",
 	InboxFull = "Collect finished items from the Inbox first.",
 	InboxChanged = "Your Inbox changed. Check the remaining items.",
+	InvalidRecipe = "Your recipes changed. Review the updated list.",
 	RecipeChanged = "This recipe changed. Review its new cost.",
 	InventoryFull = "Free an Equipment slot in Inventory.",
 	InsufficientGold = "You need more Gold.",
@@ -65,6 +66,7 @@ local function Crafting(
 	local empty = Panel.CreateEmptyState({ parent = panel.Content, root = panel.rootScale })
 	local view: View? = nil
 	local rows: { Row } = {}
+	local tabs = { panel.Tabs.Weapons, panel.Tabs.Consumables }
 	local choice = { 1, 1 }
 	local tab = 1
 	local pending = false
@@ -278,7 +280,7 @@ local function Crafting(
 		layout(workspace.CurrentCamera.ViewportSize)
 	end
 	local function switch(index: number)
-		if pending or modal or not view then
+		if pending or modal or not view or not tabs[index].Visible then
 			return
 		end
 		jobId = nil
@@ -286,7 +288,8 @@ local function Crafting(
 		draw()
 		focus(anchor)
 	end
-	for i, button in { panel.Tabs.Weapons, panel.Tabs.Consumables } do
+	for i, button in tabs do
+		button.Visible = false
 		hook(button, function()
 			switch(i)
 		end)
@@ -299,12 +302,25 @@ local function Crafting(
 
 	local function receive(snapshot: View?, code: string?)
 		local refocus = not view or pending
+		local previous = if view then rows[choice[tab]] else nil
 		if view and snapshot and not pending and #snapshot.inbox > #view.inbox then
 			local ready = snapshot.inbox[#snapshot.inbox]
 			Toast.Show(Visuals.Product(ready, true).name .. " ready in Inbox.")
 		end
 		view = snapshot
 		pending = false
+		local visible = { false, false }
+		if snapshot then
+			for _, recipe in snapshot.recipes do
+				visible[if recipe.resultKind == "Consumable" then 2 else 1] = true
+			end
+		end
+		for i, button in tabs do
+			button.Visible = visible[i]
+		end
+		if workspace.CurrentCamera then
+			layout(workspace.CurrentCamera.ViewportSize)
+		end
 		if not snapshot then
 			clear()
 			mode = ""
@@ -321,8 +337,23 @@ local function Crafting(
 			focus(panel.CloseButton)
 			return
 		end
+		if not tabs[tab].Visible then
+			tab = if visible[1] then 1 else 2
+			refocus = true
+		end
 		page.Inbox.Visible = true
 		draw()
+		-- A filtered recipe list must never retarget an open confirmation by index.
+		local current = rows[choice[tab]]
+		if
+			(mode == "Craft" or mode == "Info")
+			and previous
+			and (not current or previous.recipeId ~= current.recipeId)
+		then
+			clear()
+			mode = ""
+			refocus = true
+		end
 		if mode ~= "" then
 			redraw()
 		elseif

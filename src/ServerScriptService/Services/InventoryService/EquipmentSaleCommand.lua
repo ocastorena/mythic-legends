@@ -9,6 +9,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local ServerTypes = require(ServerScriptService.Shared.Types)
 local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local EquipmentReadiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local GoldCreditUtil = require(ServerScriptService.Shared.GoldCreditUtil)
 
 export type DataSource = {
@@ -98,7 +99,11 @@ local function idPart(value: string): string
 	return `{#value}:{value}`
 end
 
-function EquipmentSaleCommand.new(DataService: DataSource): EquipmentSaleCommand
+function EquipmentSaleCommand.new(
+	DataService: DataSource,
+	isAvailable: ((string, string?) -> boolean)?
+): EquipmentSaleCommand
+	local available = isAvailable or EquipmentReadiness.IsAvailable
 	assert(
 		type(DataService) == "table"
 			and type(DataService.GetLoadedData) == "function"
@@ -185,6 +190,9 @@ function EquipmentSaleCommand.new(DataService: DataSource): EquipmentSaleCommand
 				else nil
 			if not whole(price) or (price :: number) <= 0 then
 				return { ok = false, code = "NotSellable" }
+			end
+			if not available(entry.definitionId, entry.finishId) then
+				return { ok = false, code = "EquipmentNotReady" }
 			end
 			local goldGranted = price :: number
 			if goldGranted ~= request.expectedGold then

@@ -67,6 +67,9 @@ local function fixture(useAccess: boolean?)
 		accesses = {} :: { { data: Types.PlayerDoc, stationId: string?, outputPrepared: boolean } },
 	}
 	local jobs = CraftingJobs.new({
+		isEquipmentAvailable = function()
+			return true
+		end,
 		createId = function(prefix: string): string
 			state.ids += 1
 			return `{prefix}_{state.ids}`

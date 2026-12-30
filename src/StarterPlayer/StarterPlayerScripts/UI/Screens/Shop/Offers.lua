@@ -7,6 +7,7 @@ local Shared = require(ReplicatedStorage.Shared.Types)
 local Materials = require(ReplicatedStorage.Shared.Configurations.Materials)
 local Effects = require(ReplicatedStorage.Shared.Configurations.ElementalSwordEffects)
 local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local EquipmentReadiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local Inventory = script.Parent.Parent.Inventory
 local EquipmentDetails = require(Inventory.EquipmentDetails)
 local number = require(Inventory.MaterialDetails).Number
@@ -104,7 +105,12 @@ function Offers.List(tab: string, view: Shared.ShopView, data: Types.LocalDataAp
 					image.Image = meta.thumbnail
 				end,
 			})
-		elseif tab == "Featured" and offer.definitionId then
+		elseif
+			tab == "Featured"
+			and offer.kind == "Equipment"
+			and offer.definitionId
+			and EquipmentReadiness.IsAvailable(offer.definitionId, offer.finishId)
+		then
 			local item = Catalog.Resolve(offer.definitionId, offer.finishId)
 			if not item then
 				continue

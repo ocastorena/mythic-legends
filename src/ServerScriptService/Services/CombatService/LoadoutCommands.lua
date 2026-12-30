@@ -176,7 +176,11 @@ local function idPart(value: string): string
 	return `{#value}:{value}`
 end
 
-function LoadoutCommands.new(DataService: DataSource, resolver: Resolver?): LoadoutCommands
+function LoadoutCommands.new(
+	DataService: DataSource,
+	isReady: (Types.ResolvedEquipment) -> boolean,
+	resolver: Resolver?
+): LoadoutCommands
 	assert(
 		type(DataService) == "table"
 			and type(DataService.GetLoadedData) == "function"
@@ -245,6 +249,10 @@ function LoadoutCommands.new(DataService: DataSource, resolver: Resolver?): Load
 			local resolved = resolveEntry(entry)
 			if not resolved then
 				return { ok = false, code = "NotEquippable" }
+			end
+			-- A replay uses its original receipt, even if the assets have since changed.
+			if not isReady(resolved) then
+				return { ok = false, code = "EquipmentNotReady" }
 			end
 			local loadout = draft.combatLoadout
 			local changed = loadout.primaryWeaponInstanceId ~= request.instanceId

@@ -16,7 +16,8 @@ local crafted: Shared.EquipmentEntry =
 
 local function confirmSale(
 	current: Shared.EquipmentEntry?,
-	loadout: Shared.CombatLoadout
+	loadout: Shared.CombatLoadout,
+	withdrawn: boolean?
 ): { Types.EquipmentAction }
 	local gui = Instance.new("ScreenGui")
 	local page = Instance.new("Frame")
@@ -44,6 +45,7 @@ local function confirmSale(
 		end,
 	}
 	local handlers: { [string]: () -> () } = {}
+	local available = true
 	local actions = Actions.Create(
 		gui,
 		(data :: unknown) :: Types.LocalDataApi,
@@ -51,6 +53,9 @@ local function confirmSale(
 		Details.Create(page),
 		function(button, handler)
 			handlers[button.Name] = handler
+		end,
+		function()
+			return available
 		end
 	)
 	local gear = assert(Catalog.Resolve(crafted.definitionId, crafted.finishId))
@@ -61,6 +66,7 @@ local function confirmSale(
 	state.transactionRevision = 20
 	state.equipment = { selected = current, other = table.clone(crafted) }
 	state.combatLoadout = loadout
+	available = not withdrawn
 	handlers.ConfirmButton()
 	handlers.ConfirmButton()
 	actions.Destroy()
@@ -92,4 +98,8 @@ end)
 
 it("rejects a copy equipped while its sale confirmation was open", function()
 	expect(#confirmSale(crafted, { primaryWeaponInstanceId = "selected" })).toBe(0)
+end)
+
+it("rejects a copy withdrawn while its sale confirmation was open", function()
+	expect(#confirmSale(crafted, {}, true)).toBe(0)
 end)

@@ -99,7 +99,13 @@ function Review.Craft(
 	return dialog
 end
 
-local function product(view: Types.CraftingStationView, job: Types.CraftingActiveJobView)
+local function product(
+	view: Types.CraftingStationView,
+	job: Types.CraftingActiveJobView
+): Visuals.Product?
+	if job.recipeId == "" then
+		return nil
+	end
 	for _, row in view.recipes do
 		if row.recipeId == job.recipeId then
 			return Visuals.Product(job, row.discovered)
@@ -121,22 +127,30 @@ function Review.Queue(
 		local button = Controls.Button(dialog.Body, `Job{i}`, "")
 		button.Position = UDim2.fromOffset(0, (i - 1) * 78)
 		button.Size = UDim2.new(1, 0, 0, 68)
-		local art = frame("Artwork", button)
-		art.Position = UDim2.fromOffset(6, 5)
-		art.Size = UDim2.fromOffset(58, 58)
-		Visuals.Art(art, item)
-		local title = Controls.Label(button, "Title", item.name, 16, nil)
-		title.Position = UDim2.fromOffset(74, 7)
-		title.Size = UDim2.new(1, -110, 0, 25)
+		if item then
+			local art = frame("Artwork", button)
+			art.Position = UDim2.fromOffset(6, 5)
+			art.Size = UDim2.fromOffset(58, 58)
+			Visuals.Art(art, item)
+		end
+		local left = if item then 74 else 14
+		local title =
+			Controls.Label(button, "Title", if item then item.name else "Crafting job", 16, nil)
+		title.Position = UDim2.fromOffset(left, 7)
+		title.Size = UDim2.new(1, -left - 36, 0, 25)
 		local status = Controls.Label(button, "Status", "", 14, Theme.textColors.body)
-		status.Position = UDim2.fromOffset(74, 32)
-		status.Size = UDim2.new(1, -110, 0, 24)
+		status.Position = UDim2.fromOffset(left, 32)
+		status.Size = UDim2.new(1, -left - 36, 0, 24)
 		local arrow = Controls.Label(button, "Open", "›", 24, nil)
 		arrow.Size = UDim2.new(0, 24, 1, 0)
 		arrow.Position = UDim2.new(1, -26, 0, 0)
 		local materialId = next(job.cancelRefundMaterials)
 		local material = if materialId then Materials[materialId] else nil
-		local hint = if not item.known and material then material.displayName .. " · " else ""
+		local hint = if item
+				and not item.known
+				and material
+			then material.displayName .. " · "
+			else ""
 		if i == 1 then
 			dialog.Focus = button
 			status.TextColor3 = Theme.tabIcon.consumables
@@ -180,7 +194,8 @@ function Review.Cancel(
 	local waiting = view.queue[1].jobId ~= job.jobId
 	local dialog =
 		Dialog.New(gui, if waiting then "Remove from Queue?" else "Cancel Craft?", 420, back)
-	local y = hero(dialog, product(view, job), gui.AbsoluteSize.Y < 440)
+	local item = product(view, job)
+	local y = if item then hero(dialog, item, gui.AbsoluteSize.Y < 440) else 0
 	local refund = { `{job.cancelRefundGold} Gold` }
 	for id, n in job.cancelRefundMaterials do
 		local material = Materials[id]

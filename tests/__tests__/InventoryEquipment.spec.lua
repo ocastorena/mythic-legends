@@ -6,12 +6,85 @@ local Inventory = Client.UI.Screens.Inventory
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Types = require(Client.Types)
 local Catalog = require(game:GetService("ReplicatedStorage").Shared.EquipmentCatalog)
+local Toast = require(Client.UI.State.ToastBus)
 local Details = require(Inventory.EquipmentDetails)
 local Actions = require(Inventory.EquipmentActions)
 local expect, it = JestGlobals.expect, JestGlobals.it
+local Panel = require(Client.UI.Components.Panel)
+
+-- No authored click sound is present in the disposable test place.
+JestGlobals.jest.mock(Client.UI.ButtonUtil, function()
+	return { HookClick = function() end }
+end)
+local Equipment = require(Inventory.Equipment)
+JestGlobals.afterAll(function()
+	JestGlobals.jest.unmock(Client.UI.ButtonUtil)
+end)
 
 local starter = assert(Catalog.Resolve("wooden_sword_shield"))
 local crafted = assert(Catalog.Resolve("elemental_sword_shield", "fire"))
+
+it("keeps hidden copies out of the gallery, selection and empty state", function()
+	local gui = Instance.new("ScreenGui")
+	local panel = Panel.Create({ parent = gui, title = "Inventory", tabs = { "Equipment" } })
+	local tab = panel.Tabs.Equipment
+	local scale = Instance.new("UIScale")
+	scale.Parent = panel.Card
+	local owned = {
+		hidden = { definitionId = crafted.definitionId, finishId = crafted.finishId },
+		wood = { definitionId = starter.definitionId },
+	}
+	local selected: string? = nil
+	local state: { [string]: unknown } = {
+		equipment = owned,
+		combatLoadout = { primaryWeaponInstanceId = "hidden" },
+	}
+	local data = {
+		Peek = function(key: string)
+			return state[key]
+		end,
+	}
+	local controller = {
+		BindEquipmentView = function()
+			return {
+				Select = function(id: string?)
+					selected = id
+				end,
+				Destroy = function() end,
+			}
+		end,
+	}
+	local view = Equipment.Create(
+		panel,
+		gui,
+		scale,
+		(data :: unknown) :: Types.LocalDataApi,
+		(controller :: unknown) :: Types.InventoryControllerApi,
+		function(id, finish)
+			return id == starter.definitionId and finish == nil
+		end
+	)
+	view.Refresh(true)
+	view.SetActive(true, true)
+	local cells = assert(view.Root:FindFirstChild("Cells", true))
+	local details = view.Root:FindFirstChild("EquipmentInfo", true) :: Frame
+	local card = assert(cells:FindFirstChild("wood"))
+	expect(cells:FindFirstChild("hidden")).toBeNil()
+	expect(tab.NextSelectionDown).toBe(card)
+	expect(card:FindFirstChild("Equipped")).toBeNil()
+	expect(selected).toBe("wood")
+	expect((details:FindFirstChild("ItemName", true) :: TextLabel).Text).toBe(starter.displayName)
+	expect((details:FindFirstChild("Equip", true) :: TextButton).Text).toBe("Equip")
+	state.equipment = { hidden = owned.hidden }
+	view.Refresh(false)
+	expect(cells:FindFirstChild("hidden")).toBeNil()
+	expect(tab.NextSelectionDown).toBe(tab)
+	expect(selected).toBeNil()
+	expect(details.Visible).toBe(false)
+	expect((view.Root:FindFirstChild("Status") :: TextLabel).Visible).toBe(false)
+	view.Destroy()
+	gui:Destroy()
+end)
 
 it(
 	"shows sword timing and shield capacity and only offers sale for unequipped crafted sets",
@@ -36,23 +109,32 @@ it(
 		expect(text("Hero", "ItemName")).toBe("Vulcan Sword & Shield")
 		expect(text("Stat2", "Value")).toBe("4 blocks")
 		expect(text("Stat3", "Value")).toBe("Burn")
+		expect(details.Primary.Text).toBe("Equip")
+		expect(details.Primary.Active).toBe(true)
 		expect(details.More.Visible).toBe(true)
+		expect(details.More.NextSelectionLeft).toBe(details.Primary)
 		details.Show("copy", crafted, true)
 		expect(details.Primary.Text).toBe("Unequip")
+		expect(details.Primary.Active).toBe(true)
 		expect(details.More.Visible).toBe(false)
 		page:Destroy()
 	end
 )
 
-it("submits one revision-bound equip or unequip for the whole set without a hand picker", function()
+local function fixture(ready: boolean)
 	local gui = Instance.new("ScreenGui")
 	local page = Instance.new("Frame")
 	page.Parent = gui
 	local details = Details.Create(page)
 	local handlers: { [GuiButton]: () -> () } = {}
 	local sent: { Types.EquipmentAction } = {}
+	local reply: (boolean, string) -> () = function() end
 	local controller = {
-		BindEquipmentView = function()
+		BindEquipmentView = function(
+			_onPending: (boolean) -> (),
+			onResult: (boolean, string) -> ()
+		)
+			reply = onResult
 			return {
 				Select = function() end,
 				Submit = function(action: Types.EquipmentAction)
@@ -74,25 +156,76 @@ it("submits one revision-bound equip or unequip for the whole set without a hand
 		details,
 		function(button, handler)
 			handlers[button] = handler
+		end,
+		function()
+			return ready
 		end
 	)
-	actions.Select("copy", crafted, false)
-	handlers[details.Primary]()
-	expect(actions.IsOpen()).toBe(false)
-	expect(#sent).toBe(1)
-	local equip = sent[1]
+	local function selectCopy(equipped: boolean)
+		details.Show("copy", crafted, equipped)
+		actions.Select("copy", crafted, equipped)
+	end
+	selectCopy(false)
+	return {
+		sent = sent,
+		selectCopy = selectCopy,
+		activate = handlers[details.Primary],
+		reply = reply,
+		actions = actions,
+		details = details,
+		removeModels = function()
+			ready = false
+		end,
+		destroy = function()
+			actions.Destroy()
+			gui:Destroy()
+		end,
+	}
+end
+
+it("submits one revision-bound equip or unequip for the whole set without a hand picker", function()
+	local f = fixture(true)
+	f.activate()
+	expect(f.actions.IsOpen()).toBe(false)
+	expect(#f.sent).toBe(1)
+	local equip = f.sent[1]
 	assert(equip.name == "EquipEquipment", "Expected one set equip request")
 	expect(equip.request.expectedRevision).toBe(17)
 	expect(equip.request.instanceId).toBe("copy")
 	expect(equip.request.expectedDefinitionId).toBe(crafted.definitionId)
 	expect(equip.request.expectedFinishId).toBe("fire")
-	actions.Select("copy", crafted, true)
-	handlers[details.Primary]()
-	expect(#sent).toBe(2)
-	local unequip = sent[2]
+	f.selectCopy(true)
+	f.activate()
+	expect(#f.sent).toBe(2)
+	local unequip = f.sent[2]
 	assert(unequip.name == "UnequipEquipment", "Expected one set unequip request")
 	expect(unequip.request.slot).toBe("PrimaryWeapon")
 	expect(unequip.request.expectedInstanceId).toBe("copy")
-	actions.Destroy()
-	gui:Destroy()
+	f.destroy()
+end)
+
+it("rechecks readiness on activation and lets players remove a saved unavailable set", function()
+	local f = fixture(true)
+	f.removeModels()
+	f.activate()
+	expect(#f.sent).toBe(0)
+	f.selectCopy(true)
+	f.activate()
+	expect(#f.sent).toBe(1)
+	expect(f.sent[1].name).toBe("UnequipEquipment")
+	f.destroy()
+end)
+
+it("explains a server readiness rejection without claiming a successful equip", function()
+	local f = fixture(true)
+	local messages: { Toast.Notice } = {}
+	local unsubscribe = Toast.Subscribe(function(message)
+		table.insert(messages, message)
+	end)
+	f.activate()
+	f.reply(false, "EquipmentNotReady")
+	unsubscribe()
+	expect(messages).toEqual({ "Inventory changed. Review your equipment again." })
+	expect(f.details.Primary.Text).toBe("Equip")
+	f.destroy()
 end)

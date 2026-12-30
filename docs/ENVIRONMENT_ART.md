@@ -8,6 +8,8 @@
 
 **Water Foundry v1.0 · Approved mechanism and appearance for all levels**
 
+**Fire Foundry v1.0 · Approved Option A with a separate glass chamber**
+
 **Sunwing v1.0 · Sanctuary interior, island layout and shared environment style**
 
 The player lives in a restored sky temple. From the Arena, the jade dome and changing
@@ -37,6 +39,10 @@ For the [Water Foundry](#water-foundry), use
 `water-foundry-v1.0/references/01-water-foundry.png`. This view replaces the waterwheel
 studies and the earlier version with no visible connection from the pool to the flask.
 Sunwing view 06 still guides island placement.
+
+For the [Fire Foundry](#fire-foundry), use
+`fire-foundry-v1.0/references/01-fire-foundry.png`. This view replaces the open
+bowl, windowed boiler and tilting crucible studies.
 
 For other subjects, use `sunwing-v1.0/Sunwing-Environment-Art.pdf` and the following
 PNGs in `sunwing-v1.0/references/`. Where the old exterior appears, use those views
@@ -151,6 +157,14 @@ water up to the brass valve above the raised glass basin. Leave space between th
 fluted columns to see a crystal form in the mold and slide down the chute.
 The approved view shows the machine alone. Check the upper Mythling platform
 against the pipe and nozzle when sizing the model.
+
+### Fire Foundry
+
+Keep the twin-chimney firebox on the left, the round iron boiler under its swept
+red roof and the small pressure tank on the right. A glowing pipe runs from the
+opaque boiler to a separate glass chamber above the collection chute. Keep the
+forming crystal visible through the glass and the Fire icon on the box below.
+Match the Water Foundry’s stone base and gold fittings across all levels.
 
 ## Applying the style
 

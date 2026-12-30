@@ -351,7 +351,10 @@ describe("LoadoutRequests", function()
 					end)
 				end,
 			}
-			local commands = LoadoutCommands.new(source)
+			local ready = true
+			local commands = LoadoutCommands.new(source, function()
+				return ready
+			end)
 			local requests = LoadoutRequests.new({
 				DataService = source,
 				isAvailable = function()
@@ -390,6 +393,7 @@ describe("LoadoutRequests", function()
 			local equipped = requests.EquipEquipment(player, equip)
 			expect(equipped.ok).toBe(true)
 			expect(data.combatLoadout.primaryWeaponInstanceId).toBe("selected")
+			ready = false
 			state.now += 0.5
 			local unequip: Types.UnequipEquipmentRequest = {
 				requestId = "1:unequip",

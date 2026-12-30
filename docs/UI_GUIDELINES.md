@@ -60,7 +60,8 @@ unless a feature-specific design explicitly overrides these conventions.
   and hide Sell and Discard. Unequipping a set clears both hands. The player still owns the set
   and it continues to use one Equipment slot. Keep future storage features out of launch menus.
 - The Crafting Station uses **Weapons** and **Consumables** tabs with a shared queue and Inbox.
-  Recipe discovery lives in each tab's grid. Keep the Inventory tabs unchanged.
+  Hide categories without available recipes. Only available recipes can appear as undiscovered.
+  Keep the Inventory tabs unchanged.
 - The Base Altar opens **Manage Base** for the owner. Match Inventory's panel, typography,
   selection feedback and actions. Use a single **Shrines** tab with an island map on the left,
   selected slot details on the right and one primary action at the bottom. Omit the secondary
@@ -255,7 +256,8 @@ unless a feature-specific design explicitly overrides these conventions.
 
 ## Shop presentation
 
-- Show **Materials**, **Featured**, and **Upgrades**. Materials lists all six normal elemental
+- Show **Materials** and **Upgrades**. Show **Featured** only when this period's set is available.
+  Materials lists all six normal elemental
   Materials. Featured rotates through the six craftable Sword & Shield variants. Upgrades offers
   eligible Inventory-capacity purchases. Keep Shrine construction and structure upgrades in their world menus.
 - Inventory upgrade details show capacity before/after, Gold cost, and all six normal Materials in
@@ -342,6 +344,8 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 - Use one blue **Equip** or **Unequip** action. Equipping a new set replaces the current set in
   one request. The sword goes in the right hand and the shield in the left. Omit the hand picker
   and separate slot panels. Wait for server confirmation before changing the badge or action.
+- Omit incomplete sets from the gallery, details and controller navigation. Show no locked
+  cards or readiness messages. A player with a hidden selection can equip a visible set.
 - Show **Sell** through the neutral overflow control only for eligible unequipped sets. Confirm
   the full item name and the configured payout for the complete set, initially 50 Gold. Keep
   the confirmation in safe bounds, with large touch targets and controller focus inside.
@@ -354,7 +358,7 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Keep confirmation dialogs above the header so they retain control of input.
 - While using a controller, show the platform button glyphs on Inventory and Shop.
   Hide the Shop glyph when a nearby interaction uses the same button. Opening Shop
-  focuses Featured once the panel is in view. Keep directional focus inside the menu.
+  focuses Featured when visible and Materials otherwise. Keep directional focus inside the menu.
 - A/Cross on an Inventory card moves focus to the available primary action or Info.
   A separate activation is required to use that control. In Shop, A/Cross opens
   the Material quantity dialog or another offer's preview. B/Circle dismisses one layer at a time, restoring
@@ -448,7 +452,6 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 
 Approved Shop copy:
 
-- Featured: **No Featured offers this refresh** — New offers arrive at the next refresh.
 - Upgrades, once all three categories are fully upgraded: **Maximum Inventory capacity** — All
   Inventory upgrades purchased.
 

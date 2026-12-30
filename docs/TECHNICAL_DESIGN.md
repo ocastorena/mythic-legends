@@ -434,6 +434,11 @@ Equip success values are `instanceId`, `definitionId`, optional `finishId`, `slo
 equipped compatible item succeeds with `changed = false`; selecting a different saved occupant
 for unequip rejects with `SlotChanged`. Stale definition/finish quotes reject with `EquipmentChanged`.
 A launch selection must resolve both components from the same set. Reject standalone components.
+Inside the Equip transaction, use `EquipmentReadiness` to check activation and both component bindings against
+the server's Equipment folder. Both models must clone with a primary part, a Hitbox part and
+the hand-grip and sheath attachments. Reject incomplete sets with `EquipmentNotReady` before
+changing any reference. Inventory uses the same checks for display. Replays keep the original
+receipt and Unequip remains available regardless of model readiness.
 Equip replaces the primary reference and clears both legacy offhand references in the same
 transaction. Unequip removes the selected reference. Neither action promotes a different item.
 The `shieldUnequipped` result records removal of a legacy shield reference. Confirmed Inventory
@@ -478,7 +483,8 @@ attributes and the hand Motor6D endpoints must match the saved selection before 
 unknown or incompatible retained selections fail closed without rewriting them. Server resolution
 and non-GUI client input use canonical definitions and finishes; existing previews and VFX retain
 their compatibility map.
-Crafted model bindings remain empty. Inventory uses element-colored icons where art is missing.
+Crafted model bindings remain empty. Unavailable selections are omitted from the projected
+loadout, character attributes and mounted gear without changing the saved reference.
 Unbound items cannot mount or authorize combat and never borrow wooden assets.
 
 #### Two-handed loadouts — future update contract
@@ -3361,6 +3367,18 @@ migration, gameplay action, menu change, or Mythling-roster replacement. Canonic
 consume these references. Player-facing endpoints and menus remain separate integration work.
 
 ### Launch Equipment catalogue
+
+`Shared.EquipmentReadiness.IsAvailable` checks the explicit `launchEnabled` flag on the
+starter set or the exact elemental finish, then checks both authored models. The
+`enabledElementalSets` table in `Configurations.Equipment` controls each finish independently.
+Keep the full catalogue for validation, saved IDs and the hourly rotation. Filter player
+views, Studio grants, and new transactions through the same availability rule. A hidden
+Featured offer has no replacement and leaves `ShopView.featuredElement` absent.
+
+Hidden copies and paid jobs retain their normal capacity reservations. Keep active jobs
+cancellable with their original deadlines and refunds. Omit their item identity and hold
+unavailable Inbox results until the set returns. Existing automatic delivery receipts keep
+their original delivery behavior. Replaying a request still returns its original receipt.
 
 The two inventory definitions in `Shared.Configurations.Equipment.definitions` are
 `wooden_sword_shield` and `elemental_sword_shield`. Each links to a sword and shield in

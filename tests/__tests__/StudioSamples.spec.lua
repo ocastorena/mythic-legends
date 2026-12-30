@@ -79,7 +79,7 @@ describe("Studio sample profiles", function()
 		expect(data.currency.gold > PlayerData.startingGold).toBe(true)
 		expect(data.equipment.starter_wooden_sword.isStarterGrant).toBe(true)
 		expect(data.equipment.starter_wooden_sword.definitionId).toBe(PlayerData.starterEquipmentId)
-		expect(Capacity.GetUsage(data, "equipment").used).toBe(7)
+		expect(Capacity.GetUsage(data, "equipment").used).toBe(1)
 		expect(data.combatLoadout.primaryWeaponInstanceId).toBe("starter_wooden_sword")
 		expect(data.combatLoadout.shieldInstanceId).toBeNil()
 		for _, entry in data.equipment do
@@ -87,7 +87,10 @@ describe("Studio sample profiles", function()
 		end
 		for _, category in { "materials", "mythlings", "equipment" } do
 			local usage = Capacity.GetUsage(data, category :: Capacity.Category)
-			expect(usage.used >= 6 and usage.used < usage.limit).toBe(true)
+			expect(
+				usage.used >= (if category == "equipment" then 1 else 6)
+					and usage.used < usage.limit
+			).toBe(true)
 		end
 	end)
 
@@ -97,15 +100,16 @@ describe("Studio sample profiles", function()
 		prepare(b, true)
 		a.currency.gold = 1
 		a.materials.fire_material.total = 0
-		a.equipment.studio_elemental_sword_shield_fire = nil
+		a.combatLoadout.primaryWeaponInstanceId = nil
 		a.mythlings.studio_mythling_0001 = nil
 		prepare(a, true)
 		expect(a.currency.gold).toBe(1)
 		expect(a.materials.fire_material.total).toBe(0)
-		expect(a.equipment.studio_elemental_sword_shield_fire).toBeNil()
+		expect(a.combatLoadout.primaryWeaponInstanceId).toBeNil()
 		expect(a.mythlings.studio_mythling_0001).toBeNil()
 		expect(b.materials.fire_material.total > 0).toBe(true)
-		expect(b.equipment.studio_elemental_sword_shield_fire.finishId).toBe("fire")
+		expect(b.combatLoadout.primaryWeaponInstanceId).toBe("starter_wooden_sword")
+		expect(b.equipment.studio_elemental_sword_shield_fire).toBeNil()
 		expect(b.mythlings.studio_mythling_0001.typeId).toBe("mythling_0001")
 		expect(Template.materials).toEqual({})
 	end)

@@ -391,12 +391,12 @@ to capture, 3–5 to start work and 8–10 to first output.
 - [ ] Open the permanent Station from its prompt. Spend 100 Gold and ten matching Materials
   on one 60-second Sword & Shield job. Show remaining time, cancellation and completion.
   Test full Inventory, refunds and reconnect during crafting.
-- [ ] Verify that one set occupies one Equipment slot and that Equip and Unequip change both
-  hands together. Preview the sword effect. Without approved combat assets the selected set
-  cannot attack, guard or borrow wooden models. Re-equip the wooden set to resume combat.
+- [ ] Verify that one set occupies one Equipment slot. Hide unfinished sets from Inventory,
+  crafting, Featured and samples. Once a set is available, preview its effect and verify Equip and
+  Unequip change both hands together.
 
 **Playtest milestone.** Finish the first set around minute 54–56 at base Yield without Shop
-purchases or admin help. Equip it and confirm the same owned copy survives reset and rejoin.
+purchases or admin help. Confirm the same owned copy survives reset and rejoin.
 
 ## 3. Complete the launch content and economy
 

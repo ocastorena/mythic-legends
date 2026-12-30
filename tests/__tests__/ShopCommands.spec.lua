@@ -106,7 +106,10 @@ local function request(
 	}
 end
 
-local function fixture(saved: Types.PlayerDoc?)
+local function fixture(
+	saved: Types.PlayerDoc?,
+	isEquipmentAvailable: ((string, string?) -> boolean)?
+)
 	local player = (table.freeze({ UserId = 1001 }) :: unknown) :: Player
 	local data = saved or profile()
 	local state = {
@@ -159,6 +162,10 @@ local function fixture(saved: Types.PlayerDoc?)
 		end,
 	}
 	local api = ShopCommands.new(source, {
+		-- Most cases exercise a future catalogue with all six sets available.
+		isEquipmentAvailable = isEquipmentAvailable or function()
+			return true
+		end,
 		clock = function()
 			state.clockCalls += 1
 			if state.clockThrows then
@@ -187,6 +194,50 @@ local function viewOffer(view: Types.ShopView, offerId: string): Types.ShopOffer
 end
 
 describe("ShopCommands read-only view", function()
+	it(
+		"omits an unfinished rotation without substituting a different set or changing stock",
+		function()
+			local f = fixture(nil, function(id, finish)
+				return id == "elemental_sword_shield" and finish == "water"
+			end)
+			f.data.shop =
+				{ periodId = 0, purchased = { fire_material = 3, featured_sword_shield = 1 } }
+			local before = copy(f.data)
+			local hidden = assert(f.api.Get(f.player).view, "Expected Materials and Upgrades")
+			expect(hidden.featuredElement).toBeNil()
+			expect(#hidden.offers).toBe(6)
+			expect(#hidden.upgrades).toBe(3)
+			expect(viewOffer(hidden, "fire_material").remainingStock).toBe(7)
+			f.state.viewNow = hidden.refreshAt
+			local visible = assert(f.api.Get(f.player).view, "Expected next period")
+			expect(visible.featuredElement).toBe("Water")
+			expect(viewOffer(visible, "featured_sword_shield").finishId).toBe("water")
+			expect(f.data).toEqual(before)
+		end
+	)
+
+	it("rechecks availability at commit and preserves receipts while a set is hidden", function()
+		local active = true
+		local f = fixture(nil, function()
+			return active
+		end)
+		local buy = request(0, "earlier-quote", 0, "Equipment")
+		local before = gameplay(f.data)
+		active = false
+		local denied = f.api.Buy(f.player, buy)
+		expect(denied.code).toBe("OfferNotFound")
+		expect(gameplay(f.data)).toEqual(before)
+		expect(f.state.idCalls).toBe(0)
+		active = true
+		expect(f.api.Buy(f.player, buy).replayed).toBe(true)
+		expect(gameplay(f.data)).toEqual(before)
+		local nextBuy = request(denied.revision, "fresh", 0, "Equipment")
+		expect(f.api.Buy(f.player, nextBuy).ok).toBe(true)
+		active = false
+		expect(f.api.Buy(f.player, nextBuy).replayed).toBe(true)
+		expect(f.state.idCalls).toBe(1)
+	end)
+
 	it(
 		"returns detached views, including upgrades, without exposing saved receipts or stock maps",
 		function()

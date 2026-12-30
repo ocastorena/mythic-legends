@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage.Shared.Types)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local EquipmentReadiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local LoadoutRequests = require(script.Parent.LoadoutRequests)
 
 export type Slot = Types.EquipmentSlot
@@ -54,9 +55,21 @@ function LoadoutUtil.Same(left: Selection, right: Selection): boolean
 		and left.item.finishId == right.item.finishId
 end
 
-function LoadoutUtil.WriteAttributes(character: Model, data: Types.PlayerDoc)
+function LoadoutUtil.WriteAttributes(
+	character: Model,
+	data: Types.PlayerDoc,
+	isAvailable: ((string, string?) -> boolean)?
+): Selection?
+	local available = isAvailable or EquipmentReadiness.IsAvailable
+	local id = if plain(data.combatLoadout) then data.combatLoadout.primaryWeaponInstanceId else nil
+	local entry = if id and plain(data.equipment) then data.equipment[id] else nil
+	local ready = entry and plain(entry) and available(entry.definitionId, entry.finishId)
+	local shield: Selection? = nil
 	for _, slot in { "PrimaryWeapon", "Shield" } do
-		local selection = LoadoutUtil.Resolve(data, slot :: Slot)
+		local selection = if ready then LoadoutUtil.Resolve(data, slot :: Slot) else nil
+		if slot == "Shield" then
+			shield = selection
+		end
 		local hand = if slot == "PrimaryWeapon" then "Right" else "Left"
 		character:SetAttribute(
 			`{hand}Equipped`,
@@ -71,6 +84,7 @@ function LoadoutUtil.WriteAttributes(character: Model, data: Types.PlayerDoc)
 			if selection then selection.item.finishId or "" else ""
 		)
 	end
+	return shield
 end
 
 function LoadoutUtil.GetMounted(data: Types.PlayerDoc, character: Model, slot: Slot): Selection?
@@ -110,13 +124,23 @@ function LoadoutUtil.GetMounted(data: Types.PlayerDoc, character: Model, slot: S
 	return selection
 end
 
-function LoadoutUtil.Snapshot(data: Types.PlayerDoc): LoadoutRequests.Snapshot
+function LoadoutUtil.Snapshot(
+	data: Types.PlayerDoc,
+	isAvailable: ((string, string?) -> boolean)?
+): LoadoutRequests.Snapshot
+	local available = isAvailable or EquipmentReadiness.IsAvailable
+	local hidden: { [string]: boolean } = {}
 	local entries: { { instanceId: string, definitionId: string, finishId: string? } } = {}
 	if plain(data.equipment) then
 		for instanceId, entry in data.equipment do
 			if validId(instanceId) and plain(entry) then
 				local item = EquipmentCatalog.Resolve(entry.definitionId, entry.finishId)
-				if item and (item.profile.components or item.profile.handsRequired == 2) then
+				if not item then
+					continue
+				end
+				if not available(item.definitionId, item.finishId) then
+					hidden[instanceId] = true
+				elseif item.profile.components or item.profile.handsRequired == 2 then
 					table.insert(entries, {
 						instanceId = instanceId,
 						definitionId = item.definitionId,
@@ -133,20 +157,19 @@ function LoadoutUtil.Snapshot(data: Types.PlayerDoc): LoadoutRequests.Snapshot
 		end
 	)
 	local loadout = data.combatLoadout
+	local function visible(id: string?): string?
+		return if id and validId(id) and not hidden[id] then id else nil
+	end
 	return {
 		equipment = entries,
 		-- Preserve bounded dangling references for explicit removal, never substitute another item.
 		primaryWeaponInstanceId = if plain(loadout)
-				and validId(loadout.primaryWeaponInstanceId)
-			then loadout.primaryWeaponInstanceId
+			then visible(loadout.primaryWeaponInstanceId)
 			else nil,
 		secondaryWeaponInstanceId = if plain(loadout)
-				and validId(loadout.secondaryWeaponInstanceId)
-			then loadout.secondaryWeaponInstanceId
+			then visible(loadout.secondaryWeaponInstanceId)
 			else nil,
-		shieldInstanceId = if plain(loadout) and validId(loadout.shieldInstanceId)
-			then loadout.shieldInstanceId
-			else nil,
+		shieldInstanceId = if plain(loadout) then visible(loadout.shieldInstanceId) else nil,
 	}
 end
 

@@ -6,6 +6,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Equipment = require(ReplicatedStorage.Shared.Configurations.Equipment)
+local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local Readiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local EquipmentPresentation =
 	require(ServerScriptService.Services.CombatService.EquipmentPresentation)
 
@@ -92,6 +94,61 @@ afterEach(function()
 		instance:Destroy()
 	end
 	table.clear(cleanup)
+end)
+
+describe("EquipmentReadiness", function()
+	local starter = assert(Catalog.Resolve("wooden_sword_shield"))
+
+	it("keeps a disabled set hidden even with valid models", function()
+		local f = fixture()
+		local disabled = table.clone(starter)
+		disabled.profile = table.clone(starter.profile)
+		disabled.profile.launchEnabled = false
+		expect(Readiness.IsReady(disabled, f.assets)).toBe(false)
+		expect(Readiness.IsReady(starter, f.assets)).toBe(true)
+	end)
+
+	it("requires both component models even when one is already usable", function()
+		local f = fixture()
+		expect(Readiness.IsReady(starter, nil)).toBe(false)
+		expect(Readiness.IsReady(starter, f.assets)).toBe(true)
+		for _, model in { f.sword, f.shield } do
+			model.Parent = nil
+			expect(Readiness.IsReady(starter, f.assets)).toBe(false)
+			model.Parent = f.assets
+		end
+		expect(Readiness.IsReady(starter, f.assets)).toBe(true)
+	end)
+
+	it("rejects incomplete or non-cloneable mounts before they can replace a set", function()
+		local f = fixture()
+		local handle = f.sword.PrimaryPart
+		f.sword.PrimaryPart = nil
+		expect(Readiness.IsReady(starter, f.assets)).toBe(false)
+		f.sword.PrimaryPart = handle
+		for _, name in { "HandGripAttachment", "SheathAttachment", "Hitbox" } do
+			local required = assert(f.shield:FindFirstChild(name, true))
+			required.Name = "Missing"
+			expect(Readiness.IsReady(starter, f.assets)).toBe(false)
+			required.Name = name
+			required.Archivable = false
+			expect(Readiness.IsReady(starter, f.assets)).toBe(false)
+			required.Archivable = true
+		end
+		f.shield.Archivable = false
+		expect(Readiness.IsReady(starter, f.assets)).toBe(false)
+		f.shield.Archivable = true
+		expect(Readiness.IsReady(starter, f.assets)).toBe(true)
+	end)
+
+	it("never infers an unbound finish from the wooden set or a matching display name", function()
+		local f = fixture()
+		asset(f.assets, "VulcanSword")
+		for _, finish in { "fire", "water", "earth", "air", "light", "dark" } do
+			local item = assert(Catalog.Resolve("elemental_sword_shield", finish))
+			expect(Readiness.IsReady(item, f.assets)).toBe(false)
+		end
+	end)
 end)
 
 describe("EquipmentPresentation", function()

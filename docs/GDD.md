@@ -30,8 +30,8 @@ current models, palettes, and ornament.
 - Non-lethal positional combat uses Shield strength, knockback, and temporary immunity. **Sword & Shield**
   is the only launch weapon archetype. The wooden starter set supports Arena combat with
   pressure on repeated blocks. The starter and six Stage 1 elemental sets each occupy one
-  Equipment slot. Rarity is independent of stage. Elemental recipes and Featured offers stay
-  in scope while their combat assets await integration.
+  Equipment slot. Rarity is independent of stage. Each elemental recipe and Featured offer
+  becomes available only when its full set is approved and playable.
 - Bases and upgradeable elemental Shrines with online/offline Material and XP production.
 - Inventory, Gold, selling, a restocking Material Shop with rotating Equipment offers, and upgrades.
 - Six Mythling chains, one per element, each with Stage 1, Stage 2, and Stage 3 forms: 18 forms total.
@@ -483,7 +483,10 @@ sword's base statistics and differ through their [elemental effects](#elemental-
 The six first-crafted Shield variants share gameplay values and have no elemental abilities.
 
 Entering draws both parts of a set with combat assets. The wooden set is playable in the MVP.
-Until the elemental assets are ready, equipping one of those sets disables attack and guard.
+Players see a set only after its variant is enabled and both its sword and Shield are ready
+for the Arena. Until then, omit it from Inventory, crafting, Featured and Studio samples.
+Preserve older copies and their occupied slots. If a saved selection is hidden, leave both
+hands empty until the player equips an available set.
 Leaving sheathes mounted gear and disables attack and guard without
 changing the saved Loadout or clearing existing elemental effects. The approved [client-reported sword
 architecture](TECHNICAL_DESIGN.md#client-reported-sword-combat) prioritizes responsive visible

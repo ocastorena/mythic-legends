@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local EquipmentReadiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
 local Inventory = require(ReplicatedStorage.Shared.Configurations.Inventory)
 local ServerTypes = require(ServerScriptService.Shared.Types)
@@ -24,7 +25,11 @@ export type DataSource = {
 		ServerTypes.ProfileMutation
 	) -> Types.TransactionResult,
 }
-export type Options = { clock: (() -> number)?, createId: (() -> string)? }
+export type Options = {
+	clock: (() -> number)?,
+	createId: (() -> string)?,
+	isEquipmentAvailable: ((string, string?) -> boolean)?,
+}
 export type ShopCommands = {
 	Get: (Player) -> Types.ShopViewResult,
 	Buy: (Player, Types.BuyShopOfferRequest) -> Types.TransactionResult,
@@ -256,6 +261,18 @@ function ShopCommands.new(DataService: DataSource, options: Options?): ShopComma
 			return `equipment_{HttpService:GenerateGUID(false)}`
 		end
 	local api = {}
+	local isEquipmentAvailable = if options and options.isEquipmentAvailable
+		then options.isEquipmentAvailable
+		else EquipmentReadiness.IsAvailable
+
+	-- Keep the original period, rotation and allowance even when its scheduled set is hidden.
+	local function offered(offer: Types.ShopOffer): boolean
+		return offer.kind == "Material"
+			or (
+				offer.definitionId ~= nil
+				and isEquipmentAvailable(offer.definitionId, offer.finishId)
+			)
+	end
 
 	function api.Get(player: Player): Types.ShopViewResult
 		local data = DataService.GetLoadedData(player)
@@ -279,7 +296,14 @@ function ShopCommands.new(DataService: DataSource, options: Options?): ShopComma
 			return { ok = false, code = resourcesError, revision = revision }
 		end
 		local offers: { Types.ShopOfferView } = {}
+		local featuredElement: Types.Element? = nil
 		for _, offer in period.offers do
+			if not offered(offer) then
+				continue
+			end
+			if offer.kind == "Equipment" then
+				featuredElement = period.featuredElement
+			end
 			local room, roomError = inventoryRoom(data, offer)
 			if room == nil then
 				return { ok = false, code = roomError, revision = revision }
@@ -319,7 +343,7 @@ function ShopCommands.new(DataService: DataSource, options: Options?): ShopComma
 				periodId = period.periodId,
 				startsAt = period.startsAt,
 				refreshAt = period.refreshAt,
-				featuredElement = period.featuredElement,
+				featuredElement = featuredElement,
 				offers = offers,
 				upgrades = ShopUpgrades.Snapshot(data),
 			},
@@ -363,7 +387,7 @@ function ShopCommands.new(DataService: DataSource, options: Options?): ShopComma
 					break
 				end
 			end
-			if not offer then
+			if not offer or not offered(offer) then
 				return { ok = false, code = "OfferNotFound" }
 			end
 			if offer.offerRevision ~= request.offerRevision then

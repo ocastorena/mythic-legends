@@ -14,6 +14,7 @@ local Materials = require(ReplicatedStorage.Shared.Configurations.Materials)
 local Inventory = require(ReplicatedStorage.Shared.Configurations.Inventory)
 local PlayerData = require(ReplicatedStorage.Shared.Configurations.PlayerData)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local EquipmentReadiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local BaseState = require(ServerScriptService.Shared.BaseState)
 local EquipmentMigration = require(ServerScriptService.Shared.EquipmentMigration)
 local InventoryCapacity = require(ServerScriptService.Shared.InventoryCapacity)
@@ -22,6 +23,7 @@ local CraftingQueue = require(script.Parent.CraftingQueue)
 
 export type Options = {
 	recipes: { [string]: Types.EquipmentRecipe }?,
+	isEquipmentAvailable: ((string, string?) -> boolean)?,
 	createId: ((string) -> string)?,
 }
 export type CraftingJobs = {
@@ -488,6 +490,21 @@ end
 
 function CraftingJobs.new(options: Options?): CraftingJobs
 	local recipes = if options and options.recipes then options.recipes else Recipes
+	local isEquipmentAvailable = if options and options.isEquipmentAvailable
+		then options.isEquipmentAvailable
+		else EquipmentReadiness.IsAvailable
+	local function offered(recipe: Types.EquipmentRecipe): boolean
+		return recipe.resultKind == "Consumable"
+			or isEquipmentAvailable(recipe.resultDefinitionId, recipe.resultFinishId)
+	end
+	local function visibleResult(receipt: Types.CraftingReceipt): boolean
+		local result = receipt.result
+		return result.kind == "Consumable"
+			or isEquipmentAvailable(
+				EquipmentMigration.DefinitionId(result.definitionId, result.finishId),
+				result.finishId
+			)
+	end
 	local createId = if options and options.createId
 		then options.createId
 		else function(prefix: string): string
@@ -525,7 +542,12 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 			if not receipt then
 				continue
 			end
+			local visible = visibleResult(receipt)
 			if job.status == "Ready" then
+				-- Keep the paid receipt and its reservation until the set returns.
+				if not visible then
+					continue
+				end
 				table.insert(inbox, {
 					jobId = id,
 					recipeId = receipt.recipeId,
@@ -538,21 +560,24 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 				continue
 			end
 			local due = now >= receipt.completesAt
+			-- Players can still cancel a paid job by ID without seeing an unreleased set.
 			local queued: Types.CraftingActiveJobView = {
 				jobId = id,
 				resultKind = receipt.result.kind,
-				recipeId = receipt.recipeId,
+				recipeId = if visible then receipt.recipeId else "",
 				stationInstanceId = receipt.stationId,
 				status = "Active",
 				startedAt = receipt.startedAt,
 				completesAt = receipt.completesAt,
 				remainingSeconds = math.max(0, receipt.completesAt - now),
 				completionPending = due,
-				resultDefinitionId = EquipmentMigration.DefinitionId(
-					receipt.result.definitionId,
-					receipt.result.finishId
-				),
-				resultFinishId = receipt.result.finishId,
+				resultDefinitionId = if visible
+					then EquipmentMigration.DefinitionId(
+						receipt.result.definitionId,
+						receipt.result.finishId
+					)
+					else "",
+				resultFinishId = if visible then receipt.result.finishId else "",
 				quantity = receipt.result.quantity,
 				canCancel = not due,
 				cancelRefundGold = if due then 0 else receipt.paid.gold,
@@ -571,8 +596,7 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 				then left.jobId < right.jobId
 				else left.completedAt < right.completedAt
 		end)
-		-- Corrupt resources are a failed view, not an ordinary unaffordable recipe. An active
-		-- promise is projected from its receipt only, without consulting current result metadata.
+		-- Corrupt resources are a failed view, not an ordinary unaffordable recipe.
 		local resourcesError = validateResources(data)
 		if resourcesError then
 			return nil, resourcesError
@@ -597,6 +621,9 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 			local materialId, recipeError = recipeMaterial(recipe)
 			if not materialId then
 				return nil, recipeError or "InvalidRecipe"
+			end
+			if not offered(recipe) then
+				continue
 			end
 			local startCode = blockingCode
 			if not startCode then
@@ -719,6 +746,7 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 			not materialId
 			or not recipe
 			or recipe.craftingStationId ~= station.craftingStationId
+			or not offered(recipe)
 		then
 			return reject(recipeError or "InvalidRecipe")
 		end
@@ -912,7 +940,12 @@ function CraftingJobs.new(options: Options?): CraftingJobs
 				return reject("InboxChanged")
 			end
 			local job = jobs[id]
-			if not job or job.status ~= "Ready" or not job.receipt then
+			if
+				not job
+				or job.status ~= "Ready"
+				or not job.receipt
+				or not visibleResult(job.receipt)
+			then
 				return reject("InboxChanged")
 			end
 			local receipt = job.receipt

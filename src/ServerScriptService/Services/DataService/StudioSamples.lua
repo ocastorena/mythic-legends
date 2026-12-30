@@ -6,6 +6,7 @@ local Types = require(Shared.Types)
 local Samples = require(Shared.Configurations.StudioPlaytest)
 local Potions = require(Shared.Configurations.StudioPotions)
 local Recipes = require(Shared.Configurations.EquipmentRecipes)
+local EquipmentReadiness = require(Shared.EquipmentReadiness)
 local Materials = require(Shared.Configurations.Materials)
 
 local StudioSamples = {}
@@ -43,10 +44,12 @@ function StudioSamples.Add(data: Types.PlayerDoc, now: number)
 	end
 	for _, id in Samples.recipes do
 		local recipe = Recipes[id]
-		data.equipment[`studio_{id}`] = {
-			definitionId = recipe.resultDefinitionId,
-			finishId = recipe.resultFinishId,
-		}
+		if EquipmentReadiness.IsAvailable(recipe.resultDefinitionId, recipe.resultFinishId) then
+			data.equipment[`studio_{id}`] = {
+				definitionId = recipe.resultDefinitionId,
+				finishId = recipe.resultFinishId,
+			}
+		end
 	end
 end
 

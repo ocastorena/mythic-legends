@@ -41,6 +41,9 @@ local function fixture(recipes: { [string]: Types.EquipmentRecipe }?)
 		saves = 0,
 	}
 	local jobs = CraftingJobs.new({
+		isEquipmentAvailable = function()
+			return true
+		end,
 		recipes = recipes,
 		createId = function(prefix: string): string
 			state.ids += 1

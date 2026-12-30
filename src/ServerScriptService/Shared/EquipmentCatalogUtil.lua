@@ -16,6 +16,7 @@ local ELEMENTS: { [string]: ElementSpec } = {
 	dark = { element = "Dark", effectId = "dark_refund", kind = "Refund" },
 }
 local FINISH_FIELDS = {
+	launchEnabled = true,
 	displayName = true,
 	description = true,
 	rarity = true,
@@ -239,6 +240,9 @@ local function validateFinishes(definition: Record, id: string, isSword: boolean
 		if
 			not finish
 			or not closed(finish, FINISH_FIELDS)
+			or (if id == "elemental_sword_shield"
+				then type(finish.launchEnabled) ~= "boolean"
+				else finish.launchEnabled ~= nil)
 			or not text(finish.displayName)
 			or not text(finish.description)
 			or finish.rarity ~= "Rare"
@@ -393,6 +397,7 @@ function EquipmentCatalogUtil.ValidateLaunch(
 			or type(definition.modelName) ~= "string"
 			or type(definition.thumbnail) ~= "string"
 			or definition.kind ~= (if isSword then "PrimaryWeapon" else "Shield")
+			or definition.launchEnabled ~= (if id == "wooden_sword_shield" then true else nil)
 			or definition.equipmentType ~= (if isSet
 				then "Sword & Shield"
 				elseif isSword then "Sword"

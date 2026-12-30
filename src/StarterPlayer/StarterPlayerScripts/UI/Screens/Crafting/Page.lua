@@ -191,13 +191,11 @@ function Page.Create(panel: Panel.Panel, scale: UIScale, pick: (number) -> (), o
 		progress.NextSelectionUp = currentTab
 		progress.NextSelectionDown = anchor
 		progress.NextSelectionRight = if inbox.Selectable then inbox else panel.CloseButton
-		panel.Tabs.Consumables.NextSelectionRight = if inbox.Selectable
-			then inbox
-			else panel.CloseButton
-		panel.CloseButton.NextSelectionLeft = if inbox.Selectable
-			then inbox
-			else panel.Tabs.Consumables
-		inbox.NextSelectionLeft = panel.Tabs.Consumables
+		local consumables: TextButton = panel.Tabs.Consumables
+		local lastTab = if consumables.Visible then consumables else currentTab
+		lastTab.NextSelectionRight = if inbox.Selectable then inbox else panel.CloseButton
+		panel.CloseButton.NextSelectionLeft = if inbox.Selectable then inbox else lastTab
+		inbox.NextSelectionLeft = lastTab
 		inbox.NextSelectionRight = panel.CloseButton
 		inbox.NextSelectionDown = if info.Visible then info else dest or anchor
 		panel.CloseButton.NextSelectionDown = inbox.NextSelectionDown
@@ -276,7 +274,9 @@ function Page.Create(panel: Panel.Panel, scale: UIScale, pick: (number) -> (), o
 		action.TextTransparency = 0
 		action.TextWrapped = true
 		local job = view.queue[1]
-		if job then
+		if job and job.recipeId == "" then
+			name.Text = "Crafting in progress"
+		elseif job then
 			local active = Visuals.Product(job, true)
 			local known = false
 			local material: Types.MaterialDef? = nil

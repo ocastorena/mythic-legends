@@ -118,6 +118,11 @@ describe("ShopRequests", function()
 			})
 			local quote = api.Get(player)
 			local view = assert(quote.view, "[ShopRequests.spec] Expected quote")
+			-- The disposable place has no combat templates. Its default catalogue must
+			-- still expose all Materials and upgrades without a Featured offer.
+			expect(view.featuredElement).toBeNil()
+			expect(#view.offers).toBe(6)
+			expect(#view.upgrades).toBe(3)
 			local offer = view.offers[1]
 			local request: Types.BuyShopOfferRequest = {
 				requestId = `{quote.revision}:purchase`,

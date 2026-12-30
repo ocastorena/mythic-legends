@@ -18,7 +18,7 @@ return FreezeUtil.DeepFreeze({
 		{ typeId = "mythling_0013", level = 12, xp = 360 },
 		{ typeId = "mythling_0016", level = 40, xp = 0 },
 	},
-	-- Reuse recipe results without spending ingredients or starting jobs.
+	-- Candidates only. StudioSamples grants a result once its whole set is available.
 	recipes = {
 		"elemental_sword_shield_fire",
 		"elemental_sword_shield_water",

@@ -37,11 +37,11 @@ local LoadoutUtil = require(script.LoadoutUtil)
 local SwingAuthorization = require(script.SwingAuthorization)
 local KnockbackImmunity = require(script.KnockbackImmunity)
 local EquipmentCatalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local EquipmentReadiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local lifecycle = ServiceLifecycle.new("CombatService")
 local presentation: { Clear: (Model) -> (), Rebuild: (Model) -> () }
 local Equipment: Types.EquipmentConfiguration
 local DataService: ServerTypes.DataApi
-local equipmentAssets: Folder
 local startAttack: RemoteEvent
 local reportHit: RemoteEvent
 local setShieldGuardRemote: RemoteEvent
@@ -327,10 +327,9 @@ local function applyResolvedLoadout(player: Player, character: Model)
 	if not data then
 		return
 	end
-	LoadoutUtil.WriteAttributes(character, data)
+	local shield = LoadoutUtil.WriteAttributes(character, data)
 	local runtime = getRuntime(player)
 	SwingAuthorization.Clear(runtime.attacks)
-	local shield = LoadoutUtil.Resolve(data, "Shield")
 	local capacity = shield and shield.item.profile.shieldCapacity
 	if capacity then
 		local now = os.clock()
@@ -1018,8 +1017,10 @@ function CombatService.Init(serviceContext: ServerTypes.Context)
 	)
 	Equipment = serviceContext.Configurations.Equipment
 	DataService = serviceContext.Services.DataService
-	loadoutCommands = LoadoutCommands.new(DataService)
-	equipmentAssets = serviceContext.Instances.EquipmentAssets
+	local equipmentAssets = serviceContext.Instances.EquipmentAssets
+	loadoutCommands = LoadoutCommands.new(DataService, function(item)
+		return EquipmentReadiness.IsReady(item, equipmentAssets)
+	end)
 	presentation = EquipmentPresentation.new(equipmentAssets, Equipment.definitions)
 	startAttack = serviceContext.Remotes.Combat.StartAttack
 	reportHit = serviceContext.Remotes.Combat.ReportHit

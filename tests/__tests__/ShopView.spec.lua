@@ -6,7 +6,51 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(script.Parent.Parent.DevPackages.JestGlobals)
 local Shared = require(ReplicatedStorage.Shared.Types)
 local ShopView = require(StarterPlayer.StarterPlayerScripts.Controllers.ShopView)
+local Ui = StarterPlayer.StarterPlayerScripts.UI
+local Panel = require(Ui.Components.Panel)
 local expect, it = JestGlobals.expect, JestGlobals.it
+
+-- The disposable test place does not include the authored button audio.
+JestGlobals.jest.mock(Ui.ButtonUtil, function()
+	return { HookClick = function() end }
+end)
+local Header = require(Ui.Screens.Inventory.Header)
+JestGlobals.afterAll(function()
+	JestGlobals.jest.unmock(Ui.ButtonUtil)
+end)
+
+it("skips hidden Featured in both directions and in the bumper cycle across refreshes", function()
+	local gui = Instance.new("ScreenGui")
+	local panel = Panel.Create({
+		parent = gui,
+		title = "Shop",
+		tabs = {
+			{ name = "Materials", icon = "" },
+			"Featured",
+			{ name = "Upgrades", icon = "" },
+		},
+	})
+	local scale = Instance.new("UIScale")
+	scale.Parent = panel.Card
+	local materials, featured, upgrades =
+		panel.Tabs.Materials, panel.Tabs.Featured, panel.Tabs.Upgrades
+	featured.Visible = false
+	local layout, tabs = Header.Bind(panel, scale, "Shop")
+	expect(tabs).toEqual({ materials, upgrades })
+	expect(materials.NextSelectionRight).toBe(upgrades)
+	expect(upgrades.NextSelectionLeft).toBe(materials)
+	featured.Visible = true
+	layout()
+	expect(tabs).toEqual({ materials, featured, upgrades })
+	expect(materials.NextSelectionRight).toBe(featured)
+	expect(upgrades.NextSelectionLeft).toBe(featured)
+	featured.Visible = false
+	layout()
+	expect(tabs).toEqual({ materials, upgrades })
+	expect(materials.NextSelectionRight).toBe(upgrades)
+	expect(upgrades.NextSelectionLeft).toBe(materials)
+	gui:Destroy()
+end)
 
 local function quote(period: number): Shared.ShopViewResult
 	return {

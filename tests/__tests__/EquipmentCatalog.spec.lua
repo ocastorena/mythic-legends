@@ -85,6 +85,21 @@ local function expectInvalid(c: Catalogs)
 end
 
 describe("Equipment catalogue", function()
+	it("requires explicit availability for the starter and each named set", function()
+		local c = catalogs()
+		local finishes = c.equipment.definitions.elemental_sword_shield.finishes
+		for _, finish in finishes do
+			expect(finish.launchEnabled).toBe(false)
+		end
+		finishes.fire.launchEnabled = true
+		expectValid(c)
+		finishes.water.launchEnabled = nil
+		expectInvalid(c)
+		local missingStarter = catalogs()
+		missingStarter.equipment.definitions.wooden_sword_shield.launchEnabled = nil
+		expectInvalid(missingStarter)
+	end)
+
 	it("keeps only the unchanged wooden pair in active combat profiles", function()
 		expect(count(Equipment.profiles)).toBe(2)
 		expect(count(Equipment.definitions)).toBe(6)

@@ -178,6 +178,7 @@ export type EquipmentConfiguration = {
 }
 
 export type EquipmentFinishDef = {
+	launchEnabled: boolean?,
 	displayName: string,
 	description: string,
 	rarity: string,
@@ -187,6 +188,7 @@ export type EquipmentFinishDef = {
 }
 
 export type EquipmentDefinition = EquipmentProfile & {
+	launchEnabled: boolean?,
 	equipmentType: "Sword" | "Shield" | "Sword & Shield",
 	components: { sword: string, shield: string }?,
 	stage: number?,
@@ -682,7 +684,7 @@ export type ShopView = {
 	periodId: number,
 	startsAt: number,
 	refreshAt: number,
-	featuredElement: Element,
+	featuredElement: Element?,
 	offers: { ShopOfferView },
 	upgrades: { ShopUpgradeView },
 }

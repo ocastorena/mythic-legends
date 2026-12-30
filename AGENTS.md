@@ -2,6 +2,7 @@
 
 ## Product context
 
+- Keep unfinished content out of player menus, previews, offers, recipes, grants, and default Studio samples. Require explicit activation and the necessary assets before making it available. Preserve saved ownership and paid work. For Equipment, use `Shared.EquipmentReadiness` for the exact set and finish.
 - Before designing or revising environments, read [Environment Art](docs/ENVIRONMENT_ART.md) and inspect the listed Sunwing references for the subject. Use the approved sanctuary interior for the player Base. Keep Studio prototypes and superseded concept studies out of the visual brief.
 - Read `docs/GDD.md` before changing gameplay, economy, progression, Arena, Shrine, crafting, inventory, or live-event systems.
 - Read `docs/UI_GUIDELINES.md` before changing application menus, category actions, or empty states.

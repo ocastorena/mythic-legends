@@ -97,7 +97,7 @@ local function selection(revision: number, token: string): any
 	}
 end
 
-local function fixture(saved: Types.PlayerDoc?)
+local function fixture(saved: Types.PlayerDoc?, useLiveAvailability: boolean?)
 	-- Private commands need identity only; the public service validates connected engine Players.
 	local player = (table.freeze({ UserId = 1001 }) :: unknown) :: Player
 	local data = saved or profile()
@@ -136,10 +136,27 @@ local function fixture(saved: Types.PlayerDoc?)
 			end)
 		end,
 	}
-	return { player = player, data = data, state = state, api = EquipmentSaleCommand.new(source) }
+	local function available(): boolean
+		return true
+	end
+	return {
+		player = player,
+		data = data,
+		state = state,
+		api = EquipmentSaleCommand.new(source, if useLiveAvailability then nil else available),
+	}
 end
 
 describe("EquipmentSaleCommand", function()
+	it("rejects a direct sale of a hidden copy without consuming it or granting Gold", function()
+		local f = fixture(nil, true)
+		local gold = f.data.currency.gold
+		local result = f.api.Sell(f.player, selection(0, "hidden"))
+		expect(result.code).toBe("EquipmentNotReady")
+		expect(f.data.equipment.selected.finishId).toBe("fire")
+		expect(f.data.currency.gold).toBe(gold)
+	end)
+
 	it(
 		"sells all six matching sets for 50 Gold without per-copy stat or acquisition bonuses",
 		function()

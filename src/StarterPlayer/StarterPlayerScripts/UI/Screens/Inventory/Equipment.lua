@@ -7,6 +7,7 @@ local OverflowMenu = require(script.Parent.OverflowMenu)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared.Types)
 local Catalog = require(ReplicatedStorage.Shared.EquipmentCatalog)
+local EquipmentReadiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local Ui = script.Parent.Parent.Parent
 local Types = require(Ui.Parent.Types)
 local Theme = require(Ui.Theme)
@@ -59,8 +60,10 @@ function Equipment.Create(
 	gui: ScreenGui,
 	scale: UIScale,
 	data: Types.LocalDataApi,
-	controller: Types.InventoryControllerApi
+	controller: Types.InventoryControllerApi,
+	availability: ((string, string?) -> boolean)?
 )
+	local isAvailable = availability or EquipmentReadiness.IsAvailable
 	local tab = panel.Tabs.Equipment
 	local defaultDown = tab.NextSelectionDown
 	local gallery = Gallery.Create(panel, scale, "Equipment", blue)
@@ -73,12 +76,12 @@ function Equipment.Create(
 		hookClick(control, callback)
 	end
 	click(details.Info, details.Information.Toggle)
-	local actions = Actions.Create(gui, data, controller, details, click)
+	local actions = Actions.Create(gui, data, controller, details, click, isAvailable)
 	local overflow = OverflowMenu.Bind(gui, details.Root, details.More, click, {
 		{ id = "Sell", label = "Sell", serverAction = "SellEquipment", run = actions.Sell },
 	})
 	local loadout: Shared.CombatLoadout = {}
-	local message = label(page, "Status", "", 17, nil)
+	local message = label(page, "Status", "Loading equipment…", 17, nil)
 	message.Position = scroll.Position
 	message.Size = scroll.Size
 	message.TextXAlignment = Enum.TextXAlignment.Center
@@ -157,6 +160,9 @@ function Equipment.Create(
 		table.clear(items)
 		local ids: { string } = {}
 		for id, entry in owned or {} do
+			if not isAvailable(entry.definitionId, entry.finishId) then
+				continue
+			end
 			local item = Catalog.Resolve(entry.definitionId, entry.finishId)
 			if item and item.profile.components then
 				items[id] = item
@@ -173,8 +179,7 @@ function Equipment.Create(
 			end
 			return a < b
 		end)
-		message.Visible = not owned or (#ids == 0 and next(owned) ~= nil)
-		message.Text = if not owned then "Loading equipment…" else "Equipment unavailable."
+		message.Visible = not owned
 		local target: GuiButton? = nil
 		local refocus: GuiButton? = nil
 		for index, id in ids do

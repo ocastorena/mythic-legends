@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Types = require(ReplicatedStorage.Shared.Types)
+local EquipmentReadiness = require(ReplicatedStorage.Shared.EquipmentReadiness)
 local LogUtil = require(ServerScriptService.Infrastructure.LogUtil)
 local log = LogUtil.For("CombatService.EquipmentPresentation")
 local EQUIPMENT_FOLDER_NAME = "EquippedEquipment"
@@ -77,23 +78,12 @@ function EquipmentPresentation.new(
 	end
 
 	local function prepareEquipmentModel(model: Model, isSword: boolean): boolean
-		local primaryPart = model.PrimaryPart
-		if not primaryPart then
-			log.warn(`{model:GetFullName()} has no PrimaryPart`)
+		local mount, problem = EquipmentReadiness.Inspect(model)
+		if not mount then
+			log.warn(`{model:GetFullName()} {problem}`)
 			return false
 		end
-		for _, attachmentName in { "HandGripAttachment", "SheathAttachment" } do
-			local attachment = model:FindFirstChild(attachmentName, true)
-			if not attachment or not attachment:IsA("Attachment") then
-				log.warn(`{model:GetFullName()} needs {attachmentName}`)
-				return false
-			end
-		end
-		local hitbox = model:FindFirstChild("Hitbox", true)
-		if not hitbox or not hitbox:IsA("BasePart") then
-			log.warn(`{model:GetFullName()} needs a Hitbox BasePart`)
-			return false
-		end
+		local primaryPart, hitbox = mount.primaryPart, mount.hitbox
 		-- Rebuild one predictable rigid assembly instead of stacking runtime welds on top of
 		-- authored preview welds each time the Equipment moves between hand and sheath.
 		for _, descendant in model:GetDescendants() do
@@ -130,7 +120,7 @@ function EquipmentPresentation.new(
 			return nil
 		end
 		local asset = profile and equipmentAssets:FindFirstChild(profile.modelName)
-		if not asset or not asset:IsA("Model") then
+		if not asset or not asset:IsA("Model") or not asset.Archivable then
 			log.warn(`Missing authored Equipment model for {definitionId}`)
 			return nil
 		end

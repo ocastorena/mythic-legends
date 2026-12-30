@@ -44,9 +44,13 @@ local function character(): Model
 	return model
 end
 
+local function available(): boolean
+	return true
+end
+
 local function mounted()
 	local data, model = profile(), character()
-	LoadoutUtil.WriteAttributes(model, data)
+	LoadoutUtil.WriteAttributes(model, data, available)
 	local folder = Instance.new("Folder")
 	folder.Name = "EquippedEquipment"
 	folder.Parent = model
@@ -85,6 +89,22 @@ afterEach(function()
 end)
 
 describe("LoadoutUtil", function()
+	it(
+		"omits an unavailable saved selection from snapshots and both mounts without deleting it",
+		function()
+			local data, model = profile(), character()
+			local before = copy(data)
+			local snapshot = LoadoutUtil.Snapshot(data)
+			expect(snapshot.primaryWeaponInstanceId).toBeNil()
+			for _, item in snapshot.equipment do
+				expect(item.definitionId).toBe("wooden_sword_shield")
+			end
+			expect(LoadoutUtil.WriteAttributes(model, data)).toBeNil()
+			expect(model:GetAttribute("RightEquipped")).toBe("")
+			expect(model:GetAttribute("LeftEquipmentInstanceId")).toBe("")
+			expect(data).toEqual(before)
+		end
+	)
 	it(
 		"never chooses replacements or rewrites empty, dangling, or unsupported saved selections",
 		function()
@@ -125,7 +145,7 @@ describe("LoadoutUtil", function()
 			end
 			data.equipment.legacy = { definitionId = "unknown_legacy", finishId = "retained" }
 			local before = copy(data)
-			local snapshot = LoadoutUtil.Snapshot(data)
+			local snapshot = LoadoutUtil.Snapshot(data, available)
 			expect(#snapshot.equipment).toBe(6)
 			for index, entry in snapshot.equipment do
 				local owned = data.equipment[entry.instanceId]
@@ -226,7 +246,7 @@ describe("LoadoutUtil", function()
 		function()
 			local data, model = profile(), character()
 			local before = copy(data)
-			LoadoutUtil.WriteAttributes(model, data)
+			LoadoutUtil.WriteAttributes(model, data, available)
 			expect(model:GetAttribute("RightEquipped")).toBe("elemental_sword")
 			expect(model:GetAttribute("RightEquipmentInstanceId")).toBe("selected")
 			expect(model:GetAttribute("RightEquipmentFinishId")).toBe("fire")

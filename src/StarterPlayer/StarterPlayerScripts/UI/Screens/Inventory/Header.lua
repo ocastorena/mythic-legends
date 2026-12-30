@@ -12,7 +12,11 @@ local PhoneLayout = require(script.Parent.PhoneLayout)
 
 local Header = {}
 
-function Header.Bind(panel: Panel.Panel, scale: UIScale, menuName: string): () -> ()
+function Header.Bind(
+	panel: Panel.Panel,
+	scale: UIScale,
+	menuName: string
+): (() -> (), { TextButton })
 	local actions = panel.Header:WaitForChild("Actions") :: Frame
 	local tabs = panel.Header:WaitForChild("Tabs") :: Frame
 	local row = assert(tabs:FindFirstChildOfClass("UIListLayout"))
@@ -26,27 +30,48 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, menuName: string): () -
 	local ordered: { TextButton } = {}
 	for _, tab in panel.Tabs do
 		ordered[tab.LayoutOrder] = tab
-	end
-	local count = #ordered
-	for index, tab in ordered do
-		tab.NextSelectionLeft = ordered[index - 1] or tab
-		tab.NextSelectionRight = ordered[index + 1] or close
 		tab.NextSelectionUp = tab
 		tab.NextSelectionDown = tab
 	end
-	close.NextSelectionLeft = ordered[count] or close
-	close.NextSelectionDown = ordered[count] or close
 	close.NextSelectionRight = close
 	close.NextSelectionUp = close
+	close.NextSelectionLeft = close
+	close.NextSelectionDown = close
 
 	local hints = Primitives.NewLabel("Controls", actions)
-	hints.Text = if count > 1 then "A Select    B Back    LB/RB Tabs" else "A Select    B Back"
+	hints.Text = "A Select    B Back"
 	hints.TextSize = 13
 	hints.TextXAlignment = Enum.TextXAlignment.Right
 	hints.Size = UDim2.fromOffset(190, 28)
 	hints.LayoutOrder = 1
 
+	-- Rebuild horizontal navigation only when the visible tabs change. Normal resizes
+	-- must preserve links to the current page, preview or Inbox.
+	local visible: { TextButton } = {}
 	local function layout()
+		local changed = false
+		local count = 0
+		for _, tab in ordered do
+			if tab.Visible then
+				count += 1
+				changed = changed or visible[count] ~= tab
+				visible[count] = tab
+			end
+		end
+		if changed or #visible ~= count then
+			while #visible > count do
+				table.remove(visible)
+			end
+			for index, tab in visible do
+				tab.NextSelectionLeft = visible[index - 1] or tab
+				tab.NextSelectionRight = visible[index + 1] or close
+			end
+			close.NextSelectionLeft = visible[count] or close
+			close.NextSelectionDown = visible[count] or close
+			hints.Text = if count > 1
+				then "A Select    B Back    LB/RB Tabs"
+				else "A Select    B Back"
+		end
 		local camera = workspace.CurrentCamera
 		local phone = camera ~= nil and Theme.IsPhone(camera.ViewportSize)
 		local width = panel.Card.AbsoluteSize.X / scale.Scale
@@ -63,8 +88,8 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, menuName: string): () -
 		end
 		local showHints = not phone and Gallery.Gamepad()
 		local hintSpace = hints.Size.X.Offset + PhoneLayout.gap
+		tabs.Visible = count > 0
 		if count == 0 then
-			tabs.Visible = false
 			panel.TitleLabel.Visible = true
 			local titleWidth = panel.TitleLabel.AbsoluteSize.X / scale.Scale
 			hints.Visible = showHints and right - titleWidth >= hintSpace
@@ -86,20 +111,22 @@ function Header.Bind(panel: Panel.Panel, scale: UIScale, menuName: string): () -
 		local span = tabWidth * count + gap * (count - 1)
 		local start = math.max(left, math.min((width - span) / 2, right - span))
 		tabs.Position = UDim2.new(0, math.floor(start + span / 2), 0.5, 0)
-		for _, tab in panel.Tabs do
+		for _, tab in visible do
 			tab.Size = UDim2.fromOffset(tabWidth, size)
 			local label = tab:FindFirstChild("TabLabel") :: Frame
-			local icon = label:FindFirstChild("Icon") :: ImageLabel
+			local icon = label:FindFirstChild("Icon") :: ImageLabel?
 			local title = label:FindFirstChild("Title") :: TextLabel
-			icon.Visible = tabWidth >= 110 or tabWidth < 90
-			title.Visible = tabWidth >= 90
+			if icon then
+				icon.Visible = tabWidth >= 110 or tabWidth < 90
+			end
+			title.Visible = not icon or tabWidth >= 90
 		end
 		hints.Visible = showHints and right - start - span >= hintSpace
 	end
 	panel.Card:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	panel.TitleLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	layout()
-	return layout
+	return layout, visible
 end
 
 return Header
