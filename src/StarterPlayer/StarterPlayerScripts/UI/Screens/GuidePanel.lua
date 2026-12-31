@@ -4,6 +4,8 @@
 local Players = game:GetService("Players")
 local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 local Guide = require(script.Parent.Parent.Parent.Controllers.Guide)
+local GuideObjective = require(script.Parent.Parent.Parent.Controllers.GuideObjective)
+local GuideMarker = require(script.Parent.Parent.Components.GuideMarker)
 local Theme = require(script.Parent.Parent.Theme)
 local ButtonUtil = require(script.Parent.Parent.ButtonUtil)
 local ViewportUtil = require(script.Parent.Parent.ViewportUtil)
@@ -121,7 +123,8 @@ local function GuidePanel(
 		session.SetDismissed(true)
 	end)
 
-	local showing = false
+	local setMarker = GuideMarker.Mount(scope, gui, card)
+	local current: GuideObjective.Objective? = nil
 	local timer: thread? = nil
 	local function stopTimer()
 		if timer then
@@ -131,13 +134,14 @@ local function GuidePanel(
 	end
 	table.insert(scope, stopTimer)
 	local function visibility()
-		gui.Enabled = showing and not ModalState.AnyOpen() and not toast.Visible
+		gui.Enabled = current ~= nil and not ModalState.AnyOpen() and not toast.Visible
+		setMarker(if gui.Enabled and current then current.destination else nil)
 	end
 	table.insert(scope, ModalState.OnChanged(visibility))
 	table.insert(scope, toast:GetPropertyChangedSignal("Visible"):Connect(visibility))
 	session.Bind(function(objective)
 		stopTimer()
-		showing = objective ~= nil
+		current = objective
 		visibility()
 		if not objective then
 			copy.Visible = true

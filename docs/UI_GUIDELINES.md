@@ -362,6 +362,12 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   including building first, catching a different element or spending part of the starting Gold.
 - Recommend available workers and buildable Shrines. Explain the remaining purchase quantity,
   Gold shortfall or stock refresh when relevant. Extra capture sales are optional.
+- For travel, show one local Inventory-style badge with the next destination and distance in
+  studs. Use a gold diamond above a visible destination and a directional arrow when the
+  destination is offscreen or obscured by controls. Keep it when the instructions collapse.
+  Leave the clock, guide card and touch controls clear. Respect reduced motion.
+- Yield to any active Capture Ring and to the destination's interaction prompt. Show no marker
+  for menu-only actions, production estimates, missing targets or a hidden guide.
 - Show a production estimate while work continues. Offer collection only after confirmed
   stored output, and retire the panel after the server confirms a successful collection.
 

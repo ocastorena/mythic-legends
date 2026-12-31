@@ -17,7 +17,7 @@ An em dash means unconfirmed or unassigned.
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
 | mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
-| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Rig in review. No animations or Studio binding. |
+| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Idle in review. Travel and Happy pending. No Studio binding. |
 | mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
@@ -1064,7 +1064,27 @@ and `Spriglet-before-texture-session.blend`.
 
 ### Flarecrest
 
-**Rig in review, 2026-12-30.** In `02 - Flarecrest`, the approved
+**Idle in review, 2026-12-30.** `Flarecrest_Idle` runs for six seconds
+at 30 fps on `Flarecrest_Rig`. Play frames 0–179 in Blender. Retain the
+matching closing key at frame 180. Three breaths vary in depth and timing.
+Flarecrest glances to the side, raises its chin and settles. The crest
+follows the head turn and the tail moves through the flame tip. The two
+`Blink` action markers are at frames 52 and 148. The legs compensate for
+the body motion so all four paws stay planted.
+
+Reloaded the rig, skin and action from
+`archive/backups/Flarecrest-idle-review-20261230.blend`. Verified all
+181 keyed positions and 180 intermediate half frames. Root stayed fixed
+and the opening and closing bone and mesh positions matched exactly.
+Maximum drift across the 93 paw contacts was below 0.001 mm on whole
+frames and 0.003 mm at half frames. No intersections, flipped triangles
+or degenerate faces were detected. The approved rig, geometry, weights,
+UVs and packed textures are unchanged. Verified all 180 frames of
+`archive/previews/Flarecrest-Idle-20261230.mp4` at 30 fps, including the
+loop boundary. The main file on disk is unchanged.
+No Travel or Happy action, export, Studio import or publication.
+
+**Approved rig, 2026-12-30.** In `02 - Flarecrest`, the approved
 `Flarecrest_Tripo_Working` mesh is parented to `Flarecrest_Rig` with
 one Armature modifier. Both object transforms are identity. The 34 bones
 are grouped into Core, Face, Forelegs, Hindlegs, Crest and Tail. Keep the

@@ -310,6 +310,20 @@ Studio uses ProfileStore's isolated mock. Published servers ignore this switch. 
 test place explicitly disables samples for fresh-account tests. Neither path verifies durable
 cross-session saves.
 
+### First collection guide playtest
+
+Start Play with **StudioSampleData** off. Use the mobile emulator for the touch checks.
+
+1. Turn away from the exit. Verify the arrow stays clear of the objective, hotbar and touch
+   buttons. Collapse the guide, dismiss it, then reopen it with **?** in Inventory.
+2. Follow the exit and bridge markers. In the Arena, check the suggested Mythling against its
+   clock and ring. Walk into a different ring and back out. The badge should hide and return.
+3. Capture a worker, buy the suggested Materials and follow the route home. Try a different
+   bridge first. Confirm the guide routes back through the Arena to your own Base Altar.
+4. Build the matching Shrine and assign the worker. Check that the badge yields to the
+   interaction prompts and stays hidden while production runs. Walk away and wait for stored
+   output. Follow the marker back and collect. Both guide and badge should disappear.
+
 ### Feature-first source-layout review
 
 Server feature implementations live beside their owning service; reusable server-only contracts and

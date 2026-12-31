@@ -4,11 +4,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
-local Forms = require(ReplicatedStorage.Shared.Configurations.MythlingForms)
 local Types = require(script.Parent.Parent.Types)
 local MenuState = require(script.Parent.Parent.UI.State.MenuState)
 local ToastBus = require(script.Parent.Parent.UI.State.ToastBus)
 local GuideObjective = require(script.Parent.GuideObjective)
+local GuideWild = require(script.Parent.GuideWild)
 
 local Guide = {}
 export type Session = {
@@ -16,39 +16,16 @@ export type Session = {
 	SetDismissed: (boolean) -> (),
 }
 
--- Prefer nearby Commons. A contest is only a suggestion, never a required target.
-type Candidate = { id: string, distance: number }
-local function wildForms(folder: Instance, character: Model): { string }
-	local origin = character:GetPivot().Position
-	local options: { Candidate } = {}
-	for _, model in folder:GetChildren() do
-		local id = model:GetAttribute("MythlingTypeId")
-		if
-			model:IsA("Model")
-			and type(id) == "string"
-			and Forms[id]
-			and model:GetAttribute("State") == "SPAWNED"
-			and model:GetAttribute("CaptureReady") == true
-		then
-			table.insert(
-				options,
-				{ id = id, distance = (model:GetPivot().Position - origin).Magnitude }
-			)
+local function rivalPositions(): { Vector3 }
+	local positions: { Vector3 } = {}
+	for _, rival in Players:GetPlayers() do
+		local character = rival.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if rival ~= Players.LocalPlayer and root and root:IsA("BasePart") then
+			table.insert(positions, root.Position)
 		end
 	end
-	table.sort(options, function(a: Candidate, b: Candidate)
-		local commonA = Forms[a.id].rarity == "Common"
-		local commonB = Forms[b.id].rarity == "Common"
-		if commonA ~= commonB then
-			return commonA
-		end
-		return a.distance < b.distance
-	end)
-	local ordered: { string } = {}
-	for _, option in options do
-		table.insert(ordered, option.id)
-	end
-	return ordered
+	return positions
 end
 
 function Guide.new(owner: Trove.Trove, data: Types.LocalDataApi, requestSnapshot: () -> ()): Session
@@ -102,6 +79,7 @@ function Guide.new(owner: Trove.Trove, data: Types.LocalDataApi, requestSnapshot
 			local queued: thread? = nil
 			local rollover = active:Extend()
 			local refreshAt: number? = nil
+			local previous: Model? = nil
 			local function update()
 				if queued then
 					active:Pop(queued)
@@ -109,8 +87,17 @@ function Guide.new(owner: Trove.Trove, data: Types.LocalDataApi, requestSnapshot
 				end
 				local character = player.Character
 				local inside = character ~= nil and character:GetAttribute("CombatReady") == true
-				local forms = if inside and character then wildForms(wild, character) else {}
-				local objective = GuideObjective.Resolve(data.Peek, inside, forms)
+				local candidates = if inside and character
+					then GuideWild.List(
+						wild,
+						character:GetPivot().Position,
+						rivalPositions(),
+						previous
+					)
+					else {}
+				local objective = GuideObjective.Resolve(data.Peek, inside, candidates)
+				local target = if objective then objective.destination else nil
+				previous = if target and target.kind == "Mythling" then target.model else nil
 				render(objective)
 				-- A sold-out recommendation needs one fresh snapshot at the shared reset.
 				local deadline = if objective then objective.refreshAt else nil
@@ -136,16 +123,24 @@ function Guide.new(owner: Trove.Trove, data: Types.LocalDataApi, requestSnapshot
 			end
 			local function attach(character: Model)
 				characterScope:Clean()
+				previous = nil
 				characterScope:Connect(character:GetAttributeChangedSignal("CombatReady"), schedule)
 				schedule()
+			end
+			local function zoneChanged(child: Instance)
+				if child.Name == "Zone" then
+					schedule()
+				end
 			end
 			local function track(model: Instance)
 				if model:IsA("Model") and not models[model] then
 					local listeners = active:Extend()
 					models[model] = listeners
-					for _, key in { "State", "CaptureReady", "MythlingTypeId" } do
+					for _, key in { "State", "CaptureReady", "MythlingTypeId", "Contested" } do
 						listeners:Connect(model:GetAttributeChangedSignal(key), schedule)
 					end
+					listeners:Connect(model.ChildAdded, zoneChanged)
+					listeners:Connect(model.ChildRemoved, zoneChanged)
 					schedule()
 				end
 			end

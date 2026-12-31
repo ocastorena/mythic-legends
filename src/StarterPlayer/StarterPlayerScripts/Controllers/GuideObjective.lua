@@ -8,8 +8,15 @@ local Materials = require(Shared.Configurations.Materials)
 local Forms = require(Shared.Configurations.MythlingForms)
 local Mythlings = require(Shared.Configurations.Mythlings)
 local Shrines = require(Shared.Configurations.Shrines)
+local GuideWild = require(script.Parent.GuideWild)
 
 local GuideObjective = {}
+
+export type Destination =
+	{ kind: "Arena" }
+	| { kind: "Mythling", model: Model }
+	| { kind: "Base" }
+	| { kind: "Shrine", shrineInstanceId: string }
 
 export type Objective = {
 	title: string,
@@ -18,6 +25,7 @@ export type Objective = {
 	element: Types.Element?,
 	readyAt: number?,
 	refreshAt: number?,
+	destination: Destination?,
 }
 
 type Route = {
@@ -40,9 +48,22 @@ local function freeSpace(category: string): Objective
 	}
 end
 
+local function choose(
+	wild: { GuideWild.Candidate },
+	eligible: { [string]: boolean },
+	element: Types.Element?
+): GuideWild.Candidate?
+	for _, candidate in wild do
+		if eligible[candidate.id] and (not element or Forms[candidate.id].element == element) then
+			return candidate
+		end
+	end
+	return nil
+end
+
 local function capture(
 	inArena: boolean,
-	wild: { string },
+	wild: { GuideWild.Candidate },
 	eligible: { [string]: boolean },
 	capacity: Types.InventoryCapacity,
 	reason: string?,
@@ -60,19 +81,21 @@ local function capture(
 			body = "Cross the bridge by the Crafting Station. Catch a Mythling in the Arena to work at your Shrine.",
 			detail = reason or "Save your Gold for building Materials.",
 			element = element,
+			destination = { kind = "Arena" },
 		}
 	end
 
-	for _, id in wild do
+	local candidate = choose(wild, eligible, element)
+	if candidate then
+		local id = candidate.id
 		local form = Forms[id]
-		if eligible[id] and (not element or form.element == element) then
-			return {
-				title = `Try catching {Mythlings[id].displayName}`,
-				body = "Stay inside its ring to fill the green meter. The clock shows time left in the wild.",
-				detail = reason or `{form.element} · Look for a quiet ring.`,
-				element = form.element,
-			}
-		end
+		return {
+			title = `Try catching {Mythlings[id].displayName}`,
+			body = "Stay inside its ring to fill the green meter. The clock shows time left in the wild.",
+			detail = reason or `{form.element} · Look for a quiet ring.`,
+			element = form.element,
+			destination = { kind = "Mythling", model = candidate.model },
+		}
 	end
 	return {
 		title = if element then `Look for {element}` else "Find a Shrine worker",
@@ -94,7 +117,7 @@ end
 function GuideObjective.Resolve(
 	peek: (string) -> any?,
 	inArena: boolean,
-	wild: { string }
+	wild: { GuideWild.Candidate }
 ): Objective?
 	local guide: Types.GuideView? = peek("guide")
 	if not guide or peek("guideStatus") ~= "active" then
@@ -118,10 +141,12 @@ function GuideObjective.Resolve(
 		end
 	end
 	local workers: { [string]: string } = {}
+	local unassignedGold = 0
 	local lastCatch: Types.MythlingEntry? = nil
 	for id, entry in owned do
 		local form = Forms[entry.typeId]
 		if not slots[id] and form and available[entry.typeId] then
+			unassignedGold += form.sale.gold
 			local previous = workers[form.element]
 			if not previous or entry.typeId < previous then
 				workers[form.element] = entry.typeId
@@ -161,6 +186,7 @@ function GuideObjective.Resolve(
 				body = `Visit your {def.displayName}. Select the basin, then Collect Materials.`,
 				detail = `Slot {shrine.buildSlotId} · {production.stored} ready`,
 				element = def.element,
+				destination = { kind = "Shrine", shrineInstanceId = shrine.id },
 			}
 		elseif production.working and not working then
 			working = {
@@ -175,6 +201,7 @@ function GuideObjective.Resolve(
 				body = `Visit your {def.displayName}. Choose the empty slot, then Assign Mythling.`,
 				detail = `Base slot {shrine.buildSlotId} · Manage Shrine`,
 				element = def.element,
+				destination = { kind = "Shrine", shrineInstanceId = shrine.id },
 			} :: Objective
 		end
 		if released[def.element] and not target then
@@ -270,6 +297,7 @@ function GuideObjective.Resolve(
 			body = `At your Base Altar, open Manage Base. Choose Build Shrine, then {def.element}.`,
 			detail = `{def.buildMaterialQuantity} {def.element} Materials ready`,
 			element = def.element,
+			destination = { kind = "Base" },
 		}
 	elseif not route.inStock then
 		return {
@@ -281,11 +309,28 @@ function GuideObjective.Resolve(
 	elseif not room(capacity.materials, def.materialId, route.missing) then
 		return freeSpace("Material")
 	elseif route.cost > currency.gold then
+		-- Keep one matching worker. When extras already cover the shortfall, send
+		-- the player to Inventory without pointing them back into the Arena.
+		local shortfall = route.cost - currency.gold
+		local extras = unassignedGold - Forms[route.worker :: string].sale.gold
+		local needCatch = extras < shortfall and capacity.mythlings.used < capacity.mythlings.limit
+		local destination: Destination? = nil
+		if needCatch then
+			local candidate = choose(wild, available, nil)
+			if not inArena then
+				destination = { kind = "Arena" } :: Destination
+			elseif candidate then
+				destination = { kind = "Mythling", model = candidate.model } :: Destination
+			end
+		end
 		return {
-			title = `Earn {route.cost - currency.gold} more Gold`,
-			body = "Catch extras in the Arena. In Inventory, select an extra and choose … → Sell.",
+			title = `Earn {shortfall} more Gold`,
+			body = if needCatch
+				then "Catch extras in the Arena. In Inventory, select an extra and choose … → Sell."
+				else "In Inventory, select an extra Mythling and choose … → Sell.",
 			detail = `Keep one {def.element} worker for your Shrine.`,
 			element = def.element,
+			destination = destination,
 		}
 	end
 	local noun = if route.missing == 1 then "Material" else "Materials"

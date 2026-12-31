@@ -282,6 +282,13 @@ The client combines them with confirmed ownership, capacity, assignments and liv
 It derives the current objective on changes and requests one new snapshot at a relevant Shop
 rollover. No saved step index or client timer authorizes progress, a purchase or a collection.
 
+The objective can carry one local destination. Wild targets retain the exact streamed Model
+among equally suitable candidates. A Shrine target uses the owned instance ID and its current
+slot attachment. The client derives the next crossing from the player's position, Arena bounds,
+and the owner's Base pivot. Door and bridge offsets live in `Configurations.GuideNavigation`.
+Missing or retired targets clear the marker. The guide never moves the player or the camera,
+and ring and prompt distances here only control presentation.
+
 ### Transaction and save guarantees
 
 - Serialize persistent mutations per active profile. Validate against the same state that will be
