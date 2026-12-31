@@ -161,6 +161,7 @@ local function project(
 		isProducing = productionView.isProducing,
 		productionProgress = productionView.productionProgress,
 		estimatedSecondsToNextMaterial = productionView.estimatedSecondsToNextMaterial,
+		readyAt = productionView.readyAt,
 		slots = slots,
 		availableWorkers = available,
 		gold = data.currency.gold,

@@ -149,6 +149,7 @@ local function Shrine(
 		end
 	end
 	local details = Details.Create(panel, scale, activate)
+	table.insert(scope, details.StopClock)
 	local action, info = details.Action, details.Info
 	local map: Map.Handle
 	local function draw(snapshot: Shared.ShrineView)
@@ -322,6 +323,7 @@ local function Shrine(
 			end
 		end,
 		onCloseStart = function()
+			details.StopClock()
 			session.Close()
 			view = nil
 			closeDialog()

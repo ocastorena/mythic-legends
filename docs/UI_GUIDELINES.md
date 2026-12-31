@@ -106,7 +106,9 @@ unless a feature-specific design explicitly overrides these conventions.
   frees that exact copy. Require removal before replacement.
 - Selecting the basin shows the Material, whole output, storage, Inventory quantity and room,
   and progress toward the next item. **Collect Materials** opens the quantity picker. Disable
-  it when nothing fits or nothing is ready. Explain full storage or paused work.
+  it when nothing fits or nothing is ready. Explain full storage or paused work. Use the same
+  server deadline for the overview, basin and guide countdowns. At zero, wait for confirmed
+  storage and refresh in place without losing the selected card.
 - The Shrine overview offers **Upgrade Shrine** for the next level, with a preview of assignment slots
   and storage before/after plus its Gold and matching-Material costs. Levels 1/2/3 offer 1/2/3
   Mythling slots; show **Maximum Shrine level** at level 3 without another purchase action.

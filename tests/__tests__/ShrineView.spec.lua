@@ -195,6 +195,7 @@ describe("ShrineView", function()
 						isProducing = true,
 						productionProgress = view.productionProgress,
 						estimatedSecondsToNextMaterial = view.estimatedSecondsToNextMaterial,
+						readyAt = view.readyAt,
 						slots = view.slots,
 						availableWorkers = {},
 						gold = 21_000,
@@ -209,6 +210,7 @@ describe("ShrineView", function()
 					})
 					expect(view.productionProgress).toBeCloseTo(0.75, 8)
 					expect(type(view.estimatedSecondsToNextMaterial)).toBe("number")
+					expect(view.readyAt).toBe(math.ceil(900 / yieldPerHour))
 					expect(view.yieldPerHour).toBeCloseTo(yieldPerHour, 8)
 					expect(#view.slots).toBe(level)
 					for slotId, slot in view.slots do
@@ -313,6 +315,7 @@ describe("ShrineView", function()
 				"isProducing",
 				"productionProgress",
 				"estimatedSecondsToNextMaterial",
+				"readyAt",
 				"slots",
 				"availableWorkers",
 				"gold",
@@ -328,6 +331,7 @@ describe("ShrineView", function()
 			local full = get(f.api, f.player)
 			expect(full.isProducing).toBe(false)
 			expect(full.estimatedSecondsToNextMaterial).toBeNil()
+			expect(full.readyAt).toBeNil()
 			expect(full.yieldPerHour).toBeCloseTo(view.yieldPerHour, 8)
 			f.selected.stored = 10
 			expect(f.data).toEqual(before)

@@ -63,9 +63,9 @@ describe("Shrine production view", function()
 		function()
 			for _, trial in
 				{
-					{ rate = 12, seconds = 300 },
-					{ rate = 18, seconds = 200 },
-					{ rate = 32, seconds = 113 },
+					{ rate = 12, seconds = 300, readyAt = 299 },
+					{ rate = 18, seconds = 200, readyAt = 200 },
+					{ rate = 32, seconds = 113, readyAt = 113 },
 				}
 			do
 				local f = fixture(trial.rate)
@@ -75,13 +75,20 @@ describe("Shrine production view", function()
 					isProducing = true,
 					productionProgress = 0,
 					estimatedSecondsToNextMaterial = trial.seconds,
+					readyAt = trial.readyAt,
 				})
+				local before = assert(ShrineAccrual.Accrue(f.state, trial.readyAt - 1, f.metadata))
+				expect(before.shrines.owned.stored).toBe(0)
+				expect(read(before, f.metadata).readyAt).toBe(trial.readyAt)
+				local at = assert(ShrineAccrual.Accrue(f.state, trial.readyAt, f.metadata))
+				expect(at.shrines.owned.stored).toBe(1)
 			end
 			local epic = fixture(32)
 			epic.state.nextBatchAt = 0.5
 			local view =
 				read(epic.state, epic.metadata, { batchIntervalSeconds = 0.5, baseXpPerSecond = 1 })
 			expect(view.estimatedSecondsToNextMaterial).toBe(112.5)
+			expect(view.readyAt).toBe(112.5)
 		end
 	)
 
@@ -96,10 +103,50 @@ describe("Shrine production view", function()
 			local view = read(f.state, f.metadata)
 			expect(view.productionProgress).toBe(0.5)
 			expect(view.estimatedSecondsToNextMaterial).toBe(56.75)
-			-- The answer is relative to the saved cursor; the cursor's absolute epoch is irrelevant.
+			expect(view.readyAt).toBe(157)
+			-- Only the absolute delivery time changes if the whole schedule moves.
 			f.state.lastAccruedAt += 100_000
 			f.state.nextBatchAt += 100_000
+			view.readyAt = 100_157
 			expect(read(f.state, f.metadata)).toEqual(view)
+		end
+	)
+
+	it(
+		"keeps one deadline through fractional checkpoints, pending XP and team level gains",
+		function()
+			local f = fixture(36)
+			local epoch = 1_700_000_000
+			local progression = { levelCap = 4, xpPerLevel = 2, yieldGainPerLevel = 1 }
+			f.state.lastAccruedAt = epoch + 0.25
+			f.state.nextBatchAt = epoch + 1
+			f.state.workers.worker.xp = 1
+			f.state.workers.worker.pendingXp = 0.25
+			f.state.workers.second = { formId = "form", level = 2, xp = 3.25, pendingXp = 0 }
+			f.state.shrines.owned.workerIdsBySlot["2"] = "second"
+			f.state.shrines.owned.progress = 0.2
+			f.state.shrines.owned.newWork = 0.05
+			f.state.shrines.owned.stored = 299
+			local state = f.state
+			local initial = read(state, f.metadata, nil, progression)
+			local deadline = assert(initial.readyAt, "Expected a scheduled Material")
+			local nominal =
+				assert(initial.estimatedSecondsToNextMaterial, "Expected work in progress")
+			expect(deadline - epoch).toBeLessThan(nominal)
+			-- Compare to one batch at a time, including a separate mid-batch checkpoint.
+			for i = 1, 30 do
+				for _, now in { epoch + i - 0.5, epoch + i } do
+					state = assert(ShrineAccrual.Accrue(state, now, f.metadata, nil, progression))
+					local view = read(state, f.metadata, nil, progression)
+					if state.shrines.owned.stored == 300 then
+						expect(now).toBe(deadline)
+						expect(view.readyAt).toBeNil()
+						return
+					end
+					expect(view.readyAt).toBe(deadline)
+				end
+			end
+			error("No whole Material produced")
 		end
 	)
 
@@ -117,11 +164,13 @@ describe("Shrine production view", function()
 			expect(paused.isProducing).toBe(false)
 			expect(paused.productionProgress).toBeCloseTo(0.7, 12)
 			expect(paused.estimatedSecondsToNextMaterial).toBeNil()
+			expect(paused.readyAt).toBeNil()
 			f.state.shrines.owned.newWork = 0.6
 			local pending = read(f.state, f.metadata)
 			expect(pending.productionProgress).toBe(1)
 			expect(pending.isProducing).toBe(false)
 			expect(pending.estimatedSecondsToNextMaterial).toBe(0.75)
+			expect(pending.readyAt).toBe(1)
 			f.state.shrines.owned.newWork = 3
 			expect(read(f.state, f.metadata).estimatedSecondsToNextMaterial).toBe(0.75)
 		end
@@ -141,6 +190,7 @@ describe("Shrine production view", function()
 				expect(view.productionProgress).toBeCloseTo(0.7, 12)
 				expect(view.isProducing).toBe(false)
 				expect(view.estimatedSecondsToNextMaterial).toBeNil()
+				expect(view.readyAt).toBeNil()
 			end
 			f.state.shrines.owned.newWork = 1
 			expect(read(f.state, f.metadata).productionProgress).toBe(1)

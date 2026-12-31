@@ -41,6 +41,7 @@ export type ProductionView = {
 	isProducing: boolean,
 	productionProgress: number,
 	estimatedSecondsToNextMaterial: number?,
+	readyAt: number?,
 }
 
 local MAX_SAFE_INTEGER = 9007199254740991
@@ -275,7 +276,8 @@ local function getBatchCount(
 	rates: { [string]: number },
 	metadata: Metadata,
 	production: ProductionConfig,
-	progression: ProgressionConfig
+	progression: ProgressionConfig,
+	stopAtMaterial: boolean?
 ): number
 	local count = maximum
 	local xpPerBatch = production.baseXpPerSecond * production.batchIntervalSeconds
@@ -284,9 +286,10 @@ local function getBatchCount(
 		if space > 0 then
 			local workPerBatch = rates[id] * production.batchIntervalSeconds
 			if workPerBatch > 0 then
+				local target = if stopAtMaterial then 1 else space
 				count = math.min(
 					count,
-					math.max(1, math.floor((space - shrine.progress) / workPerBatch))
+					math.max(1, math.floor((target - shrine.progress) / workPerBatch))
 				)
 			end
 			if xpPerBatch > 0 then
@@ -389,8 +392,60 @@ function ShrineAccrual.Validate(
 	)
 end
 
--- A current-rate estimate relative to the confirmed cursor, not a wall-clock deadline or grant.
--- Future level gains can shorten it; this read never accrues work or changes the batch phase.
+-- Forecast just the selected Shrine on detached copies. Resolve its partial batch first,
+-- then jump between level changes and the first whole Material with the same rules as Accrue.
+local function nextMaterialAt(
+	state: State,
+	id: string,
+	batches: number,
+	metadata: Metadata,
+	production: ProductionConfig,
+	progression: ProgressionConfig
+): number?
+	local source = state.shrines[id]
+	local shrine = table.clone(source)
+	local forecast: State = {
+		lastAccruedAt = state.lastAccruedAt,
+		nextBatchAt = state.nextBatchAt,
+		shrines = { [id] = shrine },
+		workers = {},
+	}
+	for _, workerId in source.workerIdsBySlot do
+		forecast.workers[workerId] = table.clone(state.workers[workerId])
+	end
+	-- Rates cannot decrease while assignments stay fixed. The current-rate estimate
+	-- bounds the number of complete batches after the initial, possibly partial one.
+	local remaining = batches
+	while remaining > 0 do
+		local rates = getRates(forecast, metadata, progression)
+		local untilAt = state.nextBatchAt
+		if remaining == batches then
+			remaining -= 1
+		else
+			local count =
+				getBatchCount(forecast, remaining, rates, metadata, production, progression, true)
+			untilAt = forecast.lastAccruedAt + count * production.batchIntervalSeconds
+			remaining -= count
+		end
+		local elapsed = untilAt - forecast.lastAccruedAt
+		if
+			not isNumber(untilAt)
+			or elapsed <= 0
+			or not accumulate(forecast, elapsed, rates, metadata, production, progression)
+			or not resolveBatch(forecast, metadata, progression)
+		then
+			return nil
+		end
+		if shrine.stored > source.stored then
+			return untilAt
+		end
+		forecast.lastAccruedAt = untilAt
+	end
+	return nil
+end
+
+-- Retain the nominal current-rate duration. The absolute deadline additionally accounts
+-- for Yield changes at future XP boundaries under the confirmed assignments.
 function ShrineAccrual.ReadProduction(
 	state: State,
 	shrineInstanceId: string,
@@ -434,8 +489,10 @@ function ShrineAccrual.ReadProduction(
 	end
 	local hasSpace = shrine.stored < getCapacity(shrine, metadata)
 	local estimate: number? = nil
+	local readyAt: number? = nil
 	if hasSpace and (earned >= 1 or yieldPerHour > 0) then
 		local phase = state.nextBatchAt - state.lastAccruedAt
+		local batches = 1
 		if earned >= 1 then
 			estimate = phase
 		else
@@ -450,7 +507,7 @@ function ShrineAccrual.ReadProduction(
 			if not isNumber(batchUnits) then
 				return nil, "ArithmeticOverflow"
 			end
-			local batches = math.max(1, math.ceil(snapInteger(batchUnits)))
+			batches = math.max(1, math.ceil(snapInteger(batchUnits)))
 			local tail = (batches - 1) * production.batchIntervalSeconds
 			if not isNumber(tail) or tail > MAX_SAFE_INTEGER - phase then
 				return nil, "ArithmeticOverflow"
@@ -460,12 +517,26 @@ function ShrineAccrual.ReadProduction(
 				return nil, "ArithmeticOverflow"
 			end
 		end
+		readyAt = if batches == 1
+			then state.nextBatchAt
+			else nextMaterialAt(
+				state,
+				shrineInstanceId,
+				batches,
+				metadata,
+				production,
+				progression
+			)
+		if not readyAt then
+			return nil, "ArithmeticOverflow"
+		end
 	end
 	return {
 		yieldPerHour = yieldPerHour,
 		isProducing = hasSpace and yieldPerHour > 0,
 		productionProgress = math.min(1, earned),
 		estimatedSecondsToNextMaterial = estimate,
+		readyAt = readyAt,
 	},
 		nil
 end

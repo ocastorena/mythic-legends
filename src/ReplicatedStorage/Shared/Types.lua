@@ -453,6 +453,7 @@ export type ShrineView = {
 	isProducing: boolean,
 	productionProgress: number,
 	estimatedSecondsToNextMaterial: number?,
+	readyAt: number?,
 	slots: { ShrineSlotView },
 	availableWorkers: { ShrineWorkerView },
 	gold: number,

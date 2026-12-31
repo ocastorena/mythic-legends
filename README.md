@@ -756,10 +756,11 @@ their marker; release settles before recording the offline boundary. These marke
 `lastAccruedAt` nor apply an offline bonus. Invalid partial or out-of-order markers are rejected.
 
 `Production.onlineCheckpointIntervalSeconds` initially configures a 30-second Heartbeat-driven
-checkpoint interval, separate from one-second accounting batches. The scheduler only visits already
-loaded profiles, performs one catch-up settlement after a delayed tick, and stops with its service.
-It never loads profiles or requests a save on each tick. The pure boundary hook remains available
-when runtime production tasks stop so DataService can still finalize profiles.
+checkpoint interval, separate from one-second accounting batches. The scheduler also checks
+cached Material deadlines every `Production.deadlineCheckIntervalSeconds` (initially 0.25 seconds).
+When a Material is due, one checkpoint updates all of that player's Shrines. A delayed tick or
+coincident regular checkpoint requires only one settlement. The scheduler visits loaded profiles
+only and never requests a save. The boundary hook remains available for finalization after stop.
 
 Run the static suite and runtime tests above for clean release/reconnect, checkpoint recovery,
 repeated boundaries, full-storage pauses, offline equivalence, preserved partial work/XP, invalid
@@ -829,6 +830,12 @@ The tool is outside both Rojo builds.
   without collecting anything. Close the menu and test touch again with a controller paired.
 
 ### Shrine menu playtest
+
+With Studio samples off, assign a fresh catch and compare the next Material countdown in the
+guide, Shrine overview and basin. Reopening the menu must preserve the deadline. With Inventory
+room and the basin selected, check that **Collect Materials** enables within about one second
+of zero without another tap. Repeat with the menu closed and the guide active, checking for
+the collection objective. Collect once and verify one credit and continued production.
 
 On a disposable profile, [build two Shrines](#base-request-and-proximity-review) in separate slots.
 Test Fire, Water, Earth and Air across two runs and obtain a matching Mythling for each. Run the

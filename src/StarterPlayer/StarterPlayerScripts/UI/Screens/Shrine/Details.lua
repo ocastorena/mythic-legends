@@ -146,6 +146,7 @@ function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
 	panel.Content:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
 	local function update(view: Shared.ShrineView, target: Selection)
+		production.StopClock()
 		if target ~= selection then
 			details.Information.Reset()
 			column.CanvasPosition = Vector2.zero
@@ -211,6 +212,7 @@ function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
 		layout()
 	end
 	local function reset()
+		production.StopClock()
 		selection = nil
 		details.Information.Reset()
 		details.Root.Visible = false
@@ -223,6 +225,7 @@ function Details.Create(panel: Panel.Panel, scale: UIScale, onAction: () -> ())
 		Info = info,
 		Update = update,
 		Reset = reset,
+		StopClock = production.StopClock,
 		Dismiss = details.Information.Dismiss,
 	}
 end

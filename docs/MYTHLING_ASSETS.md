@@ -17,7 +17,7 @@ An em dash means unconfirmed or unassigned.
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
 | mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
-| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Idle in review. Travel and Happy pending. No Studio binding. |
+| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Standing pose in review. Idle paused. Travel and Happy pending. No Studio binding. |
 | mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
@@ -1064,7 +1064,26 @@ and `Spriglet-before-texture-session.blend`.
 
 ### Flarecrest
 
-**Idle in review, 2026-12-30.** `Flarecrest_Idle` runs for six seconds
+**Standing pose in review, 2026-12-31.** The static pose in
+`archive/backups/Flarecrest-standing-pose-review-20261231.blend` uses the
+field guide's staggered stance with a smaller forward lean. The right
+forepaw reaches forward, the left hind paw steps back and the elbows
+and hocks flex. The head reaches forward and the tail curves upward.
+See `Flarecrest-Standing-Comparison-20261231.png` (original left, revised
+right) and `Flarecrest-Standing-Views-20261231.png` in `archive/previews/`.
+
+Reloaded the review mesh and rig. The vertex positions matched the live
+pose exactly. All 93 paw contacts were within 0.001 mm of the floor.
+Root stayed at the origin. The 8,984 triangles had no intersections,
+flipped faces or zero-area faces. The posed bounds were 0.597 × 1.050 ×
+0.843 m. The 34-bone rest pose, mesh, UVs, weights and packed textures
+are unchanged. The main file on disk is unchanged.
+
+No action is active. The existing `Flarecrest_Idle` is preserved with its
+22,987 keys and both blink markers. It still uses the earlier stance.
+Review the static pose before adapting Idle. No export or Studio changes.
+
+**Idle draft paused for pose review, 2026-12-30.** `Flarecrest_Idle` runs for six seconds
 at 30 fps on `Flarecrest_Rig`. Play frames 0–179 in Blender. Retain the
 matching closing key at frame 180. Three breaths vary in depth and timing.
 Flarecrest glances to the side, raises its chin and settles. The crest

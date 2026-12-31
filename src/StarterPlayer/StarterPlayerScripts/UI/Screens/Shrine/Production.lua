@@ -11,6 +11,7 @@ local Inventory = script.Parent.Parent.Inventory
 local label = require(Inventory.MythlingDetails).Label
 local number = require(Inventory.MaterialDetails).Number
 local frame = require(Ui.Components.Panel.Primitives).NewFrame
+local Countdown = require(Ui.Components.Countdown)
 local Theme = require(Ui.Theme)
 
 local Production = {}
@@ -26,11 +27,6 @@ type Stats = {
 	Second: TextLabel,
 	SecondCaption: TextLabel,
 }
-
-local function estimate(seconds: number): string
-	local total = math.ceil(seconds)
-	return if total < 60 then `~{total}s` else `~{math.floor(total / 60)}m {total % 60}s`
-end
 
 function Production.Rate(value: number, omitUnit: boolean?): string
 	local amount = string.format("%.2f", value):gsub("%.?0+$", "")
@@ -73,6 +69,7 @@ function Production.Create(stats: Stats)
 	value.TextXAlignment = Enum.TextXAlignment.Right
 	local track = frame("NextMaterial", stats.Statistics)
 	local nextMaterial = Production.Meter(track, Theme.tabIcon.materials)
+	local countdown = Countdown.new(value)
 
 	local function layout(height: number)
 		-- At the shortest landscape size, keep a visible line for each metric
@@ -136,12 +133,15 @@ function Production.Create(stats: Stats)
 		end
 		track.Visible = true
 		nextMaterial(view.productionProgress)
-		local seconds = view.estimatedSecondsToNextMaterial
 		status.Text = if view.stored >= view.storageCapacity
 			then "Full · Collect to resume work and XP"
 			elseif view.isProducing then "Next Material"
 			else `Paused · Assign {Production.WorkerDescription(view.element)}`
-		value.Text = if view.isProducing and seconds then estimate(seconds) else ""
+		if view.isProducing and view.readyAt then
+			countdown.Start(view.readyAt, "", "Updating…")
+		else
+			value.Text = ""
+		end
 		value.TextColor3 = Theme.tabIcon.materials
 	end
 
@@ -163,7 +163,12 @@ function Production.Create(stats: Stats)
 		value.TextColor3 = Theme.textColors.strong
 	end
 
-	return { Layout = layout, ShowStorage = showStorage, ShowWorker = showWorker }
+	return {
+		Layout = layout,
+		ShowStorage = showStorage,
+		ShowWorker = showWorker,
+		StopClock = countdown.Stop,
+	}
 end
 
 return table.freeze(Production)

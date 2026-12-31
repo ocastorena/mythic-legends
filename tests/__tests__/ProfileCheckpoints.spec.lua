@@ -21,7 +21,9 @@ local function fixture()
 	local scheduler = ProfileCheckpoints.new(
 		{
 			GetLoadedData = function(player): Types.PlayerDoc?
-				return if state.loaded[player] then ({} :: unknown) :: Types.PlayerDoc else nil
+				return if state.loaded[player]
+					then ({ base = { shrines = {} } } :: unknown) :: Types.PlayerDoc
+					else nil
 			end,
 			Checkpoint = function(player)
 				table.insert(state.calls, player)

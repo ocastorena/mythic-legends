@@ -6,6 +6,7 @@ local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 local Guide = require(script.Parent.Parent.Parent.Controllers.Guide)
 local GuideObjective = require(script.Parent.Parent.Parent.Controllers.GuideObjective)
 local GuideMarker = require(script.Parent.Parent.Components.GuideMarker)
+local Countdown = require(script.Parent.Parent.Components.Countdown)
 local Theme = require(script.Parent.Parent.Theme)
 local ButtonUtil = require(script.Parent.Parent.ButtonUtil)
 local ViewportUtil = require(script.Parent.Parent.ViewportUtil)
@@ -125,14 +126,8 @@ local function GuidePanel(
 
 	local setMarker = GuideMarker.Mount(scope, gui, card)
 	local current: GuideObjective.Objective? = nil
-	local timer: thread? = nil
-	local function stopTimer()
-		if timer then
-			task.cancel(timer)
-			timer = nil
-		end
-	end
-	table.insert(scope, stopTimer)
+	local countdown = Countdown.new(detail)
+	table.insert(scope, countdown.Stop)
 	local function visibility()
 		gui.Enabled = current ~= nil and not ModalState.AnyOpen() and not toast.Visible
 		setMarker(if gui.Enabled and current then current.destination else nil)
@@ -140,7 +135,7 @@ local function GuidePanel(
 	table.insert(scope, ModalState.OnChanged(visibility))
 	table.insert(scope, toast:GetPropertyChangedSignal("Visible"):Connect(visibility))
 	session.Bind(function(objective)
-		stopTimer()
+		countdown.Stop()
 		current = objective
 		visibility()
 		if not objective then
@@ -155,32 +150,13 @@ local function GuidePanel(
 		body.Text = objective.body
 		detail.TextColor3 = if visual then visual.tint else Theme.accent.gold
 		detail.Text = objective.detail or ""
-		local untilAt = objective.readyAt or objective.refreshAt
-		detail.Visible = untilAt ~= nil or objective.detail ~= nil
-		if untilAt then
-			local production = objective.readyAt ~= nil
-			local function tickEstimate()
-				timer = nil
-				local seconds = math.ceil(untilAt - workspace:GetServerTimeNow())
-				if seconds <= 0 then
-					-- A clock alone never confirms stored output or a new Shop allowance.
-					detail.Text = if production
-						then "Waiting for the Shrine to update…"
-						else "Checking stock…"
-					return
-				end
-				local label = if production then "Next Material" else "Shop refresh"
-				detail.Text = if seconds < 60
-					then `{label} · ~{seconds}s`
-					else string.format(
-						"%s · ~%dm %02ds",
-						label,
-						math.floor(seconds / 60),
-						seconds % 60
-					)
-				timer = task.delay(1, tickEstimate)
-			end
-			tickEstimate()
+		detail.Visible = objective.readyAt ~= nil
+			or objective.refreshAt ~= nil
+			or objective.detail ~= nil
+		if objective.readyAt then
+			countdown.Start(objective.readyAt, "Next Material · ", "Updating Shrine…")
+		elseif objective.refreshAt then
+			countdown.Start(objective.refreshAt, "Shop refresh · ", "Checking stock…")
 		end
 	end)
 	return gui

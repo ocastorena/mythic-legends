@@ -12,6 +12,8 @@ local Template = require(ServerStorage.Databases.PlayerDataTemplate)
 local ProfileSchema = require(ServerScriptService.Services.DataService.ProfileSchema)
 local Transactions = require(ServerScriptService.Services.DataService.Transactions)
 local Projection = require(ServerScriptService.Services.DataService.Projection)
+local ProfileCheckpoints =
+	require(ServerScriptService.Services.ProductionService.ProfileCheckpoints)
 local ProfileProduction = require(ServerScriptService.Services.ProductionService.ProfileProduction)
 local ShrineAccounting = require(ServerScriptService.Shared.ShrineAccounting)
 
@@ -79,6 +81,148 @@ local function earnings(data: Types.PlayerDoc): unknown
 		nextBatchAt = clock(data).nextBatchAt,
 	}
 end
+
+describe("Online Material deadlines", function()
+	local function start(data: Types.PlayerDoc)
+		local player = (table.freeze({ UserId = 123 }) :: unknown) :: Player
+		local time = 0
+		local calls: { number } = {}
+		assert(run(data, time, "Ready").ok, "Failed to open the online production session")
+		local scheduler = ProfileCheckpoints.new(
+			{
+				GetLoadedData = function()
+					return data
+				end,
+				Checkpoint = function()
+					table.insert(calls, time)
+					local result = run(data, time, "Checkpoint")
+					assert(result.ok, result.code)
+					return result
+				end,
+			},
+			function()
+				return { player }
+			end,
+			30,
+			nil,
+			function()
+				return time
+			end
+		)
+		return function(at: number)
+			local delta = at - time
+			time = at
+			scheduler.Step(delta)
+		end,
+			calls
+	end
+
+	it("publishes a whole item between regular checkpoints with the guide off", function()
+		local data = profile()
+		data.guideStatus = "complete"
+		local shrine = assert(data.base.shrines).first
+		shrine.progress = 1 - 5 / 300
+		local step, calls = start(data)
+		step(0.25)
+		step(4.75)
+		expect(calls).toEqual({})
+		expect(shrine.stored).toBe(0)
+		step(5)
+		expect(calls).toEqual({ 5 })
+		expect(shrine.stored).toBe(1)
+		expect(data.materials.fire_material).toBeNil()
+		step(5.25)
+		step(30)
+		expect(calls).toEqual({ 5, 30 })
+		expect(shrine.stored).toBe(1)
+		expect(data.mythlings.worker.xp).toBe(30)
+	end)
+
+	it("settles simultaneous deadlines together and ignores full storage", function()
+		local data = profile()
+		data.base.buildSlotUpgrades = 1
+		local shrines = assert(data.base.shrines, "Expected the worker's Shrine")
+		shrines.first.stored = 299
+		shrines.first.progress = 1 - 7 / 300
+		data.mythlings.second = copy(data.mythlings.worker)
+		local other = copy(shrines.first)
+		other.id, other.buildSlotId = "second", 2
+		other.workerIdsBySlot = { ["1"] = "second" }
+		shrines.second = other
+		local step, calls = start(data)
+		step(6.75)
+		step(7.125)
+		step(15)
+		step(30)
+		expect(calls).toEqual({ 7.125, 30 })
+		expect(shrines.first.stored).toBe(300)
+		expect(shrines.second.stored).toBe(300)
+		expect(data.mythlings.second.xp).toBe(7)
+		expect(data.mythlings.worker.xp).toBe(7)
+	end)
+
+	it(
+		"follows successive deadlines without requiring collection or losing offline parity",
+		function()
+			local data = profile()
+			local expected = copy(data)
+			local step, calls = start(data)
+			-- The first two level gains change the rate after seconds 120 and 360.
+			for second = 1, 600 do
+				step(second)
+			end
+			local extra = {}
+			for _, at in calls do
+				if at % 30 ~= 0 then
+					table.insert(extra, at)
+				end
+			end
+			expect(extra).toEqual({ 299, 593 })
+			assert(run(expected, 600, "Ready").ok, "Expected offline work to settle")
+			local shrine = assert(data.base.shrines).first
+			local offline = assert(expected.base.shrines).first
+			expect(shrine.stored).toBe(2)
+			expect(shrine.stored).toBe(offline.stored)
+			expect(shrine.progress).toBeCloseTo(
+				assert(offline.progress, "Expected retained work"),
+				10
+			)
+			expect(data.mythlings.worker).toEqual(expected.mythlings.worker)
+		end
+	)
+
+	it("replaces the cached deadline after worker removal and reassignment", function()
+		local data = profile()
+		local shrine = assert(data.base.shrines).first
+		shrine.progress = 1 - 5 / 300
+		local step, calls = start(data)
+		step(1)
+		assert(run(data, 2, "Checkpoint").ok, "Failed to settle prior work")
+		shrine.workerIdsBySlot = {}
+		step(5)
+		expect(calls).toEqual({})
+		assert(run(data, 8, "Checkpoint").ok, "Failed to settle idle time")
+		shrine.workerIdsBySlot = { ["1"] = "worker" }
+		step(10.75)
+		expect(shrine.stored).toBe(0)
+		step(11)
+		expect(shrine.stored).toBe(1)
+		expect(data.mythlings.worker.xp).toBe(5)
+		expect(calls).toEqual({ 11 })
+	end)
+
+	it("does not double-settle a deadline coinciding with the periodic checkpoint", function()
+		local data = profile()
+		local shrine = assert(data.base.shrines).first
+		shrine.progress = 0.9
+		local step, calls = start(data)
+		step(29.75)
+		step(30)
+		step(30.25)
+		expect(calls).toEqual({ 30 })
+		expect(shrine.stored).toBe(1)
+	end)
+end)
 
 describe("ProfileProduction session boundaries", function()
 	it("initializes only session hints on Ready and retains the fixed earned schedule", function()

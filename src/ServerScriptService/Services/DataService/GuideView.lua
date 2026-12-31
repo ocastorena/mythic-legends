@@ -46,12 +46,10 @@ function GuideView.Build(
 		if not output then
 			return nil
 		end
-		-- Anchor to confirmed work. Reopening a menu cannot postpone the estimate.
-		local seconds = output.estimatedSecondsToNextMaterial
 		view.production[id] = {
 			stored = shrine.stored,
 			working = output.isProducing,
-			readyAt = if seconds then state.lastAccruedAt + seconds else nil,
+			readyAt = output.readyAt,
 		}
 	end
 	return view
