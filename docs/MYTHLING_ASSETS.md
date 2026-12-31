@@ -17,7 +17,7 @@ An em dash means unconfirmed or unassigned.
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
 | mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
-| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Standing pose in review. Idle paused. Travel and Happy pending. No Studio binding. |
+| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Idle and walk approved. Happy in review. No Studio binding. |
 | mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
@@ -1064,7 +1064,83 @@ and `Spriglet-before-texture-session.blend`.
 
 ### Flarecrest
 
-**Standing pose in review, 2026-12-31.** The static pose in
+**Happy in review, 2026-12-31.** `Flarecrest_Happy` plays once over
+frames 0–45 at 30 fps. A small hop leads into a higher leap with raised
+forepaws, closed eyes and an open beak. The legs bend on landing and
+the crest and flame settle last. Markers are `Takeoff` at 6 and 19,
+`Land` at 14 and 30, and `Celebrate` at 24. Use Action priority and set
+`Happy.DurationSeconds` to 1.5 when integrating.
+
+Reloaded `archive/backups/Flarecrest-happy-review-20261231.blend`.
+All 181 quarter-frame samples matched the tested bone matrices and mesh
+positions. Root stayed fixed and both endpoints matched Idle frame 0.
+All 93 sole contacts stayed within 0.001 mm of their planted positions
+on the ground. No intersections, flipped faces or degenerate triangles
+were detected. Checked 160 blends with Idle and Travel. No intersections
+or flipped faces occurred. The largest ground penetration during a blend
+was 0.93 mm or less.
+
+The review copy adds neutral Jaw keys to Idle and Travel so switching
+directly from the celebration peak closes the beak. All prior curves
+and markers are intact. Rechecked 361 Idle samples and 289 Travel samples
+against the approved animations. All mesh positions matched exactly.
+Verified all 126 frames of `archive/previews/Flarecrest-Happy-20261231.mp4`.
+The video shows the one-shot at normal speed from two angles, with brief
+holds between shots. The holds are only in the preview.
+The main file on disk and the earlier review copies are unchanged.
+No export, upload, Studio integration or publication.
+
+**Approved walk, 2026-12-31.** `Flarecrest_Travel` is a four-beat
+walk at 30 fps. Play 0–71 and keep the identical closing key at 72.
+Three 0.324 m strides cover 0.972 m in 2.4 seconds. Root stays fixed.
+For the eventual `Walking` slot at Movement priority, set
+`Walking.StudsPerSecond` to 0.405 times the verified imported studs per
+Blender metre. Recheck at escort speed after import.
+
+The right forepaw lands at frame 2, left hind at 8, left fore at 14 and
+right hind at 20. Repeat every 24 frames. Each paw stays down for 14
+frames. The action marks `Land` every six frames from 2–68 and `Takeoff`
+every six frames from 4–70. Frame 40 also has a `Blink` marker.
+
+Reloaded `archive/backups/Flarecrest-travel-review-20261231.blend`.
+All 289 quarter-frame samples matched the tested rig and mesh. Two or
+three paws supported the body throughout. With forward movement along
+local −Y, planted contact drift was below 0.001 mm at whole frames and
+0.019 mm between them. No self-intersections, flipped triangles or
+degenerate faces were detected. All 181 Idle poses matched after switching
+back. The main file on disk, rig, skin and packed maps are unchanged.
+Verified all 216 frames of `archive/previews/Flarecrest-Travel-20261231.mp4`
+at 30 fps. The preview repeats the cycle three times. Only the preview
+adds the forward translation, tracking camera and floor guides.
+
+For a return to Idle, blend at the loop boundary. In 192 sampled pose
+blends, entry and the matched return stayed within 0.3 mm of the floor.
+Blending straight to Idle from an arbitrary stride phase can lower a paw
+by up to 20.1 mm below the floor in these tests. Verify transitions in
+Studio before activation. No Happy action, export, upload or Studio changes.
+
+**Approved Idle, 2026-12-31.** `Flarecrest_Idle` starts and
+ends in the approved staggered stance. Play frames 0–179 at 30 fps for
+the six-second loop. Keep the matching key at 180. The three breaths
+peak at frames 17, 73 and 139. Flarecrest turns its head and lifts its
+chin slightly, with follow-through in the crest and tail. The flame
+stays clear of the crest from the front. The `Blink` markers remain at
+52 and 148. The leg bends follow the shoulders and hips while all four
+paws stay planted.
+
+Reloaded the rig, mesh and action from
+`archive/backups/Flarecrest-idle-standing-review-20261231.blend`.
+All 181 keyed poses and 180 intermediate half frames reproduced the
+tested bone matrices and vertex positions exactly. Root stayed fixed.
+Maximum drift across 93 sole contacts was below 0.001 mm. No
+intersections, flipped faces or degenerate triangles were detected.
+The 34-bone rest pose, weights, 8,984 triangles, UVs and packed textures
+are unchanged. The main file on disk and the earlier idle copy are intact.
+Verified all 180 distinct frames of the 30 fps preview and the loop
+boundary in `archive/previews/Flarecrest-Idle-Standing-20261231.mp4`.
+No Travel, Happy, export, Studio import or publication.
+
+**Approved standing pose, 2026-12-31.** The static pose in
 `archive/backups/Flarecrest-standing-pose-review-20261231.blend` uses the
 field guide's staggered stance with a smaller forward lean. The right
 forepaw reaches forward, the left hind paw steps back and the elbows
@@ -1079,9 +1155,8 @@ flipped faces or zero-area faces. The posed bounds were 0.597 × 1.050 ×
 0.843 m. The 34-bone rest pose, mesh, UVs, weights and packed textures
 are unchanged. The main file on disk is unchanged.
 
-No action is active. The existing `Flarecrest_Idle` is preserved with its
-22,987 keys and both blink markers. It still uses the earlier stance.
-Review the static pose before adapting Idle. No export or Studio changes.
+The standing pose copy has no active action. It preserves the earlier
+idle draft with 22,987 keys and both blink markers.
 
 **Idle draft paused for pose review, 2026-12-30.** `Flarecrest_Idle` runs for six seconds
 at 30 fps on `Flarecrest_Rig`. Play frames 0–179 in Blender. Retain the

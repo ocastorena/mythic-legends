@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Ui = script.Parent.Parent
 local ButtonUtil = require(Ui:WaitForChild("ButtonUtil"))
 local MenuState = require(Ui:WaitForChild("State"):WaitForChild("MenuState"))
+local GuideHints = require(Ui.State.GuideHints)
 local Motion = require(Ui:WaitForChild("Motion"))
 local Panel = require(Ui:WaitForChild("Components"):WaitForChild("Panel"))
 local Theme = require(Ui:WaitForChild("Theme"))
@@ -19,6 +20,7 @@ local Types = require(Ui.Parent.Types)
 local Header = require(script.Parent.Inventory.Header)
 local MaterialPurchase = require(script.MaterialPurchase)
 local Offers = require(script.Offers)
+local PurchaseHint = require(script.PurchaseHint)
 local Primitives = require(Ui.Components.Panel.Primitives)
 
 local PANEL_NAME = "Shop"
@@ -252,7 +254,9 @@ local function Shop(
 		end)
 	)
 
+	local materialCards: { [Shared.ShopOfferView]: ImageButton } = {}
 	local function buildPage(tab: TextButton): CanvasGroup
+		table.clear(materialCards)
 		local root = Instance.new("CanvasGroup")
 		root.Name = tab.Name .. "Offers"
 		root.Size = UDim2.new(1, 0, 1, if clock.Visible then -28 else 0)
@@ -299,6 +303,9 @@ local function Shop(
 				6
 			)
 			card.Parent = root
+			if entry.material then
+				materialCards[entry.material] = card
+			end
 			Offers.Draw(card, entry, #entries == 1, false)
 			Theme.Ring(card, entry.color, 2).Transparency = 0.4
 			local outline = Primitives.NewFrame("Focus", nil)
@@ -334,6 +341,37 @@ local function Shop(
 	end
 
 	local outgoing: CanvasGroup? = nil
+	GuideHints.Bind(scope, PANEL_NAME, function(hint): (GuiObject?, string?)
+		local snapshot = view
+		if
+			hint.kind ~= "Buy"
+			or not snapshot
+			or unavailable
+			or preview
+			or outgoing
+			or panel.MotionRoot.Position ~= UDim2.new()
+			or workspace:GetServerTimeNow() >= snapshot.refreshAt
+		then
+			return nil, nil
+		end
+		for _, offer in snapshot.offers do
+			if offer.materialId ~= hint.materialId then
+				continue
+			end
+			if purchase.Root.Visible then
+				return purchase.Hint(offer, hint.quantity, hint.cost)
+			end
+			if not PurchaseHint.Step(offer, hint.quantity, hint.cost, nil) then
+				return nil, nil
+			end
+			if selectedTab ~= panel.Tabs.Materials then
+				return panel.Tabs.Materials, nil
+			end
+			-- Keep the tabs and adjacent Material cards clear of floating text.
+			return materialCards[offer], nil
+		end
+		return nil, nil
+	end)
 	local function removeOutgoing()
 		cancelSlide()
 		if outgoing then

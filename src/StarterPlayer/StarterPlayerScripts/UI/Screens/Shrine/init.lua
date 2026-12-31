@@ -14,6 +14,7 @@ local ButtonUtil = require(Ui.ButtonUtil)
 local Panel = require(Ui.Components.Panel)
 local Theme = require(Ui.Theme)
 local Motion = require(Ui.Motion)
+local GuideHints = require(Ui.State.GuideHints)
 local MenuState = require(Ui.State.MenuState)
 local Toast = require(Ui.State.ToastBus)
 local ManagementPanel = require(script.Parent.ManagementPanel)
@@ -56,6 +57,7 @@ local ERRORS: { [string]: string } = {
 local function Shrine(
 	scope: Fusion.Scope<typeof(Fusion)>,
 	props: {
+		localData: Types.LocalDataApi,
 		shrineMenu: Types.ShrineMenuSession,
 		selectedShrine: () -> (string?, string?),
 	}
@@ -95,8 +97,14 @@ local function Shrine(
 		end
 		return sent
 	end
+	local guidedCollection = false
 	local collect = Collect.Create(gui, function(amount)
-		return ready() and selection == "Basin" and lock(session.Collect(amount))
+		if not ready() or selection ~= "Basin" then
+			return false
+		end
+		-- The server may replicate guide completion before the transaction reply arrives.
+		guidedCollection = props.localData.Peek("guideStatus") == "active"
+		return lock(session.Collect(amount))
 	end, restore)
 	local workers = Workers.Create(gui, function(slotId, workerId)
 		return ready() and selection == slotId and lock(session.Assign(slotId, workerId))
@@ -183,6 +191,59 @@ local function Shrine(
 		end
 	end
 	map = Map.Create(panel, scale, choose)
+
+	GuideHints.Bind(scope, "Shrine", function(hint): (GuiObject?, string?)
+		local snapshot = view
+		if
+			not snapshot
+			or not ready()
+			or not gui.Enabled
+			or panel.MotionRoot.Position ~= UDim2.new()
+		then
+			return nil, nil
+		end
+		if
+			hint.kind == "Collect"
+			and snapshot.shrineInstanceId == hint.shrineInstanceId
+			and snapshot.canCollect
+		then
+			if collect.Root.Visible then
+				return if collect.Confirm.Active then collect.Confirm else nil, nil
+			elseif not modal() then
+				if selection == "Basin" then
+					return action, nil
+				end
+				return map.Basin, "Select the basin"
+			end
+		elseif hint.kind == "Assign" and snapshot.shrineInstanceId == hint.shrineInstanceId then
+			local workerIndex: number? = nil
+			for index, worker in snapshot.availableWorkers do
+				if worker.workerId == hint.workerId then
+					workerIndex = index
+					break
+				end
+			end
+			if not workerIndex then
+				return nil, nil
+			elseif workers.Root.Visible then
+				return workers.GuideTarget(workerIndex), nil
+			elseif not modal() then
+				local firstOpen: ImageButton? = nil
+				for _, slot in snapshot.slots do
+					if not slot.worker and not slot.unavailableWorkerId then
+						if selection == slot.slotId then
+							return action, nil
+						end
+						firstOpen = firstOpen or map.Slots[slot.slotId]
+					end
+				end
+				if firstOpen then
+					return firstOpen, "Choose an empty slot"
+				end
+			end
+		end
+		return nil, nil
+	end)
 
 	ButtonUtil.HookClick(outside, function()
 		if not modal() then
@@ -288,8 +349,12 @@ local function Shrine(
 				ERRORS[reply.code or ""] or "Unable to make that change. Check the updated Shrine."
 			)
 		elseif actionName == "Collect" and view and reply.values then
+			local count = reply.values.collected
+			local material = Materials[view.materialId].displayName
 			Toast.Show(
-				`Collected {reply.values.collected} {Materials[view.materialId].displayName}. {reply.values.remaining} stored.`
+				if guidedCollection
+					then `Nice work! Collected {count} {material}{if count == 1 then "" else "s"}.`
+					else `Collected {count} {material}. {reply.values.remaining} stored.`
 			)
 		elseif actionName == "Upgrade" and view and reply.values then
 			Toast.Show(

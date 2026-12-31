@@ -6,6 +6,7 @@ local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 local Guide = require(script.Parent.Parent.Parent.Controllers.Guide)
 local GuideObjective = require(script.Parent.Parent.Parent.Controllers.GuideObjective)
 local GuideMarker = require(script.Parent.Parent.Components.GuideMarker)
+local GuideHighlight = require(script.Parent.Parent.Components.GuideHighlight)
 local Countdown = require(script.Parent.Parent.Components.Countdown)
 local Theme = require(script.Parent.Parent.Theme)
 local ButtonUtil = require(script.Parent.Parent.ButtonUtil)
@@ -125,12 +126,14 @@ local function GuidePanel(
 	end)
 
 	local setMarker = GuideMarker.Mount(scope, gui, card)
+	local setHint = GuideHighlight.Mount(scope, card)
 	local current: GuideObjective.Objective? = nil
 	local countdown = Countdown.new(detail)
 	table.insert(scope, countdown.Stop)
 	local function visibility()
 		gui.Enabled = current ~= nil and not ModalState.AnyOpen() and not toast.Visible
 		setMarker(if gui.Enabled and current then current.destination else nil)
+		setHint(if current and not toast.Visible then current.hint else nil)
 	end
 	table.insert(scope, ModalState.OnChanged(visibility))
 	table.insert(scope, toast:GetPropertyChangedSignal("Visible"):Connect(visibility))

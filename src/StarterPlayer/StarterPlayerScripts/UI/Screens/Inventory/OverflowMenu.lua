@@ -101,7 +101,13 @@ function OverflowMenu.Bind(
 		end
 	end
 
-	return { Root = popup, Close = close, Focus = focus, HandleKey = handleKey }
+	return {
+		Root = popup,
+		Options = menu.Options,
+		Close = close,
+		Focus = focus,
+		HandleKey = handleKey,
+	}
 end
 
 return OverflowMenu

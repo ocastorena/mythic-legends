@@ -276,6 +276,12 @@ function Workers.Create(gui: ScreenGui, submit: (number, string) -> boolean, res
 	end
 	return {
 		Root = dialog.Root,
+		GuideTarget = function(index: number): GuiButton?
+			if selected then
+				return if confirm.Active then confirm else nil
+			end
+			return cards[index]
+		end,
 		Open = open,
 		Update = update,
 		Close = dialog.Close,

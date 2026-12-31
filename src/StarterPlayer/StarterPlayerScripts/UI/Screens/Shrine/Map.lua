@@ -23,6 +23,8 @@ local Details = require(script.Parent.Details)
 local Map = {}
 export type Handle = {
 	Root: Frame,
+	Basin: ImageButton,
+	Slots: { ImageButton },
 	Update: (Shared.ShrineView, Details.Selection, GuiObject?) -> ImageButton,
 }
 local POSITIONS = {
@@ -278,7 +280,7 @@ function Map.Create(
 			elseif selection == "Basin" then output
 			else surface
 	end
-	return { Root = map, Update = update }
+	return { Root = map, Basin = output, Slots = cards, Update = update }
 end
 
 return table.freeze(Map)

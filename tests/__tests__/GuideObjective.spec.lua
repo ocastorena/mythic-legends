@@ -111,11 +111,18 @@ describe("GuideObjective", function()
 		local data = fresh()
 		local start = assert(resolve(data))
 		expect(start.body).toContain("Arena")
+		expect(start.hint).toBeNil()
 		expect(start.destination).toEqual({ kind = "Arena" })
 		expect(assert(resolve(data, { FIRE })).element).toBe("Fire")
 		data.mythlings.first = worker(FIRE)
 		local plan = assert(resolve(data))
 		expect(plan.destination).toBeNil()
+		expect(plan.hint).toEqual({
+			kind = "Buy",
+			materialId = "fire_material",
+			quantity = REQUIRED,
+			cost = REQUIRED * PRICE,
+		})
 		expect(plan.body).toContain(`{REQUIRED} Fire`)
 		expect(plan.body).toContain(`{REQUIRED * PRICE} Gold`)
 		data.materials.fire_material = { total = REQUIRED }
@@ -124,16 +131,26 @@ describe("GuideObjective", function()
 		local construction = assert(resolve(data))
 		expect(construction.body).toContain("Manage Base")
 		expect(construction.destination).toEqual({ kind = "Base" })
+		expect(construction.hint).toEqual({
+			kind = "Build",
+			shrineId = "fire_shrine",
+		})
 		data.materials.fire_material = nil
 		build(data, "home", "fire_shrine", 1)
 		local assign = assert(resolve(data))
 		expect(assign.title).toContain(Mythlings[FIRE].displayName)
 		expect(assign.destination).toEqual({ kind = "Shrine", shrineInstanceId = "home" })
+		expect(assign.hint).toEqual({
+			kind = "Assign",
+			shrineInstanceId = "home",
+			workerId = "first",
+		})
 		data.mythlingShrineSlots.first = 1
 		data.guide.production.home = { working = true, stored = 0, readyAt = 400 }
 		local busy = assert(resolve(data))
 		expect(busy.readyAt).toBe(400)
 		expect(busy.destination).toBeNil()
+		expect(busy.hint).toBeNil()
 		data.guide.production.home.stored = 1
 		expect(assert(resolve(data)).body).toContain("Collect")
 		data.guideStatus = "complete"
@@ -220,6 +237,7 @@ describe("GuideObjective", function()
 		build(data, "left", "water_shrine", 1)
 		build(data, "right", "water_shrine", 2)
 		data.guide.production.right.stored = 1
+		expect(assert(resolve(data)).hint).toEqual({ kind = "Collect", shrineInstanceId = "right" })
 		expect(assert(resolve(data)).destination).toEqual({
 			kind = "Shrine",
 			shrineInstanceId = "right",
@@ -248,9 +266,16 @@ describe("GuideObjective", function()
 		data.currency.gold = 3 * PRICE
 		local plan = assert(resolve(data))
 		expect(plan.body).toContain("3 Fire")
+		expect(plan.hint).toEqual({
+			kind = "Buy",
+			materialId = "fire_material",
+			quantity = 3,
+			cost = 3 * PRICE,
+		})
 		expect(plan.body).toContain(`{3 * PRICE} Gold`)
 		data.currency.gold = 0
 		local recovery = assert(resolve(data))
+		expect(recovery.hint).toBeNil()
 		expect(recovery.destination).toEqual({ kind = "Arena" })
 		expect(assert(resolve(data, {})).destination).toBeNil()
 		local extra = assert(assert(resolve(data, { WATER })).destination, "Expected a live target")
@@ -267,12 +292,43 @@ describe("GuideObjective", function()
 		expect(assert(resolve(data)).destination).toBeNil()
 	end)
 
+	it(
+		"only suggests selling a free spare and keeps the trained matching worker for assignment",
+		function()
+			local data = fresh()
+			data.currency.gold -= PRICE
+			data.mythlings.trained = worker(FIRE)
+			data.mythlings.trained.level = 3
+			data.mythlings.assigned = worker(FIRE)
+			data.mythlingShrineSlots.assigned = 1
+			data.mythlings.retired = worker(FIRE)
+			data.mythlings.retired.standId = 1
+			data.mythlings.prototype = worker(FIRE)
+			data.mythlings.prototype.legacyPrototype = true
+			data.mythlings.unavailable = worker(WATER)
+			data.availableMythlingForms[WATER] = nil
+			expect(assert(resolve(data)).hint).toBeNil()
+			data.mythlings.extra = worker(FIRE)
+			expect(assert(resolve(data)).hint).toEqual({
+				kind = "Sell",
+				workerId = "extra",
+			})
+			build(data, "home", "fire_shrine", 2)
+			expect(assert(resolve(data)).hint).toEqual({
+				kind = "Assign",
+				workerId = "trained",
+				shrineInstanceId = "home",
+			})
+		end
+	)
+
 	it("reports the personal restock deadline or uses an in-stock alternative", function()
 		local data = fresh()
 		data.guide.stock.fire_material = 0
 		expect(assert(resolve(data, { FIRE, WATER })).element).toBe("Water")
 		data.mythlings.first = worker(FIRE)
 		expect(assert(resolve(data)).refreshAt).toBe(data.guide.refreshAt)
+		expect(assert(resolve(data)).hint).toBeNil()
 		data.mythlings.other = worker(WATER)
 		local alternative = assert(resolve(data))
 		expect(alternative.element).toBe("Water")

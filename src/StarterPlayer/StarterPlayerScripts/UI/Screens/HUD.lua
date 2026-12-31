@@ -12,6 +12,7 @@ local LocalDataValue =
 	require(script.Parent.Parent:WaitForChild("State"):WaitForChild("LocalDataValue"))
 local MenuState = require(script.Parent.Parent:WaitForChild("State"):WaitForChild("MenuState"))
 local FusionUtil = require(script.Parent.Parent.State.FusionUtil)
+local GuideHints = require(script.Parent.Parent.State.GuideHints)
 local Theme = require(script.Parent.Parent:WaitForChild("Theme"))
 local ViewportUtil = require(script.Parent.Parent.ViewportUtil)
 
@@ -104,6 +105,17 @@ local function HUD(scope: Fusion.Scope<typeof(Fusion)>, props: Props): ScreenGui
 			}),
 		},
 	}) :: Frame
+
+	local shop = cluster:FindFirstChild("ShopButton") :: ImageButton
+	local inventory = cluster:FindFirstChild("OpenButton") :: ImageButton
+	GuideHints.Bind(scope, "HUD", function(hint)
+		if hint.kind == "Buy" then
+			return shop, "Open Shop"
+		elseif hint.kind == "Sell" then
+			return inventory, "Open Inventory"
+		end
+		return nil, nil
+	end)
 
 	local goldText = scope:Computed(function(use: Fusion.Use)
 		local payload = use(currency)

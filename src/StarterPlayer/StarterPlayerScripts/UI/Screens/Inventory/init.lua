@@ -8,6 +8,7 @@ local Guide = require(script.Parent.Parent.Parent.Controllers.Guide)
 
 local Gallery = require(script.Gallery)
 local PhoneLayout = require(script.PhoneLayout)
+local GuideHints = require(script.Parent.Parent.State.GuideHints)
 local Toast = require(script.Parent.Parent.State.ToastBus)
 local CapacityInfo = require(script.CapacityInfo)
 local Header = require(script.Header)
@@ -188,6 +189,20 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 		[consumablesTab] = consumableView,
 		[materialsTab] = materialView,
 	}
+	GuideHints.Bind(scope, PANEL_NAME, function(hint): (GuiObject?, string?)
+		local tab = selectedTab
+		if hint.kind ~= "Sell" or not tab or viewsByTab[tab].HasPopup() then
+			return nil, nil
+		end
+		if tab ~= mythlingsTab then
+			if viewsByTab[tab].Overflow.Root.Visible then
+				return nil, nil
+			end
+			return mythlingsTab, nil
+		end
+		return mythlings.SaleHint(hint.workerId)
+	end)
+
 	local function updateSlots()
 		local usage = LocalData.Peek("inventoryCapacity")
 		mythlings.UpdateSlots(CapacityInfo.FreeSlots(usage and usage.mythlings))

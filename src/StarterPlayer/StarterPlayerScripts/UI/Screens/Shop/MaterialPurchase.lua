@@ -15,6 +15,7 @@ local Inventory = script.Parent.Parent.Inventory
 local Gallery = require(Inventory.Gallery)
 local number = require(Inventory.MaterialDetails).Number
 local QuantityDialog = require(Inventory.QuantityDialog)
+local PurchaseHint = require(script.Parent.PurchaseHint)
 
 local MaterialPurchase = {}
 local BUY_TAP_GUARD_SECONDS = 0.35
@@ -83,6 +84,25 @@ function MaterialPurchase.Create(
 			return value
 		end
 		return nil
+	end
+
+	local function hint(
+		offer: Shared.ShopOfferView,
+		required: number,
+		cost: number
+	): (GuiObject?, string?)
+		if quote ~= offer or pending or not field.TextEditable then
+			return nil, nil
+		end
+		local step = PurchaseHint.Step(offer, required, cost, quantity(offer))
+		if step == "Buy" and confirm.Active then
+			return confirm, nil
+		elseif step == "Max" then
+			return dialog.Presets[3], `{required} for {cost} Gold`
+		elseif step == "Quantity" then
+			return field, `Enter {required}`
+		end
+		return nil, nil
 	end
 
 	local function update()
@@ -231,6 +251,7 @@ function MaterialPurchase.Create(
 		ClearTapGuard = clearTapGuard,
 		Dismiss = dismiss,
 		Fit = dialog.Fit,
+		Hint = hint,
 	}
 end
 

@@ -29,6 +29,7 @@ export type Handle = {
 	Dismiss: () -> boolean,
 	CloseDialog: () -> (),
 	ModalFocus: () -> GuiButton?,
+	BuildTarget: (string) -> (GuiObject?, string?),
 }
 
 local function placeholder(parent: Frame)
@@ -125,6 +126,12 @@ function Page.Create(
 	end
 	local occupied: { [number]: Shared.BaseShrineView } = {}
 	local offers = Offers.List(view)
+	local buildable: { [string]: number } = {}
+	for index, offer in offers do
+		if Offers.CanBuild(offer) then
+			buildable[offer.shrineId] = index
+		end
+	end
 	for _, shrine in view.shrines do
 		occupied[shrine.buildSlotId] = shrine
 	end
@@ -174,7 +181,7 @@ function Page.Create(
 			)
 		end
 	end
-	Locations.Bind(map, view, tab, info, action, selection.slot, selectSlot)
+	local _, firstOpen = Locations.Bind(map, view, tab, info, action, selection.slot, selectSlot)
 	ButtonUtil.HookClick(action, function()
 		local slot = selection.slot
 		if not slot or dialog or not action.Active or not root.Interactable or not gui.Enabled then
@@ -218,6 +225,17 @@ function Page.Create(
 	layout()
 	return {
 		CloseDialog = closeDialog,
+		BuildTarget = function(shrineId: string): (GuiObject?, string?)
+			local index = buildable[shrineId]
+			if not firstOpen or not index then
+				return nil, nil
+			elseif dialog then
+				return dialog.BuildTarget(index), nil
+			elseif mode == "Build" then
+				return action, nil
+			end
+			return firstOpen, "Choose an empty slot"
+		end,
 		ModalFocus = function()
 			return if dialog then dialog.Focus() else nil
 		end,

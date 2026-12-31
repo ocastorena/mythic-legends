@@ -13,6 +13,10 @@ for index, materialId in require(Config.UpgradeMaterials) do
 	order[materialId] = index
 end
 
+function Offers.CanBuild(offer: Shared.ShrineBuildOffer): boolean
+	return offer.canBuild and offer.ownedQuantity >= offer.materialQuantity
+end
+
 function Offers.List(view: Shared.BaseView): { Shared.ShrineBuildOffer }
 	local options: { Shared.ShrineBuildOffer } = {}
 	for _, offer in view.buildOffers do

@@ -18,6 +18,14 @@ export type Destination =
 	| { kind: "Base" }
 	| { kind: "Shrine", shrineInstanceId: string }
 
+-- A menu resolves its own controls. Never infer an action from localized text or a card index.
+export type Hint =
+	{ kind: "Buy", materialId: string, quantity: number, cost: number }
+	| { kind: "Build", shrineId: string }
+	| { kind: "Assign", shrineInstanceId: string, workerId: string }
+	| { kind: "Collect", shrineInstanceId: string }
+	| { kind: "Sell", workerId: string }
+
 export type Objective = {
 	title: string,
 	body: string,
@@ -26,11 +34,13 @@ export type Objective = {
 	readyAt: number?,
 	refreshAt: number?,
 	destination: Destination?,
+	hint: Hint?,
 }
 
 type Route = {
+	shrineId: string,
 	def: Types.ShrineDef,
-	worker: string?,
+	workerId: string?,
 	missing: number,
 	cost: number,
 	inStock: boolean,
@@ -39,6 +49,27 @@ type Route = {
 local function room(capacity: Types.InventoryCapacity, id: string, quantity: number): boolean
 	return capacity.used < capacity.limit
 		or (capacity.roomById ~= nil and (capacity.roomById[id] or 0) >= quantity)
+end
+
+-- Keep the stronger copy for work. Equal copies keep their original recommendation
+-- across unrelated State packets, even when the inventory table changes order.
+local function preferWorker(
+	owned: { [string]: Types.MythlingEntry },
+	aId: string,
+	bId: string
+): boolean
+	local a, b = owned[aId], owned[bId]
+	local formA, formB = Forms[a.typeId], Forms[b.typeId]
+	if formA.baseYieldPerHour ~= formB.baseYieldPerHour then
+		return formA.baseYieldPerHour > formB.baseYieldPerHour
+	elseif (a.level or 1) ~= (b.level or 1) then
+		return (a.level or 1) > (b.level or 1)
+	elseif (a.xp or 0) ~= (b.xp or 0) then
+		return (a.xp or 0) > (b.xp or 0)
+	elseif a.claimedAt ~= b.claimedAt then
+		return a.claimedAt < b.claimedAt
+	end
+	return aId < bId
 end
 
 local function freeSpace(category: string): Objective
@@ -141,15 +172,23 @@ function GuideObjective.Resolve(
 		end
 	end
 	local workers: { [string]: string } = {}
+	local unassigned: { [string]: Types.MythlingEntry } = {}
 	local unassignedGold = 0
 	local lastCatch: Types.MythlingEntry? = nil
 	for id, entry in owned do
 		local form = Forms[entry.typeId]
-		if not slots[id] and form and available[entry.typeId] then
+		if
+			not slots[id]
+			and not entry.standId
+			and not entry.legacyPrototype
+			and form
+			and available[entry.typeId]
+		then
+			unassigned[id] = entry
 			unassignedGold += form.sale.gold
 			local previous = workers[form.element]
-			if not previous or entry.typeId < previous then
-				workers[form.element] = entry.typeId
+			if not previous or preferWorker(unassigned, id, previous) then
+				workers[form.element] = id
 			end
 			if not lastCatch or entry.claimedAt > lastCatch.claimedAt then
 				lastCatch = entry
@@ -187,6 +226,7 @@ function GuideObjective.Resolve(
 				detail = `Slot {shrine.buildSlotId} · {production.stored} ready`,
 				element = def.element,
 				destination = { kind = "Shrine", shrineInstanceId = shrine.id },
+				hint = { kind = "Collect", shrineInstanceId = shrine.id },
 			}
 		elseif production.working and not working then
 			working = {
@@ -197,11 +237,12 @@ function GuideObjective.Resolve(
 			} :: Objective
 		elseif worker and not assign then
 			assign = {
-				title = `Assign {Mythlings[worker].displayName}`,
+				title = `Assign {Mythlings[owned[worker].typeId].displayName}`,
 				body = `Visit your {def.displayName}. Choose the empty slot, then Assign Mythling.`,
 				detail = `Base slot {shrine.buildSlotId} · Manage Shrine`,
 				element = def.element,
 				destination = { kind = "Shrine", shrineInstanceId = shrine.id },
+				hint = { kind = "Assign", shrineInstanceId = shrine.id, workerId = worker },
 			} :: Objective
 		end
 		if released[def.element] and not target then
@@ -242,8 +283,9 @@ function GuideObjective.Resolve(
 		local worker = workers[def.element]
 		if unit then
 			local option: Route = {
+				shrineId = id,
 				def = def,
-				worker = worker,
+				workerId = worker,
 				missing = missing,
 				cost = unit * missing,
 				inStock = missing <= (guide.stock[def.materialId] or 0),
@@ -298,6 +340,7 @@ function GuideObjective.Resolve(
 			detail = `{def.buildMaterialQuantity} {def.element} Materials ready`,
 			element = def.element,
 			destination = { kind = "Base" },
+			hint = { kind = "Build", shrineId = route.shrineId },
 		}
 	elseif not route.inStock then
 		return {
@@ -308,19 +351,36 @@ function GuideObjective.Resolve(
 		}
 	elseif not room(capacity.materials, def.materialId, route.missing) then
 		return freeSpace("Material")
-	elseif route.cost > currency.gold then
+	end
+	local keep = route.workerId
+	if not keep then
+		return nil
+	end
+	local worker = owned[keep]
+	if route.cost > currency.gold then
 		-- Keep one matching worker. When extras already cover the shortfall, send
 		-- the player to Inventory without pointing them back into the Arena.
 		local shortfall = route.cost - currency.gold
-		local extras = unassignedGold - Forms[route.worker :: string].sale.gold
+		local extras = unassignedGold - Forms[worker.typeId].sale.gold
 		local needCatch = extras < shortfall and capacity.mythlings.used < capacity.mythlings.limit
 		local destination: Destination? = nil
+		local hint: Hint? = nil
 		if needCatch then
 			local candidate = choose(wild, available, nil)
 			if not inArena then
 				destination = { kind = "Arena" } :: Destination
 			elseif candidate then
 				destination = { kind = "Mythling", model = candidate.model } :: Destination
+			end
+		else
+			local spare: string? = nil
+			for id in unassigned do
+				if id ~= keep and (not spare or preferWorker(unassigned, spare, id)) then
+					spare = id
+				end
+			end
+			if spare then
+				hint = { kind = "Sell", workerId = spare } :: Hint
 			end
 		end
 		return {
@@ -331,14 +391,21 @@ function GuideObjective.Resolve(
 			detail = `Keep one {def.element} worker for your Shrine.`,
 			element = def.element,
 			destination = destination,
+			hint = hint,
 		}
 	end
 	local noun = if route.missing == 1 then "Material" else "Materials"
 	return {
 		title = `Plan your {def.displayName}`,
 		body = `Buy {route.missing} {def.element} {noun} in the Shop for {route.cost} Gold.`,
-		detail = `{def.buildMaterialQuantity - route.missing} / {def.buildMaterialQuantity} owned · {Mythlings[route.worker :: string].displayName} can work here.`,
+		detail = `{def.buildMaterialQuantity - route.missing} / {def.buildMaterialQuantity} owned · {Mythlings[worker.typeId].displayName} can work here.`,
 		element = def.element,
+		hint = {
+			kind = "Buy",
+			materialId = def.materialId,
+			quantity = route.missing,
+			cost = route.cost,
+		},
 	}
 end
 

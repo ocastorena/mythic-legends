@@ -455,6 +455,7 @@ Theme.layer = {
 	scrim = 1,
 	panel = 2,
 	hud = 5,
+	guideHint = 6,
 	toast = 10,
 }
 

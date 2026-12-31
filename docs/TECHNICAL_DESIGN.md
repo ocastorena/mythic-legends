@@ -289,6 +289,15 @@ and the owner's Base pivot. Door and bridge offsets live in `Configurations.Guid
 Missing or retired targets clear the marker. The guide never moves the player or the camera,
 and ring and prompt distances here only control presentation.
 
+An objective may also identify a menu action by Material, Shrine definition, owned Shrine or
+owned Mythling ID. Each screen registers a scoped resolver with `UI.State.GuideHints` and
+checks its current selection, quote and dialog before returning a live control. A single
+non-interactive `GuideHighlight` follows that control while the hint applies. It never selects
+an item, submits an action or changes focus. A confirmed partial purchase recalculates the
+shortfall. A sale suggestion excludes assigned or retired copies and keeps a matching worker.
+The Shrine screen remembers whether guidance was active on submission so the success notice
+can acknowledge completion even if the State change arrives before the collection reply.
+
 ### Transaction and save guarantees
 
 - Serialize persistent mutations per active profile. Validate against the same state that will be

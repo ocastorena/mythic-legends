@@ -13,6 +13,7 @@ local ButtonUtil = require(Ui.ButtonUtil)
 local Panel = require(Ui.Components.Panel)
 local Theme = require(Ui.Theme)
 local Motion = require(Ui.Motion)
+local GuideHints = require(Ui.State.GuideHints)
 local MenuState = require(Ui.State.MenuState)
 local Toast = require(Ui.State.ToastBus)
 local ManagementPanel = require(script.Parent.ManagementPanel)
@@ -54,6 +55,19 @@ local function Base(
 	local pending = false
 	local page: CanvasGroup? = nil
 	local handle: Page.Handle? = nil
+	GuideHints.Bind(scope, "Base", function(hint): (GuiObject?, string?)
+		local current = handle
+		if
+			hint.kind ~= "Build"
+			or not current
+			or pending
+			or not gui.Enabled
+			or panel.MotionRoot.Position ~= UDim2.new()
+		then
+			return nil, nil
+		end
+		return current.BuildTarget(hint.shrineId)
+	end)
 	local function focus()
 		if MenuState.GetActiveName() ~= "Base" or not gui.Enabled then
 			return

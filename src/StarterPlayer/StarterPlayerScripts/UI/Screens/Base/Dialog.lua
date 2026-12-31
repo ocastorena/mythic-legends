@@ -20,6 +20,7 @@ local Gallery = require(Inventory.Gallery)
 local number = require(Inventory.MaterialDetails).Number
 local ShrinePreview = require(script.Parent.Parent.ShrinePreview)
 local Locations = require(script.Parent.Locations)
+local Offers = require(script.Parent.Offers)
 local Picker = require(script.Parent.Picker)
 
 local Dialog = {}
@@ -28,6 +29,7 @@ export type Handle = {
 	Destroy: () -> (),
 	Dismiss: () -> (),
 	Focus: () -> GuiButton,
+	BuildTarget: (number) -> GuiButton?,
 }
 type Props = {
 	offers: { Shared.ShrineBuildOffer },
@@ -156,6 +158,7 @@ function Dialog.Open(gui: ScreenGui, props: Props): Handle
 	confirm.NextSelectionUp = confirm
 	local pending = false
 	local selectedId: string? = nil
+	local choices: { ImageButton } = {}
 	local function enable(enabled: boolean, color: Color3)
 		Panel.SetButtonEnabled(confirm, enabled, color)
 		cancel.NextSelectionRight = if enabled then confirm else cancel
@@ -190,7 +193,7 @@ function Dialog.Open(gui: ScreenGui, props: Props): Handle
 		confirm.Text = "Confirm build"
 		local hero, display = summary(card)
 		local rows, update = review(card)
-		local elements, pickerFocus = Picker.Create(
+		local elements, pickerFocus, buttons = Picker.Create(
 			card,
 			cancel,
 			confirm,
@@ -211,15 +214,11 @@ function Dialog.Open(gui: ScreenGui, props: Props): Handle
 						meta.element
 					)
 				end
-				enable(
-					offer ~= nil
-						and offer.canBuild
-						and offer.ownedQuantity >= offer.materialQuantity,
-					Theme.accent.gold
-				)
+				enable(offer ~= nil and Offers.CanBuild(offer), Theme.accent.gold)
 			end
 		)
 		focus = pickerFocus
+		choices = buttons
 		contentLayout = function(compact)
 			local top = if compact then 48 else 82
 			local height = if compact then 49 else 70
@@ -331,6 +330,15 @@ function Dialog.Open(gui: ScreenGui, props: Props): Handle
 	fit()
 	return {
 		Focus = focus,
+		BuildTarget = function(index: number): GuiButton?
+			if pending or not choices[index] then
+				return nil
+			end
+			if selectedId == props.offers[index].shrineId then
+				return if confirm.Active then confirm else nil
+			end
+			return choices[index]
+		end,
 		Dismiss = dismiss,
 		Destroy = function()
 			blocker:Destroy()

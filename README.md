@@ -318,11 +318,17 @@ Start Play with **StudioSampleData** off. Use the mobile emulator for the touch 
    buttons. Collapse the guide, dismiss it, then reopen it with **?** in Inventory.
 2. Follow the exit and bridge markers. In the Arena, check the suggested Mythling against its
    clock and ring. Walk into a different ring and back out. The badge should hide and return.
-3. Capture a worker, buy the suggested Materials and follow the route home. Try a different
-   bridge first. Confirm the guide routes back through the Arena to your own Base Altar.
-4. Build the matching Shrine and assign the worker. Check that the badge yields to the
-   interaction prompts and stays hidden while production runs. Walk away and wait for stored
-   output. Follow the marker back and collect. Both guide and badge should disappear.
+3. Capture a worker. Follow the highlight into Shop, switch tabs and return to Materials.
+   Open another Material and check that its Buy button stays unmarked. Cancel, buy half
+   the suggested amount, then verify the remaining quantity and cost before buying the rest.
+4. Try a different bridge first. Follow the route back to your Base Altar. Check Build Shrine,
+   the matching element and Confirm build. At the Shrine, follow the empty slot, Assign
+   Mythling, worker and confirmation. The hints should pause while production runs.
+5. Wait for real stored output. Follow the basin and Collect Materials hints, cancel once,
+   then confirm. Expect one congratulatory receipt and no further hints.
+6. In a separate fresh session, spend some Gold on another element. Check that a lone
+   matching worker is never suggested for sale. Catch an extra and follow Inventory to Sell.
+   Verify the review dialog has no highlight and Cancel keeps both copies.
 
 ### Feature-first source-layout review
 

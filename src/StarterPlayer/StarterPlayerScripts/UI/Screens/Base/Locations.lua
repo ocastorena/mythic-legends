@@ -116,7 +116,7 @@ function Locations.Bind(
 	action: TextButton,
 	preferred: number?,
 	selectSlot: (number) -> ()
-): (number?) -> ()
+): ((number?) -> (), ImageButton?)
 	local positions, cardSize = IslandMap(parent, view.status.maxShrineSlots)
 	local occupied: { [number]: Shared.BaseShrineView } = {}
 	for _, shrine in view.shrines do
@@ -185,7 +185,7 @@ function Locations.Bind(
 		end
 	end
 	choose(preferred)
-	return choose
+	return choose, if firstOpen then cards[firstOpen] else nil
 end
 
 return table.freeze(Locations)

@@ -195,6 +195,7 @@ function Collect.Create(gui: ScreenGui, submit: (number) -> boolean, restore: ()
 	end)
 	return {
 		Root = dialog.Root,
+		Confirm = confirm,
 		Open = open,
 		Update = update,
 		Close = close,

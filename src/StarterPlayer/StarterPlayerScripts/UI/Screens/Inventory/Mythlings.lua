@@ -258,8 +258,33 @@ function Mythlings.Create(
 		end
 		return details.Information.Dismiss() or Gallery.ReturnToCard(details.Root, tab)
 	end
+	local function saleHint(id: string): (GuiObject?, string?)
+		local entry = list:GetData(id)
+		if not active or not entry or entry.legacyPrototype or entry.standId or slots[id] then
+			return nil, nil
+		end
+		local form = Forms[entry.typeId]
+		if not form or type(data.Peek("transactionRevision")) ~= "number" then
+			return nil, nil
+		end
+		-- Only the suggested copy's own menu can lead to Sell. Leave the final
+		-- confirmation entirely to the player, including its default Cancel focus.
+		if overflow.Root.Visible then
+			if list:GetSelectedId() == id then
+				return overflow.Options.Sell, nil
+			end
+			return nil, nil
+		end
+		if list:GetSelectedId() ~= id then
+			return list:GetCard(id), nil
+		end
+		-- Only use the spare action space when no evolution button is occupying it.
+		return details.More,
+			if details.Evolve.Visible then nil else `Review sale · {form.sale.gold} Gold`
+	end
 	return {
 		Overflow = overflow,
+		SaleHint = saleHint,
 		Root = page,
 		UpdateSlots = gallery.UpdateSlots,
 		HandleKey = function(key: Enum.KeyCode): boolean

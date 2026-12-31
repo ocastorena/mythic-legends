@@ -98,7 +98,7 @@ function Picker.Create(
 	choose(Offers.Selected(options, preferred))
 	return row, function(): GuiButton
 		return current
-	end
+	end, buttons
 end
 
 return table.freeze(Picker)

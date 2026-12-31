@@ -359,8 +359,8 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
 - Show one optional objective below the top bar after the first confirmed profile view.
   The header collapses or expands the instructions. The X dismisses the guide. The **?** in
   Inventory reopens a dismissed or completed guide, including for returning players.
-- Leave movement, combat and the camera under player control. Hide the guide while a menu
-  or notification occupies the screen. Recalculate the next action after player choices,
+- Leave movement, combat and the camera under player control. Hide the objective card inside
+  menus and pause all hints during notifications. Recalculate the next action after player choices,
   including building first, catching a different element or spending part of the starting Gold.
 - Recommend available workers and buildable Shrines. Explain the remaining purchase quantity,
   Gold shortfall or stock refresh when relevant. Extra capture sales are optional.
@@ -370,8 +370,15 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   Leave the clock, guide card and touch controls clear. Respect reduced motion.
 - Yield to any active Capture Ring and to the destination's interaction prompt. Show no marker
   for menu-only actions, production estimates, missing targets or a hidden guide.
+- Outline one relevant control in gold with a small pointer and, where helpful, a short
+  rounded Inventory-style caption. Follow the player's selection as they open menus and
+  dialogs. Keep taps, scrolling, keyboard and controller focus under player control.
+- Only highlight Max when it exactly matches the missing quantity. Highlight Buy only for
+  the recommended quantity and current quote. Keep a matching worker when suggesting a
+  spare sale. End the sale hint at the review dialog and leave Cancel as the default.
 - Show a production estimate while work continues. Offer collection only after confirmed
-  stored output, and retire the panel after the server confirms a successful collection.
+  stored output. Include congratulations in the normal success notification and retire
+  the guide once the server confirms collection.
 
 ## Accessibility and feedback
 
