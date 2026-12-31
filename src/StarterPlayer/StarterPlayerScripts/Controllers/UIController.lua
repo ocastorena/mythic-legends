@@ -9,6 +9,7 @@ local Types = require(script.Parent.Parent.Types)
 local LocalData = require(script.Parent.Parent:WaitForChild("State"):WaitForChild("LocalData"))
 local App = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("App"))
 local HudGamepad = require(script.Parent.HudGamepad)
+local Guide = require(script.Parent.Guide)
 local BaseMenu = require(script.Parent.BaseMenu)
 local ShrineMenu = require(script.Parent.ShrineMenu)
 local ShrinePrompt = require(script.Parent.ShrinePrompt)
@@ -112,6 +113,7 @@ function UIController.Start()
 			crafting.Destroy()
 		end)
 		App(scope, {
+			guide = Guide.new(lifetime, LocalData, requestSnapshot),
 			crafting = crafting,
 			selectedStation = CraftingPrompt.Bind(lifetime),
 			shrineMenu = shrineMenu,

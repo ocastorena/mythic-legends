@@ -204,6 +204,24 @@ local function stockRemaining(purchased: { [string]: number }, offer: Types.Shop
 	return math.max(0, offer.stockLimit - (purchased[offer.stockKey] or 0))
 end
 
+-- The guide needs personal Material allowances, never the private purchase ledger.
+function ShopCommands.ReadMaterialStock(
+	data: Types.PlayerDoc,
+	now: number
+): ({ [string]: number }?, number?)
+	local period, purchased = resolveState(data, now)
+	if not period or not purchased then
+		return nil, nil
+	end
+	local stock: { [string]: number } = {}
+	for _, offer in period.offers do
+		if offer.kind == "Material" and offer.materialId then
+			stock[offer.materialId] = stockRemaining(purchased, offer)
+		end
+	end
+	return stock, period.refreshAt
+end
+
 local function reservedIdentities(data: Types.PlayerDoc): ({ [string]: boolean }?, string?)
 	local used: { [string]: boolean } = {}
 	for id in data.equipment do

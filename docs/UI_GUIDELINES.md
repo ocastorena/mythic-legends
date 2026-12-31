@@ -352,6 +352,19 @@ Follow the [Equipment compatibility rules](GDD.md#equipment-compatibility).
   the confirmation in safe bounds, with large touch targets and controller focus inside.
   Focus Cancel initially. Cancel, Back or tapping the backdrop keeps the item.
 
+## First collection guide
+
+- Show one optional objective below the top bar after the first confirmed profile view.
+  The header collapses or expands the instructions. The X dismisses the guide. The **?** in
+  Inventory reopens a dismissed or completed guide, including for returning players.
+- Leave movement, combat and the camera under player control. Hide the guide while a menu
+  or notification occupies the screen. Recalculate the next action after player choices,
+  including building first, catching a different element or spending part of the starting Gold.
+- Recommend available workers and buildable Shrines. Explain the remaining purchase quantity,
+  Gold shortfall or stock refresh when relevant. Extra capture sales are optional.
+- Show a production estimate while work continues. Offer collection only after confirmed
+  stored output, and retire the panel after the server confirms a successful collection.
+
 ## Accessibility and feedback
 
 - Place the same **X** at the top right of Inventory, Shop, Manage Base, Manage Shrine and Crafting Station.

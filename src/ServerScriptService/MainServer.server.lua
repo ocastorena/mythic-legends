@@ -89,6 +89,7 @@ local services: ServerTypes.Services = {
 		CollectItems = CraftingService.CollectItems,
 	},
 	ShopService = {
+		ReadMaterialStock = ShopService.ReadMaterialStock,
 		GetShop = ShopService.GetShop,
 		BuyOffer = ShopService.BuyOffer,
 	},
@@ -101,6 +102,7 @@ local services: ServerTypes.Services = {
 		CollectShrine = ProductionService.CollectShrine,
 	},
 	BaseService = {
+		IsShrineAvailable = BaseService.IsShrineAvailable,
 		GetBase = BaseService.GetBase,
 		GetShrine = BaseService.GetShrine,
 		CheckCraftingAccess = BaseService.CheckCraftingAccess,

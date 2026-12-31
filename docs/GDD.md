@@ -193,15 +193,15 @@ from living religions.
 
 ### Visual language
 
-Use [Environment Art](ENVIRONMENT_ART.md) for the approved Sunwing visual direction, including
-the player Base, its open sanctuary interior, and the shared look of the sky islands.
+Use [Environment Art](ENVIRONMENT_ART.md) for the approved Base Temple exterior and its
+three restoration stages. Sunwing guides the open sanctuary interior and sky-island layout.
 
 #### Architectural influences
 
 Draw on **Greek, Norse, Roman, Egyptian, Hindu, Chinese, Aztec and Maya** architectural
 traditions. Fuse them into one recognizable style across the Arena, bridges, player Base,
 temple upgrades and elemental islands. Follow the [80/20 visual balance](ENVIRONMENT_ART.md#architectural-fusion)
-of monumental forms and guardian details. Aztec-inspired terraces and Maya-inspired
+of monumental forms and landmark details. Aztec-inspired terraces and Maya-inspired
 geometric bands can share the same supports and stone courses as the arches above them.
 
 Build the world around ancient ruins. Show their age through missing stone courses, broken
@@ -791,7 +791,7 @@ foundation. Building or rebuilding a level-1 Shrine costs **10 matching normal M
 from Inventory. Shrine upgrades use Gold plus that Shrine's matching normal Material.
 Purchased slots persist through dismantling, character reset and reconnect.
 
-The [Sunwing temple](ENVIRONMENT_ART.md#player-base) stands on an octagonal island. Players
+The [Base Temple](ENVIRONMENT_ART.md#player-base) has a nearly square footprint on an octagonal island. Players
 approaching from the Arena bridge pass the outdoor Crafting Station on the left. Inside,
 players spawn on the front-left compass facing the raised Base Altar at the rear left. Its
 **Manage Base** prompt lets the owner build or dismantle Shrines and expand the Base.

@@ -82,6 +82,19 @@ function Header.Bind(
 		-- Keep the X reachable even when the tab row has to shrink to icons.
 		local inbox = actions:FindFirstChild("Inbox")
 		local right = width - size - PhoneLayout.gap
+		local help = actions:FindFirstChild("OpenGuide")
+		if help and help:IsA("TextButton") and count > 0 then
+			local last = visible[count]
+			last.NextSelectionRight = if help.Visible then help else close
+			close.NextSelectionLeft = if help.Visible then help else last
+			help.NextSelectionLeft = last
+			help.NextSelectionRight = close
+			help.NextSelectionDown = last
+			help.Size = close.Size
+			if help.Visible then
+				right -= size + 10
+			end
+		end
 		if inbox and inbox:IsA("GuiButton") then
 			inbox.Size = close.Size
 			right -= size + 10

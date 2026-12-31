@@ -9,7 +9,7 @@ shared Arena, assign them to elemental Shrines, and grow their roster and Base.
 | --- | --- |
 | [MVP plan](docs/MVP_PLAN.md) | Repo and Studio findings, recommended work order, and playtest milestones. |
 | [Game Design Document](docs/GDD.md) | Player experience, gameplay rules, launch/future scope, pacing goals, and gameplay acceptance criteria. |
-| [Environment Art](docs/ENVIRONMENT_ART.md) | Approved Sunwing style, reference images, materials, lighting, and environment review criteria. |
+| [Environment Art](docs/ENVIRONMENT_ART.md) | Approved Base Temple exterior, Sunwing sanctuary and island layout, materials, lighting, and environment review criteria. |
 | [Technical Design](docs/TECHNICAL_DESIGN.md) | Runtime architecture, networking, combat implementation, data schemas, persistence, UI code ownership, and implementation alignment. |
 | [Coding Conventions](docs/CONVENTIONS.md) | Project layout, Rojo hierarchy, naming, module organization, typing, cleanup, formatting, and logging. |
 | [UI Guidelines](docs/UI_GUIDELINES.md) | Menu behavior, visual conventions, accessibility, empty states, and player feedback. |

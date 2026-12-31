@@ -17,6 +17,7 @@ local ShopCommands = require(script.ShopCommands)
 local ShopRequests = require(script.ShopRequests)
 
 local ShopService = {}
+ShopService.ReadMaterialStock = ShopCommands.ReadMaterialStock
 local lifecycle = ServiceLifecycle.new("ShopService")
 local commands: ShopCommands.ShopCommands?
 local requests: ShopRequests.Requests?

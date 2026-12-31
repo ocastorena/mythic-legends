@@ -342,8 +342,13 @@ function ProfileSchema.Prepare(
 	if starterGrant then
 		data.equipment[starterGrant.instanceId] = starterGrant.entry
 		data.combatLoadout.primaryWeaponInstanceId = starterGrant.instanceId
-		if useStudioSamples and isFresh and not isLegacyVersion then
-			StudioSamples.Add(data, timestamp)
+		if isFresh and not isLegacyVersion then
+			if useStudioSamples then
+				StudioSamples.Add(data, timestamp)
+			else
+				-- A template default would also opt in established saves during reconciliation.
+				data.guideStatus = "active"
+			end
 		end
 	else
 		EquipmentMigration.Apply(data)

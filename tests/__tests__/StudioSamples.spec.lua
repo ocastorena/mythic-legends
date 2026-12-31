@@ -44,6 +44,7 @@ describe("Studio sample profiles", function()
 		unavailable = "mythling_0001"
 		prepare(data, true)
 		unavailable = nil
+		expect(data.guideStatus).toBeNil()
 		expect(data.mythlings.studio_mythling_0001).toBeNil()
 		expect(Capacity.GetUsage(data, "mythlings").used).toBe(5)
 		expect(data.mythlings.studio_mythling_0016.level).toBe(40)
@@ -62,6 +63,7 @@ describe("Studio sample profiles", function()
 		do
 			local data = fresh()
 			prepare(data, enabled)
+			expect(data.guideStatus).toBe("active")
 			expect(data.currency.gold).toBe(PlayerData.startingGold)
 			expect(data.materials).toEqual({})
 			expect(data.consumables).toBeNil()

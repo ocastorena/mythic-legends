@@ -60,7 +60,10 @@ DataService.OnReleased = releasedBindable.Event
 
 local updateState: RemoteEvent?
 local requestState: RemoteFunction?
+local setGuideDismissed: RemoteFunction?
+local services: ServerTypes.Services?
 local stateRequestLimiter = RateLimiter.new(6, 1)
+local guideRequestLimiter = RateLimiter.new(4, 1)
 
 local function isRunning(): boolean
 	return not stopping and lifecycle:IsRunning()
@@ -119,7 +122,7 @@ local function makeSnapshot(player: Player): StatePacket?
 	if not profile or not profile:IsActive() then
 		return nil
 	end
-	local projection = Projection.Build(profile.Data)
+	local projection = Projection.Build(profile.Data, nil, nil, services)
 	projections[player] = projection
 	return {
 		revision = revisions[player] or 0,
@@ -135,7 +138,7 @@ local function publishChanges(player: Player, forceFull: boolean?)
 	end
 
 	local previous = projections[player] or {}
-	local current = Projection.Build(profile.Data)
+	local current = Projection.Build(profile.Data, nil, nil, services)
 	local values = {}
 	local removed = {}
 
@@ -168,8 +171,10 @@ local function publishChanges(player: Player, forceFull: boolean?)
 end
 
 function DataService.Init(serviceContext: ServerTypes.Context)
+	services = serviceContext.Services
 	updateState = serviceContext.Remotes.State.Update
 	requestState = serviceContext.Remotes.State.Request
+	setGuideDismissed = serviceContext.Remotes.State.SetGuideDismissed
 end
 
 function DataService.RegisterProfileSettlement(owner: string, settle: ServerTypes.ProfileSettlement)
@@ -214,6 +219,34 @@ function DataService.Start()
 				return nil
 			end
 			return makeSnapshot(player)
+		end
+	end
+	if setGuideDismissed then
+		setGuideDismissed.OnServerInvoke = function(
+			player: Player,
+			dismissed: unknown,
+			...: unknown
+		): boolean
+			if
+				player.Parent ~= Players
+				or not guideRequestLimiter:Allow(player)
+				or type(dismissed) ~= "boolean"
+				or select("#", ...) ~= 0
+			then
+				return false
+			end
+			local data = DataService.GetLoadedData(player)
+			if not data or (dismissed and data.guideStatus == "complete") then
+				return false
+			end
+			-- This preference has no gameplay effect. Publish it without invalidating a pending
+			-- purchase or collection by advancing the transaction revision.
+			local status: Types.GuideStatus = if dismissed then "dismissed" else "active"
+			if data.guideStatus ~= status then
+				data.guideStatus = status
+				publishChanges(player)
+			end
+			return true
 		end
 	end
 end
@@ -369,6 +402,7 @@ end
 
 function DataService.Release(player: Player)
 	stateRequestLimiter:Forget(player)
+	guideRequestLimiter:Forget(player)
 	local profile = profiles[player]
 	if not profile then
 		return
@@ -501,7 +535,11 @@ function DataService.Stop()
 	if requestState then
 		RemoteUtil.ClearServerHandler(requestState)
 	end
+	if setGuideDismissed then
+		RemoteUtil.ClearServerHandler(setGuideDismissed)
+	end
 	stateRequestLimiter:Clear()
+	guideRequestLimiter:Clear()
 	for player in pairs(table.clone(profiles)) do
 		DataService.Release(player)
 	end
@@ -514,6 +552,7 @@ function DataService.Stop()
 	table.clear(revisions)
 	table.clear(profileTroves)
 	startSession = nil
+	services = nil
 end
 
 return DataService

@@ -23,6 +23,7 @@ local BaseView = require(script.BaseView)
 local ShrineView = require(script.ShrineView)
 local ShrineAccess = require(script.ShrineAccess)
 local ShrinePlacement = require(script.ShrinePlacement)
+local ShrineReadiness = require(script.ShrineReadiness)
 local ShrineWorkerDisplay = require(script.ShrineWorkerDisplay)
 local WorldAccessUtil = require(script.WorldAccessUtil)
 local ShrineConstruction = require(script.ShrineConstruction)
@@ -37,6 +38,8 @@ local ServerTypes = require(ServerScriptService.Shared.Types)
 local Trove = require(game:GetService("ReplicatedStorage").Packages.Trove)
 local ServiceLifecycle = require(ServerScriptService.Infrastructure.ServiceLifecycle)
 local lifecycle = ServiceLifecycle.new("BaseService")
+
+BaseService.IsShrineAvailable = ShrineReadiness.IsAvailable
 
 -- ===== Module state =====
 local serviceContext: ServerTypes.Context

@@ -4,6 +4,8 @@
 local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 
 local Types = require(script.Parent.Parent.Types)
+local Guide = require(script.Parent.Parent.Controllers.Guide)
+local GuidePanel = require(script.Parent.Screens.GuidePanel)
 local HUD = require(script.Parent:WaitForChild("Screens"):WaitForChild("HUD"))
 local Hotbar = require(script.Parent:WaitForChild("Screens"):WaitForChild("Hotbar"))
 local CombatActions = require(script.Parent:WaitForChild("Screens"):WaitForChild("CombatActions"))
@@ -16,6 +18,7 @@ local ModalBackdrop = require(script.Parent:WaitForChild("Overlays"):WaitForChil
 local Toast = require(script.Parent:WaitForChild("Overlays"):WaitForChild("Toast"))
 
 export type Props = {
+	guide: Guide.Session,
 	crafting: Types.CraftingSession,
 	selectedStation: () -> string?,
 	baseMenu: Types.BaseMenuSession,
@@ -31,7 +34,8 @@ export type Props = {
 
 local function App(scope: Fusion.Scope<typeof(Fusion)>, props: Props): { ScreenGui }
 	local modalBackdrop = ModalBackdrop(scope)
-	local toast = Toast(scope)
+	local toast, toastFrame = Toast(scope)
+	local guide = GuidePanel(scope, props.guide, toastFrame)
 	local inventory = Inventory(scope, props)
 	local shop = Shop(scope, props)
 	local base = Base(scope, props)
@@ -43,6 +47,7 @@ local function App(scope: Fusion.Scope<typeof(Fusion)>, props: Props): { ScreenG
 	return {
 		modalBackdrop,
 		toast,
+		guide,
 		inventory,
 		shop,
 		base,

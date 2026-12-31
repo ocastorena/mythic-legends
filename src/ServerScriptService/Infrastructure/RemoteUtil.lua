@@ -40,7 +40,11 @@ function RemoteUtil.Resolve(replicatedStorage: ReplicatedStorage): Network
 	local world = folder(root, "World")
 	return {
 		Admin = { Feedback = event(admin, "Feedback") },
-		State = { Update = event(state, "Update"), Request = request(state, "Request") },
+		State = {
+			Update = event(state, "Update"),
+			Request = request(state, "Request"),
+			SetGuideDismissed = request(state, "SetGuideDismissed"),
+		},
 		Inventory = {
 			DeleteMythling = request(inventory, "DeleteMythling"),
 			EvolveMythling = request(inventory, "EvolveMythling"),

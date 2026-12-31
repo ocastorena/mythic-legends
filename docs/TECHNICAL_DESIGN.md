@@ -115,7 +115,7 @@ returns the typed domain structure; it must not silently create or replace missi
 ```text
 Network
   Admin       Feedback
-  State       Update, Request
+  State       Update, Request, SetGuideDismissed
   Inventory   EvolveMythling, SellMythling, SellEquipment, SellMaterial, DiscardMaterial,
               UpgradeCapacity, DeleteMythling (retired compatibility response)
   Shop        GetShop, BuyOffer
@@ -265,6 +265,22 @@ out-of-order revision triggers a bounded snapshot resynchronization instead of p
 The [network contract](#network-contract) defines endpoint ownership and transport rules. Runtime
 combat values may use an explicit server-confirmed presentation channel; they must not be added to
 persistent profiles merely to display them.
+
+### First collection guide
+
+New profiles start with `guideStatus = "active"` at the one-time starter grant. Studio sample
+profiles and existing saves without this optional field start with the guide hidden. The
+rate-limited `State.SetGuideDismissed` RemoteFunction accepts only a boolean and returns whether
+the loaded profile accepted the preference. Dismissal saves `"dismissed"`. Explicit reopening
+sets `"active"` even after completion. Neither action changes the gameplay transaction revision.
+Only a successful Shrine collection sets `"complete"`, in the same draft as the Material credit.
+
+The active guide receives a private State projection of buildable Shrine IDs, remaining personal
+Material stock, the refresh deadline, and owned Shrine storage, work status and estimated next
+output time. These values come from the same readiness, Shop and accounting rules as their menus.
+The client combines them with confirmed ownership, capacity, assignments and live Arena models.
+It derives the current objective on changes and requests one new snapshot at a relevant Shop
+rollover. No saved step index or client timer authorizes progress, a purchase or a collection.
 
 ### Transaction and save guarantees
 

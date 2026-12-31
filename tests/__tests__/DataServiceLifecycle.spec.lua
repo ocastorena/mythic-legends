@@ -179,6 +179,7 @@ local function fixture()
 	}
 	local player = (rawPlayer :: unknown) :: Player
 	local request: { OnServerInvoke: unknown } = { OnServerInvoke = nil }
+	local preference: { OnServerInvoke: unknown } = { OnServerInvoke = nil }
 	local update = {
 		FireClient = function(_self: unknown, recipient: Player, packet: Types.StatePacket)
 			table.insert(state.packetPlayers, recipient)
@@ -219,11 +220,15 @@ local function fixture()
 		service = loadService(ServerScriptService.Services.DataService)
 	end)
 	local api = assert(service, "[DataServiceLifecycle.spec] Expected isolated service")
-	api.Init(
-		(
-				{ Remotes = { State = { Update = update, Request = request } } } :: unknown
-			) :: ServerTypes.Context
-	)
+	api.Init(({
+		Remotes = {
+			State = {
+				Update = update,
+				Request = request,
+				SetGuideDismissed = preference,
+			},
+		},
+	} :: unknown) :: ServerTypes.Context)
 	table.insert(cleanup, function()
 		api.Stop()
 	end)
@@ -235,6 +240,7 @@ local function fixture()
 		second = second,
 		vendor = vendor,
 		request = request,
+		preference = preference,
 	}
 end
 
@@ -280,6 +286,60 @@ local function expectBlocked(result: PublicProbe)
 end
 
 describe("DataService profile lifecycle", function()
+	it("saves the guide preference independently of gameplay revisions", function()
+		local f = fixture()
+		f.api.Start()
+		local setDismissed = f.preference.OnServerInvoke :: (Player, boolean) -> boolean
+		expect(f.api.Load(f.player)).toBe(true)
+		local data = f.first.profile.Data
+		local revision = Transactions.GetRevision(data)
+		expect(f.state.packets[1].values.guideStatus).toBe("active")
+		expect(setDismissed(f.player, true)).toBe(true)
+		expect(data.guideStatus).toBe("dismissed")
+		expect(f.state.packets[2].values.guideStatus).toBe("dismissed")
+		expect(setDismissed(f.player, true)).toBe(true)
+		expect(#f.state.packets).toBe(2)
+		expect(Transactions.GetRevision(data)).toBe(revision)
+		f.api.Release(f.player)
+		f.second.profile.Data = copy(data)
+		expect(f.api.Load(f.player)).toBe(true)
+		expect(f.second.profile.Data.guideStatus).toBe("dismissed")
+		expect(setDismissed(f.player, false)).toBe(true)
+		expect(f.second.profile.Data.guideStatus).toBe("active")
+	end)
+
+	it(
+		"rejects malformed guide requests and never loads or completes via the preference",
+		function()
+			local f = fixture()
+			f.api.Start()
+			local setDismissed = f.preference.OnServerInvoke :: (Player, ...unknown) -> boolean
+			expect(setDismissed(f.player, true)).toBe(false)
+			expect(f.state.loads).toBe(0)
+			expect(f.api.Load(f.player)).toBe(true)
+			expect(setDismissed(f.player, "complete")).toBe(false)
+			expect(setDismissed(f.player, true, "extra")).toBe(false)
+			expect(setDismissed(f.player, nil)).toBe(false)
+			expect(f.first.profile.Data.guideStatus).toBe("active")
+			expect(#f.state.packets).toBe(1)
+		end
+	)
+
+	it("leaves existing profiles opted out until explicitly enabled", function()
+		local f = fixture()
+		f.api.Start()
+		expect(f.api.Load(f.player)).toBe(true)
+		f.api.Release(f.player)
+		local legacy = copy(f.first.profile.Data)
+		legacy.guideStatus = nil
+		f.second.profile.Data = legacy
+		expect(f.api.Load(f.player)).toBe(true)
+		expect(legacy.guideStatus).toBeNil()
+		local setDismissed = f.preference.OnServerInvoke :: (Player, boolean) -> boolean
+		expect(setDismissed(f.player, false)).toBe(true)
+		expect(legacy.guideStatus).toBe("active")
+	end)
+
 	it("opens only the configured development namespace and stable player key", function()
 		local f = fixture()
 		f.api.Start()
@@ -735,6 +795,7 @@ describe("DataService profile lifecycle", function()
 			expect(f.first.profile.OnLastSave.Count()).toBe(0)
 			expect(f.first.profile.OnSessionEnd.Count()).toBe(0)
 			expect(f.request.OnServerInvoke).toBeNil()
+			expect(f.preference.OnServerInvoke).toBeNil()
 			expectBlocked(probePublic(f.api, f.player))
 		end
 	)

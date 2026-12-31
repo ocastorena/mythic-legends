@@ -146,6 +146,34 @@ end
 
 describe("ShrineCollector", function()
 	it(
+		"completes the guide only with a committed collection, never on failure or replay",
+		function()
+			local f = fixture()
+			local data = f.profiles[f.first]
+			local invalid = collect(0, "too-many")
+			invalid.quantity = 6
+			expect(f.api.Collect(f.first, invalid).ok).toBe(false)
+			expect(data.guideStatus).toBe("active")
+			local request = collect(1, "one")
+			request.quantity = 1
+			expect(f.api.Collect(f.first, request).ok).toBe(true)
+			expect(data.guideStatus).toBe("complete")
+			local reloaded = copy(data)
+			expect((ProfileSchema.Prepare(reloaded, function()
+				error("Reconnecting must keep the original Station")
+			end, 1))).toBe(true)
+			expect(reloaded.guideStatus).toBe("complete")
+			reloaded.guideStatus = "active"
+			local resumed = fixture(reloaded)
+			expect(resumed.api.Collect(resumed.first, request).replayed).toBe(true)
+			expect(reloaded.guideStatus).toBe("active")
+			reloaded.guideStatus = "dismissed"
+			expect(resumed.api.Collect(resumed.first, collect(2, "remaining")).ok).toBe(true)
+			expect(reloaded.guideStatus).toBe("complete")
+		end
+	)
+
+	it(
 		"atomically settles and collects the configured Material for all six launch elements",
 		function()
 			for _, content in
@@ -797,6 +825,7 @@ describe("ShrineCollector", function()
 			data.base.stands
 		expect(f.api.Collect(f.first, collect(0, "preserve")).ok).toBe(true)
 		local expected = copy(before)
+		expected.guideStatus = "complete"
 		savedShrines(expected).first.stored = 0
 		expected.materials.fire_material.total = 15
 		expect(gameplay(data)).toEqual(expected)

@@ -1,11 +1,11 @@
 # Mythic Legends environment art
 
-The illustrated **Mythic Legends Art Bible v1.0** lives in the iCloud asset library
-under `design-system/art-bible-v1.0/`. Open `Mythic-Legends-Art-Bible.pdf` for a
+The illustrated **Mythic Legends Art Bible v1.1** lives in the iCloud asset library
+under `design-system/art-bible-v1.1/`. Open `Mythic-Legends-Art-Bible.pdf` for a
 portable copy or `Mythic-Legends-Art-Bible.html` beside the design system for the
 editable guide. Use the [80/20 rule](#architectural-fusion) when extending a design.
 
-**Base Temple v1.0 · Approved exterior and restoration stages**
+**Base Temple v1.1 · Approved exterior and restoration stages**
 
 **Crafting Station v1.0 · Approved Open Smithy (B)**
 
@@ -25,20 +25,22 @@ editable guide. Use the [80/20 rule](#architectural-fusion) when extending a des
 
 **Sunwing v1.0 · Sanctuary interior, island layout and shared environment style**
 
-The player lives in a restored sky temple. From the Arena, the jade dome and changing
-celestial crest identify home. From the steps, a gold star marks the entrance. Inside, a
-sunlit worktable, woven rugs and a screened sleeping terrace make it feel inhabited.
+The player lives in a restored sky temple. From the Arena, a cyan diamond above a
+tall, open gateway marks home. As the temple grows, a crystal rises between two
+stone spires. Inside, a sunlit worktable, woven rugs and a screened sleeping terrace
+make it feel inhabited.
 
 Use this guide for environment concepts, models, materials and lighting. Carry the same
 construction and rendering style into the Arena, bridges and Shrine islands. Give each
-location its own landmark. Reserve the temple's celestial crest for the Base.
+location its own landmark. Reserve the paired spires and floating rune stone for the Base.
 
 ## Reference set
 
 Open `mythic-legends-assets/design-system/environment/` in iCloud Drive.
 For the [Base Temple exterior](#player-base), use
-`base-temple-v1.0/references/01-base-temple-stages.png`. This sheet replaces Sunwing
-views 01 and 02 for all three stages. The original Sunwing pack remains intact.
+`base-temple-v1.1/references/01-base-temple-stages.png`. This sheet replaces Base
+Temple v1.0 and Sunwing views 01 and 02 for all three stages. Keep the v1.0 temple
+sheet and art bible as archives. Sunwing views 03–06 still guide the interior and layout.
 
 For the [Crafting Station](#crafting-station), use
 `crafting-station-v1.0/references/01-open-smithy.svg`. This replaces the small workshop
@@ -93,17 +95,17 @@ Sunwing pack is unavailable, the interior originals live under
 
 ## Architectural fusion
 
-Use **80% monumental architecture and 20% guardian detail** as a guide to visual
+Use **80% monumental architecture and 20% landmark detail** as a guide to visual
 emphasis. The proportions describe what catches the eye. They do not assign
 percentages to cultures, colors, surface area or triangle counts.
 
 - **Monumental structure (80%).** Establish the stepped foundation, tapered supports,
   broad opening and roofline first. Hide the carvings and check that a player on a
   phone can still identify the building and the way in.
-- **Guardian detail (20%).** Concentrate figurative carving at a landmark. On the
-  final Base Temple, the paired feathered guardians sit above the falls and frame
-  the open approach. A simpler asset can use less ornament. Keep the Arena
-  wingless and the Foundries free of animal faces.
+- **Landmark detail (20%).** Concentrate ornament where it helps players find a
+  destination. On the Base Temple, gold outlines the cyan diamond above the entrance.
+  At full restoration, two spires frame the rune stone. A simpler asset can use less
+  ornament. Keep the Arena wingless and the Foundries free of animal faces.
 
 Fuse the [architectural influences](GDD.md#architectural-influences) within
 the same construction. For example, use Aztec-inspired stepped terraces and
@@ -128,8 +130,9 @@ consistent from one side to the next.
 - **Light guides movement.** Use warm directional sun, clear planes of shade, deep plum
   recesses and small amber lamps. Slit windows cast long angular bands across stone.
   Preserve the contrast between lit floor, shaded columns and bright exits. Keep glow local.
-- **Color has a job.** Blend warm sandstone and warm gray stone in closely related values.
-  Use limestone on steps and columns, lavender along trim, cedar around openings,
+- **Color has a job.** Use the [Base Temple palette](#player-base) for the temple
+  exterior. For Sunwing, blend warm sandstone and warm gray stone in closely related
+  values. Use limestone on steps and columns, lavender along trim, cedar around openings,
   jade on roofs and gold at landmarks and routes. Keep coral local to the sanctuary.
   Use saffron cloth, green foliage and turquoise water sparingly. Stone and shade should
   separate the [element colors](GDD.md#element-palettes) from the architecture.
@@ -140,18 +143,26 @@ owns gemstone colors, icons and branding. [UI Guidelines](UI_GUIDELINES.md) owns
 
 ## Player Base
 
-Keep the temple the dominant exterior shape. All three stages share warm sandstone,
-lavender eaves, a jade dome, a star above the central arch, stepped window surrounds,
-guardians and luminous gold carvings. Keep the central arch clear.
+Keep the temple the dominant shape on the octagonal island. At each stage, recess
+one broad stair flight into a nearly square foundation. Align the bottom step with
+the front edge. Keep the landing and tall rectangular gateway clear all the way into
+the sanctuary. Flat terraces cover the side colonnades.
+
+Contrast sunlit limestone with fluted indigo columns, deep teal panels and gold
+fretwork. Set a luminous cyan diamond into the lintel and repeat it in the paving.
+Keep the light in the hall warm and cluster moss at ledges and joints. Use geometric
+ornament throughout the exterior. Leave out water features, faces, statues and
+household windows.
 
 | Stage | Approved exterior |
 | --- | --- |
-| 1 | Compact hall with a short stair, inscribed obelisks, paired braziers and a small sunburst crest. |
-| 2 | Intermediate footprint with planted side terraces, stepped windows, twin waterfalls and an orb held in a gold crescent. |
-| 3 | The largest footprint, with the falls and feathered guardians close to the entrance. A complete jade and gold ring crowns the taller portal. Use **one short, broad stair flight** to a low landing between braziers. |
+| 1 | A low stone cap with an inset diamond tops the compact hall. Keep the roof free of spires and floating crystals. Repeat the diamond at the landing. |
+| 2 | Stepped terraces and shallow arcades flank a taller gateway. A small blue shard floats between short stone spires. A gold circle surrounds the landing diamond. |
+| 3 | Tall spires with indigo panels and gold scrollwork frame a suspended blue rune stone, detached tip and broken gold orbit. Amber medallions flank the stair. A bright compass seal leads into the hall. |
 
-The sheet sets the relative sizes and silhouettes. Confirm final stud dimensions and
-camera clearance in a blockout. The earlier 36 × 36 study is a scale reference only.
+The v1.1 sheet sets the relative sizes and silhouettes. Keep its compact rear
+terraces at every stage. Confirm stud dimensions, camera clearance and room for the
+approved Sunwing sanctuary in a blockout.
 
 | View | What stays recognizable |
 | --- | --- |
@@ -169,8 +180,8 @@ Shrine's element. Repeated elements are valid.
 ### Crafting Station
 
 Use the same open smithy at every temple stage. A gold hammer sign marks the center
-of the swept jade roof. Lavender trim, cedar posts and carved sandstone feet connect
-it to the temple. Keep the front open so players can see the anvil and reach the bench
+of its swept jade roof. Keep the lavender trim, cedar posts and carved sandstone feet.
+Keep the front open so players can see the anvil and reach the bench
 from the forecourt. Place the lit hearth at the back left and the sword and round
 shield on the right. Keep the hand hammer on the bench beside the anvil.
 
@@ -257,14 +268,14 @@ to the rift with all three Mythlings in place.
 ### Reusable concept brief
 
 > Design [subject] from [camera position] using the approved Mythic Legends reference
-> for that subject. For the temple exterior, match the requested stage in Base Temple v1.0.
+> for that subject. For the temple exterior, match the requested stage in Base Temple v1.1.
 > Make [landmark] recognizable on a phone and keep [route] clear. Build ancient sky ruins
-> with clean low-poly facets, warm sandstone and gray stone, cedar, jade and restrained
-> gold. Fuse stepped terraces and recessed fretwork with the supporting piers.
-> Give monumental forms 80% of the visual emphasis and reserve 20% for guardian
-> details where appropriate. Show age through a few block seams, chipped silhouettes
-> and clustered greenery. Use warm directional light, crisp shadows and a bright readable
-> exit. Match the reference's material detail and scale. Omit text and interface elements.
+> with clean low-poly facets and the materials in the subject's reference. Fuse stepped
+> terraces and recessed fretwork with the supporting piers. Give monumental forms 80%
+> of the visual emphasis and reserve 20% for landmark details. Show age through a few
+> block seams, chipped silhouettes and clustered greenery. Use warm directional light,
+> crisp shadows and a bright readable exit. Match the reference's material detail and
+> scale. Omit text and interface elements.
 
 ### Review before adopting a new view
 

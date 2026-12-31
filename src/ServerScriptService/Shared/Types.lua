@@ -58,6 +58,7 @@ export type InventoryApi = {
 	AddMaterial: (Player, string, number) -> boolean,
 }
 export type BaseApi = {
+	IsShrineAvailable: (string) -> boolean,
 	GetBase: (Player) -> SharedTypes.BaseViewResult,
 	GetShrine: (Player, SharedTypes.GetShrineRequest) -> SharedTypes.ShrineViewResult,
 	CheckCraftingAccess: (Player, SharedTypes.BaseRecord, string?) -> string?,
@@ -129,6 +130,7 @@ export type Services = {
 		CollectItems: (Player, SharedTypes.CollectCraftingRequest) -> SharedTypes.TransactionResult,
 	},
 	ShopService: {
+		ReadMaterialStock: (PlayerData, number) -> ({ [string]: number }?, number?),
 		GetShop: (Player) -> SharedTypes.ShopViewResult,
 		BuyOffer: (Player, SharedTypes.BuyShopOfferRequest) -> SharedTypes.TransactionResult,
 	},

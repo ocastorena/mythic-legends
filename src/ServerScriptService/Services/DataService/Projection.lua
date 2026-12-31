@@ -2,6 +2,8 @@
 -- ServerScriptService/Services/DataService/Projection
 
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
+local ServerTypes = require(game:GetService("ServerScriptService").Shared.Types)
+local GuideView = require(script.Parent.GuideView)
 local EquipmentReadiness = require(game:GetService("ReplicatedStorage").Shared.EquipmentReadiness)
 local Materials = require(game:GetService("ReplicatedStorage").Shared.Configurations.Materials)
 local BaseState = require(game:GetService("ServerScriptService").Shared.BaseState)
@@ -26,7 +28,8 @@ end
 function Projection.Build(
 	data: Types.PlayerDoc,
 	isEquipmentAvailable: ((string, string?) -> boolean)?,
-	isMythlingAvailable: ((string, string?) -> boolean)?
+	isMythlingAvailable: ((string, string?) -> boolean)?,
+	services: ServerTypes.Services?
 ): { [string]: any }
 	-- At the slot limit, matching stacks may still have space. Expose only usable
 	-- quantities, never private job records or the ingredients reserved for refunds.
@@ -93,6 +96,12 @@ function Projection.Build(
 	-- Explicit allowlist. Profile identity, starter-grant authority, jobs/reservations,
 	-- request signatures and resolution receipts never cross the replication boundary.
 	return clone({
+		guideStatus = if data.guideStatus == "active" or data.guideStatus == "complete"
+			then data.guideStatus
+			else "dismissed",
+		guide = if services and data.guideStatus == "active"
+			then GuideView.Build(data, services, workspace:GetServerTimeNow())
+			else nil,
 		currency = data.currency,
 		materials = data.materials,
 		consumables = data.consumables,

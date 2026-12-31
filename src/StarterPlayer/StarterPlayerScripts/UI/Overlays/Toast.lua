@@ -18,7 +18,7 @@ local HOLD_SECONDS = 4
 local WIN_SECONDS = 3
 local RIVAL_SECONDS = 2
 
-local function Toast(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
+local function Toast(scope: Fusion.Scope<typeof(Fusion)>): (ScreenGui, CanvasGroup)
 	local frame: CanvasGroup
 	local label: TextLabel
 	local portrait: ImageLabel
@@ -228,7 +228,8 @@ local function Toast(scope: Fusion.Scope<typeof(Fusion)>): ScreenGui
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 		[scope.Children] = { frame },
-	}) :: ScreenGui
+	}) :: ScreenGui,
+		frame
 end
 
 return Toast

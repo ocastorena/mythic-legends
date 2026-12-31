@@ -17,7 +17,7 @@ An em dash means unconfirmed or unassigned.
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
 | mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
-| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Body balance in review. No Studio binding. |
+| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Rig in review. No animations or Studio binding. |
 | mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
@@ -1064,11 +1064,217 @@ and `Spriglet-before-texture-session.blend`.
 
 ### Flarecrest
 
-**Body balance in review, 2026-12-29.** Moved the shoulders about 0.04 m,
+**Rig in review, 2026-12-30.** In `02 - Flarecrest`, the approved
+`Flarecrest_Tripo_Working` mesh is parented to `Flarecrest_Rig` with
+one Armature modifier. Both object transforms are identity. The 34 bones
+are grouped into Core, Face, Forelegs, Hindlegs, Crest and Tail. Keep the
+unweighted Root fixed at the origin. Body is offset from Root with
+Connected disabled. Pose the bones directly and place the paws manually.
+Each foreleg has three bones. Each hind leg has four including the hock.
+The crest has a base and three branches. Six bones follow the tail and flame.
+
+The eyes are painted on the head. To blink, translate each paired
+`LidUpper` and `LidLower` together along local Z, using −0.052 m for the
+upper and +0.052 m for the lower at full compression. A narrow sliver of
+the painted eye can remain visible up close. There is no independent
+eyeball rotation. Rotate Jaw around local X to open the beak, tested to +30°.
+
+Verified all 33 non-Root bones carry weights and all 4,494 vertices have
+one to four normalized influences. Checked 900 mirrored pairs across the
+body and legs, 93 ground contacts at rest and both diagonal paw lifts.
+The planted paws moved less than 0.001 mm. All 192 temporary Blender pose
+checks passed without self-intersections or flipped triangles. The
+approved geometry, 8,984 triangles, UVs and both packed maps are unchanged.
+
+Reloaded the rig and mesh from
+`archive/backups/Flarecrest-rig-review-20261230.blend` and verified
+the hierarchy, binding, weights, textures and seven representative poses.
+See `Flarecrest-Rig-Skeleton-20261230.png` and `Flarecrest-Rig-Poses-20261230.png`
+in `archive/previews/`. These are static review images. No Flarecrest
+actions, keyframes, exports or Studio changes. The main file on disk is unchanged.
+
+**Approved body textures and markings, 2026-12-30.** Matched the
+center illustration in `references/Mythlings-Fire-Field-Guide.pdf` for
+the scarlet coat, navy collar, ivory underside and toes, brick-red lower
+legs, golden crest and two-tone flame inside the red tail tip. Painted
+three swept gold feathers on each shoulder to keep the approved smooth
+back. Inferred the opposite flank and underside from the illustrated side.
+
+`Flarecrest_Tripo_Working` uses one material and one `FlarecrestUV` map.
+The approved face artwork occupies one quadrant of the 1024 × 1024 sRGB
+color map. Both that map and the 512 × 512 non-color roughness map are
+packed. Checked the full UV layout for overlaps and flipped triangles
+and reviewed both sides, the underside, the top and small Blender renders.
+Vertex positions and topology match the waist review exactly. Verified
+one closed, connected mesh with 4,494 vertices and 8,984 evaluated triangles.
+
+Reloaded the mesh from
+`archive/backups/Flarecrest-body-textures-review-20261230.blend` and
+verified the geometry, UVs, material connections and both packed images.
+See the `Flarecrest-Body-Review`, `Flarecrest-Body-Views` and
+`Flarecrest-Body-Alternate` renders in `archive/previews/`. The main file
+on disk is unchanged. No rig, export or Studio changes.
+
+**Approved waist and torso smoothing, 2026-12-30.** Narrowed the waist
+of `Flarecrest_Tripo_Working` from 281.1 to 226.2 mm at Y = 0.020 m.
+Smoothed the existing vertices along the ribs, flanks and upper thighs
+and tucked the belly up slightly. The chest profile, face, tail and
+stance are unchanged. All four paws remain grounded.
+
+Verified one closed, connected mesh with 4,494 vertices, 8,984 evaluated
+triangles and one material. The foreleg and combined stride tests each
+passed 25 temporary poses without intersections or degenerate triangles.
+Reloaded the mesh from `archive/backups/Flarecrest-waist-review-20261230.blend`
+and verified the geometry, UVs and packed face texture. See the overhead
+comparison and four views under `Flarecrest-Waist` in `archive/previews/`.
+The main file on disk is unchanged. No rig, export or Studio changes.
+
+**Approved chest profile, 2026-12-30.** Brought the center of the chest
+forward by up to 0.015 m on `Flarecrest_Tripo_Working`. Blended the
+curve into the lower ivory throat feathers and collar. The approved
+foreleg placement, ground contact, topology and UVs are unchanged.
+Verified one closed, connected mesh with 4,494 vertices, 8,984 evaluated
+triangles and one material. All 25 temporary foreleg poses passed without
+intersections or degenerate triangles.
+
+Reloaded the mesh from `archive/backups/Flarecrest-chest-review-20261230.blend`
+and verified geometry, UVs and the packed face texture. See the chest
+comparison and four views in `archive/previews/`. The main file on disk
+is unchanged. No rig, export or Studio changes.
+
+**Approved front leg position, 2026-12-30.** Moved the front paws and
+lower legs of `Flarecrest_Tripo_Working` another 0.010 m rearward for a
+total shift of 0.040 m from the approved smooth back. Blended the
+shift into the upper legs and ribs beneath the collar. Kept the chest
+tip, stance width, paw heights and rear legs fixed. All four paws remain
+grounded. Temporary foreleg swings from −12° to +12° passed 25 paired
+poses without intersections or degenerate triangles.
+
+Verified one closed, connected mesh with 4,494 vertices, 8,984 evaluated
+triangles and one material. Topology, UVs and overall dimensions are
+unchanged. Reloaded the mesh from
+`archive/backups/Flarecrest-forelegs-40mm-review-20261230.blend` and
+verified the geometry, UVs and packed face texture. The 0.020 m and
+0.030 m versions remain in `archive/backups/`. See the
+`Flarecrest-Forelegs-40mm` profile comparison and four views in
+`archive/previews/`. The main file on disk is unchanged. Body textures
+remain pending. No rig, export or Studio changes.
+
+**Approved smooth back, 2026-12-30.** Removed both shoulder fans from
+`Flarecrest_Tripo_Working` and closed the openings on the main mesh.
+The geometry and UVs match the approved smooth-back preview. Changes
+were confined to the fans and their attachment points. The body still
+uses the clay preview. No gold shoulder markings have been added.
+
+Verified one closed, connected mesh with 4,494 vertices, 8,984 evaluated
+triangles and one material. It measures 0.587 × 1.024 × 0.841 m. No
+duplicate vertices, winding errors, degenerate triangles or intersections
+were found. Reloaded the mesh from
+`archive/backups/Flarecrest-smooth-back-review-20261230.blend` and
+verified its geometry, UVs and packed 1024 × 1024 face texture. See
+`archive/previews/Flarecrest-Smooth-Back-Views-20261230.png` for the four
+views. The main file on disk is unchanged. No rig, export or Studio changes.
+
+**Superseded shoulder feathers, 2026-12-30.** Replaced the four narrow
+points on each shoulder with three overlapping feathers on
+`Flarecrest_Tripo_Working`. The top feather arches upward, the middle
+reaches farthest back and the lower follows the back. Both fans join the
+main mesh at the collar. All vertices and UVs outside the two patches
+match the beak revision. The feathers still use the clay preview.
+
+Verified one closed, connected mesh with 4,992 vertices, 9,980 evaluated
+triangles and one material. It measures 0.599 × 1.024 × 0.841 m. No
+duplicate vertices, winding errors, degenerate triangles or intersections
+found. Both fans cleared the body in 25 temporary combinations of lift
+(−10° to +12°) and sweep (−8° to +10°).
+
+Reloaded the mesh from
+`archive/backups/Flarecrest-shoulder-feathers-review-20261230.blend`
+and verified geometry, UVs and the packed 1024 × 1024 face texture.
+See the shoulder comparison and four views in `archive/previews/`.
+The main file on disk is unchanged. No rig, export or Studio changes.
+
+**Beak opening in review, 2026-12-30.** Aligned the two rims along a
+narrow seam that tapers into each cheek. Tucked the lower bill beneath the
+hook and replaced the internal triangle fan with a connected mouth lining.
+The pose remains neutral with the beak closed. The eye vertices, UVs and
+sampled texture pixels match the approved brow version.
+
+Verified one closed, connected mesh with 4,995 vertices, 9,986 triangles,
+one material and a packed 1024 × 1024 face texture. Checked the closed
+seam from five side angles and tested 23 temporary jaw positions up to
+30° without degenerate triangles or self-intersections. No rig, animation,
+export or Studio changes.
+
+Reloaded the mesh from `archive/backups/Flarecrest-beak-review-20261230.blend`
+and verified the geometry, UVs and packed image against the open session.
+The comparison, four views and temporary jaw test are in `archive/previews/`.
+
+**Approved brow and eyelid revision, 2026-12-30.** Reshaped the brow
+and inner eye rims on the main mesh. Shortened the inner lash and blended
+the outer point into the upper rim to follow the field guide. Repacked
+`FaceDetail` so each eye and its upper line share one continuous UV island.
+The rest of the model still uses the clay preview outside the face.
+
+Reloaded the mesh from `archive/backups/Flarecrest-brow-review-20261230.blend`
+and checked the UVs and packed texture against the open session. Verified
+one connected, closed mesh with the same topology, 9,966 triangles, one
+material and one packed 1024 × 1024 face texture. Only vertices around the
+eyes moved. See the brow comparison and four views in `archive/previews/`.
+No rig, export or Studio changes.
+
+**Initial eyes and facial details, 2026-12-30.** Used the center portrait
+in `references/Mythlings-Fire-Field-Guide.pdf` for the swept lids, amber
+irises, single catchlights, red mask, ivory cheeks, tapered navy marks and
+gold beak with a dark hook. Kept the closed beak from the neutral clay views.
+Rounded the eye surfaces on `Flarecrest_Tripo_Working` and adjusted the bill
+to close a small gap visible in profile. The eyes share the main mesh.
+
+The packed 1024 × 1024 sRGB texture and `FaceDetail` UVs cover the face.
+The rest of the mesh samples a plain clay swatch until the full UV and
+material pass. Verified one material and one closed, connected mesh with
+4,985 vertices and 9,966 triangles. The mesh topology and ground contacts
+are unchanged. No duplicate vertices, flipped winding, intersections or
+zero-area triangles detected. No rig, export or Studio changes.
+
+Reloaded the mesh from `archive/backups/Flarecrest-face-review-20261230.blend`
+and verified the geometry, UVs and packed image against the open session.
+The main file on disk still contains the approved clay version. The
+front, three-quarter, profile and close-up renders are in `archive/previews/`.
+
+**Approved Tripo mesh and tail, 2026-12-30.** The user imported
+`fire bird 3d model` (mesh `tripo_mesh_f4f2de50`) from the views in
+`references/Flarecrest-Neutral-Clay/`. The source faces −Y and measures
+0.635 × 1.000 × 0.842 m in Blender XYZ. It has 11,226 triangles in two
+disconnected parts, one plain material, no UVs, textures, rig or actions.
+The flame was detached, a rear paw had an open seam and the beak had
+86 intersecting triangle pairs.
+
+Blender closed unexpectedly while archiving the source before editing.
+Recovered the session from autosave and verified the geometry hashes of
+both the import and the latest hand-built `Flarecrest_Skin` against the
+pre-recovery hashes. Both are preserved in the Fire project's
+`archive/backups/Flarecrest-before-Tripo-cleanup-20261230.blend`.
+Some earlier unlinked draft meshes did not survive recovery.
+
+In `02 - Flarecrest`, the active copy `Flarecrest_Tripo_Working` has a
+continuous curved tail with three flame tips. Closed the paw seam, leveled
+all four paws, repaired the beak and softened the feather roots. Kept the
+import and hand-built model hidden. The working copy measures
+0.630 × 1.024 × 0.841 m. Its 4,985 vertices, 4,208 quads and 1,550
+triangular faces yield 9,966 triangles. Verified one closed component,
+consistent winding, ground contact at all four paws, no duplicate vertices
+and no degenerate or intersecting triangles. Temporary tail tests passed
+25 combinations of sweep (±25°) and lift (±16°).
+
+Saved `archive/backups/Flarecrest-Tripo-tail-review-20261230.blend`
+separately. The main project on disk is unchanged. One clay preview material.
+Eyes, UVs, final surfacing and rigging are pending. No export or Studio changes.
+
+**Hand-built body balance, 2026-12-29.** Moved the shoulders about 0.04 m,
 the ribs 0.07 m and the hips 0.11 m toward the head. Reshaped the back and
 legs around the fixed paw positions. The head, crest and all four paws stayed
-in place. The previous mesh is available as `Flarecrest • Before forward balance`
-in the unsaved session.
+in place.
 
 Verified that `Flarecrest_Skin` remains one closed, connected mesh with
 8,890 triangles, unchanged face layout, symmetric body and 26 ground contacts
@@ -1087,16 +1293,14 @@ Verified one closed, connected `Flarecrest_Skin` with one preview material,
 triangulation). Blender XYZ dimensions are 0.856 × 1.511 × 1.260 m. Checked
 winding and symmetry below the crest. No self-intersections or zero-area
 triangles at rest or in 25 temporary head poses and 25 temporary leg poses.
-The earlier mesh remains in memory as `Flarecrest • Before neck and leg shaping`
-in the unsaved Blender session. No rig, export or Studio changes.
+No rig, export or Studio changes.
 
 **Head crest, 2026-12-29.** Two gold feathers rise from a shared
 point above the brows. The taller feather arches over the lower one, which
 extends farther back. Both grow directly from the crown on `Flarecrest_Skin`.
 The slight sideways sweep follows the front view of the terracotta sheet.
 The working mesh now includes both sides of the body so the crest can be
-asymmetric. The previous half mesh and its live Mirror remain available
-in memory as `Flarecrest • Pre-crest mirror` during this unsaved session.
+asymmetric.
 
 The crest adds 876 triangles. Verified one closed, connected mesh with
 4,223 vertices, 4,115 quads, 212 triangles and no n-gons (8,442 triangles

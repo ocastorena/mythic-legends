@@ -1,0 +1,300 @@
+--!strict
+-- StarterPlayer/StarterPlayerScripts/Controllers/GuideObjective
+-- Choose one reachable next action from the latest confirmed snapshot. No step counter.
+
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Types = require(Shared.Types)
+local Materials = require(Shared.Configurations.Materials)
+local Forms = require(Shared.Configurations.MythlingForms)
+local Mythlings = require(Shared.Configurations.Mythlings)
+local Shrines = require(Shared.Configurations.Shrines)
+
+local GuideObjective = {}
+
+export type Objective = {
+	title: string,
+	body: string,
+	detail: string?,
+	element: Types.Element?,
+	readyAt: number?,
+	refreshAt: number?,
+}
+
+type Route = {
+	def: Types.ShrineDef,
+	worker: string?,
+	missing: number,
+	cost: number,
+	inStock: boolean,
+}
+
+local function room(capacity: Types.InventoryCapacity, id: string, quantity: number): boolean
+	return capacity.used < capacity.limit
+		or (capacity.roomById ~= nil and (capacity.roomById[id] or 0) >= quantity)
+end
+
+local function freeSpace(category: string): Objective
+	return {
+		title = "Make room in Inventory",
+		body = `Your {category} slots are full. Sell extras in Inventory to free space.`,
+	}
+end
+
+local function capture(
+	inArena: boolean,
+	wild: { string },
+	eligible: { [string]: boolean },
+	capacity: Types.InventoryCapacity,
+	reason: string?,
+	element: Types.Element?
+): Objective
+	if capacity.used >= capacity.limit then
+		return freeSpace("Mythling")
+	end
+	if not inArena then
+		return {
+			title = if element
+				then `Find a match · {element}`
+				elseif reason then "Find a Shrine worker"
+				else "Your first Mythling",
+			body = "Cross the bridge by the Crafting Station. Catch a Mythling in the Arena to work at your Shrine.",
+			detail = reason or "Save your Gold for building Materials.",
+			element = element,
+		}
+	end
+
+	for _, id in wild do
+		local form = Forms[id]
+		if eligible[id] and (not element or form.element == element) then
+			return {
+				title = `Try catching {Mythlings[id].displayName}`,
+				body = "Stay inside its ring to fill the green meter. The clock shows time left in the wild.",
+				detail = reason or `{form.element} · Look for a quiet ring.`,
+				element = form.element,
+			}
+		end
+	end
+	return {
+		title = if element then `Look for {element}` else "Find a Shrine worker",
+		body = "Check new arrivals for a match. Stay in a ring to fill the green meter.",
+		detail = reason,
+		element = element,
+	}
+end
+
+local function prefer(a: Route, b: Route): boolean
+	if a.inStock ~= b.inStock then
+		return a.inStock
+	elseif a.cost ~= b.cost then
+		return a.cost < b.cost
+	end
+	return a.def.element < b.def.element
+end
+
+function GuideObjective.Resolve(
+	peek: (string) -> any?,
+	inArena: boolean,
+	wild: { string }
+): Objective?
+	local guide: Types.GuideView? = peek("guide")
+	if not guide or peek("guideStatus") ~= "active" then
+		return nil
+	end
+	local base = peek("base")
+	local capacity = peek("inventoryCapacity")
+	local currency = peek("currency")
+	local owned: { [string]: Types.MythlingEntry }? = peek("mythlings")
+	local slots: { [string]: number }? = peek("mythlingShrineSlots")
+	local available: { [string]: boolean }? = peek("availableMythlingForms")
+	local materials: { [string]: Types.MaterialEntry }? = peek("materials")
+	if not (base and capacity and currency and owned and slots and available and materials) then
+		return nil
+	end
+
+	local released: { [string]: boolean } = {}
+	for id, ready in available do
+		if ready and Forms[id] then
+			released[Forms[id].element] = true
+		end
+	end
+	local workers: { [string]: string } = {}
+	local lastCatch: Types.MythlingEntry? = nil
+	for id, entry in owned do
+		local form = Forms[entry.typeId]
+		if not slots[id] and form and available[entry.typeId] then
+			local previous = workers[form.element]
+			if not previous or entry.typeId < previous then
+				workers[form.element] = entry.typeId
+			end
+			if not lastCatch or entry.claimedAt > lastCatch.claimedAt then
+				lastCatch = entry
+			end
+		end
+	end
+
+	-- Stored output always takes priority, even after offline work or unassignment.
+	local existing: { Types.ShrineRecord } = {}
+	for _, shrine in base.shrines do
+		table.insert(existing, shrine)
+	end
+	table.sort(existing, function(a: Types.ShrineRecord, b: Types.ShrineRecord)
+		return a.buildSlotId < b.buildSlotId
+	end)
+	local working: Objective? = nil
+	local assign: Objective? = nil
+	local target: Types.Element? = nil
+	local blocked = false
+	for _, shrine in existing do
+		local def = Shrines[shrine.shrineId]
+		local production = guide.production[shrine.id]
+		if not def or not production then
+			continue
+		end
+		local worker = workers[def.element]
+		if production.stored > 0 then
+			if not room(capacity.materials, def.materialId, 1) then
+				blocked = true
+				continue
+			end
+			return {
+				title = "Collect your harvest",
+				body = `Visit your {def.displayName}. Select the basin, then Collect Materials.`,
+				detail = `Slot {shrine.buildSlotId} · {production.stored} ready`,
+				element = def.element,
+			}
+		elseif production.working and not working then
+			working = {
+				title = `{def.displayName} at work`,
+				body = "Work continues offline. While you wait, you can sell extra catches for Gold.",
+				readyAt = production.readyAt,
+				element = def.element,
+			} :: Objective
+		elseif worker and not assign then
+			assign = {
+				title = `Assign {Mythlings[worker].displayName}`,
+				body = `Visit your {def.displayName}. Choose the empty slot, then Assign Mythling.`,
+				detail = `Base slot {shrine.buildSlotId} · Manage Shrine`,
+				element = def.element,
+			} :: Objective
+		end
+		if released[def.element] and not target then
+			target = def.element
+		end
+	end
+	if blocked then
+		return freeSpace("Material")
+	elseif working or assign then
+		return working or assign
+	end
+
+	if target then
+		return capture(
+			inArena,
+			wild,
+			available,
+			capacity.mythlings,
+			"Your Shrine needs a matching worker.",
+			target
+		)
+	end
+	if base.status and base.status.usedShrineSlots >= base.status.unlockedShrineSlots then
+		return nil
+	end
+
+	local eligible: { [string]: boolean } = {}
+	local choices: { Route } = {}
+	local cheapest: Route? = nil
+	for id, def in Shrines do
+		if not released[def.element] or not guide.buildable[id] then
+			continue
+		end
+		local material = materials[def.materialId]
+		local missing =
+			math.max(0, def.buildMaterialQuantity - (if material then material.total else 0))
+		local unit = Materials[def.materialId].buyGold
+		local worker = workers[def.element]
+		if unit then
+			local option: Route = {
+				def = def,
+				worker = worker,
+				missing = missing,
+				cost = unit * missing,
+				inStock = missing <= (guide.stock[def.materialId] or 0),
+			}
+			if worker or missing == 0 then
+				table.insert(choices, option)
+			end
+			if option.inStock then
+				for formId, ready in available do
+					if ready and Forms[formId] and Forms[formId].element == def.element then
+						eligible[formId] = true
+					end
+				end
+			end
+			if not cheapest or prefer(option, cheapest) then
+				cheapest = option
+			end
+		end
+	end
+	if not cheapest then
+		return nil
+	end
+	if not cheapest.inStock then
+		return {
+			title = "Wait for the Shop",
+			body = "Materials are low on stock. You can catch more Mythlings while you wait.",
+			refreshAt = guide.refreshAt,
+		}
+	end
+	table.sort(choices, prefer)
+	local route = choices[1]
+	if not route then
+		local reason: string? = nil
+		local preferred: Types.Element? = nil
+		if cheapest.missing < cheapest.def.buildMaterialQuantity then
+			preferred = cheapest.def.element
+			reason = `You already have {preferred} Materials.`
+		end
+		if cheapest.cost > currency.gold then
+			reason = "Sell extra catches in Inventory for Gold."
+		elseif lastCatch and not eligible[lastCatch.typeId] then
+			reason = `{Mythlings[lastCatch.typeId].displayName} can’t work at a Shrine yet.`
+		end
+		return capture(inArena, wild, eligible, capacity.mythlings, reason, preferred)
+	end
+
+	local def = route.def
+	if route.missing == 0 then
+		return {
+			title = `Build your {def.displayName}`,
+			body = `At your Base Altar, open Manage Base. Choose Build Shrine, then {def.element}.`,
+			detail = `{def.buildMaterialQuantity} {def.element} Materials ready`,
+			element = def.element,
+		}
+	elseif not route.inStock then
+		return {
+			title = `{def.element} stock is low`,
+			body = "Wait for the Shop to restock or catch a worker of another element.",
+			element = def.element,
+			refreshAt = guide.refreshAt,
+		}
+	elseif not room(capacity.materials, def.materialId, route.missing) then
+		return freeSpace("Material")
+	elseif route.cost > currency.gold then
+		return {
+			title = `Earn {route.cost - currency.gold} more Gold`,
+			body = "Catch extras in the Arena. In Inventory, select an extra and choose … → Sell.",
+			detail = `Keep one {def.element} worker for your Shrine.`,
+			element = def.element,
+		}
+	end
+	local noun = if route.missing == 1 then "Material" else "Materials"
+	return {
+		title = `Plan your {def.displayName}`,
+		body = `Buy {route.missing} {def.element} {noun} in the Shop for {route.cost} Gold.`,
+		detail = `{def.buildMaterialQuantity - route.missing} / {def.buildMaterialQuantity} owned · {Mythlings[route.worker :: string].displayName} can work here.`,
+		element = def.element,
+	}
+end
+
+return table.freeze(GuideObjective)

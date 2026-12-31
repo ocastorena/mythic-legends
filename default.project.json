@@ -56,7 +56,8 @@
         "State": {
           "$className": "Folder",
           "Update": { "$className": "RemoteEvent" },
-          "Request": { "$className": "RemoteFunction" }
+          "Request": { "$className": "RemoteFunction" },
+          "SetGuideDismissed": { "$className": "RemoteFunction" }
         },
         "Inventory": {
           "$className": "Folder",

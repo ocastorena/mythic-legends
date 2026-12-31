@@ -773,9 +773,19 @@ export type BaseViewResult = {
 	view: BaseView?,
 }
 
+export type GuideStatus = "active" | "dismissed" | "complete"
+export type GuideView = {
+	buildable: { [string]: boolean },
+	stock: { [string]: number },
+	refreshAt: number,
+	production: { [string]: { stored: number, working: boolean, readyAt: number? } },
+}
+
 -- The player document held by DataService through ProfileStore.
 export type PlayerDoc = {
 	version: number,
+	-- Absent on established profiles that predate the guide.
+	guideStatus: GuideStatus?,
 	profile: {
 		userId: number,
 		createdAt: number,
@@ -874,7 +884,7 @@ export type ClaimUpdate = {
 
 export type Network = {
 	Admin: { Feedback: RemoteEvent },
-	State: { Update: RemoteEvent, Request: RemoteFunction },
+	State: { Update: RemoteEvent, Request: RemoteFunction, SetGuideDismissed: RemoteFunction },
 	Inventory: {
 		DeleteMythling: RemoteFunction,
 		EvolveMythling: RemoteFunction,

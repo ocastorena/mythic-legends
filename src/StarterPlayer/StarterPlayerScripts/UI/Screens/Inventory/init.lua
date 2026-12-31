@@ -4,6 +4,7 @@
 local Fusion = require(game:GetService("ReplicatedStorage").Packages.Fusion)
 
 local Types = require(script.Parent.Parent.Parent.Types)
+local Guide = require(script.Parent.Parent.Parent.Controllers.Guide)
 
 local Gallery = require(script.Gallery)
 local PhoneLayout = require(script.PhoneLayout)
@@ -16,6 +17,7 @@ local Equipment = require(script.Equipment)
 local Consumables = require(script.Consumables)
 
 export type Props = {
+	guide: Guide.Session,
 	localData: Types.LocalDataApi,
 	inventoryController: Types.InventoryControllerApi,
 }
@@ -108,7 +110,36 @@ local function Inventory(scope: Fusion.Scope<typeof(Fusion)>, props: Props): Scr
 	local consumablesTab = panel.Tabs.Consumables
 	local materialsTab = panel.Tabs.Materials
 	local tabs = { mythlingsTab, equipmentTab, consumablesTab, materialsTab }
+	local help = Instance.new("TextButton")
+	help.Name = "OpenGuide"
+	help.Text = "?"
+	help.TextSize = 22
+	help.FontFace = Theme.font.heavy
+	help.TextColor3 = Theme.textColors.strong
+	help.LayoutOrder = 2
+	Theme.Paint(help, Theme.surface.chip)
+	Theme.Pill(help)
+	help.Parent = panel.CloseButton.Parent
+	ButtonUtil.HookClick(help, function()
+		if MenuState.GetActiveName() == PANEL_NAME then
+			props.guide.SetDismissed(false)
+		end
+	end)
 	local layoutHeader = Header.Bind(panel, inventoryScale, PANEL_NAME)
+	local function syncGuide()
+		local status = LocalData.Peek("guideStatus")
+		help.Visible = status == "dismissed" or status == "complete"
+		layoutHeader()
+	end
+	table.insert(
+		scope,
+		LocalData.OnStateChanged:Connect(function(key)
+			if key == "guideStatus" then
+				syncGuide()
+			end
+		end)
+	)
+	syncGuide()
 
 	--------------------------------------------------------------------------------
 	-- Grids

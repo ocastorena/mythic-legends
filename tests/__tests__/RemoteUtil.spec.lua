@@ -9,7 +9,11 @@ local describe, expect, it, afterEach =
 local roots: { Folder } = {}
 local DECLARATIONS: { [string]: { [string]: string } } = {
 	Admin = { Feedback = "RemoteEvent" },
-	State = { Update = "RemoteEvent", Request = "RemoteFunction" },
+	State = {
+		Update = "RemoteEvent",
+		Request = "RemoteFunction",
+		SetGuideDismissed = "RemoteFunction",
+	},
 	Inventory = {
 		DeleteMythling = "RemoteFunction",
 		EvolveMythling = "RemoteFunction",
@@ -103,6 +107,7 @@ describe("RemoteUtil", function()
 	it("rejects wrongly typed feature endpoints without replacing or creating instances", function()
 		for _, name in
 			{
+				"SetGuideDismissed",
 				"GetShop",
 				"BuyOffer",
 				"GetStation",

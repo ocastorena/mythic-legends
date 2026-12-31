@@ -168,6 +168,9 @@ function ShrineCollector.new(
 			-- The shared bridge has accepted the matching debit/accounting. No separate grant or
 			-- save call may escape this draft; DataService commits all fields and the receipt.
 			draft.materials = result.materials
+			if draft.guideStatus == "active" or draft.guideStatus == "dismissed" then
+				draft.guideStatus = "complete"
+			end
 			return {
 				ok = true,
 				values = {
