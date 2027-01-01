@@ -115,7 +115,7 @@ describe("Projection.Build", function()
 				typeId = "mythling_0001",
 				variantId = "regular",
 				claimedAt = 10,
-				level = 6,
+				level = 30,
 				xp = 150,
 			}
 			data.mythlings.old = table.clone(data.mythlings.current)

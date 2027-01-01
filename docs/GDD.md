@@ -275,10 +275,10 @@ recipe inputs. Buying those inputs after the next Shop refresh costs another 100
 the total to eight Common sales. Validate actual completion times with level gains, evolution,
 and ordinary return and collection behavior.
 
-The initial XP curve unlocks the first evolution at **level 6**, after **30 minutes of that
-Mythling's eligible Shrine work**. This can accumulate across sessions, including offline work;
-unassigned time and full-storage time do not count. Reaching the required level makes evolution
-available through its existing free action.
+Sparcub can evolve into **Flarecrest at level 30**, after **14 hours 30 minutes** of eligible
+Shrine work from level 1. The other five chains keep their first evolution at **level 6**
+(30 minutes) as their targets are released. Work accumulates across sessions, including
+offline work. Unassigned time and full-storage time do not count. Evolution is manual and free.
 
 ### Controls
 
@@ -844,10 +844,11 @@ Yield on each named form; these are catalogue values, not a runtime rarity multi
 
 These rates are before level scaling. At an unchanged Common base rate, ten Materials for a
 Sword & Shield take 50 working minutes. With the [initial XP and Yield rules](#mythling-progression),
-one level-1 Common produces ten in about 48 working minutes if it stays Common, or about 42 if
-the player evolves it to Rare as soon as it reaches level 6. Both estimates assume uninterrupted
-work from zero XP with empty storage. The Epic trial rate supports approximately daily collection
-for a developed team.
+one level-1 Common produces ten in about 48 working minutes if it stays Common. Sparcub
+finishes those ten before reaching level 30. In the other five chains, evolving at level 6
+cuts the time to about 42 minutes once the target is released. Both estimates assume
+uninterrupted work from zero XP with empty storage. The Epic trial rate supports
+approximately daily collection for a developed team.
 
 Production uses configurable **one-second server accounting batches** initially to accumulate each
 worker's earned output and XP. This is not a save or network-update frequency. Add new
@@ -932,13 +933,14 @@ level `N` is `60 × N × (N − 1)`.
 
 | Milestone | Required XP level | Total eligible work from level 1 |
 | --- | ---: | --- |
-| First evolution available | 6 | 30 minutes |
-| Final evolution available | 40 | 26 hours |
+| First evolution in Water, Earth, Air, Light and Dark | 6 | 30 minutes |
+| Sparcub → Flarecrest (Fire) | 30 | 14 hours 30 minutes |
+| Final evolution in all six chains | 40 | 26 hours |
 | Level cap | 100 | 165 hours (6 days 21 hours) |
 
 These are working-time milestones, resolved at normal batch boundaries. Full storage and
-unassignment pause the clock; evolution stays manual and free. A Mythling already meeting both
-thresholds can take its two evolution actions consecutively. Wild Rare/Epic captures still start at
+unassignment pause the clock. Once both targets are released, a Mythling meeting both
+thresholds can take its two free evolution actions consecutively. Wild Rare/Epic captures still start at
 level 1, so catching a later form skips earlier evolution steps without granting trained levels.
 Keep these starting values configurable and validate their pacing in play.
 
@@ -1144,9 +1146,10 @@ element. Keeping 1,000 Materials and selling another 10,500 at 2 Gold each requi
 Materials. With no prior savings, extra income, or other spending, that is roughly **five daily
 collections from two productive level-2 Shrines**, or **ten from one**, assuming each 1,200-capacity
 store fills between visits and enough of the output matches the recipe. These saving periods begin
-with those Shrines already built and staffed by sufficiently developed workers. Newly evolved
-level-6 Rare pairs take about 26.4 working hours to fill a level-2 store, so less-developed teams
-may take longer to reach these budgets. Save the payment in Inventory across collections;
+with those Shrines already built and staffed by sufficiently developed workers. Starting with
+zero XP toward the next level, two level-30 Flarecrests fill a level-2 store in about 24.1
+working hours. Two level-6 Rares take about 26.4 hours, so less-developed teams may take
+longer to reach these budgets. Save the payment in Inventory across collections;
 reachable pre-upgrade Inventory capacity must hold all 1,000 required Materials.
 
 Set each price against a representative Base **before** that purchase: its available workers,
@@ -1411,14 +1414,15 @@ checks belong in Technical Design and README.
    the normal batch schedule. Check all six Rare forms at 18/hour and all six Epic forms at 32/hour:
    nominally one Material per 200 and 112.5 working seconds respectively, using that same schedule.
    Item completion must not introduce extra output or XP awards.
-   XP continues while an item is unfinished; the first evolution still targets roughly 30 eligible
-   working minutes. Do not require a completed Material before earning XP.
+   XP continues while an item is unfinished. Do not require a completed Material before earning XP.
    Verify linear level scaling at levels 1, 2, 50, and 100: 1.00, 1.01, 1.49, and 1.99 times the
    current form's base Yield. Evolution retains the level and applies
    the bonus to the new base Yield without compounding or recalculating already earned work.
-   Verify the shared 1-XP/second rate and 120-times-current-level XP cost: level 6 after 30 working
-   minutes, level 40 after 26 working hours, and level 100 after 165 working hours, subject to batch
-   boundaries. Multiple levels earned offline must affect later work in chronological order.
+   Verify the shared 1-XP/second rate and 120-times-current-level XP cost against the
+   [progression milestones](#mythling-progression) at levels 6, 30, 40 and 100, subject to batch
+   boundaries. Reject Sparcub's evolution at level 29 and allow it to evolve into Flarecrest
+   at level 30. Check the other first evolutions at level 6 as their targets are released.
+   Multiple levels earned offline must affect later work in chronological order.
    Evolution remains manual, preserves progression, and permits consecutive eligible evolutions.
    New captures receive no Luck or Trait rolls. Equal forms and levels produce equally online and
    offline, including when preserved legacy Luck/Trait data differs. Verify that worker changes

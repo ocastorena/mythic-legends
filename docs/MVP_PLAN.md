@@ -400,10 +400,11 @@ purchases or admin help. Confirm the same owned copy survives reset and rejoin.
 
 ## 3. Complete the launch content and economy
 
-- [ ] **Playtest rarity variety in the core loop.** All six active development forms are
-  [Common](MYTHLING_ASSETS.md#launch-roster). Finish one element's Rare and Epic forms
-  through the [asset pipeline](MYTHLING_PIPELINE.md). Verify portraits, animations,
-  placement and capture. In a controlled playtest, offer all three rarities together.
+- [ ] **Playtest rarity variety in the core loop.** The six wild forms are
+  [Common](MYTHLING_ASSETS.md#launch-roster). Players can obtain Rare Flarecrest only
+  by evolving Sparcub at level 30. Finish the Fire Epic through the
+  [asset pipeline](MYTHLING_PIPELINE.md). Verify portraits, animations, placement and
+  capture. Enable the two higher Fire forms for a controlled Arena playtest.
   Watch which rings players choose, whether longer contests feel worth the extra Shrine
   Yield, and what they want to capture next. Test both manual evolutions from a Common
   so players can also reach Epic through Shrine work.

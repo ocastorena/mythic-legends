@@ -1,13 +1,14 @@
 # Mythling asset registry
 
-Last checked in Mythic Legends Studio on 2026-12-20. Place ID `140508739035476`, saved
-version **3697**. Active means enabled in the development Arena. Publication is tracked separately.
+Last checked in Mythic Legends Studio on 2026-12-31. Place ID `140508739035476`, saved
+version **4115**. Active means playable in development. The Arena uses a separate wild
+roster. Publication is tracked separately.
 
 Use the [production pipeline](MYTHLING_PIPELINE.md) for new work. The source of truth for
 IDs and progression is [MythlingForms.lua](../src/ReplicatedStorage/Shared/Configurations/MythlingForms.lua).
 [Mythlings.lua](../src/ReplicatedStorage/Shared/Configurations/Mythlings.lua) binds presentation
 and [MythlingSpawns.lua](../src/ReplicatedStorage/Shared/Configurations/MythlingSpawns.lua)
-selects active forms. This document records verified assets and gaps.
+selects wild forms. This document records verified assets and gaps.
 
 ## Launch roster
 
@@ -17,8 +18,8 @@ An em dash means unconfirmed or unassigned.
 | Form ID | Element | Stage | Rarity | Name | Status |
 | --- | --- | --- | --- | --- | --- |
 | mythling_0001 | Fire | 1 | Common | [Sparcub](#sparcub) | Active in development. [Salennu](#salennu) archived. |
-| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Idle and walk approved. Happy in review. No Studio binding. |
-| mythling_0003 | Fire | 3 | Epic | — | Catalogue only |
+| mythling_0002 | Fire | 2 | Rare | [Flarecrest](#flarecrest) | Active in development through manual evolution from Sparcub at level 30. No wild spawns. |
+| mythling_0003 | Fire | 3 | Epic | [Rahelion](#rahelion) | Catalogue only. Tripo references prepared. |
 | mythling_0004 | Water | 1 | Common | [Plipole](#plipole) | Active, playtested |
 | mythling_0005 | Water | 2 | Rare | — | Catalogue only |
 | mythling_0006 | Water | 3 | Epic | — | Catalogue only |
@@ -43,7 +44,7 @@ as Salennu.rbxm, Axolotl.rbxm and Satyr.rbxm under the local Blender project dir
 Axolotl and Satyr lack stand models. The Salennu bindings below are historical.
 In version 3633, all 12 initial spawns and a replacement after capture were Plipole.
 
-**Journey home.** The six active templates share the Arena staircase portal sequence.
+**Journey home.** The six wild templates share the Arena staircase portal sequence.
 Eight simultaneous staged escorts in Studio used all six forms and reached their respective
 stairs at ground height. A separate contested Spriglet capture played Happy followed by
 Walking. The sequence uses the existing clips, pivots and IDs.
@@ -1062,9 +1063,145 @@ the 96 UV islands, 9,964 triangles and 21 expression positions. The unpainted
 file and session are in `archive/backups/` as `Spriglet-before-texture.blend`
 and `Spriglet-before-texture-session.blend`.
 
+### Rahelion
+
+**Tripo references, 2027-01-01.** The four `Rahelion-Neutral-*.png` files in
+`fire-evolution-line/references/Rahelion-Neutral-Clay/` show one untextured
+terracotta pose based on `Mythlings-Fire-Field-Guide.pdf`. Front and Back are
+2304 × 1536. Left and Right are 1920 × 1536 and follow the direction of the beak.
+Verified matching scale, paw height and silhouettes across opposing views.
+The rear shapes are an interpretation of the guide's single angle.
+No Tripo model or Studio binding was created.
+
 ### Flarecrest
 
-**Happy in review, 2026-12-31.** `Flarecrest_Happy` plays once over
+**Game integration, 2026-12-31.** Saved as unpublished Studio version **4115**.
+`ServerStorage.ServerAssets.Mythlings.Flarecrest` is the runtime template for
+`mythling_0002`. The linked original and its 108 pose values remain in Authoring.
+The runtime copy has 34 bones, the regular material and all three clips. It omits
+the package link and `InitialPoses`. The six Common Arena choices are unchanged.
+
+With Studio samples enabled, start Play and select **Inventory → Mythlings → Sparcub
+→ Evolve**. The sample starts at level 30. In a separate check on the mock profile,
+the server rejected a level-29 request with `LevelTooLow`. Inventory showed the level-30
+requirement and disabled the action. After Shrine work raised Sparcub to level 30,
+the player still had to confirm evolution. Both Flarecrest portraits loaded.
+
+The same owned ID, acquisition time, level, fractional XP and Fire Shrine slot survived
+the change. The existing pad switched to one nonblocking Flarecrest playing Idle.
+Yield rose from 15.48 to 23.22 Fire Materials per hour. Measured the new rate and
+1 XP per second, unassigned the worker, canceled the 100 Gold sale preview, reassigned
+it and collected one Fire Material. Replaying the original request left the revision
+unchanged. The next Fire form remained unavailable.
+
+Tested the runtime copy separately in Play. Idle and Walking looped, Happy finished
+once and all 32 animation markers fired with Root stationary. Studio screenshots in
+the Fire project's `archive/previews/` are `Flarecrest-Studio-Evolution-20261231.jpg`,
+`Flarecrest-Studio-Evolved-Inventory-20261231.jpg` and
+`Flarecrest-Studio-Evolved-Fire-Shrine-20261231.jpg`.
+
+**Inventory portrait, 2026-12-31.** Roblox approved Image
+`139216530449371` under user `3078413523` in upload operation
+`edc4c108-b218-4da4-934f-c62f129ce931`. The fire project's
+`exports/Flarecrest-Thumbnail-512.png` is a transparent 512 × 512 RGBA render.
+The isolated pose starts from Idle frame 2, with the chin raised and the
+tail flame separated from the crest. The packed render scene is in
+`archive/backups/Flarecrest-portrait-20261231.blend`. The main Blender
+project, mesh, textures and approved actions are unchanged.
+
+Checked the silhouette and transparency with 25 pixels of clearance above
+and below. Compared all seven portraits at 77 and 62 pixels on dark backgrounds
+in `archive/previews/Flarecrest-Inventory-Comparison-20261231.png`.
+
+In Studio Play, passed the uploaded image ID directly to the game's
+thumbnail renderer on temporary Inventory components. Preloading succeeded
+and all five Flarecrest labels reported loaded with Fit scaling. Checked
+the desktop detail, both phone layouts (84 and 62 pixels wide) and two
+92-pixel grid cells beside Sparcub. The level badge overlaps the edge
+of one front paw at level 1 and covers more of that paw at level 100.
+The face, crest and tail flame remain visible. See
+`archive/previews/Flarecrest-Studio-Inventory-Badges-20261231.jpg`.
+Removed the test UI and returned to Edit mode. No runtime binding,
+player data change, place save or game publication for this upload.
+
+**Studio review, 2026-12-31.** Roblox approved four uploads under user
+`3078413523`. Studio saved the linked model at
+`ServerStorage.Authoring.Mythlings.Flarecrest` in unpublished version **4114**.
+This is a review copy. Runtime bindings, evolution availability and Arena
+spawns are unchanged.
+
+| Asset | Roblox ID | Priority | Upload operation |
+| --- | --- | --- | --- |
+| Model | `72158414359508` | — | `c727b5eb-e7d5-4332-8c9c-ff4b2c96e192` |
+| Idle | `113601385018341` | Idle | `ddb19dcb-f56a-4215-aa72-afe7b056a190` |
+| Walking (Travel) | `93285978340025` | Movement | `da3fe480-77c0-40f9-acd8-fd7abce90b2c` |
+| Happy | `130853846546184` | Action | `5dead19d-8284-46b0-ad65-3ab9ad2a3663` |
+
+The anchored, nonblocking PrimaryPart `Flarecrest_Skin` uses mesh
+`115621825049032` and faces −Z with its ground pivot at Root. The rest
+size is 2.096 × 3.005 × 3.656 studs at scale 1 / 0.28.
+`Variants.regular` holds color map `140407223453329` and roughness map
+`119261253465357`. The editor folder `InitialPoses` retains 108 values.
+Keep it in Authoring when preparing a runtime copy. Reinserting or updating
+the original package can replace the local pivot, scale, material and
+animation setup.
+
+Matched all 34 imported rest transforms to Blender before converting the
+approved clips to `Flarecrest-Idle.rbxmx`, `Flarecrest-Travel.rbxmx` and
+`Flarecrest-Happy.rbxmx` under `exports/`. The animations use the imported
+bone hierarchy and explicit KeyframeMarkers. `Walking.StudsPerSecond` is
+0.405 / 0.28 and `Happy.DurationSeconds` is 1.5.
+
+Studio Play loaded the mesh, both maps, all three clips and the 420 × 420
+model thumbnail. Server Animator playback fired all 32 events in order,
+including Blink and Takeoff together. Both loops wrapped, Happy ended once,
+Root stayed fixed and no tracks remained after cleanup. Across 13 sampled
+poses, all 442 bone positions matched Blender within 0.00033 studs.
+Both loops matched the opening pose within 0.00039 studs at 0.1 ms before
+the end. Across 22,878 planted sole samples, estimated ground error was
+below 0.00019 studs and slip was below 0.0004 studs.
+
+On a temporary clone, `ClaimEscort` completed a 21-stud route with Happy
+and Walking, using the configured 4 studs/s and a peak track speed of
+2.7654×. Three test clones played Idle on the configured Fire Shrine
+perches. Removed all test instances. No player assignments, live Arena
+capture, inventory integration or game publication took place.
+See `archive/previews/Flarecrest-Studio-20261231.mp4` for playback at the
+authored speed and `Flarecrest-Studio-Fire-Shrine-20261231.jpg` in the same
+folder for the placement check.
+
+**Approved local exports, 2026-12-31.** The fire project's `exports/` folder
+contains `Flarecrest-Rig.fbx` in the unanimated rest pose and one baked
+30 fps take each in `Flarecrest-Idle.fbx`, `Flarecrest-Travel.fbx` and
+`Flarecrest-Happy.fbx`. Each FBX embeds the exact bytes of
+`Flarecrest-BaseColor-1024.png` and `Flarecrest-Roughness-512.png`.
+`Flarecrest-Timing.json` records all 32 events, including both `Blink` and
+`Takeoff` at Travel frame 40. The seven files also match the contents of
+`archive/Flarecrest-Roblox-20261231.zip`.
+
+| Clip | Studio slot | Duration | Playback |
+| --- | --- | --- | --- |
+| Idle | Idle | 6 s | Loop |
+| Travel | Walking | 2.4 s | Loop in place, 0.405 m/s at source scale |
+| Happy | Happy | 1.5 s | Play once |
+
+The export copy uses the approved triangle layout, UVs and normals and
+omits the clay preview colors. Verified one `Flarecrest_Skin` mesh with
+4,494 vertices, 8,984 triangles and one material. All four files match
+Plipole's axes and units and share the same 34-bone hierarchy, bind
+transforms and normalized weights. Each vertex has one to four influences.
+Root has no skin weights.
+
+Reimported the FBXs separately with both Blender 5.2.2 importers. Each
+clip also played on the independently imported rest rig without edits.
+Across all 300 samples including closing keys, Root stayed fixed and
+maximum vertex deviation from the approved poses was below 0.001 mm.
+Verified all 297 frames of `archive/previews/Flarecrest-FBX-Review-20261231.mp4`.
+It shows the three reimported clips on the separate rig at normal speed,
+omitting the duplicate closing frames. The walk plays in place.
+The export left the source scene and review copies unchanged.
+
+**Approved Happy, 2026-12-31.** `Flarecrest_Happy` plays once over
 frames 0–45 at 30 fps. A small hop leads into a higher leap with raised
 forepaws, closed eyes and an open beak. The legs bend on landing and
 the crest and flame settle last. Markers are `Takeoff` at 6 and 19,

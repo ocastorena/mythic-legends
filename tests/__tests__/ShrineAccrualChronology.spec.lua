@@ -192,7 +192,7 @@ local function expectClose(left: number, right: number, message: string)
 end
 
 describe("ShrineAccrual chronological launch tuning", function()
-	it("matches independently summed 12/18/32 Yield through levels 6, 40, and 100", function()
+	it("matches independently summed 12/18/32 Yield through levels 6, 30, 40, and 100", function()
 		local definitions = metadata()
 		for _, form in
 			{
@@ -201,7 +201,7 @@ describe("ShrineAccrual chronological launch tuning", function()
 				{ id = "fire_epic", baseYieldPerHour = 32 },
 			}
 		do
-			for _, targetLevel in { 6, 40, 100 } do
+			for _, targetLevel in { 6, 30, 40, 100 } do
 				local duration = milestoneSeconds(targetLevel)
 				local expectedWork = snapWhole(milestoneWork(form.baseYieldPerHour, targetLevel))
 				local result =
@@ -226,6 +226,7 @@ describe("ShrineAccrual chronological launch tuning", function()
 		end
 
 		expect(milestoneSeconds(6)).toBe(1_800)
+		expect(milestoneSeconds(30)).toBe(52_200)
 		expect(milestoneSeconds(40)).toBe(93_600)
 		expect(milestoneSeconds(100)).toBe(594_000)
 	end)

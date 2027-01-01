@@ -5,6 +5,7 @@ local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
 local Types = require(script.Parent.Parent.Types)
 local forms = require(script.Parent.MythlingForms)
 local fireCommon = forms.mythling_0001
+local fireRare = forms.mythling_0002
 local waterCommon = forms.mythling_0004
 local earthCommon = forms.mythling_0007
 local airCommon = forms.mythling_0010
@@ -39,6 +40,36 @@ local Mythlings: { [string]: Types.MythlingDef } = {
 					idleAnimation = "rbxassetid://88414098505391",
 					walkingAnimation = "rbxassetid://137003539492005",
 					happyAnimation = "rbxassetid://79556686274187",
+				},
+			},
+		},
+	},
+	mythling_0002 = {
+		launchEnabled = true,
+		displayName = "Flarecrest",
+		rarity = fireRare.rarity,
+		sizeClass = "S",
+		zoneRadius = 20,
+		fillRate = fireRare.captureProgressPerSecond,
+		drainRate = fireRare.captureDecayPerSecond,
+		description = "A scarlet Fire Mythling with a sweeping golden crest. Its tail flame flickers as it leaps for joy.",
+		production = {
+			materialId = "fire_material",
+			materialsPerMinute = fireRare.baseYieldPerHour / 60,
+			baseCapacity = 300,
+		},
+		variants = {
+			regular = {
+				model = "Flarecrest",
+				thumbnail = "rbxassetid://139216530449371",
+				assetIds = {
+					model = "rbxassetid://72158414359508",
+					mesh = "rbxassetid://115621825049032",
+					colorMap = "rbxassetid://140407223453329",
+					roughnessMap = "rbxassetid://119261253465357",
+					idleAnimation = "rbxassetid://113601385018341",
+					walkingAnimation = "rbxassetid://93285978340025",
+					happyAnimation = "rbxassetid://130853846546184",
 				},
 			},
 		},

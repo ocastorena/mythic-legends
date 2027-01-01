@@ -99,7 +99,9 @@ describe("Launch Mythling form catalogue", function()
 					if stage < 3 then
 						expect(definition.evolution).toEqual({
 							targetFormId = id(elementIndex, stage + 1),
-							requiredLevel = EVOLUTION_LEVELS[stage],
+							requiredLevel = if element == "Fire" and stage == 1
+								then 30
+								else EVOLUTION_LEVELS[stage],
 						})
 					else
 						expect(definition.evolution).toBeNil()
@@ -136,6 +138,11 @@ describe("Launch Mythling form catalogue", function()
 		local legacy: { [string]: { name: string, materialId: string, model: string } } = {
 			axolotl = { name = "Stream Axolotl", materialId = "essence", model = "Axolotl" },
 			mythling_0001 = { name = "Sparcub", materialId = "crystal", model = "Sparcub" },
+			mythling_0002 = {
+				name = "Flarecrest",
+				materialId = "fire_material",
+				model = "Flarecrest",
+			},
 			mythling_0004 = { name = "Plipole", materialId = "water_material", model = "Plipole" },
 			mythling_0007 = { name = "Spriglet", materialId = "earth_material", model = "Spriglet" },
 			mythling_0010 = { name = "Fiffi", materialId = "air_material", model = "Fiffi" },
@@ -172,7 +179,7 @@ describe("Launch Mythling form catalogue", function()
 				expect(production.materialsPerMinute * 60).toBe(form.baseYieldPerHour)
 			end
 		end
-		expect(count).toBe(8)
+		expect(count).toBe(9)
 		for formId in MythlingForms do
 			if legacy[formId] then
 				expect(Mythlings[formId]).never.toBeNil()
@@ -185,9 +192,12 @@ describe("Launch Mythling form catalogue", function()
 
 	it("binds each active form to a distinct portrait and all three animation clips", function()
 		local portraits: { [string]: boolean } = {}
-		for _, formId in MythlingSpawns.prototypeFormIds do
-			expect(Mythlings[formId].launchEnabled).toBe(true)
-			local regular = Mythlings[formId].variants.regular
+		for formId, binding in Mythlings do
+			if not MythlingForms[formId] then
+				continue
+			end
+			expect(binding.launchEnabled).toBe(true)
+			local regular = binding.variants.regular
 			local assets = assert(regular.assetIds, "Missing active model assets")
 			expect(regular.thumbnail:match("^rbxassetid://[1-9]%d*$")).never.toBeNil()
 			expect(portraits[regular.thumbnail]).toBeNil()
@@ -199,16 +209,33 @@ describe("Launch Mythling form catalogue", function()
 		end
 	end)
 
+	it("binds the approved Flarecrest assets without adding it to wild encounters", function()
+		local regular = Mythlings.mythling_0002.variants.regular
+		expect(regular.thumbnail).toBe("rbxassetid://139216530449371")
+		expect(regular.assetIds).toEqual({
+			model = "rbxassetid://72158414359508",
+			mesh = "rbxassetid://115621825049032",
+			colorMap = "rbxassetid://140407223453329",
+			roughnessMap = "rbxassetid://119261253465357",
+			idleAnimation = "rbxassetid://113601385018341",
+			walkingAnimation = "rbxassetid://93285978340025",
+			happyAnimation = "rbxassetid://130853846546184",
+		})
+		expect(table.find(MythlingSpawns.prototypeFormIds, "mythling_0002")).toBeNil()
+	end)
+
 	it("keeps archived forms and incomplete templates out of the playable roster", function()
 		expect(Mythlings.axolotl.launchEnabled).never.toBe(true)
 		expect(Mythlings.satyr.launchEnabled).never.toBe(true)
 		local folder = Instance.new("Folder")
-		local model = Instance.new("Model")
-		model.Name = "Sparcub"
-		local part = Instance.new("MeshPart")
-		part.Parent = model
-		model.PrimaryPart = part
-		model.Parent = folder
+		for _, name in { "Sparcub", "Flarecrest" } do
+			local model = Instance.new("Model")
+			model.Name = name
+			local part = Instance.new("MeshPart")
+			part.Parent = model
+			model.PrimaryPart = part
+			model.Parent = folder
+		end
 		for formId in MythlingForms do
 			expect(MythlingAvailability.GetTemplate(formId, folder, "regular")).toBeNil()
 		end
@@ -557,7 +584,7 @@ describe("MythlingCatalogUtil.ValidateLaunch", function()
 	end
 
 	it("requires the second evolution to have a strictly greater level threshold", function()
-		for _, requiredLevel in { 5, 6 } do
+		for _, requiredLevel in { 29, 30 } do
 			local forms = catalog()
 			forms.mythling_0002.evolution.requiredLevel = requiredLevel
 			expectInvalid(forms, MythlingProgression.levelCap)

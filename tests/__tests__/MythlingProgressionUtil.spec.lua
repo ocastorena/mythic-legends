@@ -66,14 +66,16 @@ describe("MythlingProgressionUtil XP", function()
 	it("uses 120 times the current level for the next-level requirement", function()
 		expect(MythlingProgressionUtil.GetNextLevelXp(1, CONFIG)).toBe(120)
 		expect(MythlingProgressionUtil.GetNextLevelXp(5, CONFIG)).toBe(600)
+		expect(MythlingProgressionUtil.GetNextLevelXp(29, CONFIG)).toBe(3_480)
 		expect(MythlingProgressionUtil.GetNextLevelXp(39, CONFIG)).toBe(4_680)
 		expect(MythlingProgressionUtil.GetNextLevelXp(100, CONFIG)).toBe(12_000)
 	end)
 
-	it("reaches the level 6, 40, and 100 milestones at their exact cumulative XP", function()
+	it("reaches the level 6, 30, 40, and 100 milestones at their exact cumulative XP", function()
 		for _, milestone in
 			{
 				{ earnedXp = 1_800, level = 6 },
+				{ earnedXp = 52_200, level = 30 },
 				{ earnedXp = 93_600, level = 40 },
 				{ earnedXp = 594_000, level = 100 },
 			}

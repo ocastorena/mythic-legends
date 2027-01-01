@@ -173,6 +173,10 @@ describe("GuideObjective", function()
 		expect(assert(resolve(data, { FIRE })).element).toBe("Fire")
 		expect(assert(resolve(data, { WATER })).element).toBe("Water")
 		expect(assert(resolve(data, { "mythling_0002" })).element).toBeNil()
+		data.availableMythlingForms.mythling_0002 = true
+		local suggestion = assert(resolve(data, { "mythling_0002" }))
+		expect(suggestion.element).toBe("Fire")
+		expect(suggestion.title).toContain("Flarecrest")
 		expect(assert(resolve(data, {})).element).toBeNil()
 	end)
 

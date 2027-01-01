@@ -1200,7 +1200,7 @@ to prevent overlap with the gold capture and escort effects.
 
 Saved `dragon` records migrate to `mythling_0001` as described below. Sparcub replaces
 Salennu for this ID.
-All six active forms record model, mesh, texture and animation IDs in `variants.regular.assetIds`.
+All seven released forms record model, mesh, texture and animation IDs in `variants.regular.assetIds`.
 Each `thumbnail` references a front-facing Inventory portrait. Templates may provide published `Animations.Idle` and
 `Animations.Walking` references. Idle loops on the server after Arena placement, remains
 active through overtime, and stops before escort. Walking uses Movement priority during escort;
@@ -1381,7 +1381,7 @@ the contest after success. `DataService.Update` provides atomicity but does not 
 independent calls with fresh server request IDs idempotent. Do not expose this internal boundary as
 a client retry endpoint or claim that its asynchronous save request acknowledges durable storage.
 
-The six active and two archived prototype definitions remain readable for existing saves.
+The seven released and two archived prototype definitions remain readable for existing saves.
 Saved `dragon` records adopt Salennu's permanent `mythling_0001` identity during profile
 preparation and receive `legacyPrototype = true`. These copies remain ineligible for Shrine work.
 New Arena grants of the same ID omit the flag. The verified spawn pool and selection weights
@@ -1429,9 +1429,9 @@ The activity owns the XP earning rate. Launch has one shared Shrine-work `baseXp
 production configuration, used across all elements and Mythlings. Shared progression metadata
 sets the next-level requirement to `120 * currentLevel` XP, with cap 100; it does not set the
 activity's earning rate. Cumulative XP from level 1 to level N is `60 * N * (N - 1)`.
-Initial evolution links require level 6 for Common-to-Rare and level 40 for Rare-to-Epic.
-At the initial activity rate, levels 6/40/100 take 1,800/93,600/594,000 eligible working seconds,
-resolved at normal batch boundaries. Keep these values configurable; chronological accrual must
+At the initial activity rate, levels 6, 30, 40 and 100 take 1,800, 52,200, 93,600 and 594,000
+eligible working seconds respectively, resolved at normal batch boundaries.
+Keep these values configurable. Chronological accrual must
 process every earned level before subsequent batches, including during offline settlement.
 Reaching the level cap stops new XP accrual but not Material production when storage is available.
 Preserve already-earned XP, including unresolved pending credit and the cap-reaching batch's
@@ -2186,8 +2186,8 @@ itself adds no authentication, live endpoint, model deletion, persistence migrat
 form change over the same detached accounting view. Its form definitions extend the accounting
 metadata with optional `evolution = { targetFormId, requiredLevel }`. The link owns its required
 level; there is no runtime rarity/stage formula or fallback threshold. Absence means terminal. The
-separate [launch form catalogue](#launch-mythling-form-catalogue) supplies the configured links at
-levels 6 and 40. This isolated reducer's tests inject synthetic definitions; the
+separate [launch form catalogue](#launch-mythling-form-catalogue) supplies each form's link.
+This isolated reducer's tests inject synthetic definitions. The
 [evolution command](#atomic-mythling-evolution-command) supplies those real links and canonical
 owned-record adaptation. Legacy prototype-roster replacement remains separate work.
 
@@ -3012,7 +3012,8 @@ defines:
   increasing base Yield within each chain.
 - Mythling progression: shared configurable `yieldGainPerLevel = 0.01`, level cap 100, and next-level
   XP coefficient 120. All launch forms use the same curves above; level 1 has no Yield bonus.
-  Launch evolution links initially require levels 6 and 40, with no additional time-in-form gate.
+  Each [evolution link](#launch-mythling-form-catalogue) sets its own required level.
+  No additional time in the current form is required.
 - Production: fixed batch interval and one shared Shrine-work `baseXpPerSecond`, initially 1.
   XP earning rates belong to activity configuration, not Mythling definitions. Add rates for other activities only
   when those activities are approved.
@@ -3342,6 +3343,8 @@ unowned targets. A release applies to a single form. Evolution requires the sour
 direct target. Arena selection additionally requires roster membership in
 `MythlingSpawns.prototypeFormIds`. Filter unavailable bindings before selection, omit empty
 rarity groups and keep capture closed if no forms remain. Recheck the template at spawn.
+Flarecrest is released for evolution from Sparcub only. The Arena roster still contains
+the six Commons. Adding Flarecrest to wild encounters requires a separate roster change.
 
 Apply the same rule to capture grants, Studio samples, sales, new Shrine assignments and
 worker displays. Hide unavailable copies and their assignment locations from Inventory.
@@ -3351,8 +3354,9 @@ ledger always resolves the full catalogue. No availability flags are saved.
 ### Launch Mythling form catalogue
 
 `Shared.Configurations.MythlingForms` is the read-only business catalogue for the 18 launch forms,
-separate from the live prototype `Configurations.Mythlings`. Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp
-share IDs across both catalogues. The prototype definitions supply presentation and historical production metadata.
+separate from the live prototype `Configurations.Mythlings`. Sparcub, Flarecrest, Plipole,
+Spriglet, Fiffi, Glimpup and Mewisp share IDs across both catalogues. The prototype
+definitions supply presentation and historical production metadata.
 Canonical definitions own launch business values.
 Per-entry `legacyPrototype` provenance keeps those paths distinct. Other form presentation decisions
 remain open. Each key identifies one form:
@@ -3379,9 +3383,10 @@ Each form explicitly configures `element`, fixed `rarity`, internal `evolutionSt
 `baseYieldPerHour`, `sale.gold`, `captureProgressPerSecond`, and `captureDecayPerSecond`.
 The initial Common/Rare/Epic values are 12/18/32 Materials per hour and 25/100/300 Gold.
 On the existing 100-point capture scale, progress rates are `100 / 20`, `100 / 35`, and `100 / 60`
-per second respectively; decay equals progress for each form. Each first form links to the next
-through `evolution = { targetFormId, requiredLevel = 6 }`, and each second form links to its final
-form at level 40. Final forms have no `evolution` link, but still use the shared level cap.
+per second respectively. Decay equals progress for each form. Sparcub (`mythling_0001`) links
+to Flarecrest through `evolution = { targetFormId = "mythling_0002", requiredLevel = 30 }`.
+The other five first forms require level 6. Each second form links to its final form at
+level 40. Final forms have no `evolution` link, but still use the shared level cap.
 These values belong to each explicit definition, not a runtime stage/rarity multiplier.
 The shared spawn configuration retains 240-second rarity lifetimes and no overrides for these
 IDs; the [spawn policy](#arena-spawn-selection-and-lifetime-policy) validates effective lifetimes

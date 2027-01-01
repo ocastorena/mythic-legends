@@ -3,15 +3,17 @@
 -- Mock profile contents only. Live starting balances belong to PlayerData.
 
 local FreezeUtil = require(script.Parent.Parent.FreezeUtil)
+local Forms = require(script.Parent.MythlingForms)
+local sparcubEvolution = assert(Forms.mythling_0001.evolution, "Missing Sparcub evolution")
 
 return FreezeUtil.DeepFreeze({
 	gold = 25_000,
 	materialQuantity = 75,
 	-- Show two full stacks and a partial stack while leaving room for collection.
 	materialOverrides = { fire_material = 235 } :: { [string]: number },
-	-- Sample released workers at different XP levels, including both evolution thresholds.
+	-- Start Sparcub ready to evolve in a fresh Studio sample.
 	mythlings = {
-		{ typeId = "mythling_0001", level = 6, xp = 0 },
+		{ typeId = "mythling_0001", level = sparcubEvolution.requiredLevel, xp = 0 },
 		{ typeId = "mythling_0004", level = 5, xp = 540 },
 		{ typeId = "mythling_0007", level = 1, xp = 0 },
 		{ typeId = "mythling_0010", level = 3, xp = 180 },

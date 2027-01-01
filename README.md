@@ -291,6 +291,9 @@ defaults to samples. The switch takes effect when the next Studio server starts.
 
 Both modes equip the protected wooden set. Each test player has an independent temporary
 profile. Resetting a character keeps changes. Stop and start Play to reset the inventory.
+With samples on, open **Inventory → Mythlings**, select **Sparcub** and choose **Evolve**.
+The sample Sparcub starts at level 30 with 0 XP toward the next level, ready to evolve
+into Flarecrest. New Arena captures still start at level 1.
 Edit [StudioPlaytest](src/ReplicatedStorage/Shared/Configurations/StudioPlaytest.lua) to adjust
 the sample contents. The sample items use the normal gameplay and Inventory paths, including
 the existing limits on crafted models without asset bindings.
@@ -348,8 +351,9 @@ build alone does not establish that Studio-authored content or live gameplay sur
 
 `Shared.Configurations.MythlingForms` contains the 18 permanent, neutrally identified launch forms
 and their approved business values; the [catalogue contract](docs/TECHNICAL_DESIGN.md#launch-mythling-form-catalogue)
-lists the exact six evolution chains and scalable ID rules. Sparcub uses Fire Common `mythling_0001`,
-Plipole uses Water Common `mythling_0004`, Spriglet uses Earth Common `mythling_0007`, Fiffi uses
+lists the exact six evolution chains and scalable ID rules. Sparcub uses Fire Common `mythling_0001`
+and evolves into Flarecrest, Fire Rare `mythling_0002`. Plipole uses Water Common `mythling_0004`,
+Spriglet uses Earth Common `mythling_0007`, Fiffi uses
 Air Common `mythling_0010`, Glimpup uses Light Common `mythling_0013` and Mewisp uses
 Dark Common `mythling_0016`.
 Each form has a separate front-facing Inventory portrait.
@@ -358,12 +362,20 @@ The catalogue keeps form IDs distinct from display names and owned-instance IDs.
 `MythlingCatalogUtil.ValidateLaunch` validates this separate catalogue before server services start.
 Run the static suite and runtime tests above for catalogue and invalid-fixture checks. After syncing,
 a fresh Studio session should draw from Sparcub, Plipole, Spriglet, Fiffi, Glimpup and Mewisp.
-Archived Axolotl and Satyr retain Inventory definitions. New captures of the six active forms can
-work at matching Shrines. Saved copies marked `legacyPrototype = true` remain ineligible.
-Only the six verified Common forms are released. Check that their Inventory cards and Info
-panels omit **Evolve** and evolution requirements, including at levels 6 and 40. Confirm that
-leveling, Yield, assignment and sales still work. A direct request for an unreleased target
-should return `EvolutionUnavailable` and leave the worker and its earnings intact.
+Flarecrest is available through evolution only. The six wild forms and Flarecrest can work
+at matching Shrines. Archived Axolotl and Satyr retain Inventory definitions. Saved copies
+marked `legacyPrototype = true` remain ineligible for Shrine work and evolution.
+
+Check Sparcub's **Info** panel for the level 30 requirement. At level 29 with no XP due,
+**Evolve** should be disabled and a direct request should return `LevelTooLow`. At level 30,
+evolve an assigned Sparcub for free. Verify that the same owned copy retains its level,
+XP and Fire Shrine slot, that its portrait and worker model switch to Flarecrest, and that
+its Yield changes from 15.48 to 23.22 Fire Materials per hour. Check leveling and assignment
+after evolution. Unassign Flarecrest and confirm its sale price is 100 Gold.
+Flarecrest and the other five Commons should omit **Evolve**
+and evolution requirements while their targets are unreleased. A direct request for an
+unreleased target should return `EvolutionUnavailable` and leave the worker and its earnings intact.
+
 Canonical capture grants, Shrine commands, evolution, and Mythling sales consume the relevant
 metadata directly. Explicit profile preparation adapts saved
 Salennu `dragon` identities without changing earned state, production rules, namespace, or schema
@@ -1087,8 +1099,9 @@ the model disappears only on confirmed removal and a retry leaves any replacemen
 `ServerScriptService.Services.InventoryService.MythlingEvolution.Evolve` is a feature-private pure
 operation selecting an owned Mythling, its expected current form, and its expected next form. It
 follows the current form's optional `evolution = { targetFormId, requiredLevel }` metadata; no link
-means no further evolution, independently of rarity or stage. Required levels are configurable per
-link; the canonical launch definitions use levels 6 and 40 without finalizing creative names/assets.
+means no further evolution, independently of rarity or stage. The catalogue sets the first
+evolution at level 30 for Sparcub and level 6 for the other five Commons. All second links
+require level 40. Each link also requires both forms to be released.
 
 Evolution is manual and free, including while assigned or while Shrine storage is full. It settles
 elapsed work under the old form before checking the earned level, then changes only that owned

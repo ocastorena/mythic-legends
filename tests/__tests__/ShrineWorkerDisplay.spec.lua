@@ -142,7 +142,29 @@ it("restores duplicate Fire Mythlings in their saved slots on a rotated Shrine",
 	expect(shrine:FindFirstChild("Worker3")).toBe(third)
 end)
 
-it("adds perches on upgrade and clears the old rig for an unavailable evolved form", function()
+it("replaces Sparcub with Flarecrest on the same perch after evolution", function()
+	local base, shrine, data, workers, assets = fixture("fire_shrine", "mythling_0001", 1)
+	model(assets, "Sparcub")
+	model(assets, "Flarecrest")
+	data.mythlings.first.level = 30
+	Display.Refresh(base, data, assets)
+	local sparcub = shrine:FindFirstChild("Worker1")
+	assert(sparcub and sparcub:IsA("Model"), "Missing Sparcub before evolution")
+	local pose = sparcub:GetPivot()
+
+	data.mythlings.first.typeId = "mythling_0002"
+	Display.Refresh(base, data, assets)
+	local flarecrest = shrine:FindFirstChild("Worker1")
+	assert(flarecrest and flarecrest:IsA("Model"), "Missing Flarecrest after evolution")
+	expect(sparcub.Parent).toBeNil()
+	expect(flarecrest:GetAttribute("Rig")).toBe("Flarecrest")
+	expect(flarecrest:FindFirstChild("Flarecrest_Skin")).toBeDefined()
+	expect((flarecrest:GetPivot().Position - pose.Position).Magnitude).toBeLessThan(0.001)
+	expect(flarecrest:GetPivot().LookVector:Dot(pose.LookVector)).toBeCloseTo(1, 4)
+	expect(workers["1"]).toBe("first")
+end)
+
+it("adds perches on upgrade and clears Sparcub when Flarecrest is missing", function()
 	local base, shrine, data, workers, assets = fixture("fire_shrine", "mythling_0001", 1)
 	model(assets, "Sparcub")
 	Display.Refresh(base, data, assets)

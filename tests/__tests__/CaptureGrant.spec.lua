@@ -187,7 +187,7 @@ describe("CaptureGrant", function()
 		local f = fixture(1)
 		local api = CaptureGrant.new(f.dataSource)
 		local before = gameplay(f.data)
-		expect(grant(api, f.player, "mythling_0002").code).toBe("MythlingUnavailable")
+		expect(grant(api, f.player, "mythling_0005").code).toBe("MythlingUnavailable")
 		expect(gameplay(f.data)).toEqual(before)
 	end)
 

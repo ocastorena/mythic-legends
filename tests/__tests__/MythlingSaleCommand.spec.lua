@@ -321,6 +321,8 @@ describe("MythlingSaleCommand", function()
 		"uses an evolved form's new price and rejects pre-evolution or stale-price selections",
 		function()
 			local f = fixture()
+			local data = f.profiles[f.first]
+			data.mythlings.worker.level = 30
 			local evolution = MythlingEvolutionCommand.new(f.dataSource, function()
 				return 0
 			end, function(_, variantId)
@@ -333,7 +335,6 @@ describe("MythlingSaleCommand", function()
 				expectedFormId = "mythling_0001",
 				expectedTargetFormId = "mythling_0002",
 			}).ok).toBe(true)
-			local data = f.profiles[f.first]
 			local before = gameplay(data)
 			expect(f.api.Sell(f.first, sell(1, "old-form")).code).toBe("FormChanged")
 			expect(gameplay(data)).toEqual(before)

@@ -32,7 +32,7 @@ it("hides unreleased cards, actions and Info hints while keeping XP and selling"
 				typeId = "mythling_0001",
 				variantId = "regular",
 				claimedAt = 1,
-				level = 6,
+				level = 30,
 				xp = 42,
 			},
 			hidden = {
@@ -67,14 +67,14 @@ it("hides unreleased cards, actions and Info hints while keeping XP and selling"
 	expect(evolve.Visible).toBe(false)
 	expect(evolve.Selectable).toBe(false)
 	expect(info.Text).never.toContain("Evolves")
-	expect((details:FindFirstChild("XP", true) :: TextLabel).Text).toBe("42 / 720 XP")
-	expect((details:FindFirstChild("Note", true) :: TextLabel).Text).toContain("Level 7 yield")
+	expect((details:FindFirstChild("XP", true) :: TextLabel).Text).toBe("42 / 3600 XP")
+	expect((details:FindFirstChild("Note", true) :: TextLabel).Text).toContain("Level 31 yield")
 	expect((details:FindFirstChild("MoreButton", true) :: TextButton).Visible).toBe(true)
 	available.mythling_0002 = true
 	view.Refresh(false)
 	expect(evolve.Visible).toBe(true)
 	expect(evolve.Selectable).toBe(true)
-	expect(info.Text).toContain("Evolves at level 6")
+	expect(info.Text).toContain("Evolves at level 30")
 	state.availableMythlingForms = nil
 	view.Refresh(false)
 	expect(cells:FindFirstChild("ready")).toBeNil()
@@ -93,7 +93,7 @@ local function fixture(kind: "Sell" | "Evolve", targetEnabled: boolean?)
 		typeId = "mythling_0001",
 		variantId = "regular",
 		claimedAt = 0,
-		level = 6,
+		level = 30,
 		xp = 42,
 	}
 	local slots: { [string]: number } = {}
@@ -185,7 +185,9 @@ it("allows an assigned Mythling to earn XP across checkpoints before evolving", 
 	local state, confirm, _, refresh = fixture("Evolve")
 	state.transactionRevision = 19
 	state.mythlings.selected.xp = 102
-	expect(refresh()).toContain("Keep level 6 and 102 XP.")
+	local preview = refresh()
+	expect(preview).toContain("15.48/hr → 23.22/hr")
+	expect(preview).toContain("Keep level 30 and 102 XP.")
 	local action = onlyAction(confirm(), 19)
 	assert(action.name == "EvolveMythling", "Expected a Mythling evolution")
 	expect(action.request.expectedTargetFormId).toBe("mythling_0002")
@@ -194,11 +196,11 @@ end)
 it("refreshes both Yield rates when a working Mythling levels up during confirmation", function()
 	local state, confirm, _, refresh = fixture("Evolve")
 	state.transactionRevision += 1
-	state.mythlings.selected.level = 7
+	state.mythlings.selected.level = 31
 	state.mythlings.selected.xp = 3
 	local preview = refresh()
-	expect(preview).toContain("12.72/hr → 19.08/hr")
-	expect(preview).toContain("Keep level 7 and 3 XP.")
+	expect(preview).toContain("15.6/hr → 23.4/hr")
+	expect(preview).toContain("Keep level 31 and 3 XP.")
 	onlyAction(confirm(), 18)
 end)
 
@@ -211,7 +213,7 @@ end)
 
 it("does not evolve a copy that no longer meets the level requirement", function()
 	local state, confirm = fixture("Evolve")
-	state.mythlings.selected.level = 5
+	state.mythlings.selected.level = 29
 	expect(#confirm()).toBe(0)
 end)
 

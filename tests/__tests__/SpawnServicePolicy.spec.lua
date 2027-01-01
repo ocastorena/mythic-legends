@@ -49,8 +49,11 @@ local function fixture()
 	models.Parent = root
 	local assets = Instance.new("Folder")
 	assets.Parent = root
-	for _, formId in MythlingSpawns.prototypeFormIds do
-		local definition = Mythlings[formId]
+	-- Released templates include evolution rewards outside the wild roster.
+	for _, definition in Mythlings do
+		if not definition.launchEnabled then
+			continue
+		end
 		local model = Instance.new("Model")
 		model.Name = definition.variants.regular.model
 		local part = Instance.new("Part")
@@ -181,6 +184,7 @@ describe("MythlingSpawnService policy integration", function()
 	it("excludes missing templates and empty rarities before filling all contests", function()
 		local f = fixture()
 		assert(f.context.Instances.MythlingAssets:FindFirstChild("Sparcub")):Destroy()
+		assert(f.context.Instances.MythlingAssets:FindFirstChild("Flarecrest")):Destroy()
 		table.insert(f.tuning.prototypeFormIds, "mythling_0002")
 		f.tuning.prototypeRarityWeights.Rare = 10
 		f.service.Init(f.context)

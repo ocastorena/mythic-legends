@@ -29,12 +29,12 @@ local function gameplay(data: Types.PlayerDoc): Types.PlayerDoc
 	return result
 end
 
-local function worker(formId: string, level: number?): Types.MythlingEntry
+local function worker(formId: string, level: number): Types.MythlingEntry
 	return {
 		typeId = formId,
 		variantId = "regular",
 		claimedAt = 25,
-		level = level or 6,
+		level = level,
 		xp = 0,
 		pendingXp = 0,
 	}
@@ -65,7 +65,7 @@ local function profile(userId: number): Types.PlayerDoc
 	data.profile.userId = userId
 	data.currency.gold = 0
 	data.materials = {}
-	data.mythlings = { worker = worker("mythling_0001"), other = worker("mythling_0004") }
+	data.mythlings = { worker = worker("mythling_0001", 30), other = worker("mythling_0004", 6) }
 	local first = shrine("first", "fire_shrine", 1)
 	first.workerIdsBySlot = { ["1"] = "worker" }
 	data.base.buildSlotUpgrades = 1
@@ -257,8 +257,8 @@ describe("MythlingEvolutionCommand", function()
 	it("settles due XP at the old form before evaluating the evolution threshold", function()
 		local f = fixture()
 		local data = f.profiles[f.first]
-		data.mythlings.worker.level = 5
-		data.mythlings.worker.xp = 599
+		data.mythlings.worker.level = 29
+		data.mythlings.worker.xp = 3_479
 		f.state.now = 1
 		local result = f.api.Evolve(f.first, evolve(0, "due-xp"))
 		expect(result.ok).toBe(true)
@@ -266,11 +266,11 @@ describe("MythlingEvolutionCommand", function()
 			workerId = "worker",
 			previousFormId = "mythling_0001",
 			formId = "mythling_0002",
-			level = 6,
+			level = 30,
 			xp = 0,
 			settledAt = 1,
 		})
-		expect(savedShrines(data).first.progress).toBeCloseTo(0.25 + 12 * 1.04 / 3_600, 10)
+		expect(savedShrines(data).first.progress).toBeCloseTo(0.25 + 12 * 1.28 / 3_600, 10)
 		expect(data.mythlings.worker.pendingXp).toBe(0)
 		expect(data.mythlings.other.xp).toBe(1)
 		expect(data.mythlings.other.typeId).toBe("mythling_0004")
@@ -282,8 +282,8 @@ describe("MythlingEvolutionCommand", function()
 		function()
 			local f = fixture()
 			local data = f.profiles[f.first]
-			data.mythlings.worker.level = 5
-			data.mythlings.worker.xp = 599.5
+			data.mythlings.worker.level = 29
+			data.mythlings.worker.xp = 3_479.5
 			f.state.now = 0.5
 			local before = gameplay(data)
 			expect(f.api.Evolve(f.first, evolve(0, "too-early"))).toEqual({
@@ -294,7 +294,7 @@ describe("MythlingEvolutionCommand", function()
 			expect(gameplay(data)).toEqual(before)
 			f.state.now = 1
 			expect(f.api.Evolve(f.first, evolve(1, "ready")).ok).toBe(true)
-			expect(data.mythlings.worker.level).toBe(6)
+			expect(data.mythlings.worker.level).toBe(30)
 			expect(data.mythlings.worker.xp).toBe(0.5)
 		end
 	)
@@ -306,7 +306,7 @@ describe("MythlingEvolutionCommand", function()
 		expect(f.api.Evolve(f.first, evolve(0, "mid-batch")).ok).toBe(true)
 		expect(savedShrines(data).first.stored).toBe(7)
 		expect(savedShrines(data).first.progress).toBe(0.25)
-		expect(savedShrines(data).first.newWork).toBeCloseTo(0.5 * 12 * 1.05 / 3_600, 10)
+		expect(savedShrines(data).first.newWork).toBeCloseTo(0.5 * 12 * 1.29 / 3_600, 10)
 		expect(data.mythlings.worker.xp).toBe(0)
 		expect(data.mythlings.worker.pendingXp).toBe(0.5)
 		expect(data.productionClock).toEqual({ lastAccruedAt = 0.5, nextBatchAt = 1 })
@@ -321,7 +321,7 @@ describe("MythlingEvolutionCommand", function()
 			expectedWorkerId = "worker",
 		}).ok).toBe(true)
 		expect(savedShrines(data).first.progress).toBeCloseTo(
-			0.25 + 0.5 * (12 + 18) * 1.05 / 3_600,
+			0.25 + 0.5 * (12 + 18) * 1.29 / 3_600,
 			10
 		)
 		expect(savedShrines(data).first.newWork).toBe(0)
@@ -350,34 +350,41 @@ describe("MythlingEvolutionCommand", function()
 			local f = fixture()
 			local data = f.profiles[f.first]
 			data.base.shrines = {}
-			data.mythlings.worker.level = 5
-			data.mythlings.worker.xp = 599.5
+			data.mythlings.worker.level = 29
+			data.mythlings.worker.xp = 3_479.5
 			data.mythlings.worker.pendingXp = 0.5
 			f.state.now = 1
 			expect(f.api.Evolve(f.first, evolve(0, "unassigned")).ok).toBe(true)
-			expect(data.mythlings.worker.level).toBe(6)
+			expect(data.mythlings.worker.level).toBe(30)
 			expect(data.mythlings.worker.xp).toBe(0)
 			expect(data.mythlings.worker.pendingXp).toBe(0)
 			expect(data.base.shrines).toEqual({})
 		end
 	)
 
-	it("enforces each configured level gate without charging or spending progression", function()
+	it("evolves assigned Fire workers at levels 30 and 40 without spending XP", function()
 		for _, selection in
-			{ { "mythling_0001", "mythling_0002", 5 }, { "mythling_0002", "mythling_0003", 39 } }
+			{
+				{ from = "mythling_0001", to = "mythling_0002", level = 30 },
+				{ from = "mythling_0002", to = "mythling_0003", level = 40 },
+			}
 		do
 			local f = fixture()
 			local data = f.profiles[f.first]
-			data.mythlings.worker.typeId = selection[1] :: string
-			data.mythlings.worker.level = selection[3] :: number
+			data.mythlings.worker.typeId = selection.from
+			data.mythlings.worker.level = selection.level - 1
+			data.mythlings.worker.xp = 12.5
 			local before = gameplay(data)
-			expect(
-				f.api.Evolve(
-					f.first,
-					evolve(0, "threshold", selection[1] :: string, selection[2] :: string)
-				).code
-			).toBe("LevelTooLow")
+			local early = evolve(0, "early", selection.from, selection.to)
+			expect(f.api.Evolve(f.first, early).code).toBe("LevelTooLow")
 			expect(gameplay(data)).toEqual(before)
+
+			data.mythlings.worker.level = selection.level
+			local expected = gameplay(data)
+			expected.mythlings.worker.typeId = selection.to
+			local eligible = evolve(1, "eligible", selection.from, selection.to)
+			expect(f.api.Evolve(f.first, eligible).ok).toBe(true)
+			expect(gameplay(data)).toEqual(expected)
 		end
 	end)
 
@@ -550,8 +557,8 @@ describe("MythlingEvolutionCommand", function()
 	it("retains rejection receipts after later XP makes a fresh evolution eligible", function()
 		local f = fixture()
 		local data = f.profiles[f.first]
-		data.mythlings.worker.level = 5
-		data.mythlings.worker.xp = 599
+		data.mythlings.worker.level = 29
+		data.mythlings.worker.xp = 3_479
 		local request = evolve(0, "too-young")
 		expect(f.api.Evolve(f.first, request).code).toBe("LevelTooLow")
 		f.state.now = 1

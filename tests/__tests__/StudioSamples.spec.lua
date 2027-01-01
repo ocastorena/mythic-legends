@@ -134,6 +134,8 @@ describe("Studio sample profiles", function()
 		expect(b.combatLoadout.primaryWeaponInstanceId).toBe("starter_wooden_sword")
 		expect(b.equipment.studio_elemental_sword_shield_fire).toBeNil()
 		expect(b.mythlings.studio_mythling_0001.typeId).toBe("mythling_0001")
+		expect(b.mythlings.studio_mythling_0001.level).toBe(30)
+		expect(b.mythlings.studio_mythling_0002).toBeNil()
 		expect(Template.materials).toEqual({})
 	end)
 

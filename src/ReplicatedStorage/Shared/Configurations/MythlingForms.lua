@@ -16,7 +16,7 @@ local MythlingForms: { [string]: Types.MythlingFormDef } = {
 		baseYieldPerHour = 12,
 		captureProgressPerSecond = 100 / 20,
 		captureDecayPerSecond = 100 / 20,
-		evolution = { targetFormId = "mythling_0002", requiredLevel = 6 },
+		evolution = { targetFormId = "mythling_0002", requiredLevel = 30 },
 		sale = { gold = 25 },
 	},
 	mythling_0002 = {
